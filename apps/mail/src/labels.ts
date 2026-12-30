@@ -3,7 +3,7 @@
 // the Inbox. A search narrows the list, since an account can have many labels
 // (a menu of dozens wouldn't fit the screen); Enter takes the first match.
 
-import { button, dialog, each, hstack, icon, label, memo, signal, textControl, textField, virtualList, vstack, type UiNode } from "@idealos/sdk";
+import { button, dialog, each, hstack, icon, label, memo, signal, textControl, textField, virtualList, vstack, type UiNode } from "moxonkit";
 import { matchingLabels, type Mailbox, type Thread } from "./mail.ts";
 
 /** What the picker is for, and which conversation. */

@@ -6,7 +6,7 @@
 // commands), each answering a query on its own; `rows` merges their answers
 // into the one list the window shows.
 
-import type { Hit, WindowAction, WindowActionsResult } from "@idealos/sdk";
+import type { Hit, WindowAction, WindowActionsResult } from "moxonkit";
 import { daysFrom, relativeDay, whenText } from "../../../sdk/src/date.ts";
 import type { Match } from "./match.ts";
 

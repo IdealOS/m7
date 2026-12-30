@@ -155,7 +155,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 
 test("a tree table opens rows from the keyboard and the mouse, and keeps its selection on the same row", async () => {
   const host = new FakeHost();
-  (globalThis as { __idealos?: unknown }).__idealos = host;
+  (globalThis as { __moxon?: unknown }).__moxon = host;
   const tree = treeModel(source(() => data));
   const chosen: (string | undefined)[] = [];
   const activated: string[] = [];
@@ -225,7 +225,7 @@ test("a tree table opens rows from the keyboard and the mouse, and keeps its sel
 
 test("a selection on a Loading row stays put as the children come in, on the first of them", async () => {
   const host = new FakeHost();
-  (globalThis as { __idealos?: unknown }).__idealos = host;
+  (globalThis as { __moxon?: unknown }).__moxon = host;
   let answer: (items: Node[]) => void = () => {};
   const tree = treeModel<Node>({
     roots: () => [n("a"), n("b")],

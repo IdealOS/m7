@@ -1,5 +1,5 @@
 // group: Children placed by their own x and y, later ones on top, which can be turned and scaled together.
-import { group, label, rect } from "@idealos/sdk";
+import { group, label, rect } from "moxonkit";
 
 export default () =>
   group({ w: 300, h: 140 },

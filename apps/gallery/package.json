@@ -1,9 +1,9 @@
 {
-  "name": "@idealos/app-gallery",
+  "name": "@moxon/app-gallery",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "idealos": {
+  "moxon": {
     "id": "org.idealos.gallery",
     "name": "Widget Gallery",
     "category": "Developer",

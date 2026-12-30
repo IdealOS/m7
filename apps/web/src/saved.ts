@@ -2,7 +2,7 @@
 // that shows them, its dialogs, and the star. Web and Web Lite both use it, on
 // the same documents, so a page kept or opened in one shows in the other.
 
-import { db, memo, onCleanup, signal, textControl, type Query, type UiNode } from "@idealos/sdk";
+import { db, memo, onCleanup, signal, textControl, type Query, type UiNode } from "moxonkit";
 import { BOOKMARK, bookmarkFor, bookmarkOf, titleFor, type Bookmark } from "./bookmarks.ts";
 import { DAY_MS, historyRows, KEEP_DAYS, LIST_LIMIT, VISIT, visitOf } from "./history.ts";
 import { clearDialog, renameDialog, sidebar, type Tab } from "./sidebar.ts";

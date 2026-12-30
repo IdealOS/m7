@@ -123,7 +123,7 @@ protocol:          ## Regenerate crates/protocol/schema.json and sdk/src/protoco
 sdk:               ## Type-check the TypeScript SDK and its tests, and run them
 	sdk/check
 
-sdk-pack:          ## Pack the app SDK for developers to download: target/sdk/idealos-sdk-VERSION.tar.gz (docs/sdk/)
+sdk-pack:          ## Pack the app SDK for developers to download: target/sdk/moxonkit-VERSION.tar.gz (docs/sdk/)
 	node tools/pack-sdk.ts
 
 widget-docs:       ## The SDK's widget reference, docs/sdk/widgets.md, with a picture of each example in sdk/widget-examples/ (NAMES="button slider": just those pictures)

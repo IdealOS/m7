@@ -1,5 +1,5 @@
 // button: A push button, with a label, an icon, or both. `class: "primary"` marks the main action.
-import { button, hstack } from "@idealos/sdk";
+import { button, hstack } from "moxonkit";
 
 export default () =>
   hstack({ padding: 16, gap: 8 },

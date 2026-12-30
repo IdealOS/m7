@@ -32,7 +32,7 @@ import {
   textControl,
   textField,
   vstack,
-} from "@idealos/sdk";
+} from "moxonkit";
 import {
   type Account,
   type FeedPost,

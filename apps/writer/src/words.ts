@@ -2,7 +2,7 @@
 // box's. The text area does the typing and tells of each edit, which is made to the
 // paragraphs too, and what's changed in them here is told back.
 
-import { richControl, type RichControl, type RichEdit, type RichParagraph } from "@idealos/sdk";
+import { richControl, type RichControl, type RichEdit, type RichParagraph } from "moxonkit";
 import { changeTo, type Drawn, heardLook, ownOf, told } from "./mirror.ts";
 import { chars, crossed, edit, listTyped, type Paras, place, type Shift, splice, startOf } from "./model.ts";
 

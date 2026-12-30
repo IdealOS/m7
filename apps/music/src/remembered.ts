@@ -4,7 +4,7 @@
 // is the checking and trimming of those values, apart from the database so it can
 // be tested on its own; the SDK's `stored` reads and writes them.
 
-import type { Sort } from "@idealos/sdk";
+import type { Sort } from "moxonkit";
 
 /** The Setting keys Music keeps (its manifest lets it write only these). */
 export const COLUMNS_KEY = "music.columns";

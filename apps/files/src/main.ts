@@ -35,7 +35,7 @@ import {
   type SharesResult,
   type Source,
   type UsbDrive,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { listing } from "./listing.ts";
 import { computerKey, loginFor, reachOf, shareOn, sidebarRows, typedComputer, type Place, type SharesState } from "./places.ts";
 import { sidebar } from "./sidebar.ts";

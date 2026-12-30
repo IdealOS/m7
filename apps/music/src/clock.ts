@@ -1,6 +1,6 @@
 // Times, for people, and where playback is now.
 
-import type { AudioStatus } from "@idealos/sdk";
+import type { AudioStatus } from "moxonkit";
 import { countText } from "../../../sdk/src/count.ts";
 
 /** Seconds as m:ss, or h:mm:ss from an hour. */

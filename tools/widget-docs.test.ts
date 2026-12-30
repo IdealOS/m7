@@ -13,9 +13,9 @@ const names = readdirSync(join(REPO, "sdk", "widget-examples"))
   .map((f) => f.slice(0, -3));
 
 test("an example's first line names its builder and says what it is", () => {
-  const e = parseExample("button", '// button: A push button.\nimport { button } from "@idealos/sdk";\n\nexport const height = 90;\n\nexport default () => button({});\n');
+  const e = parseExample("button", '// button: A push button.\nimport { button } from "moxonkit";\n\nexport const height = 90;\n\nexport default () => button({});\n');
   assert.equal(e.description, "A push button.");
-  assert.equal(e.code, 'import { button } from "@idealos/sdk";\n\nexport default () => button({});');
+  assert.equal(e.code, 'import { button } from "moxonkit";\n\nexport default () => button({});');
   assert.throws(() => parseExample("button", "// label: Text.\n"), /first line/);
 });
 

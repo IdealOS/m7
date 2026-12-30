@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Doc } from "@idealos/sdk";
+import type { Doc } from "moxonkit";
 import { answerable, answerableUnsynced, eventFor, inviteEventOf, inviteOf, inviteSpan, inviteStatusText, inviteWhenText, replyEvent, replyPatch, type Invite } from "../src/invite.ts";
 
 const LA = "America/Los_Angeles";

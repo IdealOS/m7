@@ -5,7 +5,7 @@
 // It may read every type. To change one it asks, the first time a cell of that
 // type is edited.
 
-import { button, countText, hstack, label, menu, openWindow, split, textField, vstack, type UiNode } from "@idealos/sdk";
+import { button, countText, hstack, label, menu, openWindow, split, textField, vstack, type UiNode } from "moxonkit";
 import { columnKey, columnTitle, fieldTitle, MAX_COLUMNS, withColumn } from "./columns.ts";
 import { computedDialog, type ComputedDialog } from "./computed.ts";
 import { addFilter, filterBar } from "./filterbar.ts";

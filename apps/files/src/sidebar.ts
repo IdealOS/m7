@@ -2,7 +2,7 @@
 // with the shares it offers the account logged in to it listed under it (see
 // `sidebarRows`). Headings and notes ("Listing shares…") can't be chosen.
 
-import { button, hstack, icon, label, vstack, virtualList, type UiNode } from "@idealos/sdk";
+import { button, hstack, icon, label, vstack, virtualList, type UiNode } from "moxonkit";
 import { driveName, type Place } from "./places.ts";
 
 /** A sidebar row's height, in logical pixels. */

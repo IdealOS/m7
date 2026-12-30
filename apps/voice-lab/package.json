@@ -1,9 +1,9 @@
 {
-  "name": "@idealos/app-voice-lab",
+  "name": "@moxon/app-voice-lab",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "idealos": {
+  "moxon": {
     "id": "org.idealos.voice-lab",
     "name": "Voice Lab",
     "category": "Developer",

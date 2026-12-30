@@ -45,7 +45,7 @@ import {
   weekdayNames,
   type AppAction,
   type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import {
   agenda,
   allDayOn,

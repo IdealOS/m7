@@ -5,15 +5,15 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { test } from "node:test";
 
-import type { UiNode } from "@idealos/sdk";
+import type { UiNode } from "moxonkit";
 import { artistsOf, type Album, type Shelf } from "../src/library.ts";
 
-// The app's bundler resolves `@idealos/sdk` to the SDK's source; so does this.
+// The app's bundler resolves `moxonkit` to the SDK's source; so does this.
 const sdkUrl = new URL("../../../sdk/src/index.ts", import.meta.url).href;
 registerHooks({
-  resolve: (specifier, context, next) => next(specifier === "@idealos/sdk" ? sdkUrl : specifier, context),
+  resolve: (specifier, context, next) => next(specifier === "moxonkit" ? sdkUrl : specifier, context),
 });
-const { openWindow, signal } = await import("@idealos/sdk");
+const { openWindow, signal } = await import("moxonkit");
 // Loaded by URL so the tests' type check (with Node's types) leaves out the
 // views, which are typed for the app's runtime (its timers, say).
 const { artistsPage }: { artistsPage: (p: unknown, c: unknown, props: Record<string, unknown>) => UiNode } = await import(
@@ -22,7 +22,7 @@ const { artistsPage }: { artistsPage: (p: unknown, c: unknown, props: Record<str
 
 type Op = { op: string; id?: number; type?: string; parent?: number; child?: number; props?: Record<string, unknown> };
 
-/** Stands in for app-host's `__idealos`: applies the commits the window sends,
+/** Stands in for app-host's `__moxon`: applies the commits the window sends,
  * so a node's props are what the compositor would have. */
 class FakeHost {
   nodes = new Map<number, { type: string; props: Record<string, unknown> }>();
@@ -71,7 +71,7 @@ const ARTISTS = artistsOf([album("Ash", "Alder"), album("Birch", "Bramble"), alb
 
 async function show(picked: string | null = null) {
   const host = new FakeHost();
-  (globalThis as { __idealos?: unknown }).__idealos = host;
+  (globalThis as { __moxon?: unknown }).__moxon = host;
   const [artists, setArtists] = signal<Shelf[]>(ARTISTS);
   const [name, setName] = signal<string | null>(picked);
   const opened: string[] = [];

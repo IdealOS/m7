@@ -2,11 +2,11 @@
 //
 //   node tools/pack-sdk.ts [OUT_DIR]      (make sdk-pack; target/sdk by default)
 //
-// It writes OUT_DIR/idealos-sdk-VERSION.tar.gz (VERSION from sdk/package.json),
-// one folder, idealos-sdk-VERSION/, laid out as the repository is so the CLI and
+// It writes OUT_DIR/moxonkit-VERSION.tar.gz (VERSION from sdk/package.json),
+// one folder, moxonkit-VERSION/, laid out as the repository is so the CLI and
 // build-app.ts find the SDK the same way in both:
 //
-//   idealos                   the CLI (a shell script running sdk/bin/idealos.ts)
+//   moxon                   the CLI (a shell script running sdk/bin/moxon.ts)
 //   README.md                 docs/sdk/README.md
 //   docs/                     the developer guide (docs/sdk/*.md), and api.md
 //   sdk/                      src/, bin/, templates/, widget-examples/, app-env.d.ts, tsconfig.json
@@ -21,7 +21,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rm
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { testTsconfig, tsconfig } from "../sdk/bin/idealos.ts";
+import { testTsconfig, tsconfig } from "../sdk/bin/moxon.ts";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -67,8 +67,8 @@ export function layout(dir: string, repo: string = REPO): void {
     delete pkg.devDependencies;
     writeFileSync(join(to, "package.json"), JSON.stringify(pkg, null, 2) + "\n");
   }
-  writeFileSync(join(dir, "idealos"), '#!/bin/sh\n# The SDK\'s command line; see docs/cli.md.\nexec node "$(dirname "$0")/sdk/bin/idealos.ts" "$@"\n');
-  chmodSync(join(dir, "idealos"), 0o755);
+  writeFileSync(join(dir, "moxon"), '#!/bin/sh\n# The SDK\'s command line; see docs/cli.md.\nexec node "$(dirname "$0")/sdk/bin/moxon.ts" "$@"\n');
+  chmodSync(join(dir, "moxon"), 0o755);
 }
 
 /** docs/sdk/README.md as the download's top README: links to sibling pages go into docs/. */
@@ -79,7 +79,7 @@ export function readmeFrom(text: string): string {
 /** Pack the SDK into `out`, giving the tarball's path. */
 export function pack(out: string, repo: string = REPO): string {
   const version = (JSON.parse(readFileSync(join(repo, "sdk", "package.json"), "utf8")) as { version: string }).version;
-  const name = `idealos-sdk-${version}`;
+  const name = `moxonkit-${version}`;
   const staging = join(out, name);
   rmSync(staging, { recursive: true, force: true });
   layout(staging, repo);

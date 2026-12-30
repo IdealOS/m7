@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Entry, ImportStatus, Source, UsbDrive } from "@idealos/sdk";
+import type { Entry, ImportStatus, Source, UsbDrive } from "moxonkit";
 import { following, offerText, scanCard, stateText, type Browse, type Card } from "../src/cards.ts";
 
 const folder = (name: string): Entry => ({ name, kind: "folder", size: 0 });

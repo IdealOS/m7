@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Doc } from "@idealos/sdk";
+import type { Doc } from "moxonkit";
 import { formatNamed, formatOf, isCode, nextAfter, shown, syntaxOf, titleOf } from "../src/library.ts";
 import { allTags, parseTags, retagged, tagsOf } from "../src/tags.ts";
 

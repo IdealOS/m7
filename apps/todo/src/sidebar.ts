@@ -3,7 +3,7 @@
 // dropped on a row move to it. Projects and areas are dragged to new places
 // in the tree (a project into another area, too), or moved with their menu.
 
-import { button, hstack, icon, label, memo, textField, virtualList, vstack, type TextControl, type UiNode } from "@idealos/sdk";
+import { button, hstack, icon, label, memo, textField, virtualList, vstack, type TextControl, type UiNode } from "moxonkit";
 import type { Store } from "./store.ts";
 import { counts, LISTS, progress, sameView, tree, treeMove, type TreeRow, type View } from "./todo.ts";
 

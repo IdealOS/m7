@@ -1,7 +1,7 @@
 // Copying shapes and pasting them. Other programs get SVG; here the shapes themselves
 // are kept, as SVG doesn't say all of what they are.
 
-import { importSvg, setClipboard, untrack, type PasteEvent } from "@idealos/sdk";
+import { importSvg, setClipboard, untrack, type PasteEvent } from "moxonkit";
 import { parsePath, pathBox } from "../../../sdk/src/svg.ts";
 import { look } from "./drawing.ts";
 import { copied, fitText, grouped, moved, newId, type Shape, TEXT_SIZE } from "./shapes.ts";

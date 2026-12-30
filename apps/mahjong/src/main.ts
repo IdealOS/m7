@@ -28,7 +28,7 @@ import {
   stored,
   toolbar,
   vstack,
-} from "@idealos/sdk";
+} from "moxonkit";
 
 import { available, tilesLeft, won } from "./board.ts";
 import { keyAction } from "./cursor.ts";

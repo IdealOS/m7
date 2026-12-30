@@ -2,7 +2,7 @@
 // like, and Play deals it. It opens on the layout being played, so Play alone
 // deals another of the same.
 
-import { button, countText, dialog, group, hstack, label, layers, rect, signal, virtualList, vstack, type UiNode } from "@idealos/sdk";
+import { button, countText, dialog, group, hstack, label, layers, rect, signal, virtualList, vstack, type UiNode } from "moxonkit";
 
 import { type Layout, LAYOUTS } from "./layouts.ts";
 

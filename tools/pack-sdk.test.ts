@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { names, parseArgs, pathFrom, sshArgs, testTsconfig, tsconfig } from "../sdk/bin/idealos.ts";
+import { names, parseArgs, pathFrom, sshArgs, testTsconfig, tsconfig } from "../sdk/bin/moxon.ts";
 import { EXAMPLES, layout, readmeFrom } from "./pack-sdk.ts";
 
 test("an app's names come from its folder unless given", () => {
@@ -25,7 +25,7 @@ test("tsconfig paths are relative within a top folder, absolute across", () => {
   assert.equal(pathFrom("/tmp/app", "/home/sdk/x.ts"), "/home/sdk/x.ts");
   const t = JSON.parse(tsconfig("/home/a/app", "/home/sdk"));
   assert.equal(t.extends, "../../sdk/tsconfig.json");
-  assert.deepEqual(t.compilerOptions.paths["@idealos/sdk"], ["../../sdk/src/index.ts"]);
+  assert.deepEqual(t.compilerOptions.paths["moxonkit"], ["../../sdk/src/index.ts"]);
   assert.deepEqual(JSON.parse(testTsconfig("/home/a/app/test", "/home/sdk")).include, [".", "../../../sdk/app-env.d.ts"]);
 });
 
@@ -40,10 +40,10 @@ test("the README's links go into docs/", () => {
 });
 
 test("the layout has the CLI, the SDK, the docs and the examples", () => {
-  const dir = join(mkdtempSync(join(tmpdir(), "pack-sdk-")), "idealos-sdk");
+  const dir = join(mkdtempSync(join(tmpdir(), "pack-sdk-")), "moxonkit");
   try {
     layout(dir);
-    for (const p of ["idealos", "README.md", "docs/getting-started.md", "docs/widgets.md", "docs/widgets/button.png", "sdk/widget-examples/button.ts", "docs/api.md", "sdk/src/index.ts", "sdk/bin/idealos.ts", "sdk/templates/list/package.json", "sdk/app-env.d.ts", "tools/build-app.ts"]) {
+    for (const p of ["moxon", "README.md", "docs/getting-started.md", "docs/widgets.md", "docs/widgets/button.png", "sdk/widget-examples/button.ts", "docs/api.md", "sdk/src/index.ts", "sdk/bin/moxon.ts", "sdk/templates/list/package.json", "sdk/app-env.d.ts", "tools/build-app.ts"]) {
       assert.ok(existsSync(join(dir, p)), p);
     }
     for (const name of Object.keys(EXAMPLES)) {
@@ -55,7 +55,7 @@ test("the layout has the CLI, the SDK, the docs and the examples", () => {
     assert.match(readFileSync(join(dir, "docs", "tutorial.md"), "utf8"), /\]\(api\.md|data\.md/);
     assert.doesNotMatch(readFileSync(join(dir, "docs", "ui.md"), "utf8"), /\]\(\.\.\/api\.md/);
     // The CLI runs from the layout.
-    assert.match(execFileSync(join(dir, "idealos"), ["help"], { encoding: "utf8" }), /usage: idealos/);
+    assert.match(execFileSync(join(dir, "moxon"), ["help"], { encoding: "utf8" }), /usage: moxon/);
   } finally {
     rmSync(dirname(dir), { recursive: true, force: true });
   }

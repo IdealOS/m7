@@ -1,9 +1,9 @@
 {
-  "name": "@idealos/app-settings",
+  "name": "@moxon/app-settings",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "idealos": {
+  "moxon": {
     "id": "org.idealos.settings",
     "name": "Settings",
     "category": "System",

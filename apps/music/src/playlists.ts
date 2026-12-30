@@ -6,7 +6,7 @@
 // rated, played and imported. A few smart playlists come built in, made from
 // the same rules but kept here rather than in the database.
 
-import type { Doc, Query } from "@idealos/sdk";
+import type { Doc, Query } from "moxonkit";
 import { fold, type Track } from "./library.ts";
 
 export const PLAYLIST = "Playlist";

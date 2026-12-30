@@ -1,6 +1,6 @@
 // The Printers section's wording, apart from the widgets so it can be tested.
 
-import type { PrinterDetails, PrinterInfo, PrintersResult, PrintJob } from "@idealos/sdk";
+import type { PrinterDetails, PrinterInfo, PrintersResult, PrintJob } from "moxonkit";
 import { countText } from "../../../sdk/src/count.ts";
 
 /** What a printer said when asked about itself, if it answered. */

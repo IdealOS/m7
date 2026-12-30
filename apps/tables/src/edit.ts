@@ -2,7 +2,7 @@
 // and the change it makes to the document. A cell edits a real document that
 // other apps and services use, so what they look after themselves is left to them.
 
-import type { Doc } from "@idealos/sdk";
+import type { Doc } from "moxonkit";
 import { kindOf, valueAt, type Field } from "./columns.ts";
 
 export type Data = Record<string, unknown>;

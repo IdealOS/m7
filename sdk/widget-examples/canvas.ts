@@ -1,5 +1,5 @@
 // canvas: A pannable, zoomable area with coordinates of its own, for drawings and slides.
-import { canvas, label, rect, signal } from "@idealos/sdk";
+import { canvas, label, rect, signal } from "moxonkit";
 
 export default () => {
   const [view, setView] = signal({ x: 0, y: 0, zoom: 1.5 });

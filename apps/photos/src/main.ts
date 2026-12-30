@@ -13,7 +13,7 @@
 // make its cover. Every change to an album has Undo, as a delete does.
 
 import style from "./style.css";
-import { button, effect, hstack, label, listControl, memo, menu, openWindow, select, signal, toggle, toolbar, untrack, vstack } from "@idealos/sdk";
+import { button, effect, hstack, label, listControl, memo, menu, openWindow, select, signal, toggle, toolbar, untrack, vstack } from "moxonkit";
 import { albumDialog, type AlbumDraft } from "./albumdialog.ts";
 import { addOptions, NEW_ALBUM } from "./albums.ts";
 import { cardBar } from "./cardbar.ts";

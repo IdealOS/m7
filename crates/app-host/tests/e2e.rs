@@ -14,14 +14,14 @@ use compositor::desktop::Desktop;
 use compositor::input::Input;
 use tokio::net::UnixListener;
 
-/// The app, written against app-host's raw `__idealos` API (the SDK, which wraps
+/// The app, written against app-host's raw `__moxon` API (the SDK, which wraps
 /// it, has its own tests): a label counting Notes and a button that adds one. It
 /// closes its window after two clicks, which ends it.
 const APP: &str = r#"
 let windowId;
 let clicks = 0;
-const commit = (ops) => __idealos.request("compositor", "commit", { window: windowId, ops });
-const cancel = __idealos.stream("compositor", "open_window", { title: "E2E", width: 300, height: 160 }, async (ev) => {
+const commit = (ops) => __moxon.request("compositor", "commit", { window: windowId, ops });
+const cancel = __moxon.stream("compositor", "open_window", { title: "E2E", width: 300, height: 160 }, async (ev) => {
   if (ev.kind === "opened") {
     windowId = ev.window;
     await commit([
@@ -35,8 +35,8 @@ const cancel = __idealos.stream("compositor", "open_window", { title: "E2E", wid
     ]);
   } else if (ev.kind === "event" && ev.node === 4) {
     clicks += 1;
-    await __idealos.request("db", "create", { type: "Note", data: { n: clicks } });
-    const { docs } = await __idealos.request("db", "query", { type: "Note" });
+    await __moxon.request("db", "create", { type: "Note", data: { n: clicks } });
+    const { docs } = await __moxon.request("db", "query", { type: "Note" });
     await commit([{ op: "set", id: 3, props: { text: `Notes: ${docs.length}` } }]);
   } else if (ev.kind === "close") {
     cancel();
@@ -125,14 +125,14 @@ async fn so_does_a_webassembly_apps() {
 
 /// An app that draws its own pixels: one colour, and another once it's been clicked.
 const PAINT: &str = r#"
-const mine = __idealos.surface("mine", (ev) => {
+const mine = __moxon.surface("mine", (ev) => {
   if (ev.kind === "size") mine.draw(2, 1, new Uint8Array([10, 20, 30, 255, 10, 20, 30, 255]));
   // Part of a bigger array: only that part is drawn.
   if (ev.kind === "input" && ev.event.pressed) mine.draw(1, 1, new Uint8Array([0, 40, 50, 60, 255, 0]).subarray(1, 5));
 }, (err) => err && console.error(err.message));
-const cancel = __idealos.stream("compositor", "open_window", { title: "Paint", width: 300, height: 160 }, (ev) => {
+const cancel = __moxon.stream("compositor", "open_window", { title: "Paint", width: 300, height: 160 }, (ev) => {
   if (ev.kind === "opened") {
-    __idealos.request("compositor", "commit", { window: ev.window, ops: [
+    __moxon.request("compositor", "commit", { window: ev.window, ops: [
       { op: "create", id: 2, type: "vstack", props: { grow: 1 } },
       { op: "create", id: 3, type: "surface", props: { id: "mine", grow: 1 } },
       { op: "insert", parent: 1, child: 2, index: 0 },

@@ -1,9 +1,9 @@
 {
-  "name": "@idealos/app-mail",
+  "name": "@moxon/app-mail",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "idealos": {
+  "moxon": {
     "id": "org.idealos.mail",
     "name": "Mail",
     "category": "Internet",

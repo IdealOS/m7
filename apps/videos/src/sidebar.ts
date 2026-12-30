@@ -2,7 +2,7 @@
 // libraries (with Continue watching and Next up first, when there's something in them), or a
 // row to sign in. Headings can't be chosen.
 
-import { hstack, icon, label, virtualList, type UiNode } from "@idealos/sdk";
+import { hstack, icon, label, virtualList, type UiNode } from "moxonkit";
 import { placeKey, type Place, type Row } from "./jellyfin.ts";
 
 export type { Place, Row };

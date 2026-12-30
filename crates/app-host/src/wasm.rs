@@ -49,6 +49,16 @@ mod app {
     });
 }
 
+/// The same `host` by its name before SDK 0.2, `idealos:app/host`: a component
+/// built then asks for it by that name.
+mod old {
+    wasmtime::component::bindgen!({
+        world: "old",
+        path: "wit/old",
+        imports: { default: trappable },
+    });
+}
+
 mod wasi {
     wasmtime::component::bindgen!({
         world: "wasi",
@@ -250,6 +260,7 @@ fn explain(e: &wasmtime::Error, limit: Duration) -> String {
 fn linker(component: &Component) -> wasmtime::Result<Linker<Guest>> {
     let mut linker = Linker::new(component.engine());
     app::App::add_to_linker::<_, HasSelf<_>>(&mut linker, |guest: &mut Guest| guest)?;
+    old::Old::add_to_linker::<_, HasSelf<_>>(&mut linker, |guest: &mut Guest| guest)?;
     wasi::Wasi::add_to_linker::<_, HasSelf<_>>(&mut linker, |guest: &mut Guest| guest)?;
     refuse_the_rest(&mut linker, component)?;
     Ok(linker)
@@ -371,73 +382,81 @@ impl Guest {
     }
 }
 
-impl app::idealos::app::host::Host for Guest {
-    fn log(&mut self, level: app::idealos::app::host::Level, message: String) -> Done {
-        use app::idealos::app::host::Level;
-        let level = match level {
-            Level::Debug => "debug",
-            Level::Info => "info",
-            Level::Warn => "warn",
-            Level::Error => "error",
-        };
-        Host::log(level, &message);
-        Ok(())
-    }
+/// `host` for an app, in the bindings at `$host`.
+macro_rules! host_for_guest {
+    ($($host:ident)::+) => {
+        impl $($host)::+::Host for Guest {
+            fn log(&mut self, level: $($host)::+::Level, message: String) -> Done {
+                use $($host)::+::Level;
+                let level = match level {
+                    Level::Debug => "debug",
+                    Level::Info => "info",
+                    Level::Warn => "warn",
+                    Level::Error => "error",
+                };
+                Host::log(level, &message);
+                Ok(())
+            }
 
-    fn set_timer(&mut self, id: u64, ms: f64) -> Done {
-        self.host()?.set_timer(id, ms);
-        Ok(())
-    }
+            fn set_timer(&mut self, id: u64, ms: f64) -> Done {
+                self.host()?.set_timer(id, ms);
+                Ok(())
+            }
 
-    fn clear_timer(&mut self, id: u64) -> Done {
-        self.host()?.clear_timer(id);
-        Ok(())
-    }
+            fn clear_timer(&mut self, id: u64) -> Done {
+                self.host()?.clear_timer(id);
+                Ok(())
+            }
 
-    fn request(&mut self, id: u64, to: String, method: String, params: String, timeout: Option<f64>) -> Done {
-        self.host()?.request(id, to, method, params, timeout);
-        Ok(())
-    }
+            fn request(&mut self, id: u64, to: String, method: String, params: String, timeout: Option<f64>) -> Done {
+                self.host()?.request(id, to, method, params, timeout);
+                Ok(())
+            }
 
-    fn stream(&mut self, id: u64, to: String, method: String, params: String) -> Done {
-        self.host()?.stream(id, to, method, params);
-        Ok(())
-    }
+            fn stream(&mut self, id: u64, to: String, method: String, params: String) -> Done {
+                self.host()?.stream(id, to, method, params);
+                Ok(())
+            }
 
-    fn surface(&mut self, id: u64, name: String) -> Done {
-        self.host()?.surface(id, name);
-        Ok(())
-    }
+            fn surface(&mut self, id: u64, name: String) -> Done {
+                self.host()?.surface(id, name);
+                Ok(())
+            }
 
-    fn draw(&mut self, id: u64, width: u32, height: u32, pixels: Vec<u8>) -> Done {
-        self.host()?.draw(id, width, height, pixels);
-        Ok(())
-    }
+            fn draw(&mut self, id: u64, width: u32, height: u32, pixels: Vec<u8>) -> Done {
+                self.host()?.draw(id, width, height, pixels);
+                Ok(())
+            }
 
-    fn cores(&mut self) -> wasmtime::Result<u32> {
-        Ok(self.outside()?.workers.most() as u32)
-    }
+            fn cores(&mut self) -> wasmtime::Result<u32> {
+                Ok(self.outside()?.workers.most() as u32)
+            }
 
-    fn job(&mut self, id: u64, input: Vec<u8>) -> Done {
-        let Outside { host, workers } = self.outside()?;
-        host.job(id, workers.run(input));
-        Ok(())
-    }
+            fn job(&mut self, id: u64, input: Vec<u8>) -> Done {
+                let Outside { host, workers } = self.outside()?;
+                host.job(id, workers.run(input));
+                Ok(())
+            }
 
-    fn output(&mut self, id: u64) -> wasmtime::Result<Vec<u8>> {
-        Ok(self.host()?.output(id).unwrap_or_default())
-    }
+            fn output(&mut self, id: u64) -> wasmtime::Result<Vec<u8>> {
+                Ok(self.host()?.output(id).unwrap_or_default())
+            }
 
-    fn cancel(&mut self, id: u64) -> Done {
-        self.host()?.cancel(id);
-        Ok(())
-    }
+            fn cancel(&mut self, id: u64) -> Done {
+                self.host()?.cancel(id);
+                Ok(())
+            }
 
-    fn exit(&mut self, code: i32) -> Done {
-        self.host()?.exit(code);
-        Ok(())
-    }
+            fn exit(&mut self, code: i32) -> Done {
+                self.host()?.exit(code);
+                Ok(())
+            }
+        }
+    };
 }
+
+host_for_guest!(app::moxon::app::host);
+host_for_guest!(old::idealos::app::host);
 
 /// A resource no app ever gets one of.
 pub enum Never {}

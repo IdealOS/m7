@@ -2,7 +2,7 @@
 // the list is searched, and the edit form's draft. Kept free of the UI so the
 // tests can run it in Node.
 
-import type { LoginSummary, PutLoginParams, SavedLogin, VaultStatus } from "@idealos/sdk";
+import type { LoginSummary, PutLoginParams, SavedLogin, VaultStatus } from "moxonkit";
 import { dayText, daysFrom, relativeDay } from "../../../sdk/src/date.ts";
 
 /** The service the vault is (passwordsd). */

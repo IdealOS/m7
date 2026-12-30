@@ -1,7 +1,7 @@
 // The Logs tab's state: the app followed, its records as session streams them
 // (session's `logs`), and the filter, search and selection over them.
 
-import { memo, signal, stream, untrack, type LogRecord, type LogsResult } from "@idealos/sdk";
+import { memo, signal, stream, untrack, type LogRecord, type LogsResult } from "moxonkit";
 import { append, kept, type Filter } from "./logs.ts";
 
 export interface LogStore {

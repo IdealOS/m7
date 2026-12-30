@@ -1,9 +1,9 @@
 {
-  "name": "@idealos/app-web-lite",
+  "name": "@moxon/app-web-lite",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "idealos": {
+  "moxon": {
     "id": "org.idealos.web-lite",
     "name": "Web Lite",
     "category": "Internet",

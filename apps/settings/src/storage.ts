@@ -2,7 +2,7 @@
 // tested: a row for each document type (its documents' data and the files they
 // use), and one for the files no document uses now.
 
-import type { Sort, UsageResult } from "@idealos/sdk";
+import type { Sort, UsageResult } from "moxonkit";
 
 /** One row of the table. `type` is null for files no document uses now. */
 export type UsageRow = { type: string | null; docs: number; data: number; files: number };

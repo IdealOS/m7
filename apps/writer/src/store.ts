@@ -1,7 +1,7 @@
 // The writing open, kept with its document: every edit is saved a moment after it's
 // made, and what another window or device changes comes in.
 
-import { db, effect, onCleanup, signal, untrack, type Doc } from "@idealos/sdk";
+import { db, effect, onCleanup, signal, untrack, type Doc } from "moxonkit";
 import { edited, type History, joined, redo, selected, start, type Step, undo, type Writing } from "./history.ts";
 import { type Fields, MAX_DATA, opening, patchFor, readWriting, WRITING } from "./model.ts";
 import { boxesIn, placedPatch, readPlaced, readSheets } from "./placed.ts";

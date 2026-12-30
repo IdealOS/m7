@@ -5,7 +5,7 @@
 // the repository, as they are now. Everywhere else the compositor reads those
 // the app was installed with (`inspect_source`).
 
-import type { InspectNode, InspectSourceResult, SourceFilesResult } from "@idealos/sdk";
+import type { InspectNode, InspectSourceResult, SourceFilesResult } from "moxonkit";
 import { chainOf, madeAt } from "../../../tools/source-calls.ts";
 
 /** Where the chosen node was made, as the SDK and the tree say it. */

@@ -30,7 +30,7 @@ import {
   vstack,
   type Doc,
   type RequestError,
-} from "@idealos/sdk";
+} from "moxonkit";
 import {
   BLIPS,
   DEFAULT_DESIGN,

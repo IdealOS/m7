@@ -51,7 +51,7 @@ import {
   type TextControl,
   type TypesResult,
   type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { columnWidths, EXAMPLES, cellText as sqlCell, rowDoc, runFailure, summary, writeFailure, type Asking, type SqlResult } from "./ask.ts";
 import { MAX_PICTURES, pictures } from "./pictures.ts";
 import { commonFields, commonValues, listFields, matching, schemaFields, type TypeFields } from "./suggest.ts";

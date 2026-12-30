@@ -4,7 +4,7 @@
 // The compositor draws the enlarged picture (the `magnifier` node); this app never
 // sees the screen's pixels. What's right under the middle is in the middle.
 
-import { button, hstack, label, magnifier, openWindow, signal, vstack, windowsKept } from "@idealos/sdk";
+import { button, hstack, label, magnifier, openWindow, signal, vstack, windowsKept } from "moxonkit";
 import { keptZoom, step } from "./zoom.ts";
 
 const kept = await windowsKept();

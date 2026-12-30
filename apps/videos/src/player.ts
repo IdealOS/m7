@@ -9,7 +9,7 @@
 // every ten seconds, on each pause and play, and when it closes, so the server
 // and its other players know where to carry on.
 
-import { batch, request, signal, video } from "@idealos/sdk";
+import { batch, request, signal, video } from "moxonkit";
 import type { Served } from "./facts.ts";
 import { SERVICE, type Track, type Tracks } from "./jellyfin.ts";
 import { frameAt, seeker } from "./videos.ts";

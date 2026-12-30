@@ -18,7 +18,7 @@ type Stream = {
 
 function fresh(): Stream[] {
   const streams: Stream[] = [];
-  (globalThis as { __idealos?: unknown }).__idealos = {
+  (globalThis as { __moxon?: unknown }).__moxon = {
     stream(to: string, method: string, params: unknown, part: (p: unknown) => void, end: Stream["end"]) {
       const s: Stream = { to, method, params, part, end, cancelled: false };
       streams.push(s);

@@ -22,7 +22,7 @@ import {
   type Sample,
   type Weather,
   type WidgetKind,
-} from "@idealos/sdk";
+} from "moxonkit";
 import {
   dayOf,
   degrees,

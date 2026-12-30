@@ -7,15 +7,15 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { test } from "node:test";
 
-import type { UiNode } from "@idealos/sdk";
+import type { UiNode } from "moxonkit";
 import type { Album } from "../src/library.ts";
 
-// The app's bundler resolves `@idealos/sdk` to the SDK's source; so does this.
+// The app's bundler resolves `moxonkit` to the SDK's source; so does this.
 const sdkUrl = new URL("../../../sdk/src/index.ts", import.meta.url).href;
 registerHooks({
-  resolve: (specifier, context, next) => next(specifier === "@idealos/sdk" ? sdkUrl : specifier, context),
+  resolve: (specifier, context, next) => next(specifier === "moxonkit" ? sdkUrl : specifier, context),
 });
-const { openWindow, signal } = await import("@idealos/sdk");
+const { openWindow, signal } = await import("moxonkit");
 // Loaded by URL so the tests' type check (with Node's types) leaves out the
 // views, which are typed for the app's runtime (its timers, say).
 const views: { albumGrid: (p: unknown, c: unknown, albums: () => Album[], cols: () => number, open: (a: Album) => void) => UiNode } = await import(
@@ -25,7 +25,7 @@ const { albumGrid } = views;
 
 type Op = { op: string; id?: number; type?: string; parent?: number; child?: number; props?: Record<string, unknown> };
 
-/** Stands in for app-host's `__idealos`, keeping the commits the window sends. */
+/** Stands in for app-host's `__moxon`, keeping the commits the window sends. */
 class FakeHost {
   commits: Op[][] = [];
   streams: { part: (p: unknown) => void }[] = [];
@@ -55,7 +55,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 
 test("the album grid keeps its list and its rows when the columns change", async () => {
   const host = new FakeHost();
-  (globalThis as { __idealos?: unknown }).__idealos = host;
+  (globalThis as { __moxon?: unknown }).__moxon = host;
   const albums = Array.from({ length: 10 }, (_, i) => ({ key: `k${i}`, title: `Album ${i}`, artist: "Someone", tracks: [] }));
   const [cols, setCols] = signal(4);
   const opened = openWindow({ title: "Music" }, () => albumGrid({}, {}, () => albums, cols, () => {}));
@@ -100,7 +100,7 @@ test("the album grid keeps its list and its rows when the columns change", async
 
 test("the album grid keeps the album first in view on top when the columns change", async () => {
   const host = new FakeHost();
-  (globalThis as { __idealos?: unknown }).__idealos = host;
+  (globalThis as { __moxon?: unknown }).__moxon = host;
   const albums = Array.from({ length: 40 }, (_, i) => ({ key: `k${i}`, title: `Album ${i}`, artist: "Someone", tracks: [] }));
   const [cols, setCols] = signal(4);
   const opened = openWindow({ title: "Music" }, () => albumGrid({}, {}, () => albums, cols, () => {}));
@@ -128,7 +128,7 @@ test("the album grid keeps the album first in view on top when the columns chang
 
 test("clicking an album's cover opens it, picture or not, as its title does", async () => {
   const host = new FakeHost();
-  (globalThis as { __idealos?: unknown }).__idealos = host;
+  (globalThis as { __moxon?: unknown }).__moxon = host;
   const albums = [
     { key: "with", title: "With", artist: "Someone", artwork: "abc", tracks: [] },
     { key: "without", title: "Without", artist: "Someone", tracks: [] },
@@ -156,7 +156,7 @@ test("clicking an album's cover opens it, picture or not, as its title does", as
 
 test("an album's title and artist take one line each, however long, so tiles are the same height", async () => {
   const host = new FakeHost();
-  (globalThis as { __idealos?: unknown }).__idealos = host;
+  (globalThis as { __moxon?: unknown }).__moxon = host;
   const artist = "Pyotr Ilyich Tchaikovsky; Berliner Philharmoniker, Sir Simon Rattle";
   const albums = [{ key: "n", title: "The Nutcracker, Op. 71 (Complete Ballet in Two Acts)", artist, tracks: [] }];
   const window = openWindow({ title: "Music" }, () => albumGrid({}, {}, () => albums, () => 1, () => {}));

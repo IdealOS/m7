@@ -1,7 +1,7 @@
 // What {{NAME}} does with its documents, apart from the database and the
 // window, so it can be tested with node --test (see test/items.test.ts).
 
-import type { Doc } from "@idealos/sdk";
+import type { Doc } from "moxonkit";
 
 /** The document type {{NAME}} keeps its items in. Types are shared by every
  * app on the device, so it's named after the app. */

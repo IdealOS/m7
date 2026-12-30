@@ -19,7 +19,7 @@ import {
   type ChatStatus,
   type Doc,
   type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { accountLine, canAdd, EMPTY_SIGN_IN, fieldsFor, kindName, KINDS, listed, signInFailed, signInParams, unverified, type SignInForm, USUAL_SERVER } from "./chat-text.ts";
 import { verifyDialog } from "./chat-verify.ts";
 import { messagesPart } from "./computers-part.ts";

@@ -3,7 +3,7 @@
 // where and who's asking, and Accept, Maybe and Decline, which answer through
 // the synced Event so Google tells the organizer (see invite.ts).
 
-import { buttonGroup, db, each, hstack, icon, label, memo, onCleanup, signal, vstack, type UiNode } from "@idealos/sdk";
+import { buttonGroup, db, each, hstack, icon, label, memo, onCleanup, signal, vstack, type UiNode } from "moxonkit";
 import {
   answerable,
   answerableUnsynced,

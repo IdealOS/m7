@@ -7,15 +7,15 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { test } from "node:test";
 
-import type { ListControl, UiNode } from "@idealos/sdk";
+import type { ListControl, UiNode } from "moxonkit";
 import type { Photo } from "../src/photos.ts";
 
-// The app's bundler resolves `@idealos/sdk` to the SDK's source; so does this.
+// The app's bundler resolves `moxonkit` to the SDK's source; so does this.
 const sdkUrl = new URL("../../../sdk/src/index.ts", import.meta.url).href;
 registerHooks({
-  resolve: (specifier, context, next) => next(specifier === "@idealos/sdk" ? sdkUrl : specifier, context),
+  resolve: (specifier, context, next) => next(specifier === "moxonkit" ? sdkUrl : specifier, context),
 });
-const { listControl, openWindow, signal } = await import("@idealos/sdk");
+const { listControl, openWindow, signal } = await import("moxonkit");
 /** What of the library the grid uses. */
 type Lib = {
   photos: () => Photo[];
@@ -43,7 +43,7 @@ const grid: {
 
 type Op = { op: string; id?: number; type?: string; parent?: number; child?: number; props?: Record<string, unknown> };
 
-/** Stands in for app-host's `__idealos`, keeping the commits the window sends. */
+/** Stands in for app-host's `__moxon`, keeping the commits the window sends. */
 class FakeHost {
   commits: Op[][] = [];
   streams: { part: (p: unknown) => void }[] = [];
@@ -62,7 +62,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 
 test("the photo grid keeps its list and makes the rows it scrolls back to when the columns change", async () => {
   const host = new FakeHost();
-  (globalThis as { __idealos?: unknown }).__idealos = host;
+  (globalThis as { __moxon?: unknown }).__moxon = host;
   // A hundred photos with no date: one section, so a row holds `cols` of them.
   const photos: Photo[] = Array.from({ length: 100 }, (_, i) => ({ id: `p${i}`, blob: `b${i}` }));
   const lib = libOf(photos);
@@ -118,7 +118,7 @@ test("an album is a grid in its own order, with no months", () => {
 
 test("a turned photo's tile is turned", async () => {
   const host = new FakeHost();
-  (globalThis as { __idealos?: unknown }).__idealos = host;
+  (globalThis as { __moxon?: unknown }).__moxon = host;
   const photos: Photo[] = [
     { id: "p0", blob: "b0", turn: 1 },
     { id: "p1", blob: "b1" },

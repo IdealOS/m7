@@ -2,7 +2,7 @@
 // that rename a bookmark and clear the history. Clicking a bookmark or a visit
 // opens it; a secondary click offers what else can be done with it.
 
-import { button, buttonGroup, dialog, each, effect, hstack, label, scroll, signal, textField, vstack, type TextControl, type UiNode } from "@idealos/sdk";
+import { button, buttonGroup, dialog, each, effect, hstack, label, scroll, signal, textField, vstack, type TextControl, type UiNode } from "moxonkit";
 import { renamedTo, type Bookmark } from "./bookmarks.ts";
 import { type HistoryRow, type Visit } from "./history.ts";
 import { type Asked, askText } from "./passwords.ts";

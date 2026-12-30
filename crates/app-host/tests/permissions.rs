@@ -52,7 +52,7 @@ impl Stack {
         Stack { dir, bus, allow, prompts }
     }
 
-    /// Run `source` as app `id` and return what it passed to `__idealos.exit`.
+    /// Run `source` as app `id` and return what it passed to `__moxon.exit`.
     async fn run(&self, id: &str, source: &str) -> i32 {
         self.run_program(id, Program::Bundle { name: "test.js".into(), source: source.into() }).await
     }
@@ -87,9 +87,9 @@ impl Drop for Stack {
 /// JS that tries to create a Note: exits 0 if it could, 1 if refused with
 /// permission_denied, 2 otherwise.
 const CREATE: &str = r#"
-__idealos.request("db", "create", {type: "Note", data: {title: "x"}}).then(
-  () => __idealos.exit(0),
-  (e) => __idealos.exit(e.code === "permission_denied" ? 1 : 2));
+__moxon.request("db", "create", {type: "Note", data: {title: "x"}}).then(
+  () => __moxon.exit(0),
+  (e) => __moxon.exit(e.code === "permission_denied" ? 1 : 2));
 "#;
 
 #[tokio::test]
@@ -99,8 +99,8 @@ async fn an_app_without_grants_is_refused_and_a_prompt_grants_access() {
 
     // The user turns it down, then allows it.
     let ask = r#"
-      __idealos.request("perm", "request", {rules: [{type: "Note", access: ["create"]}], reason: "to save notes"}, {timeoutMs: 600000})
-        .then((r) => __idealos.exit(r.granted ? 0 : 1), () => __idealos.exit(2));
+      __moxon.request("perm", "request", {rules: [{type: "Note", access: ["create"]}], reason: "to save notes"}, {timeoutMs: 600000})
+        .then((r) => __moxon.exit(r.granted ? 0 : 1), () => __moxon.exit(2));
     "#;
     *s.allow.lock().unwrap() = false;
     assert_eq!(s.run("org.example.notes", ask).await, 1);
@@ -127,7 +127,7 @@ async fn revoking_database_access_takes_effect_immediately() {
     .unwrap();
     tool.request("db", "create", json!({"type": "Note", "data": {"title": "theirs"}})).await.unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;
-    let count = r#"__idealos.request("db", "query", {type: "Note"}).then((r) => __idealos.exit(r.docs.length), () => __idealos.exit(99));"#;
+    let count = r#"__moxon.request("db", "query", {type: "Note"}).then((r) => __moxon.exit(r.docs.length), () => __moxon.exit(99));"#;
     assert_eq!(s.run("org.example.notes", count).await, 1);
     assert_eq!(s.run("org.example.notes", CREATE).await, 0);
     assert_eq!(s.run("org.example.notes", count).await, 2);
@@ -149,7 +149,7 @@ async fn service_grants_open_other_services_to_an_app() {
             let _ = svc.respond(id, Ok(json!("sunny"))).await;
         }
     });
-    let ask = r#"__idealos.request("weather", "now", null).then(() => __idealos.exit(0), (e) => __idealos.exit(e.code === "permission_denied" ? 1 : 2));"#;
+    let ask = r#"__moxon.request("weather", "now", null).then(() => __moxon.exit(0), (e) => __moxon.exit(e.code === "permission_denied" ? 1 : 2));"#;
     assert_eq!(s.run("org.example.app", ask).await, 1);
     s.tool()
         .await
@@ -169,7 +169,7 @@ async fn an_installed_apps_assets_are_blobs_it_and_only_it_may_read() {
     let s = Stack::start("assets").await;
     let app_dir = s.dir.join("cards");
     std::fs::create_dir_all(app_dir.join("assets")).unwrap();
-    std::fs::write(app_dir.join("app.js"), "__idealos.exit(0);").unwrap();
+    std::fs::write(app_dir.join("app.js"), "__moxon.exit(0);").unwrap();
     std::fs::write(app_dir.join("assets").join("back.png"), b"a card's back").unwrap();
     std::fs::write(app_dir.join("assets").join("AS.png"), b"the ace of spades").unwrap();
     let manifest = app_host::install::Manifest {
@@ -195,9 +195,9 @@ async fn an_installed_apps_assets_are_blobs_it_and_only_it_may_read() {
     // The app (as app-host runs it) may read its own assets' blobs; another may not.
     let info = |hash: &str| {
         format!(
-            r#"__idealos.request("db", "blob_info", {{hash: "{hash}"}}).then(
-              () => __idealos.exit(0),
-              (e) => __idealos.exit(e.code === "permission_denied" ? 1 : 2));"#
+            r#"__moxon.request("db", "blob_info", {{hash: "{hash}"}}).then(
+              () => __moxon.exit(0),
+              (e) => __moxon.exit(e.code === "permission_denied" ? 1 : 2));"#
         )
     };
     assert_eq!(s.run("org.example.cards", &info(&back)).await, 0);
@@ -244,7 +244,7 @@ async fn uninstalling_an_app_leaves_things_as_they_were_before_it_was_installed(
     };
     let other_dir = s.dir.join("other");
     std::fs::create_dir_all(&other_dir).unwrap();
-    std::fs::write(other_dir.join("app.js"), "__idealos.exit(0); // other").unwrap();
+    std::fs::write(other_dir.join("app.js"), "__moxon.exit(0); // other").unwrap();
     install::install(&tool, &other, &other_dir.join("app.js")).await.unwrap();
     install::grant(&tool, &other).await.unwrap();
     // An app that came with the system stays: the next start would bring it back.
@@ -261,7 +261,7 @@ async fn uninstalling_an_app_leaves_things_as_they_were_before_it_was_installed(
     // Install an app with code, an asset, grants, and an edit to its style sheet.
     let app_dir = s.dir.join("cards");
     std::fs::create_dir_all(app_dir.join("assets")).unwrap();
-    std::fs::write(app_dir.join("app.js"), "__idealos.exit(0); // cards").unwrap();
+    std::fs::write(app_dir.join("app.js"), "__moxon.exit(0); // cards").unwrap();
     std::fs::write(app_dir.join("assets").join("back.png"), b"a card's back").unwrap();
     let cards = install::Manifest {
         id: "org.example.cards".into(),
@@ -316,10 +316,10 @@ async fn uninstalling_an_app_leaves_things_as_they_were_before_it_was_installed(
 async fn an_app_stores_a_blob() {
     let stack = Stack::start("store-blob").await;
     let source = r#"
-        const hash = await __idealos.storeBlob("aGVsbG8=");
-        const bad = await __idealos.storeBlob("not base64!").catch((e) => e.code);
+        const hash = await __moxon.storeBlob("aGVsbG8=");
+        const bad = await __moxon.storeBlob("not base64!").catch((e) => e.code);
         const hello = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
-        __idealos.exit(hash === hello && bad === "bad_request" ? 0 : 1);
+        __moxon.exit(hash === hello && bad === "bad_request" ? 0 : 1);
     "#;
     assert_eq!(stack.run("org.example.draw", source).await, 0);
     let hash = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";

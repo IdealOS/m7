@@ -7,7 +7,7 @@ filtering, parsing, the rules of a game. Those are plain functions of plain
 data, and `node --test` tests them quickly, with no desktop running.
 
 ```
-src/books.ts          the logic: imports types from @idealos/sdk, nothing else that needs app-host
+src/books.ts          the logic: imports types from moxonkit, nothing else that needs app-host
 src/main.ts           the window: imports books.ts
 test/books.test.ts    tests books.ts
 test/tsconfig.json    adds Node's types for the tests
@@ -26,26 +26,26 @@ test("shows the books to read", () => {
 });
 ```
 
-`idealos check` type-checks the app and its tests and then runs every
-`test/*.test.ts`. Tests may import from `@idealos/sdk` freely: types,
+`moxon check` type-checks the app and its tests and then runs every
+`test/*.test.ts`. Tests may import from `moxonkit` freely: types,
 signals (`signal`, `memo`, `effect` work in Node), and pure helpers such as
 `progressText`, `nextSort` and the date functions. What they can't do is call
 the bus: a function that calls `db`, `request` or `openWindow` throws
-"@idealos/sdk runs inside app-host" in Node.
+"moxonkit runs inside app-host" in Node.
 
 The `list` template and the Tasks example (`examples/tasks`) are laid out this
 way; Tasks tests its logic the same way.
 
 ## Testing code that uses the bus
 
-The SDK reaches app-host through one global, `__idealos`, with `request`,
+The SDK reaches app-host through one global, `__moxon`, with `request`,
 `stream` and `exit`. A test can put a stand-in there to answer as a service
 would:
 
 ```ts
-import { db } from "@idealos/sdk";
+import { db } from "moxonkit";
 
-(globalThis as { __idealos?: unknown }).__idealos = {
+(globalThis as { __moxon?: unknown }).__moxon = {
   request: async (to: string, method: string, params: any) => {
     if (to === "db" && method === "query") return { docs: [] };
     throw Object.assign(new Error("unexpected"), { code: "bad_request" });

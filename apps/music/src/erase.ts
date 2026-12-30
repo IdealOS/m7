@@ -2,7 +2,7 @@
 // "Delete from library" can be undone, so their files stay on the disk; this
 // can't, and they go.
 
-import { button, db, dialog, each, hstack, label, signal, untrack, vstack, type UiNode } from "@idealos/sdk";
+import { button, db, dialog, each, hstack, label, signal, untrack, vstack, type UiNode } from "moxonkit";
 import type { Collection, Erasing } from "./collection.ts";
 import { eraseText } from "./library.ts";
 

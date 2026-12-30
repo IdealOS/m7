@@ -1,9 +1,9 @@
 {
-  "name": "@idealos/app-passwords",
+  "name": "@moxon/app-passwords",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "idealos": {
+  "moxon": {
     "id": "org.idealos.passwords",
     "name": "Passwords",
     "category": "Utilities",

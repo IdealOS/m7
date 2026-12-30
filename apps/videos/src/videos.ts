@@ -3,7 +3,7 @@
 // player does, and seeks that don't pile up. Kept apart so it can be tested on
 // its own.
 
-import type { Doc } from "@idealos/sdk";
+import type { Doc } from "moxonkit";
 import { countText } from "../../../sdk/src/count.ts";
 
 /** One `Video` document, as the app reads it. */

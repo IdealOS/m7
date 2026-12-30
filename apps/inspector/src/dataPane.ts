@@ -17,7 +17,7 @@ import {
   virtualList,
   vstack,
   type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { clock } from "./logs.ts";
 import { copyText, docFields, fieldsOf, hasFields, MAX_DOCS, summary, typeName, valueText, type Field } from "./data.ts";
 import type { DataStore } from "./dataStore.ts";

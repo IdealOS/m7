@@ -8,7 +8,7 @@
 //! devd takes nothing from the requester but a window id (and a node id, or the
 //! name of a file it listed itself). The app's folder comes
 //! from the window's owner, matched against each `apps/*/package.json`'s
-//! `idealos.id`, so a request can't point ui-save at any other folder.
+//! `moxon.id`, so a request can't point ui-save at any other folder.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -257,14 +257,14 @@ pub fn parse_source(app: &str, out: &str) -> Result<SourceReadResult, BusError> 
 }
 
 /// The folder, from the repository (`apps/notes`), of the app whose
-/// `package.json` gives `idealos.id` = `id`.
+/// `package.json` gives `moxon.id` = `id`.
 pub fn app_dir(repo: &Path, id: &str) -> Option<String> {
     #[derive(Deserialize)]
     struct Package {
-        idealos: Option<Idealos>,
+        moxon: Option<App>,
     }
     #[derive(Deserialize)]
-    struct Idealos {
+    struct App {
         id: Option<String>,
     }
     let mut names: Vec<String> = std::fs::read_dir(repo.join("apps"))
@@ -275,7 +275,7 @@ pub fn app_dir(repo: &Path, id: &str) -> Option<String> {
     names.into_iter().find_map(|name| {
         let text = std::fs::read_to_string(repo.join("apps").join(&name).join("package.json")).ok()?;
         let package: Package = serde_json::from_str(&text).ok()?;
-        (package.idealos?.id.as_deref() == Some(id)).then(|| format!("apps/{name}"))
+        (package.moxon?.id.as_deref() == Some(id)).then(|| format!("apps/{name}"))
     })
 }
 
@@ -370,7 +370,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("devd-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         for (folder, package) in [
-            ("notes", r#"{"idealos": {"id": "org.idealos.notes"}}"#),
+            ("notes", r#"{"moxon": {"id": "org.idealos.notes"}}"#),
             ("broken", "not json"),
             ("plain", r#"{"name": "no idealos here"}"#),
         ] {

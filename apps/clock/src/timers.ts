@@ -1,7 +1,7 @@
 // The Timers tab: start one from a preset or a typed length, and each running,
 // paused or finished timer with what's left.
 
-import { button, each, hstack, label, progress, scroll, signal, textField, vstack, type UiNode } from "@idealos/sdk";
+import { button, each, hstack, label, progress, scroll, signal, textField, vstack, type UiNode } from "moxonkit";
 import { parseDuration, type Timer, timeLeft, timerText } from "./clock.ts";
 import type { Store } from "./store.ts";
 

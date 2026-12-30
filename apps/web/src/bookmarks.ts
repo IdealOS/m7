@@ -2,7 +2,7 @@
 // rules for them apart from the database and the window so they can be tested
 // on their own. main.ts reads and writes them; sidebar.ts shows them.
 
-import type { Doc } from "@idealos/sdk";
+import type { Doc } from "moxonkit";
 
 export const BOOKMARK = "Bookmark";
 

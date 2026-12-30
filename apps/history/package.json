@@ -1,9 +1,9 @@
 {
-  "name": "@idealos/app-history",
+  "name": "@moxon/app-history",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "idealos": {
+  "moxon": {
     "id": "org.idealos.history",
     "name": "History",
     "category": "Utilities",

@@ -2,7 +2,7 @@
 // what a document is called, its format and tags, and which documents a search
 // and the filters leave showing.
 
-import type { Doc, Syntax } from "@idealos/sdk";
+import type { Doc, Syntax } from "moxonkit";
 import { tagsOf } from "./tags.ts";
 
 export const TYPE = "TextDocument";

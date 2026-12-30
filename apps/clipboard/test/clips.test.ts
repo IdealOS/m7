@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Doc } from "@idealos/sdk";
+import type { Doc } from "moxonkit";
 import { appName, appNames, clipboardOf, clipOf, history, isCurrent, matching, pictureText, sizeText, subtitle, title } from "../src/clips.ts";
 
 const doc = (id: string, created: number, data: Record<string, unknown>): Doc => ({ id, type: "Clip", created, updated: created, data });

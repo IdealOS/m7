@@ -5,7 +5,7 @@
 // to one of them. A photo deleted from the library stays linked, and is just
 // not shown, so Undo of the delete brings it back in its place.
 
-import type { Doc } from "@idealos/sdk";
+import type { Doc } from "moxonkit";
 import type { Photo } from "./photos.ts";
 
 export const ALBUM = "Album";

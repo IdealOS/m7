@@ -13,8 +13,8 @@
 //
 // An app runs as it does in app-host, from its TypeScript: this server strips
 // the types from each file as the browser asks for it (as app-host does as QuickJS
-// imports it), and an import map points `@idealos/sdk` at sdk/src/index.ts. The
-// page (page/main.ts) gives the SDK the `__idealos` bus it expects; behind it,
+// imports it), and an import map points `moxonkit` at sdk/src/index.ts. The
+// page (page/main.ts) gives the SDK the `__moxon` bus it expects; behind it,
 // page/compositor.ts draws the app's scene ops as HTML elements, styled by the
 // system's sheet and the app's own, and page/services.ts answers for the
 // database (in memory, seeded from the app's screenshot.json) and the other
