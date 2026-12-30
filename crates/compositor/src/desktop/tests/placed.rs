@@ -398,3 +398,101 @@ fn a_boxs_words_are_in_the_pdf_without_whats_selected() {
     let front = sheets[0].layers.last().unwrap();
     assert!(front.quads.iter().all(|q| q.rect.w > 40.0 || q.rect.h > 40.0), "a selection or a caret");
 }
+
+#[test]
+fn text_makes_room_for_a_thing_and_dropped_it_stays_where_it_was_let_go() {
+    let mut p = page();
+    let avoid = |on: Value, y: f64| json!([{"object": "front", "on": on, "y": y, "h": 30}]);
+    let set = |p: &mut Page, tx: u64, ops: Value| {
+        commit(&mut p.d, tx, p.w, ops);
+        p.d.relayout();
+    };
+    let third = |p: &Page| {
+        let flow = p.d.layout.flow(p.area).unwrap();
+        flow.anchor(&json!({"page": 0}));
+        let at = p.d.prop(p.area, "_document").unwrap()["texts"].as_array().unwrap().last().unwrap()["top"]
+            .as_f64();
+        at.unwrap()
+    };
+    let was = third(&p);
+    set(
+        &mut p,
+        3001,
+        json!([{"op": "set", "id": AREA, "props": {"avoid": avoid(json!({"para": "p1"}), 10.0)}}]),
+    );
+    assert!(third(&p) > was + 20.0, "{} from {was}", third(&p));
+    // Pulled down below the text, it's by the last paragraph, which closes up under it.
+    let from = p.middle(FRONT);
+    let out = pull(&mut p.d, from, (0.0, 90.0));
+    let let_go = p.rect(FRONT).y;
+    let end = heard(&out, "edit").last().unwrap()["changes"][0].clone();
+    let on = &end["on"];
+    assert_eq!(on["para"], 2);
+    let y = end["y"].as_f64().unwrap() - on["para_y"].as_f64().unwrap();
+    let paras =
+        json!({"rev": 0, "at": 2, "remove": 1, "insert": [{"name": "p2", "runs": [{"text": "Third"}]}]});
+    p.d.change_document(p.area, &paras);
+    let pin = json!({"para": "p2"});
+    set(
+        &mut p,
+        3002,
+        json!([
+            {"op": "set", "id": AREA, "props": {"avoid": avoid(pin.clone(), y)}},
+            {"op": "set", "id": FRONT_PIN, "props": {"anchor": pin}},
+            {"op": "set", "id": FRONT, "props": {"y": y}},
+        ]),
+    );
+    let now = p.rect(FRONT).y;
+    assert!((now - let_go).abs() < 0.1, "{now} from {let_go}");
+}
+
+#[test]
+fn pages_with_no_text_take_no_typing_and_say_which_is_looked_at() {
+    let mut p = page();
+    let bare = json!({"w": 360, "h": 400, "margins": [40, 40, 40, 40], "least": 3, "bare": true});
+    commit(&mut p.d, 3001, p.w, json!([{"op": "set", "id": AREA, "props": {"pages": bare}}]));
+    p.d.relayout();
+    let r = p.rect(BACK);
+    click(&mut p.d, (r.x + 200.0, r.y + 200.0));
+    assert_eq!(p.d.focus, Some(p.area));
+    assert!(heard(&typed(&mut p, "x"), "edit").is_empty());
+    let out = p.d.input(Input::Scroll { dx: 0.0, dy: 450.0 }).1;
+    p.d.relayout();
+    // 150 down the view, 450 scrolled: 600, less the gaps above two pages and the first.
+    assert_eq!(heard(&out, "pages").last(), Some(&json!({"page": 2, "pages": 3, "y": 160})));
+}
+
+/// A new box is typed in as soon as it's there, before its page has been worked out.
+#[test]
+fn typing_in_a_new_box_in_view_doesnt_scroll() {
+    let mut p = page();
+    let bare = json!({"w": 360, "h": 400, "margins": [40, 40, 40, 40], "least": 3, "bare": true});
+    commit(&mut p.d, 3001, p.w, json!([{"op": "set", "id": AREA, "props": {"pages": bare}}]));
+    p.d.relayout();
+    let r = p.rect(BACK);
+    click(&mut p.d, (r.x + 200.0, r.y + 200.0));
+    p.d.input(Input::Scroll { dx: 0.0, dy: 450.0 });
+    p.d.relayout();
+    let scroll = |p: &Page| p.d.prop(p.area, "_scroll").and_then(Value::as_f64);
+    let was = scroll(&p);
+    assert!(was > Some(400.0), "{was:?}");
+    commit(
+        &mut p.d,
+        3002,
+        p.w,
+        json!([
+            {"op": "create", "id": BOX_PIN, "type": "group", "props": {"anchor": {"page": 1}}},
+            {"op": "create", "id": BOX, "type": "group", "props":
+                {"object": "box", "x": 100, "y": 120, "w": 120, "h": 40}},
+            {"op": "create", "id": WORDS, "type": "text_area", "props":
+                {"x": 0, "y": 0, "w": 120, "h": 40, "size": 16, "fits": true, "rich": {"rev": 0, "insert": [{"runs": []}]}}},
+            {"op": "insert", "parent": OVER, "child": BOX_PIN, "index": 1},
+            {"op": "insert", "parent": BOX_PIN, "child": BOX, "index": 0},
+            {"op": "insert", "parent": BOX, "child": WORDS, "index": 0},
+            {"op": "set", "id": WORDS, "props": {"focus": true}},
+        ]),
+    );
+    p.d.relayout();
+    assert_eq!(p.d.focus, Some(p.node(WORDS)));
+    assert_eq!(scroll(&p), was);
+}
