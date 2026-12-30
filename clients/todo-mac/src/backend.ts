@@ -242,6 +242,9 @@ export interface Backend {
   remove(id: string): Promise<void>;
   status(): Promise<SyncStatus>;
   join(p: JoinParams): Promise<SyncStatus>;
+  /** Leave the vault, deleting everything here. Fails if changes here can't be sent first, or the
+   * server can't be told, unless `anyway`. The window starts afresh. */
+  leave(anyway: boolean): Promise<void>;
   syncNow(): Promise<void>;
   /** The library's documents of `kind`, a page at a time; `within` an album or playlist, only what's in it. */
   library(kind: Kind, within?: string, next?: Next): Promise<Page>;
@@ -312,6 +315,10 @@ export async function tauriBackend(): Promise<Backend> {
     },
     status: () => invoke<SyncStatus>("status"),
     join: (p) => invoke<SyncStatus>("join", { ...p }),
+    leave: async (anyway) => {
+      await invoke("leave", { anyway });
+      window.location.reload();
+    },
     syncNow: async () => {
       await invoke("sync_now");
     },
@@ -568,6 +575,12 @@ export function memoryBackend(
       status = { joined: true, server: p.server, busy: false };
       for (const f of statusListeners) f(status);
       return status;
+    },
+    leave: async () => {
+      docs.clear();
+      status = { joined: false, busy: false };
+      for (const f of statusListeners) f(status);
+      for (const f of listeners) f();
     },
     syncNow: async () => {},
     onDocsChanged: (f) => {

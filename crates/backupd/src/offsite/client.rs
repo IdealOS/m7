@@ -95,6 +95,15 @@ impl Client {
         }
     }
 
+    /// Leave the vault: the server takes this key no more.
+    pub fn leave(&self) -> Result<()> {
+        let (status, answer) = self.send("POST", "/v1/leave", Some(b""))?;
+        match status {
+            200 => Ok(()),
+            _ => Err(refused(status, &answer, "leaving the vault")),
+        }
+    }
+
     pub fn vault(&self) -> Result<VaultInfo> {
         let (status, answer) = self.send("GET", "/v1/vault", None)?;
         if status != 200 {

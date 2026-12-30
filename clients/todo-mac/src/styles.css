@@ -132,6 +132,9 @@ button {
   color: var(--muted);
   padding: 5px 8px;
 }
+.nav-leave {
+  margin-top: 0;
+}
 
 .main {
   flex: 1;

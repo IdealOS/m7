@@ -58,6 +58,11 @@ never use the database at once.
   it and deletes the document, or says in it why it couldn't. Only the Rust side sees where
   files are: the window can't name one to send. The device takes them in with
   Import files sent from my other computers on (Settings › Backup).
+- **Leaving the vault** (`Core::leave`, on the iPhone under Lists) sends what's only here, has
+  the backup server revoke this device's key, then deletes the database, the files and the
+  Keychain item. A file called `leaving` marks it as begun, so the next start finishes it if
+  it's cut short. The server needs `POST /v1/leave`; without it, or offline, the app offers to
+  leave anyway. A Mac has no way to yet: its shared input and messages would have to end too.
 - **Completed to-dos** stay ticked in their lists until the day ends, then move
   to the Logbook. That's one of the shared rules.
 

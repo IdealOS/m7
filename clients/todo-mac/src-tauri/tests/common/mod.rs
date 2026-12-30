@@ -128,11 +128,21 @@ pub fn open_mac(dir: &TempDir, secrets: Box<dyn Secrets>) -> Result<Core, String
 
 /// A vault the device set up, syncing `types`, and the Mac's app joined to it.
 pub fn joined(dir: &TempDir, server: &BackupServer, types: &[&str]) -> (Device, Core) {
+    joined_with(dir, server, types, Box::new(MemorySecrets::default()))
+}
+
+/// [`joined`], with the app's keys kept in `secrets`.
+pub fn joined_with(
+    dir: &TempDir,
+    server: &BackupServer,
+    types: &[&str],
+    secrets: Box<dyn Secrets>,
+) -> (Device, Core) {
     let vault = server.vault();
     let (keys, code) = set_up(&server.url, &server.invite(&vault), "pi", FAST_KDF, true).unwrap();
     let mut store = db::Store::open(&dir.0.join("pi.db")).unwrap();
     store.set_sync_types(types).unwrap();
-    let mac = open_mac(dir, Box::new(MemorySecrets::default())).unwrap();
+    let mac = open_mac(dir, secrets).unwrap();
     mac.join(&server.url, &server.invite(&vault), &code.display(), "mac").unwrap();
     (Device { store, keys, cursor: 0 }, mac)
 }
