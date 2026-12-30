@@ -401,7 +401,7 @@ export function wordsIn(paras: Paras): number {
 
 // --- Keeping ---------------------------------------------------------------------------
 
-type Fields = Record<string, unknown>;
+export type Fields = Record<string, unknown>;
 const isObject = (v: unknown): v is Fields => typeof v === "object" && v !== null && !Array.isArray(v);
 const one = <T extends string>(v: unknown, of: readonly T[]): T | undefined => of.find((x) => x === v);
 const within = (v: unknown, lo: number, hi: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : undefined);

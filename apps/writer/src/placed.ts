@@ -1,0 +1,110 @@
+// Things placed on a page rather than in the text: pictures and shapes, each kept from
+// the paragraph it goes with or the page it stays on, behind the words or in front.
+// They're in the order they're drawn, and like paragraphs, never changed in place.
+
+import type { ObjectChange, Pin, PlaceOn } from "@idealos/sdk";
+import { changed, LEAST, newId, patched, readShape, round, type Shape } from "../../../sdk/src/shapes.ts";
+import { type Fields, type Paras, textOf } from "./model.ts";
+
+export interface Placed extends Shape {
+  readonly on: Pin;
+  readonly behind?: boolean;
+}
+export type Things = readonly Placed[];
+
+const KINDS: readonly Shape["kind"][] = ["rect", "ellipse", "path", "image"];
+/** The last page something may be put on. */
+const LAST_PAGE = 999;
+
+export const NEW = ["Rectangle", "Ellipse", "Line", "Arrow"] as const;
+export type NewShape = (typeof NEW)[number];
+
+/** A new shape, in the middle of paper `across` wide, by paragraph `para`. */
+export function made(what: NewShape, para: string, across: number): Placed {
+  const look = { stroke: "#1a4f8b", strokeWidth: 2 };
+  const line = what === "Line" || what === "Arrow";
+  const [w, h] = line ? [200, LEAST] : [180, 110];
+  const at = { id: newId(), x: round((across - w) / 2), y: line ? 20 : 0, w, h, on: { para } };
+  if (line) return { ...at, ...look, kind: "path", d: `M0 0L${w} 0`, fill: "none", ...(what === "Arrow" ? { arrow: "end" as const } : {}) };
+  return { ...at, ...look, kind: what === "Rectangle" ? "rect" : "ellipse", fill: "#dbe9f6" };
+}
+
+/** A picture `w` by `h`, likewise. */
+export function placedPicture(blob: string, w: number, h: number, para: string, x: number): Placed {
+  return { id: newId(), kind: "image", x: round(x), y: 0, w: round(w), h: round(h), blob: { $blob: blob }, on: { para } };
+}
+
+/** `t` pinned to where it could be, `on`, without moving: to a page if `page`, else to
+ * the paragraph it's by. */
+export function pinnedTo(t: Placed, on: PlaceOn, paras: Paras, page: boolean): Placed {
+  const para = paras[Math.min(on.para, paras.length - 1)];
+  if (page || !para) return { ...t, y: round(t.y - on.page_y), on: { page: Math.min(on.page, LAST_PAGE) } };
+  return { ...t, y: round(t.y - on.para_y), on: { para: para.id } };
+}
+
+/** `t` as an edit on the page left it. What goes with the text goes with what it's by now,
+ * and what stays on a page is on the one it's been taken to. */
+export function dropped(t: Placed, c: ObjectChange, paras: Paras): Placed {
+  const now = changed(t, c) as Placed;
+  return c.on ? pinnedTo(now, c.on, paras, "page" in t.on) : now;
+}
+
+/**
+ * `things` after an edit of the text from `was` to `now`: what went with a paragraph
+ * that's gone goes with the one before it, or else after. Where a paragraph was pushed
+ * down by a return at its start, what went with it is still with its words.
+ */
+export function kept(things: Things, was: Paras, now: Paras): Things {
+  if (was === now || !things.some((t) => "para" in t.on)) return things;
+  const before = new Map(was.map((p, i) => [p.id, i]));
+  const after = new Map(now.map((p, i) => [p.id, i]));
+  const to = (id: string): string => {
+    const [i, k] = [before.get(id), after.get(id)];
+    if (k !== undefined) {
+      const next = now[k + 1];
+      const pushed = i !== undefined && next && !before.has(next.id) && textOf(now[k]!) === "" && textOf(was[i]!) !== "" && textOf(next) === textOf(was[i]!);
+      return pushed ? next.id : id;
+    }
+    if (i === undefined) return id;
+    const near = was.slice(0, i).findLast((p) => after.has(p.id)) ?? was.slice(i + 1).find((p) => after.has(p.id)) ?? now[0];
+    return near?.id ?? id;
+  };
+  let any = false;
+  const out = things.map((t) => {
+    if (!("para" in t.on)) return t;
+    const para = to(t.on.para);
+    if (para === t.on.para) return t;
+    any = true;
+    return { ...t, on: { para } };
+  });
+  return any ? out : things;
+}
+
+/** The paragraphs something goes with. */
+export const anchors = (things: Things): ReadonlySet<string> => new Set(things.flatMap((t) => ("para" in t.on ? [t.on.para] : [])));
+/** How many pages there have to be for what's on them. */
+export const pagesFor = (things: Things): number => things.reduce((n, t) => ("page" in t.on ? Math.max(n, t.on.page + 1) : n), 1);
+
+// --- Keeping ---------------------------------------------------------------------------
+
+function readOne(id: string, v: unknown): Placed | null {
+  const s = readShape(id, v);
+  if (!s || !KINDS.includes(s.kind)) return null;
+  const { on, behind } = v as Fields;
+  const to = (typeof on === "object" && on !== null ? on : {}) as Fields;
+  const page = typeof to.page === "number" && Number.isFinite(to.page) ? Math.max(0, Math.min(LAST_PAGE, Math.round(to.page))) : 0;
+  return { ...s, on: typeof to.para === "string" ? { para: to.para } : { page }, ...(behind === true ? { behind } : {}) };
+}
+/** A Writing document's placed things, `{placed: {id: thing}, stack: [id]}`, the bottom one
+ * first. One the stack doesn't list is on top. */
+export function readPlaced(data: Fields): Things {
+  const all = (typeof data.placed === "object" && data.placed !== null ? data.placed : {}) as Fields;
+  const listed = Array.isArray(data.stack) ? data.stack.filter((id): id is string => typeof id === "string") : [];
+  const ids = [...new Set([...listed, ...Object.keys(all).sort()])];
+  return ids.map((id) => (Object.hasOwn(all, id) ? readOne(id, all[id]) : null)).filter((t) => t !== null);
+}
+/** The merge patch that makes `was` be `now`. Null if nothing differs. */
+export function placedPatch(was: Things, now: Things): Fields | null {
+  const { things: placed, order: stack } = patched(was, now);
+  return placed || stack ? { ...(placed ? { placed } : {}), ...(stack ? { stack } : {}) } : null;
+}

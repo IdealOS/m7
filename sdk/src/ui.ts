@@ -152,6 +152,7 @@ const HANDLERS: Record<string, string> = {
   onPaste: "paste",
   onParagraph: "paragraph",
   onPages: "pages",
+  onPlaces: "places",
   onLost: "lost",
 };
 
@@ -1204,6 +1205,8 @@ export interface RichParagraph {
   readonly break?: boolean;
   /** A picture in place of text (its text is then the one character U+FFFC). */
   readonly picture?: { readonly blob: string; readonly w: number; readonly h: number };
+  /** What a {@link pinned} thing knows it by, to go where it goes. */
+  readonly name?: string;
 }
 
 /** An edit the user made to a {@link richText}: at character `at`, `remove` of them
@@ -1245,6 +1248,8 @@ export interface RichPages {
   readonly margins: readonly [number, number, number, number];
   /** Print each page's number at its bottom. */
   readonly numbers?: boolean;
+  /** How many pages there are at least, whatever the text needs. */
+  readonly least?: number;
 }
 
 /** Changes a {@link richText} from code: made by {@link richControl}. */
@@ -1295,6 +1300,34 @@ export interface RichTextProps extends Common {
   /** A change of the app's came too late to make: send the whole document again, as
    * a change from this edit. */
   onLost?: (rev: number) => void;
+  /** Things placed on its pages: see {@link pinned}. */
+  things?: PageThings;
+}
+
+/** What a thing on a {@link richText}'s pages is placed from: the top left of a page
+ * (from 0), or the paper's left edge and the top of the paragraph with this `name`. */
+export type Pin = { readonly page: number } | { readonly para: string };
+
+/** Where a thing on a page could be pinned: the page it's on and the paragraph (its
+ * number) it's by. `page_y` and `para_y` are how far down from where it's pinned now each
+ * of them starts, so its `y` from there is that much less. */
+export interface PlaceOn {
+  readonly page: number;
+  readonly page_y: number;
+  readonly para: number;
+  readonly para_y: number;
+}
+
+/**
+ * Things on a {@link richText}'s pages, behind its words and in front: each a
+ * {@link canvas} or {@link canvasEach} with `edit`, whose children are {@link pinned}.
+ * They scroll and zoom with the pages, snap to them, and are in what's exported. A
+ * press where there's nothing on them goes to the text, and so does one on words over
+ * a thing that isn't selected.
+ */
+export interface PageThings {
+  readonly behind: UiNode;
+  readonly front: UiNode;
 }
 
 /**
@@ -1307,8 +1340,8 @@ export interface RichTextProps extends Common {
  * and writes a PDF with a page for each of its own.
  */
 export function richText(props: RichTextProps): UiNode {
-  const { control, paragraphs, ...rest } = props;
-  const n = node("text_area", { ...rest, rich: { rev: 0, at: 0, remove: 0, insert: paragraphs } });
+  const { control, paragraphs, things, ...rest } = props;
+  const n = node("text_area", { ...rest, rich: { rev: 0, at: 0, remove: 0, insert: paragraphs } }, things ? [things.behind, things.front] : []);
   if (control instanceof Control) control[ATTACH](win(), n.id);
   return n;
 }
@@ -2393,12 +2426,20 @@ export interface GroupProps extends Common {
    * than a whole window.
    */
   blend?: Prop<"normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten">;
+  /** With `object`: a corner's handle keeps its shape, unless the key that constrains a drag is held. */
+  keep_shape?: Prop<boolean>;
 }
 
 /** Children placed by their own `x` and `y` (from the group's top left), drawn
  * in order: later ones on top. */
 export function group(props: GroupProps, ...children: UiNode[]): UiNode {
   return node("group", { ...props }, children);
+}
+
+/** `thing`, an object with an `object` name, placed on a {@link richText}'s pages from
+ * `to`: its own `x` and `y` are from there. Pinned to a paragraph, it goes where that does. */
+export function pinned(to: Prop<Pin>, thing: UiNode): UiNode {
+  return node("group", { anchor: to }, [thing]);
 }
 
 /** Where a canvas looks: the document point at its top left, and the zoom. */
@@ -2433,6 +2474,8 @@ export interface ObjectChange {
   readonly rotate?: number;
   /** Path data: its path's points were moved (the object's own, or the first path in it). */
   readonly d?: string;
+  /** On a {@link richText}'s pages, where it could be pinned now. */
+  readonly on?: PlaceOn;
 }
 
 /** The user changed objects on a canvas. */
@@ -2471,6 +2514,8 @@ export interface CanvasProps extends Common {
    * `end` is one step to undo.
    */
   onEdit?: (e: CanvasEditEvent) => void;
+  /** On a {@link richText}'s pages: where each object selected could be pinned, by name. */
+  onPlaces?: (places: Readonly<Record<string, PlaceOn>>) => void;
   /** The user opened object `name`'s path to edit its points, or closed it (null). */
   onPoints?: (name: string | null) => void;
   /**

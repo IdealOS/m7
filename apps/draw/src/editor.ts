@@ -9,13 +9,12 @@ import {
   batch, button, canvasEach, db, each, effect, group, hstack, label, memo, onCleanup, path, rect, signal, textControl, textField, untrack, vstack,
   type AppAction, type CanvasEditEvent, type CanvasView, type ColorPicker, type ObjectChange, type UiNode,
 } from "@idealos/sdk";
+import { shapeNode } from "../../../sdk/src/shapenode.ts";
 import type { Box } from "../../../sdk/src/svg.ts";
 import { clipboard } from "./clip.ts";
 import { drawing, look, setLook } from "./drawing.ts";
-import { restacked, type Where } from "./history.ts";
 import { inspector } from "./inspector.ts";
-import { shapeNode } from "./picture.ts";
-import { aligned, bounds, changed, copied, grouped, moved, type Shape, type Side, styled, titleOf, ungrouped } from "./shapes.ts";
+import { aligned, bounds, changed, copied, grouped, moved, restacked, type Shape, type Side, styled, titleOf, ungrouped, type Where } from "./shapes.ts";
 import { store } from "./store.ts";
 import { fitView, gridLines, type Tool, toDrawing, zoomed } from "./tools.ts";
 

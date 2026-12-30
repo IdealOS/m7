@@ -197,6 +197,7 @@ impl Desktop {
             self.set(n, json!({"_focus": true}));
             self.surface_input(n, protocol::surface::SurfaceInput::Focus { on: true });
             if matches!(self.kind(n), Some(NodeKind::TextField | NodeKind::TextArea)) {
+                self.leave_things(n);
                 self.edit(n, |_| None);
             }
         }
@@ -215,7 +216,8 @@ impl Desktop {
                         || (self.apps.listens_for_key(id)
                             && self.prop(id, "focusable") == Some(&Value::Bool(true)))
                         || self.pressable(id)
-                        || self.edits(id).is_some()
+                        || (self.edits(id).is_some()
+                            && (self.scene.on_document(id).is_none() || self.scene.holds_objects(id)))
                         || (self.kind(id) == Some(NodeKind::Surface) && !self.inert(id))
                         || (self.kind(id) == Some(NodeKind::Html) && self.html_links(id) > 0)
                         || matches!(

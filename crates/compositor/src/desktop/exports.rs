@@ -100,7 +100,15 @@ impl Desktop {
         let waiting: HashSet<String> = canvases
             .iter()
             .flat_map(|&c| match self.layout.flow(c) {
-                Some(f) => f.rich.pictures().filter(|b| is_blob_hash(b)).map(str::to_owned).collect(),
+                Some(f) => {
+                    let mut all: Vec<String> =
+                        f.rich.pictures().filter(|b| is_blob_hash(b)).map(str::to_owned).collect();
+                    // And those placed on its pages.
+                    for on in self.canvases_on(c) {
+                        all.extend(self.scene.pictures_on(on));
+                    }
+                    all
+                }
                 None => self.scene.pictures_on(c),
             })
             .collect();

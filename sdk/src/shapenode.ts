@@ -1,6 +1,8 @@
 // Shapes as nodes on a canvas.
 
-import { group, image, label, layers, path, svg, untrack, vstack, type ObjectChange, type UiNode } from "@idealos/sdk";
+import { untrack } from "./signals.ts";
+import { svg } from "./svg.ts";
+import { group, type GroupProps, image, label, layers, path, vstack, type ObjectChange, type UiNode } from "./ui.ts";
 import { dashes, heads, INSET, outline, TEXT_SIZE, type Shape } from "./shapes.ts";
 
 /** What the canvas just did to a shape, shown as it says until it's worked in. */
@@ -8,12 +10,13 @@ export type Raw = (id: string) => Omit<ObjectChange, "object"> | undefined;
 
 const INK = "#1e1e1e";
 
-/** One shape. With `raw`, it's an object the user can edit. */
-export function shapeNode(s: () => Shape, raw?: Raw): UiNode {
+/** One shape. With `raw`, it's an object the user can edit. `more` is for its group. */
+export function shapeNode(s: () => Shape, raw?: Raw, more: GroupProps = {}): UiNode {
   const { id, kind } = untrack(s);
   const now = () => raw?.(id);
   return group(
     {
+      ...more,
       ...(raw ? { object: id } : {}),
       x: () => now()?.x ?? s().x,
       y: () => now()?.y ?? s().y,

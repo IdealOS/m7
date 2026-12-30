@@ -44,17 +44,3 @@ export function joined(h: History, base: readonly Shape[], theirs: readonly Shap
   const join = (step: readonly Shape[]) => merged(base, step, theirs);
   return { ...h, past: h.past.map(join), now: join(h.now), future: h.future.map(join) };
 }
-
-export type Where = "front" | "forward" | "backward" | "back";
-
-/** The shapes named, moved up or down among the rest, keeping their own order. */
-export function restacked(all: readonly Shape[], names: readonly string[], where: Where): readonly Shape[] {
-  const mine = (s: Shape) => names.includes(s.id);
-  const [chosen, rest] = [all.filter(mine), all.filter((s) => !mine(s))];
-  if (chosen.length === 0) return all;
-  let at = where === "front" ? rest.length : 0;
-  if (where === "forward") at = Math.min(rest.length, all.slice(0, all.findLastIndex(mine)).filter((s) => !mine(s)).length + 1);
-  if (where === "backward") at = Math.max(0, all.slice(0, all.findIndex(mine)).length - 1);
-  const now = [...rest.slice(0, at), ...chosen, ...rest.slice(at)];
-  return now.every((s, i) => s === all[i]) ? all : now;
-}
