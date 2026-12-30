@@ -57,6 +57,7 @@ pub mod session;
 pub mod sha256;
 pub mod social;
 pub mod speech;
+pub mod spell;
 pub mod surface;
 pub mod synth;
 pub mod sysmon;

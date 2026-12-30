@@ -174,6 +174,12 @@ export const MAX_SIZE_RUNS = 4096;
 /** The longest text speechd's speak takes, in bytes. */
 export const MAX_SPEECH_TEXT = 2000;
 
+/** The most text one spelling check takes, in bytes over all its texts. */
+export const MAX_SPELL_TEXT = 1048576;
+
+/** The longest word that can be learned, in characters. */
+export const MAX_SPELL_WORD = 100;
+
 /**
  * Most streamed requests one connection may have open at once; they don't count against
  * `MAX_PENDING_REQUESTS`.
@@ -279,6 +285,12 @@ export const SOCIAL_SERVICE = "social";
 
 /** The name speechd claims. */
 export const SPEECH_SERVICE = "speech";
+
+/** The type of the documents holding the person's own words. */
+export const SPELLING_WORD_TYPE = "SpellingWord";
+
+/** The name spelld claims. */
+export const SPELL_SERVICE = "spell";
 
 /** The name synthd claims. */
 export const SYNTH_SERVICE = "synth";
@@ -2998,6 +3010,13 @@ export type MissingBlobsParams = { hashes: string[] };
 /** Result of `missing_blobs`: those of the hashes asked about that aren't stored. */
 export type MissingBlobsResult = { missing: string[] };
 
+/** Where a misspelled word is in a text, in UTF-16 code units. */
+export type Misspelling = {
+  start: number;
+  /** Just past its last character. */
+  end: number;
+};
+
 /** Modifier keys held. */
 export type Mods = {
   alt?: boolean;
@@ -4820,6 +4839,65 @@ export type SpeakResult = {
   firstSound?: number;
   /** How many pieces it was made in: 1 without `stream`. */
   pieces?: number;
+};
+
+/** `check`'s params. */
+export type SpellCheckParams = {
+  /**
+   * A language tag. `en` takes whichever English there is; `en-GB` takes
+   * only that, as another's spellings would be wrong.
+   */
+  language: string;
+  /** The pieces of text, at most `MAX_TEXT` bytes together. */
+  texts: string[];
+};
+
+/** `check`'s result. */
+export type SpellCheckResult = {
+  /** For each text, its misspelled words in order. */
+  misspellings: Array<Misspelling[]>;
+};
+
+/** `languages`' result. */
+export type SpellLanguagesResult = {
+  /** The languages that can be checked, as tags such as `en-US`, in order. */
+  languages: string[];
+};
+
+/** `licence`'s params. */
+export type SpellLicenceParams = { language: string };
+
+/** `licence`'s result. */
+export type SpellLicenceResult = {
+  /** The dictionary's licence and credits. Empty if none came with it. */
+  text: string;
+};
+
+/** `suggest`'s params. */
+export type SpellSuggestParams = { language: string; word: string };
+
+/** `suggest`'s result. */
+export type SpellSuggestResult = {
+  /**
+   * What it may have been meant to be, likeliest first: at most
+   * `MAX_SUGGESTIONS`, and maybe none.
+   */
+  suggestions: string[];
+};
+
+/** `learn`'s and `forget`'s params. */
+export type SpellWordParams = {
+  /**
+   * One word, at most `MAX_WORD` characters. In small letters it's right
+   * with a capital too; learned with a capital, only with it.
+   */
+  word: string;
+};
+
+/** `words`' result. */
+export type SpellWordsResult = {
+  /** The words learned, in alphabetical order. */
+  words: string[];
 };
 
 /**

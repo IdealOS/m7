@@ -137,7 +137,7 @@ erased here, it would stay on the other devices. Backups already on a drive or t
 backup server keep what they hold.
 
 **System types** have JSON Schemas (`schemas/`): Album, App, Contact, Email, Image,
-Message, Palette, Playlist, Setting, Sound, StyleSheet, TextDocument and Track. Writes of those types are
+Message, Palette, Playlist, Setting, Sound, SpellingWord, StyleSheet, TextDocument and Track. Writes of those types are
 checked against them.
 
 Shorthands: `osctl db create TYPE JSON`, `get`, `update`, `delete`, `query`,
@@ -470,6 +470,41 @@ Synth Lab (a developer tool, #655) designs sounds: a voice's waveform, filter
 and envelope, a melody, and Randomize for sfxr-style blips. It saves them as
 `Sound` documents, keeping its own design under `lab` to open them again, and
 copies the JSON an app ships for `sound.define`.
+
+## spell: checking spelling
+
+`spelld` checks text for misspellings, in any language it has a dictionary for, and
+suggests what a word was meant to be. Apps need `service:spell`. The text checked is
+neither kept nor logged, and never leaves the device.
+
+| method | params | result |
+|--------|--------|--------|
+| `languages` | none | `{languages}`: tags, such as `en-US` |
+| `check` | `{language, texts}` | `{misspellings: [[{start, end}]]}`: for each text, where its misspelled words are, in UTF-16 code units (what JavaScript's `slice` takes). At most 1 MB of text |
+| `suggest` | `{language, word}` | `{suggestions}`: up to 8, likeliest first |
+| `learn`, `forget` | `{word}` | null: adds a word to the person's own, or takes it out |
+| `words` | none | `{words}`: the person's own |
+| `licence` | `{language}` | `{text}`: the dictionary's licence and credits |
+
+A language is a tag: `en` takes whichever English there is, but `en-GB` only that, since
+American spellings would be wrong. One there's no dictionary for is refused
+(`no_language`). American English is built in. Another is a pair of Hunspell files, such as
+`fr_FR.aff` and `fr_FR.dic` in UTF-8, in `/data/dictionaries`, with its licence in
+`fr_FR.license`.
+
+Web and email addresses, paths, file names, words with digits or in capitals, names like
+`iPhone`, and words in another alphabet are never called wrong. The person's own words are
+`SpellingWord` documents, so they're backed up, and right in every language: `moxon` is
+right with a capital too, but `Moxon` only with it.
+
+A dictionary is read when it's first asked for and let go after 5 minutes without use. In
+the SDK:
+
+```ts
+import { spelling } from "";
+const [wrong] = await spelling.check("en-US", ["I beleive you"]);   // [{ start: 2, end: 9 }]
+await spelling.suggest("en-US", "beleive");                         // ["believe", …]
+```
 
 ## sched: waking apps at a time
 
