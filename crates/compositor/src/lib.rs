@@ -107,5 +107,6 @@ pub mod transform;
 pub mod turns;
 pub mod winanim;
 pub mod wm;
+pub mod work;
 pub mod yuv;
 pub mod zones;
