@@ -91,7 +91,7 @@ fn offline_it_leaves_only_if_told_to_anyway() {
     let (_, mac) = joined(&dir, &server, &["Todo"]);
     add(&mac, "Only here");
     drop(server);
-    assert!(mac.leave(false).is_err());
+    assert!(mac.leave(false).unwrap_err().starts_with("Can't reach the backup server."));
     assert!(mac.status().joined);
     assert_eq!(mac.docs().unwrap().len(), 1);
     assert!(!mac.leave(true).unwrap().joined);
