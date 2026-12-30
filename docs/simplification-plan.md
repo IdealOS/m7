@@ -1,4 +1,4 @@
-# IdealOS simplification and reliability plan
+# Moxon simplification and reliability plan
 
 Snapshot of 2026-12-26. The live, commentable version is at
 <https://claude.ai/artifact/SWCvb5Mta3K3fHGYkGKDzr>. Nothing here has been started.

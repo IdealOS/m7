@@ -1,9 +1,12 @@
-# IdealOS
+# Moxon
 
 A research desktop OS for the Raspberry Pi, built around one question: what would a
 desktop look like if a persistent, versioned, syncable database replaced the
 filesystem? Every piece of data is a document in one database, and every process
 talks through one message bus.
+
+Moxon was called IdealOS until December 2026. Commands, packages, folders and app ids
+still use `idealos` for now; [#1602](https://github.com/moxonhq/moxon-os/issues/1602) tracks changing them.
 
 Phase 1 (milestones M0 to M7) is built: the bus, the database, the app runtime,
 widgets and the window manager, permissions and sandboxes, and the first apps.

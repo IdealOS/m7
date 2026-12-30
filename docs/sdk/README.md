@@ -1,11 +1,14 @@
-# The IdealOS app SDK
+# The Moxon app SDK
 
-Apps for IdealOS are written in TypeScript. Each one runs in its own sandboxed
+Apps for Moxon are written in TypeScript. Each one runs in its own sandboxed
 process on the device, keeps its data as documents in the system database, and
 describes its windows as a tree of widgets that the compositor draws and runs.
 The SDK is everything you need to write one: the `@idealos/sdk` library, a
 command line that makes, checks, builds and installs apps, templates and
 example apps, and this guide.
+
+Moxon was called IdealOS until December 2026. Commands, packages, folders and app ids
+still use `idealos` for now; [#1602](https://github.com/moxonhq/moxon-os/issues/1602) tracks changing them.
 
 ## What's in the download
 
@@ -35,7 +38,7 @@ installed into your app's folder: there's no `node_modules`.
 2. **[Tutorial: a reading list](tutorial.md)**: build a small app that keeps
    its data in the database, step by step.
 3. **[How an app runs](concepts.md)**: the sandbox, the bus, documents, and why
-   widgets live in the compositor. **[JavaScript in IdealOS](javascript.md)**:
+   widgets live in the compositor. **[JavaScript in Moxon](javascript.md)**:
    which standard objects apps have, and which they don't. `Intl` is
    there, and the SDK's date, number and size helpers use it.
 4. **[An app's files and manifest](app-structure.md)**: the folder layout,

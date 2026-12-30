@@ -97,7 +97,7 @@ Only a node with `firstParty` gets a first-party page, and only one with
   features listed in simplehtml's README, such as shadows, gradients,
   positioning and grid, and buttons that send commands.
 
-The README of the simplehtml version m7 pins (`Cargo.toml`) is the list.
+The README of the simplehtml version Moxon pins (`Cargo.toml`) is the list.
 
 ### Host elements
 

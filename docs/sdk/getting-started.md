@@ -66,7 +66,7 @@ idealos build ~/code/hello
 
 ## 5. Run it
 
-An app runs on an IdealOS desktop, and you install it there. There are two
+An app runs on a Moxon desktop, and you install it there. There are two
 places to get one.
 
 ### On a device
@@ -93,8 +93,8 @@ device. For now it's built from the system's source, which needs
 --install`). The first build takes about five minutes; later ones take seconds.
 
 ```sh
-git clone https://github.com/moxonhq/moxon-os ~/code/m7
-cd ~/code/m7
+git clone https://github.com/moxonhq/moxon-os ~/code/moxon-os
+cd ~/code/moxon-os
 make mac        # builds everything the first time (Rust, a few minutes), then opens the desktop
 ```
 
@@ -102,8 +102,8 @@ Leave that running. In another terminal, install your app on that desktop, and
 keep reinstalling it as you save:
 
 ```sh
-export IDEALOS_OSCTL=~/code/m7/target/debug/osctl
-idealos install ~/code/hello --socket ~/code/m7/target/hosted/bus.sock --watch
+export IDEALOS_OSCTL=~/code/moxon-os/target/debug/osctl
+idealos install ~/code/hello --socket ~/code/moxon-os/target/hosted/bus.sock --watch
 ```
 
 The window opens on the hosted desktop. Edit `src/main.ts` and save: the app is

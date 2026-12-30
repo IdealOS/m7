@@ -1,4 +1,4 @@
-# glyphon 0.12.0, patched for m7
+# glyphon 0.12.0, patched for Moxon
 
 This is [glyphon](https://github.com/grovesNL/glyphon) 0.12.0 from crates.io
 (MIT OR Apache-2.0 OR Zlib; see the LICENSE files), with its examples, benches
@@ -41,7 +41,7 @@ window is resized, spent 60–115 ms preparing glyphs.
 - `TextAtlas::texture_bytes`: what the atlases take on the GPU, for the
   compositor's own count of its memory.
 
-Marked in the source with `m7:` comments. To move to a newer glyphon, copy its
+Marked in the source with `moxon:` comments. To move to a newer glyphon, copy its
 crate here and apply the same changes, or drop this copy if upstream batches
 its uploads.
 
