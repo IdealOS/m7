@@ -297,6 +297,9 @@ pub struct LayoutMarks {
     pub deep: HashSet<NodeId>,
     /// Nodes that gained or lost a child.
     pub shallow: HashSet<NodeId>,
+    /// A node was made, moved or destroyed, or shown or hidden: which nodes are
+    /// layout roots may have changed. Otherwise they're the last pass's.
+    pub roots: bool,
 }
 
 impl LayoutMarks {
@@ -3055,6 +3058,7 @@ impl Scene {
             }
             self.note_blend(id);
             self.layout_marks.deep.insert(id);
+            self.layout_marks.roots |= gone.contains_key("hidden");
             self.touch(id);
             let restyled = self.restyled_by(id, gone.keys());
             self.style_marks.get_mut().nodes.extend(restyled);
@@ -3274,20 +3278,24 @@ impl Scene {
         let parent_of = |id: &NodeId| self.nodes.get(id).and_then(|n| n.parent);
         let marks = &mut self.layout_marks;
         match op {
-            SceneOp::Set { id, .. } => {
+            SceneOp::Set { id, props } => {
                 marks.deep.insert(*id);
+                marks.roots |= props.contains_key("hidden");
             }
             SceneOp::Insert { parent, child, .. } => {
+                marks.roots = true;
                 marks.shallow.insert(*parent);
                 marks.deep.insert(*child);
                 // It leaves where it was.
                 marks.shallow.extend(parent_of(child));
             }
             SceneOp::Remove { parent, .. } => {
+                marks.roots = true;
                 marks.shallow.insert(*parent);
             }
             // Destroyed, or created again (which destroys the old one first).
             SceneOp::Destroy { id } | SceneOp::Create { id, .. } => {
+                marks.roots = true;
                 marks.shallow.extend(parent_of(id));
             }
             // Which events go to the app changes nothing on screen.
