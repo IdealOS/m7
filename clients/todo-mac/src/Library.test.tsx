@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App.tsx";
 import { memoryBackend } from "./backend.ts";
 import type { Backend, FileProgress, MemoryLibrary } from "./backend.ts";
@@ -292,4 +292,68 @@ it("names lengths, titles and turns", () => {
   expect([length(5), length(185), length(3729), length(undefined)]).toEqual(["0:05", "3:05", "1:02:09", ""]);
   expect(libraryTitle(doc("x", "Document", { title: " " }))).toBe("Untitled pdf");
   expect(turned(doc("x", "Image", { turn: 3 }))).toBe(270);
+});
+
+describe("the library on a phone", () => {
+  const phone = async (section: string, more: Partial<Backend> = {}) => {
+    const wide = window.matchMedia;
+    vi.spyOn(window, "matchMedia").mockImplementation((q) => Object.assign(wide(q), { matches: true }));
+    const user = userEvent.setup();
+    const backend = { ...memoryBackend(LIBRARY, () => NOW), ...more };
+    render(<App backend={backend} now={() => NOW} />);
+    await user.click(await screen.findByRole("button", { name: "Lists" }));
+    await user.click(await screen.findByRole("button", { name: section }));
+    return { user };
+  };
+  afterEach(() => vi.restoreAllMocks());
+
+  it("is a list of rows, which what's picked covers", async () => {
+    const { user } = await phone("Music");
+    const list = await screen.findByRole("grid", { name: "Music" });
+    expect(screen.queryByRole("navigation", { name: "Lists" })).toBeNull();
+    const row = await within(list).findByRole("row", { name: "So Far" });
+    expect(row).toHaveTextContent("The Kettles · Steam · 3:05");
+    await user.click(row);
+    expect(screen.getByRole("complementary", { name: "So Far" })).toBeVisible();
+    expect(list.closest("[inert]")).not.toBeNull();
+    await user.click(screen.getByRole("button", { name: "Music" }));
+    expect(screen.queryByRole("complementary")).toBeNull();
+    expect(list.closest("[inert]")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Lists" }));
+    expect(screen.getByRole("navigation", { name: "Lists" })).toBeVisible();
+    expect(screen.queryByRole("grid", { name: "Music" })).toBeNull();
+  });
+
+  it("opens a file, and has no Finder to show it in", async () => {
+    const openFile = vi.fn(async () => {});
+    const { user } = await phone("Documents", { openFile });
+    await user.click(await screen.findByRole("row", { name: "Lease" }));
+    expect(screen.queryByRole("button", { name: "Show in Finder" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Open" }));
+    expect(openFile).toHaveBeenCalledWith("d1", false);
+  });
+
+  it("goes to the photo beside with a swipe, but not with a tap or a scroll", async () => {
+    const { user } = await phone("Photos");
+    await user.click(await screen.findByRole("img", { name: "Boat" }));
+    const swipe = async (name: string, x: number, y = 0) => {
+      const photo = within(await screen.findByRole("dialog", { name })).getByRole("img");
+      const finger = { pointerId: 1, pointerType: "touch", isPrimary: true };
+      fireEvent.pointerDown(photo, { ...finger, clientX: 200, clientY: 200 });
+      fireEvent.pointerUp(photo, { ...finger, clientX: 200 + x, clientY: 200 + y });
+    };
+    await swipe("Boat", 10);
+    await swipe("Boat", -60, 90);
+    await swipe("Boat", -80, 10);
+    await swipe("Gulls", 80);
+    await swipe("Boat", 80);
+    expect(await screen.findByRole("dialog", { name: "Pier" })).toBeVisible();
+  });
+
+  it("has the query, one screen under the lists", async () => {
+    const { user } = await phone("Query");
+    expect(await screen.findByRole("textbox", { name: "SQL" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Lists" }));
+    expect(screen.queryByRole("textbox", { name: "SQL" })).toBeNull();
+  });
 });

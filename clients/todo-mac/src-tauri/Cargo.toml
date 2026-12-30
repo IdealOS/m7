@@ -68,7 +68,13 @@ features = ["bundled"]
 [target.'cfg(target_os = "macos")'.dependencies.plist]
 version = "1"
 
-# Picking files to send. An iPhone has only to-dos.
+# Showing a file from the library.
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSObject", "NSString", "NSURL"] }
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIDocumentInteractionController", "UIResponder", "UIViewController"] }
+
+# Picking files to send, which an iPhone doesn't do yet.
 [target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
 tauri-plugin-dialog = "2"
 

@@ -69,8 +69,7 @@ export function App({ backend, now = Date.now }: Props) {
   useStillPage(phone);
   const [browsing, setBrowsing] = useState(false);
   const hasNotes = notes.available;
-  // The library needs the Mac window's room for a list and what's picked from it.
-  const hasLibrary = !phone && LIBRARY_TYPES.some((t) => types.includes(t));
+  const hasLibrary = LIBRARY_TYPES.some((t) => types.includes(t));
   const hasDevices = !phone && control.status !== null;
   const hasMessages = !phone && messages.status !== null;
   const shown: Place =
@@ -94,6 +93,7 @@ export function App({ backend, now = Date.now }: Props) {
     setBrowsing(false);
     setPlace({ at: "todos" });
   };
+  const onLists = phone ? () => setBrowsing(true) : undefined;
   const showNotes = () => {
     // A phone starts from the list, not the note that was open over it.
     if (phone) setNote(null);
@@ -102,6 +102,7 @@ export function App({ backend, now = Date.now }: Props) {
   };
   const showSection = (section: Section) => {
     setProblem(null);
+    setBrowsing(false);
     setPlace(section === "query" ? { at: "query" } : { at: "library", section, within: null, doc: null });
   };
   /** Show a document wherever its kind is shown. */
@@ -172,17 +173,11 @@ export function App({ backend, now = Date.now }: Props) {
         />
       )}
       {shown.at === "notes" && !(phone && browsing) && (
-        <Notes
-          {...notes}
-          selected={note}
-          onSelect={setNote}
-          now={now()}
-          onLists={phone ? () => setBrowsing(true) : undefined}
-        >
+        <Notes {...notes} selected={note} onSelect={setNote} now={now()} onLists={onLists}>
           {syncBar}
         </Notes>
       )}
-      {shown.at === "library" && (
+      {shown.at === "library" && !(phone && browsing) && (
         <Library
           key={`${shown.section} ${shown.within ?? ""}`}
           backend={backend}
@@ -194,12 +189,13 @@ export function App({ backend, now = Date.now }: Props) {
             setPlace({ at: "library", section: d.type === "Album" ? "photos" : "music", within: d.id, doc: null })
           }
           tries={sync?.last?.at ?? 0}
+          onLists={onLists}
         >
           {syncBar}
         </Library>
       )}
-      {shown.at === "query" && (
-        <Query backend={backend} query={query} problem={problem} onOpen={(id) => void showDoc(id)}>
+      {shown.at === "query" && !(phone && browsing) && (
+        <Query backend={backend} query={query} problem={problem} onOpen={(id) => void showDoc(id)} onLists={onLists}>
           {syncBar}
         </Query>
       )}

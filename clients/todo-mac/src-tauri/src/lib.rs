@@ -26,10 +26,12 @@ pub mod library;
 pub mod media;
 #[cfg(target_os = "macos")]
 pub mod messages;
+#[cfg(target_os = "ios")]
+mod preview;
 pub mod send;
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
@@ -47,7 +49,7 @@ use crate::cache::{CACHE_BYTES, Want};
 use crate::control::mac::{HandsOff, Mac};
 #[cfg(target_os = "macos")]
 use crate::control::{Change, Control, ControlStatus, Hands};
-use crate::core::{Core, HAS_LIBRARY, Keychain, MemorySecrets, Secrets, Splice, Spliced, Status};
+use crate::core::{Core, Keychain, MemorySecrets, SENDS_FILES, Secrets, Splice, Spliced, Status};
 use crate::library::{Kind, Next, Page, ViewInfo};
 #[cfg(target_os = "macos")]
 use crate::messages::address_book::AddressBook;
@@ -219,7 +221,8 @@ async fn fetch_picture(app: AppHandle, core: State<'_, Arc<Core>>, id: String) -
     aside(core, move |c| c.fetch_picture(&id, &mut telling(&app, &id))).await
 }
 
-/// Open a document's file in its Mac app, or show it in the Finder.
+/// Open a document's file in its Mac app, or show it in the Finder. On an iPhone, show it
+/// in a preview over the app, which can share it.
 #[tauri::command]
 async fn open_file(
     app: AppHandle,
@@ -229,20 +232,34 @@ async fn open_file(
 ) -> Result<(), String> {
     aside(core, move |c| {
         let path = c.file_to_open(&id, &mut telling(&app, &id))?;
-        // The path starts with a slash, so it can't be taken for an option.
-        let done = std::process::Command::new("/usr/bin/open")
-            .args(in_finder.then_some("-R"))
-            .arg(&path)
-            .output()
-            .map_err(|e| format!("Couldn't open the file: {e}"))?;
-        if done.status.success() {
-            return Ok(());
-        }
-        log::warn!("open: {}", String::from_utf8_lossy(&done.stderr));
-        let ext = path.extension().unwrap_or_default().to_string_lossy();
-        Err(format!("No app on this Mac opened it. It's a .{ext} file."))
+        open_path(&app, &path, in_finder)
     })
     .await
+}
+
+#[cfg(target_os = "ios")]
+fn open_path(app: &AppHandle, path: &Path, _in_finder: bool) -> Result<(), String> {
+    if preview::show(app, path)? {
+        return Ok(());
+    }
+    let ext = path.extension().unwrap_or_default().to_string_lossy();
+    Err(format!("An iPhone can't show this. It's a .{ext} file."))
+}
+
+#[cfg(not(target_os = "ios"))]
+fn open_path(_app: &AppHandle, path: &Path, in_finder: bool) -> Result<(), String> {
+    // The path starts with a slash, so it can't be taken for an option.
+    let done = std::process::Command::new("/usr/bin/open")
+        .args(in_finder.then_some("-R"))
+        .arg(path)
+        .output()
+        .map_err(|e| format!("Couldn't open the file: {e}"))?;
+    if done.status.success() {
+        return Ok(());
+    }
+    log::warn!("open: {}", String::from_utf8_lossy(&done.stderr));
+    let ext = path.extension().unwrap_or_default().to_string_lossy();
+    Err(format!("No app on this Mac opened it. It's a .{ext} file."))
 }
 
 /// Sharing the mouse and keyboard with a device: how it stands. Only a Mac has these.
@@ -432,7 +449,7 @@ fn syncing(app: AppHandle, core: Arc<Core>, kicks: mpsc::Receiver<()>) {
             Err(e) => log::warn!("sync: {e}"),
         }
         let _ = app.emit("sync-status", core.status());
-        if HAS_LIBRARY {
+        if SENDS_FILES {
             // Not in the way of the next round: a video may take minutes. Asked again by
             // that round, an upload still going carries on alone.
             let (app, core) = (app.clone(), core.clone());

@@ -1,4 +1,14 @@
-import { ChevronDown, FileText, Film, Image as ImageIcon, ListMusic, Music, Search, X } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronLeft,
+  FileText,
+  Film,
+  Image as ImageIcon,
+  ListMusic,
+  Music,
+  Search,
+  X,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
@@ -85,6 +95,8 @@ interface Props {
   onOpenGathered(d: Doc): void;
   /** Changes when pictures that didn't load are worth another try. */
   tries: number;
+  /** On a phone, where a document covers the list: goes back from the list to the lists. */
+  onLists?: () => void;
   /** What goes along the bottom. */
   children: ReactNode;
 }
@@ -114,9 +126,16 @@ export function Library(p: Props) {
     const to = at < 0 ? undefined : s.docs[at + by];
     return to && (() => onSelect(to));
   };
+  // On a phone what's picked covers all this.
+  const covered = p.onLists !== undefined && selected !== null;
   return (
     <main className="main">
-      <header className="library-header">
+      {p.onLists && (
+        <Button className="back-button" onPress={p.onLists} isDisabled={covered}>
+          <ChevronLeft size={22} aria-hidden /> Lists
+        </Button>
+      )}
+      <header className="library-header" inert={covered}>
         <h1>{title}</h1>
         {gathered && (
           <Gathered
@@ -158,6 +177,31 @@ export function Library(p: Props) {
               {(d) => (
                 <GridListItem className="photo" textValue={libraryTitle(d)}>
                   <Thumbnail backend={backend} doc={d} tries={p.tries} />
+                </GridListItem>
+              )}
+            </Collection>
+            {s.more && <GridListLoadMoreItem onLoadMore={list.more} scrollOffset={2} />}
+          </GridList>
+        ) : p.onLists ? (
+          <GridList
+            className="library-rows"
+            aria-label={title}
+            inert={covered}
+            onAction={(id) => onSelect(s.docs.find((d) => d.id === id) ?? null)}
+            renderEmptyState={() => <p className="empty">{nothing}</p>}
+          >
+            <Collection items={s.docs} dependencies={[p.tries]}>
+              {(d) => (
+                <GridListItem className="library-row" textValue={libraryTitle(d)}>
+                  <span className="row-picture">
+                    <Thumbnail backend={backend} doc={d} tries={p.tries} />
+                  </span>
+                  <span className="row-text">
+                    <span className="row-title">{libraryTitle(d)}</span>
+                    <span className="row-about">
+                      {[section === "everything" ? kindName(d) : "", about(d)].filter(Boolean).join(" · ")}
+                    </span>
+                  </span>
                 </GridListItem>
               )}
             </Collection>
@@ -209,6 +253,7 @@ export function Library(p: Props) {
             tries={p.tries}
             onOpenGathered={p.onOpenGathered}
             onClose={() => onSelect(null)}
+            backTo={p.onLists && title}
           />
         )}
       </div>
@@ -298,18 +343,26 @@ interface PanelProps extends ThumbnailProps {
   files: Files;
   onOpenGathered(d: Doc): void;
   onClose(): void;
+  /** On a phone, the list this covers, to go back to. */
+  backTo?: string;
 }
 
 /** What there is to know of a document, and its file. */
-function Panel({ backend, doc, files, tries, onOpenGathered, onClose }: PanelProps) {
+function Panel({ backend, doc, files, tries, onOpenGathered, onClose, backTo }: PanelProps) {
   const title = libraryTitle(doc);
   const inside = doc.type === "Album" ? "Show photos" : doc.type === "Playlist" && !doc.data.smart ? "Show songs" : "";
   return (
     <aside className="detail" aria-label={title}>
       <div className="detail-bar">
-        <Button className="icon-button" aria-label="Close" onPress={onClose}>
-          <X size={16} aria-hidden />
-        </Button>
+        {backTo === undefined ? (
+          <Button className="icon-button" aria-label="Close" onPress={onClose}>
+            <X size={16} aria-hidden />
+          </Button>
+        ) : (
+          <Button className="back-button" onPress={onClose}>
+            <ChevronLeft size={22} aria-hidden /> {backTo}
+          </Button>
+        )}
       </div>
       <div className="panel-picture">
         <Thumbnail key={doc.id} backend={backend} doc={doc} tries={tries} />
