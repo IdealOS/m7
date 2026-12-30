@@ -773,6 +773,12 @@ impl Desktop {
         self.caps_lock_control
     }
 
+    /// Whether tapping a touchpad clicks (`input.tap_to_click`), which the KMS backend
+    /// sets on each touchpad.
+    pub fn tap_to_click(&self) -> bool {
+        self.tap_to_click
+    }
+
     /// How long a key is held before it repeats, and how many times a second
     /// (`input.key_repeat_delay`, `input.key_repeat_rate`), which the KMS
     /// backend follows as it repeats keys.

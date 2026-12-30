@@ -86,6 +86,8 @@ pub struct Devices {
     pointers: Vec<input::Device>,
     /// How they're to, for those plugged in later too.
     motion: PointerMotion,
+    /// Whether tapping a touchpad clicks.
+    tap_to_click: bool,
     /// The kernel's stamp on the oldest pointer move read since
     /// [`Devices::take_moved`]: microseconds on `CLOCK_MONOTONIC`.
     moved: Option<u64>,
@@ -116,6 +118,7 @@ impl Devices {
             typed_on: None,
             pointers: Vec::new(),
             motion: PointerMotion::default(),
+            tap_to_click: true,
             moved: None,
         })
     }
@@ -178,6 +181,17 @@ impl Devices {
         }
     }
 
+    /// Whether tapping a touchpad clicks (`input.tap_to_click`): those there are now, and
+    /// any plugged in later.
+    pub fn set_tap_to_click(&mut self, on: bool) {
+        if on != self.tap_to_click {
+            self.tap_to_click = on;
+            for device in &mut self.pointers {
+                set_tap(device, on);
+            }
+        }
+    }
+
     /// When the key held next repeats, if one is: wake by then.
     pub fn next_repeat(&self) -> Option<Instant> {
         self.repeat.next_at()
@@ -231,6 +245,7 @@ impl Devices {
                         if self.motion != PointerMotion::default() {
                             set_motion(&mut device, self.motion);
                         }
+                        set_tap(&mut device, self.tap_to_click);
                         self.pointers.push(device.clone());
                     }
                     if device.has_capability(DeviceCapability::Keyboard) && !is_tv(&device) {
@@ -416,6 +431,21 @@ fn set_motion(device: &mut input::Device, motion: PointerMotion) {
         device.config_accel_speed(),
         device.config_accel_profile()
     );
+}
+
+/// Have a tap on `device` click, if it's one that can tell (a touchpad): one finger the
+/// main button, two the secondary, three the middle, which is libinput's usual way.
+fn set_tap(device: &mut input::Device, on: bool) {
+    if device.config_tap_finger_count() == 0 {
+        return;
+    }
+    match device.config_tap_set_enabled(on) {
+        Ok(()) => {
+            let taps = if on { "clicks" } else { "doesn't click" };
+            log::info!("input: tapping {} {taps}", device.name());
+        }
+        Err(e) => log::warn!("input: cannot set tapping {} to {on}: {e:?}", device.name()),
+    }
 }
 
 /// The libinput profile for the acceleration `wanted`, or a device's `usual` one

@@ -1,6 +1,7 @@
 // The Mouse section's scroll and pointer speeds and the Keyboard section's key repeat.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
@@ -22,6 +23,8 @@ import {
   SCROLL_SPEED_MAX,
   SCROLL_SPEED_MIN,
   speedLabel,
+  TAP_TO_CLICK_KEY,
+  tapClicks,
 } from "../src/input.ts";
 
 test("the scroll speed, read as the compositor reads it", () => {
@@ -82,4 +85,13 @@ test("key repeat's labels", () => {
   assert.equal(delayLabel(500), "500 ms");
   assert.equal(delayLabel(1250), "1.25 s");
   assert.equal(rateLabel(30), "30 per second");
+});
+
+test("a tap clicks unless it's turned off, and Settings may say so", () => {
+  assert.deepEqual([undefined, true, false].map(tapClicks), [true, true, false]);
+  const { idealos } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
+    idealos: { permissions: { type?: string; access?: string[]; filter?: unknown }[] };
+  };
+  const grant = idealos.permissions.find((p) => p.type === "Setting" && JSON.stringify(p.filter).includes(`"${TAP_TO_CLICK_KEY}"`));
+  assert.deepEqual(grant?.access, ["read", "write", "create"]);
 });
