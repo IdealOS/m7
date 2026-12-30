@@ -51,6 +51,14 @@ export function pointerAcceleration(on: boolean): string {
   return on ? "adaptive" : "flat";
 }
 
+/** Whether tapping a touchpad clicks, on a device: `true` or `false`. */
+export const TAP_TO_CLICK_KEY = "input.tap_to_click";
+
+/** Whether a setting's value has a tap click: unless it's `false`, as the compositor reads it. */
+export function tapClicks(value: unknown): boolean {
+  return value !== false;
+}
+
 // Key repeat: the `input.key_repeat_delay` (milliseconds) and
 // `input.key_repeat_rate` (repeats a second) settings, which the compositor
 // follows on a device (crates/compositor/src/key_repeat.rs keeps them within

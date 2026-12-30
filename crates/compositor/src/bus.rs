@@ -544,6 +544,9 @@ pub const POINTER_SPEED_KEY: &str = "input.pointer_speed";
 /// `"adaptive"` (it does) or `"flat"`. Each device's own without it. On a device
 /// only, as the pointer's speed is.
 pub const POINTER_ACCELERATION_KEY: &str = "input.pointer_acceleration";
+/// The setting for tapping a touchpad to click: `true` or `false`. On without it. On
+/// a device only (the OS reads the hosted window's touchpad).
+pub const TAP_TO_CLICK_KEY: &str = "input.tap_to_click";
 /// The setting for the time zone the clock shows: an IANA name, such as
 /// `"Europe/Paris"`. The device's own (`/etc/localtime`) without it. Passed on to
 /// session too, so the apps it starts from then on see it as `TZ`.
@@ -589,7 +592,7 @@ pub const IDLE_SLEEP_KEY: &str = "power.sleep_after_minutes";
 type Switch = (&'static str, fn(bool) -> Call);
 
 /// The settings that are on or off.
-const SWITCHES: [Switch; 14] = [
+const SWITCHES: [Switch; 15] = [
     (MOTION_KEY, |on| Call::ReduceMotion { on }),
     (BUFFERED_KEY, |on| Call::BufferedWindows { on }),
     (BUFFERED_OPAQUE_KEY, |on| Call::BufferedOpaque { on }),
@@ -600,6 +603,7 @@ const SWITCHES: [Switch; 14] = [
     (WINDOW_SHADOWS_KEY, |on| Call::WindowShadows { on }),
     (REVERSE_SCROLL_KEY, |on| Call::ReverseScroll { on }),
     (CAPS_LOCK_CTRL_KEY, |on| Call::CapsLockControl { on }),
+    (TAP_TO_CLICK_KEY, |on| Call::TapToClick { on }),
     (CANDY_CANE_KEY, |on| Call::CandyCaneTitleBars { on }),
     (PIE_MENU_KEY, |on| Call::PieMenu { on }),
     (CURVE_OVERLAY_KEY, |on| Call::CurveTextOverlay { on }),

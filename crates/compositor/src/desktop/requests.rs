@@ -132,6 +132,10 @@ impl Desktop {
                 log::info!("desktop: Caps Lock is {}", if on { "another Control key" } else { "Caps Lock" });
                 self.caps_lock_control = on;
             }
+            Call::TapToClick { on } => {
+                log::info!("desktop: tapping a touchpad {}", if on { "clicks" } else { "doesn't click" });
+                self.tap_to_click = on;
+            }
             Call::KeyRepeat { delay, rate } => {
                 log::info!("desktop: keys repeat after {} ms, {rate} times a second", delay.as_millis());
                 self.key_repeat = (delay, rate);

@@ -5,10 +5,14 @@
 //! On the device, a volume is a block device (a USB stick's partition, or a whole
 //! unpartitioned stick) whose first sector is a FAT12/16/32 or exFAT boot sector,
 //! that nothing else has mounted, on a disk the system doesn't run from (the Pi's
-//! own boot partition is FAT, and unmounted). A volume is mounted under `mounts`
+//! own boot partition is FAT, and unmounted). It has to be on something plugged in,
+//! too, not a disk built into the computer ([`plugged_in`]), and not the partition a
+//! computer starts from ([`is_efi_system`]): writing to another system's could stop it
+//! starting. A volume is mounted under `mounts`
 //! only while it's used, so it's safe to unplug the rest of the time. For
 //! development and tests a plain directory stands in for one drive, `dir`.
 
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -82,6 +86,65 @@ fn label(bytes: &[u8]) -> Option<String> {
         bytes.iter().map(|&b| if (0x20..0x7F).contains(&b) { b as char } else { '?' }).collect();
     let text = text.trim_end();
     (!text.is_empty() && text != "NO NAME").then(|| text.to_owned())
+}
+
+/// Whether a disk is one that's plugged in, rather than built into the computer, by its
+/// directory in sysfs (`/sys/class/block/sda`): on USB, whatever it says of itself (many
+/// an external disk says it's fixed), a memory card in any reader, or anything whose
+/// medium comes out. A virtual machine's extra disk counts, as its way to plug one in.
+///
+/// Built in are SATA and NVMe disks and soldered flash (eMMC, which looks like a memory
+/// card but for its type). An external disk that isn't on USB looks the same as those.
+pub fn plugged_in(disk: &Path) -> bool {
+    let read = |file: &str| std::fs::read_to_string(disk.join(file)).unwrap_or_default();
+    let on = |bus: &str| {
+        // Buses are numbered: `usb2`, `virtio3`.
+        std::fs::canonicalize(disk).is_ok_and(|real| {
+            real.iter()
+                .filter_map(|part| part.to_str()?.strip_prefix(bus))
+                .any(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        })
+    };
+    on("usb") || on("virtio") || read("device/type").trim() == "SD" || read("removable").trim() == "1"
+}
+
+/// The GPT type of an EFI system partition, C12A7328-F81F-11D2-BA4B-00A0C93EC93B, as
+/// it's stored.
+const EFI_SYSTEM: [u8; 16] =
+    [0x28, 0x73, 0x2A, 0xC1, 0x1F, 0xF8, 0xD2, 0x11, 0xBA, 0x4B, 0x00, 0xA0, 0xC9, 0x3E, 0xC9, 0x3B];
+
+/// Its type in an MBR.
+const EFI_SYSTEM_MBR: u8 = 0xEF;
+
+/// Whether partition `number` (from 1) of `disk`, with blocks of `block` bytes, is an EFI
+/// system partition, which holds what a computer starts from.
+pub fn is_efi_system(disk: &mut (impl Read + Seek), block: u64, number: u32) -> std::io::Result<bool> {
+    let Some(index) = number.checked_sub(1) else { return Ok(false) };
+    let mut read = |at: u64, into: &mut [u8]| {
+        disk.seek(SeekFrom::Start(at))?;
+        disk.read_exact(into)
+    };
+    let mut header = [0u8; 92];
+    read(block, &mut header)?;
+    if &header[..8] == b"EFI PART" {
+        let u32_at = |at: usize| u32::from_le_bytes(header[at..at + 4].try_into().expect("four bytes"));
+        let first = u64::from_le_bytes(header[72..80].try_into().expect("eight bytes"));
+        let (count, size) = (u32_at(80), u32_at(84));
+        if index >= count {
+            return Ok(false);
+        }
+        let at = first.saturating_mul(block).saturating_add(u64::from(index) * u64::from(size));
+        let mut kind = [0u8; 16];
+        read(at, &mut kind)?;
+        return Ok(kind == EFI_SYSTEM);
+    }
+    // An MBR's table has four partitions of 16 bytes, their type the fifth.
+    if index >= 4 {
+        return Ok(false);
+    }
+    let mut kind = [0u8; 1];
+    read(446 + 16 * u64::from(index) + 4, &mut kind)?;
+    Ok(kind[0] == EFI_SYSTEM_MBR)
 }
 
 /// Whether a volume is mounted to be read, or to be written too.
@@ -200,7 +263,7 @@ mod sys {
     use std::os::unix::fs::MetadataExt;
     use std::path::Path;
 
-    use super::{Access, Volume, identify, options};
+    use super::{Access, Volume, identify, is_efi_system, options, plugged_in};
 
     /// The disk a block device is on: itself, or its parent if it's a partition.
     fn disk_of(id: &str) -> String {
@@ -214,8 +277,28 @@ mod sys {
         id.to_owned()
     }
 
+    /// Whether `id`, on `disk`, is a partition a computer starts from.
+    fn starts_a_computer(id: &str, disk: &str) -> bool {
+        let number = |of: &str, file: &str| -> Option<u32> {
+            std::fs::read_to_string(Path::new("/sys/class/block").join(of).join(file))
+                .ok()?
+                .trim()
+                .parse()
+                .ok()
+        };
+        let Some(partition) = number(id, "partition") else { return false };
+        let block = number(disk, "queue/logical_block_size").unwrap_or(512);
+        std::fs::File::open(format!("/dev/{disk}"))
+            .and_then(|mut d| is_efi_system(&mut d, block.into(), partition))
+            .unwrap_or_else(|e| {
+                log::warn!("drives: {disk}: reading its partition table: {e}");
+                false
+            })
+    }
+
     /// FAT and exFAT volumes nothing else has mounted (our own mounts under
-    /// `mounts` don't count), on disks the system doesn't run from.
+    /// `mounts` don't count), on disks that are plugged in and the system doesn't run
+    /// from, but for the partitions computers start from.
     pub fn volumes(mounts: &Path) -> Vec<Volume> {
         let table = std::fs::read_to_string("/proc/mounts").unwrap_or_default();
         let theirs: HashSet<&str> = table
@@ -246,14 +329,19 @@ mod sys {
         system.retain(|d| !d.is_empty());
         let mut out = Vec::new();
         for id in ids {
+            let disk = disk_of(&id);
             if ["loop", "ram", "zram", "dm-"].iter().any(|p| id.starts_with(p))
-                || system.contains(&disk_of(&id))
+                || system.contains(&disk)
+                || !plugged_in(&Path::new("/sys/class/block").join(&disk))
             {
                 continue;
             }
             let mut sector = [0u8; 512];
             let read = std::fs::File::open(format!("/dev/{id}")).and_then(|mut f| f.read_exact(&mut sector));
             let Some((fs, serial, label)) = read.ok().and_then(|_| identify(&sector)) else { continue };
+            if starts_a_computer(&id, &disk) {
+                continue;
+            }
             let sectors: u64 = std::fs::read_to_string(Path::new("/sys/class/block").join(&id).join("size"))
                 .ok()
                 .and_then(|s| s.trim().parse().ok())
@@ -372,6 +460,87 @@ mod tests {
         unsigned[3..11].copy_from_slice(b"EXFAT   ");
         assert_eq!(identify(&unsigned), None);
         assert_eq!(identify(&[0u8; 4]), None);
+    }
+
+    /// Whether a disk counts as plugged in, with sysfs's directory for it at `path` under
+    /// `/sys/devices`, reached by a link as on a device, and these files in it.
+    fn disk(name: &str, path: &str, files: &[(&str, &str)]) -> bool {
+        let root = std::env::temp_dir().join(format!("drives-{}-{name}", std::process::id()));
+        let real = root.join("devices").join(path);
+        for (file, text) in files {
+            std::fs::create_dir_all(real.join(file).parent().unwrap()).unwrap();
+            std::fs::write(real.join(file), text).unwrap();
+        }
+        std::fs::create_dir_all(root.join("class")).unwrap();
+        std::os::unix::fs::symlink(&real, root.join("class/disk")).unwrap();
+        let is = plugged_in(&root.join("class/disk"));
+        std::fs::remove_dir_all(&root).unwrap();
+        is
+    }
+
+    const FIXED: (&str, &str) = ("removable", "0\n");
+
+    #[test]
+    fn a_disk_on_usb_is_plugged_in_even_if_it_says_its_fixed() {
+        let path = "pci0000:00/0000:00:15.0/usb2/2-1/2-1:1.0/host2/target2:0:0/2:0:0:0/block/sda";
+        assert!(disk("stick", path, &[("removable", "1\n"), ("device/type", "0\n")]));
+        assert!(disk("usb-disk", path, &[FIXED, ("device/type", "0\n")]));
+    }
+
+    #[test]
+    fn a_memory_card_is_plugged_in_but_soldered_flash_is_not() {
+        let pi = "platform/emmc2bus/fe340000.mmc/mmc_host/mmc0/mmc0:aaaa/block/mmcblk0";
+        assert!(disk("pi-card", pi, &[FIXED, ("device/type", "SD\n")]));
+        let reader = "pci0000:00/0000:01:00.0/rtsx_pci_sdmmc.0/mmc_host/mmc1/mmc1:e624/block/mmcblk1";
+        assert!(disk("laptop-card", reader, &[FIXED, ("device/type", "SD\n")]));
+        let emmc = "pci0000:00/0000:00:1c.0/mmc_host/mmc0/mmc0:0001/block/mmcblk0";
+        assert!(!disk("emmc", emmc, &[FIXED, ("device/type", "MMC\n")]));
+    }
+
+    #[test]
+    fn a_disk_in_the_computer_is_not_plugged_in() {
+        let sata = "pci0000:00/0000:00:17.0/ata1/host0/target0:0:0/0:0:0:0/block/sda";
+        assert!(!disk("sata", sata, &[FIXED, ("device/type", "0\n")]));
+        assert!(!disk("nvme", "pci0000:00/0000:00:1d.0/0000:02:00.0/nvme/nvme0/nvme0n1", &[FIXED]));
+        assert!(!disk("unknown", "pci0000:00/usbish/block/sdz", &[]), "nothing said of it");
+    }
+
+    #[test]
+    fn a_virtual_machines_extra_disk_is_plugged_in() {
+        assert!(disk("virtio", "pci0000:00/0000:00:04.0/virtio2/block/vdb", &[FIXED]));
+    }
+
+    /// A disk with a GPT whose partitions have these types, in blocks of `block` bytes.
+    fn gpt(block: usize, kinds: &[[u8; 16]]) -> std::io::Cursor<Vec<u8>> {
+        let mut d = vec![0u8; block * 4];
+        // The protective MBR says the disk is one partition of type 0xEE.
+        d[446 + 4] = 0xEE;
+        d[block..block + 8].copy_from_slice(b"EFI PART");
+        d[block + 72..block + 80].copy_from_slice(&2u64.to_le_bytes());
+        d[block + 80..block + 84].copy_from_slice(&(kinds.len() as u32).to_le_bytes());
+        d[block + 84..block + 88].copy_from_slice(&128u32.to_le_bytes());
+        for (i, kind) in kinds.iter().enumerate() {
+            d[block * 2 + i * 128..][..16].copy_from_slice(kind);
+        }
+        std::io::Cursor::new(d)
+    }
+
+    #[test]
+    fn an_efi_system_partition_is_known_by_its_type() {
+        // Microsoft's basic data, as an exFAT partition has.
+        let data = *b"\xA2\xA0\xD0\xEB\xE5\xB9\x33\x44\x87\xC0\x68\xB6\xB7\x26\x99\xC7";
+        for block in [512, 4096] {
+            let mut d = gpt(block, &[EFI_SYSTEM, data]);
+            let is = [0, 1, 2, 3].map(|n| is_efi_system(&mut d, block as u64, n).unwrap());
+            assert_eq!(is, [false, true, false, false], "blocks of {block}");
+        }
+        let mut mbr = vec![0u8; 2048];
+        mbr[446 + 4] = 0x0C;
+        mbr[446 + 16 + 4] = EFI_SYSTEM_MBR;
+        let mut d = std::io::Cursor::new(mbr);
+        let is = [1, 2, 3, 5].map(|n| is_efi_system(&mut d, 512, n).unwrap());
+        assert_eq!(is, [false, true, false, false]);
+        assert!(is_efi_system(&mut std::io::Cursor::new([0u8; 8]), 512, 1).is_err());
     }
 
     #[test]
