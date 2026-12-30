@@ -636,6 +636,12 @@ struct Row {
     to: usize,
 }
 
+/// How wide the text column of some paper is, and how tall.
+type Room = (f32, f32);
+
+/// Where a paragraph starts: its page, and how far down that page's text.
+type Top = (usize, f32);
+
 /// A row where it goes: paragraph, row, and its top.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Placed {
@@ -748,7 +754,7 @@ struct Laid {
     placed: Vec<Placed>,
     firsts: Vec<usize>,
     /// The page each paragraph would start on, and how far down its text.
-    tops: Vec<(usize, f32)>,
+    tops: Vec<Top>,
     /// The rows of the paragraphs that aren't in one piece, by which they are.
     beside: HashMap<usize, Arc<[Row]>>,
     sheets: Sheets,
@@ -773,7 +779,7 @@ pub struct Flow {
     /// The room across, at the document's size.
     width: f32,
     /// Each paragraph's rows, by its id, and the room on a page they're broken for.
-    rows: HashMap<u32, ((f32, f32), Arc<[Row]>)>,
+    rows: HashMap<u32, (Room, Arc<[Row]>)>,
     /// The rows of pieces that aren't the whole of one, by its id too.
     pieces: HashMap<(u32, PieceKey), Arc<[Row]>>,
     /// The rows of the paragraphs that aren't in one piece, by which they are.
@@ -784,11 +790,11 @@ pub struct Flow {
     /// Where each paragraph's first row is in `placed`.
     firsts: Vec<usize>,
     /// Where each paragraph would start if what goes with it took no room.
-    tops: Arc<[(usize, f32)]>,
+    tops: Arc<[Top]>,
     /// What its text makes room for.
     avoid: Vec<Avoid>,
     /// `tops` without the thing named, as last asked for.
-    without: Option<(String, Arc<[(usize, f32)]>)>,
+    without: Option<(String, Arc<[Top]>)>,
     pages: usize,
     /// Its height, at the document's size.
     height: f32,
@@ -874,7 +880,7 @@ impl Flow {
     }
 
     /// How wide the column paragraph `i` is in is, and how tall.
-    fn room(&self, i: usize) -> (f32, f32) {
+    fn room(&self, i: usize) -> Room {
         self.paper_of(i).map_or((self.width, f32::MAX), |p| p.room())
     }
 
@@ -1204,7 +1210,7 @@ impl Flow {
     }
 
     /// Where each paragraph would start were there no thing named `without` on the pages.
-    fn tops_without(&mut self, fonts: &mut FontSystem, without: &str) -> Arc<[(usize, f32)]> {
+    fn tops_without(&mut self, fonts: &mut FontSystem, without: &str) -> Arc<[Top]> {
         if !self.avoid.iter().any(|a| a.name.as_deref() == Some(without)) {
             return self.tops.clone();
         }
@@ -1212,7 +1218,7 @@ impl Flow {
             return tops.clone();
         }
         let all: Vec<_> = (0..self.rich.paras.len()).map(|i| self.rows_of(fonts, i)).collect();
-        let tops: Arc<[(usize, f32)]> = self.settle(fonts, &all, Some(without)).tops.into();
+        let tops: Arc<[Top]> = self.settle(fonts, &all, Some(without)).tops.into();
         self.without = Some((without.to_owned(), tops.clone()));
         tops
     }
@@ -1609,7 +1615,7 @@ impl Flow {
         self.tops.get(i).map_or((0.0, 0.0), |&t| self.top_of(t))
     }
 
-    fn top_of(&self, (page, y): (usize, f32)) -> (f32, f32) {
+    fn top_of(&self, (page, y): Top) -> (f32, f32) {
         // Without the thing being moved there may be fewer pages, but not more.
         let page = page.min(self.pages.saturating_sub(1));
         (self.page_left(page), self.page_top(page) + y)
