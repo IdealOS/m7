@@ -649,11 +649,13 @@ impl FrameState {
             // frame have had their turn: `drain` wakes this loop again (#1430).
             b.drain(crate::bus::CALL_BUDGET, |call| {
                 let (took, name) = (Instant::now(), call.name());
+                let before = self.desktop.call_parts();
                 b.send(self.desktop.call(call));
                 // Which calls hold the loop: those are worth moving off this
                 // thread (#1440).
                 let spent = took.elapsed();
-                self.calls.note(&name, spent, Instant::now());
+                let parts = self.desktop.call_parts().since(before);
+                self.calls.note(&name, spent, parts, Instant::now());
                 if spent >= SLOW {
                     slow(&format!("call {name}"), took);
                 }
