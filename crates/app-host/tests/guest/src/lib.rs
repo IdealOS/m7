@@ -5,7 +5,7 @@ use std::cell::{Cell, RefCell};
 
 wit_bindgen::generate!({ world: "app-with-workers", path: "../../../../sdk/wit" });
 
-use idealos::app::host::{self, Level};
+use moxon::app::host::{self, Level};
 
 thread_local! {
     static TEST: RefCell<String> = const { RefCell::new(String::new()) };

@@ -1,7 +1,7 @@
 // What the Data tab shows, apart from drawing it: a document's line in the list,
 // its fields as a tree, and the inspected app's grants in a line.
 
-import type { Doc, Grant } from "@idealos/sdk";
+import type { Doc, Grant } from "moxonkit";
 import { countText } from "../../../sdk/src/count.ts";
 
 /** Most documents the list follows, newest change first. */

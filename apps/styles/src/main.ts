@@ -11,7 +11,7 @@ import {
   button, db, effect, findAction, hstack, label, openWindow, request, select, signal, split, stored, textControl, toggle, toolbar, vstack,
   type AppAction,
   type Doc, type SystemStyleResult,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { CLASSES, SECTIONS } from "./catalog.ts";
 import { codePane } from "./code.ts";
 import { editing } from "./editing.ts";

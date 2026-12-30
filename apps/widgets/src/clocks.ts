@@ -1,7 +1,7 @@
 // The digital and analog clocks. Each redraws once a minute, on the minute,
 // unless its right-click menu turns seconds on (then once a second).
 
-import { group, label, path, rect, vstack, type WidgetContext, type WidgetKind } from "@idealos/sdk";
+import { group, label, path, rect, vstack, type WidgetContext, type WidgetKind } from "moxonkit";
 import { digitalTime, handAngles, handPath, longDate, tickPath } from "./model.ts";
 
 const flag = (w: WidgetContext, key: string) => () => w.settings()[key] === true;

@@ -8,7 +8,7 @@
 // after its last, as Google has it), else an RFC 3339 time; startMs and endMs
 // are the same as instants.
 
-import type { Doc } from "@idealos/sdk";
+import type { Doc } from "moxonkit";
 import { agoText } from "../../../sdk/src/date.ts";
 import { countText } from "../../../sdk/src/count.ts";
 

@@ -1,5 +1,5 @@
 // toggle: A switch for a setting that takes effect at once.
-import { toggle, vstack } from "@idealos/sdk";
+import { toggle, vstack } from "moxonkit";
 
 export default () =>
   vstack({ padding: 16, gap: 10 },

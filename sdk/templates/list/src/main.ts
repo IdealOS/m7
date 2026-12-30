@@ -19,7 +19,7 @@ import {
   textField,
   toolbar,
   vstack,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { SORTS, sortFrom, sorted, titleOf, TYPE } from "./items.ts";
 import style from "./style.css";
 

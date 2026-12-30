@@ -2,7 +2,7 @@
 // shows it in a `terminal` node; what the shell prints and what's typed go
 // between ptyd and the compositor without passing through here.
 
-import { openWindow, pty, terminal, vstack } from "@idealos/sdk";
+import { openWindow, pty, terminal, vstack } from "moxonkit";
 
 const session = await pty.open(80, 24);
 const win = await openWindow({ title: "Terminal", width: 720, height: 440 }, () =>

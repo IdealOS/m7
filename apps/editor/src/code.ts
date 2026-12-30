@@ -4,7 +4,7 @@
 //
 // Positions are characters (code points), as in text.ts.
 
-import type { Doc } from "@idealos/sdk";
+import type { Doc } from "moxonkit";
 import type { Format } from "./library.ts";
 
 /** One level of indent: a tab, or so many spaces. */

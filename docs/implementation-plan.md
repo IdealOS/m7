@@ -80,7 +80,7 @@ idealos/
 │   ├── backupd/            # backups to a USB drive, and restoring them
 │   ├── browser-host/       # Servo with no window, drawing pages into surfaces (own workspace)
 │   └── osctl/              # CLI: bus tracing, db queries, app install
-├── sdk/                    # @idealos/sdk: bus, db, signals, widgets, permissions
+├── sdk/                    # moxonkit: bus, db, signals, widgets, permissions
 ├── spikes/                 # kms-probe, db-bench, js-bench, servo-offscreen, pdf-bench, share-probe (Spikes A–E, H, I)
 ├── apps/                   # counter, notes, gallery, settings, browser (Documents), terminal,
 │                           #   editor, files, styles, music, web, monitor, mail, chat
@@ -181,7 +181,7 @@ A grant names an app, the access it has, and a filter in the same query language
 ### An app
 
 ```ts
-import { app, db, ui, permissions } from "@idealos/sdk";
+import { app, db, ui, permissions } from "moxonkit";
 
 export default app(async () => {
   await permissions.request([{ access: ["read"], type: "Email" }]);
@@ -274,7 +274,7 @@ Goal: a working document store with queries, live updates, full-text search, lin
 Goal: a TypeScript app runs in its own process and shows a live database query in a window.
 
 - [ ] `app-host` with rquickjs: ES modules, timers, and an event loop that includes the bus socket.
-- [ ] `@idealos/sdk`: bus client, database API (`query`, `live`, `search`, `put`), permissions, UI.
+- [ ] `moxonkit`: bus client, database API (`query`, `live`, `search`, `put`), permissions, UI.
 - [ ] Signals library: `signal`, `effect`, `memo` in the SolidJS style. UI functions create nodes once, and effects emit `set` ops. Ops are batched into one commit per microtask.
 - [ ] Packaging: esbuild bundles an app; the bundle is a blob and the app is an `App` document holding its manifest. (Built: `tools/build-app.ts`, with esbuild run through npx.)
 - [ ] `session` starts one `app-host` per app with that app's bus connection.

@@ -20,7 +20,7 @@ import {
   type RequestError,
   type UiSaveParams,
   type UiSaveResult,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { ancestors, find, items, others, parseValue, pickWindow, type Item } from "./model.ts";
 
 /** Equal when they'd look the same: answers fetched again often are, and change nothing. */

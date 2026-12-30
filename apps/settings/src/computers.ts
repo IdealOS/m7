@@ -1,6 +1,6 @@
 // What the Mouse and Chat sections say about the user's other computers (computersd).
 
-import type { ComputersStatus, LendingComputer } from "@idealos/sdk";
+import type { ComputersStatus, LendingComputer } from "moxonkit";
 
 export function computersLine(s: ComputersStatus | null): string {
   if (!s) return "";

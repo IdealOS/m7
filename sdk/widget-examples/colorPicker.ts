@@ -1,5 +1,5 @@
 // colorPicker: A ready-made dialog for choosing a colour. Put its node last in the window.
-import { button, colorPicker, signal, vstack } from "@idealos/sdk";
+import { button, colorPicker, signal, vstack } from "moxonkit";
 
 export const height = 380;
 

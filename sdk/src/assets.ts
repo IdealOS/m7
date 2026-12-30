@@ -7,9 +7,12 @@
 // The same hash in many nodes is one picture, decoded and uploaded once.
 
 /** Asset names to their SHA-256s, which app-host sets from the app's dist/sources.json (tools/build-app.ts). */
+declare const __MOXON_ASSETS__: Record<string, string> | undefined;
+/** Its name in an app-host from before SDK 0.2. */
 declare const __IDEALOS_ASSETS__: Record<string, string> | undefined;
 
 function all(): Record<string, string> {
+  if (typeof __MOXON_ASSETS__ !== "undefined") return __MOXON_ASSETS__;
   return typeof __IDEALOS_ASSETS__ === "undefined" ? {} : __IDEALOS_ASSETS__;
 }
 

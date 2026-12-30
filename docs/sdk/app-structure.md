@@ -4,27 +4,27 @@
 
 ```
 my-app/
-  package.json         name, version, and the manifest in its "idealos" section
-  tsconfig.json        points TypeScript at the SDK (idealos create writes it)
+  package.json         name, version, and the manifest in its "moxon" section
+  tsconfig.json        points TypeScript at the SDK (moxon create writes it)
   src/main.ts          where the app starts: the only required source file
   src/*.ts, *.css      the rest of the app, imported from main.ts
   assets/              files the app ships with: pictures, sounds, data
   help/                help pages: index.html first, and the pictures they show
-  test/*.test.ts       unit tests, run by idealos check
+  test/*.test.ts       unit tests, run by moxon check
   test/tsconfig.json   the tests' TypeScript settings (adds Node's types)
-  dist/                what idealos build makes: sources.json, manifest.json, assets/
+  dist/                what moxon build makes: sources.json, manifest.json, assets/
 ```
 
 Moxon runs your TypeScript as it is. Each file is a module of its own;
-`idealos build` packs `src/main.ts` and every file it imports, the SDK's too,
+`moxon build` packs `src/main.ts` and every file it imports, the SDK's too,
 into `dist/sources.json`, and the device strips the types as each one loads.
 Two things follow:
 
 - A relative import names the file exactly, extension and all: `"./view.ts"`,
-  not `"./view"`. The SDK is `"@idealos/sdk"`.
+  not `"./view"`. The SDK is `"moxonkit"`.
 - Types must be erasable: no `enum`, `namespace` with code in it, or parameter
   properties (`constructor(private x)`). Import types with `import type` or
-  `import { type X }`. `idealos check` reports any that aren't.
+  `import { type X }`. `moxon check` reports any that aren't.
 
 Besides `.ts`, an app can import `.js` modules, a `.css` file as its text, for
 `openWindow`'s `style` (a `.wgsl` file too), and a `.json` file as its value:
@@ -39,7 +39,7 @@ that doesn't touch the DOM, `fs` or `fetch`), put its ES module build, a single
 
 ## The manifest
 
-The manifest is the `idealos` section of `package.json`. `idealos build`
+The manifest is the `moxon` section of `package.json`. `moxon build`
 checks it and writes it to `dist/manifest.json`; installing turns it into the
 app's `App` document.
 
@@ -48,7 +48,7 @@ app's `App` document.
   "name": "reading-list",
   "version": "1.2.0",
   "type": "module",
-  "idealos": {
+  "moxon": {
     "id": "com.example.readinglist",
     "name": "Reading List",
     "category": "Productivity",
@@ -94,7 +94,7 @@ An app that lists a type in `opens` hears of each document opened in it with
 `opens.onOpen`, which needs the `service:session` capability:
 
 ```ts
-import { opens } from "@idealos/sdk";
+import { opens } from "moxonkit";
 
 opens.onOpen((doc, type) => {
   // show document `doc`; the app may read it, even with no standing grant for the type
@@ -106,13 +106,13 @@ whichever app shows it with `request("session", "open", { doc })`.
 
 ## Assets
 
-Files in `assets/` ship with the app: images, sounds, JSON. `idealos build`
+Files in `assets/` ship with the app: images, sounds, JSON. `moxon build`
 copies them to `dist/assets/` and puts each one's SHA-256 in `dist/sources.json`;
 installing stores them as blobs, which the app may read. Names are letters,
 digits, `.`, `-` and `_`, with no folders.
 
 ```ts
-import { asset, assetNames, image } from "@idealos/sdk";
+import { asset, assetNames, image } from "moxonkit";
 
 image({ blob: asset("logo.png"), w: 64, h: 64 });
 ```

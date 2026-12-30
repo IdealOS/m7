@@ -5,7 +5,7 @@
 
 import {
   button, details, each, effect, hstack, label, memo, menu, progress, rect, scroll, select, signal, textControl, textField, toggle, untrack, vstack, type TextControl, type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { CLASSES, classPart, type Part, partKey, type Section, sections, statePart } from "./catalog.ts";
 import { controlFor } from "./controls.ts";
 import type { Editing } from "./editing.ts";

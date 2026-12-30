@@ -1,9 +1,9 @@
 {
-  "name": "@idealos/app-calendar",
+  "name": "@moxon/app-calendar",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "idealos": {
+  "moxon": {
     "id": "org.idealos.calendar",
     "name": "Calendar",
     "autostart": false,

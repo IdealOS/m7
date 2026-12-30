@@ -5,7 +5,7 @@
 // (crates/protocol/src/chat.rs, docs/chat-service.md), not any one service:
 // it reads documents, and changes them to act.
 
-import type { Doc } from "@idealos/sdk";
+import type { Doc } from "moxonkit";
 import { CHAT_MAX_TEXT_BYTES, CHAT_SERVICE_PREFIX } from "../../../sdk/src/protocol.ts";
 import { timeText, whenText } from "../../../sdk/src/date.ts";
 

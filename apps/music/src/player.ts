@@ -11,7 +11,7 @@ import {
   type AudioStatus,
   type Repeat,
   type RequestError,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { positionAt } from "./clock.ts";
 import { latestOnly } from "./latest.ts";
 

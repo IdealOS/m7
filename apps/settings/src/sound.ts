@@ -2,7 +2,7 @@
 // which output to play to, and how to level loudness. Both are Setting
 // documents audiod follows (`audio.output`, `audio.leveling`).
 
-import type { Leveling, OutputDevice, OutputKind } from "@idealos/sdk";
+import type { Leveling, OutputDevice, OutputKind } from "moxonkit";
 
 /** The choice that leaves the output to the system. */
 export const AUTOMATIC = "Automatic";

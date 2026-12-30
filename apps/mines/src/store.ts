@@ -3,7 +3,7 @@
 // and size's statistics in a MinesStats document. The window reads the signals
 // and sends actions to `dispatch`; the writes happen here, in order.
 
-import { db, effect, signal, untrack } from "@idealos/sdk";
+import { db, effect, signal, untrack } from "moxonkit";
 
 import { status } from "./board.ts";
 import { classic, MODES } from "./modes.ts";

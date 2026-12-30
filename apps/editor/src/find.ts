@@ -3,7 +3,7 @@
 // scrolled into view. Replacing splices the document: the text area follows it,
 // like any other change, and each replacement can be undone.
 
-import { button, checkbox, hstack, label, memo, signal, textField, vstack, type TextControl, type UiNode } from "@idealos/sdk";
+import { button, checkbox, hstack, label, memo, signal, textField, vstack, type TextControl, type UiNode } from "moxonkit";
 import { findAll, matchIndex, stepMatch, type Range } from "./text.ts";
 import { countText } from "../../../sdk/src/count.ts";
 

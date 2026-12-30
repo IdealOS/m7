@@ -1,6 +1,6 @@
 // The clauses that pick a table's rows: a field, how it compares, and a value.
 
-import { button, each, hstack, label, select, smartLists, textField, type UiNode } from "@idealos/sdk";
+import { button, each, hstack, label, select, smartLists, textField, type UiNode } from "moxonkit";
 import type { Model } from "./model.ts";
 
 type Filter = smartLists.Filter;

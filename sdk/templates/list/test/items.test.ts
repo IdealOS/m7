@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Doc } from "@idealos/sdk";
+import type { Doc } from "moxonkit";
 import { sortFrom, sorted, titleOf } from "../src/items.ts";
 
 const doc = (title: unknown, created: number): Doc => ({ id: `d${created}`, type: "Item", created, updated: created, data: { title } });

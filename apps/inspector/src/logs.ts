@@ -1,7 +1,7 @@
 // What the Logs tab shows, apart from drawing it: whose logs a window has, which
 // records a filter keeps, and how a record reads in a row.
 
-import type { InspectWindow, LogLevel, LogRecord } from "@idealos/sdk";
+import type { InspectWindow, LogLevel, LogRecord } from "moxonkit";
 
 /** Most records the Inspector keeps while following; the oldest go first. */
 export const MAX_RECORDS = 2000;

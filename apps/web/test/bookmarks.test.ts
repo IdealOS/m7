@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Doc } from "@idealos/sdk";
+import type { Doc } from "moxonkit";
 import { bookmarkFor, bookmarkOf, comparable, MAX_TITLE, renamedTo, SEEDS, titleFor, type Bookmark } from "../src/bookmarks.ts";
 
 function doc(data: Record<string, unknown>, id = "b1"): Doc {

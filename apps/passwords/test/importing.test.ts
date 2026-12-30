@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { ImportedLogins } from "@idealos/sdk";
+import type { ImportedLogins } from "moxonkit";
 import { exportName, leftOutText, planLines, resultText } from "../src/importing.ts";
 
 const none: ImportedLogins = { added: 0, updated: 0, same: 0, older: [], unsure: [], refused: [] };

@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use fractal::{View, WHOLE};
-use idealos::app::host::{self, Level};
+use moxon::app::host::{self, Level};
 use picture::{Picture, Roughness, Rows};
 
 wit_bindgen::generate!({ world: "app-with-workers", path: "../../sdk/wit" });

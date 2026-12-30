@@ -1,5 +1,5 @@
 // grid: Children in equal columns, filling row by row.
-import { grid, label, rect, vstack } from "@idealos/sdk";
+import { grid, label, rect, vstack } from "moxonkit";
 
 const COLOURS = ["#ef4444", "#f59e0b", "#10b981", "#3b82f6", "#8b5cf6", "#ec4899"];
 

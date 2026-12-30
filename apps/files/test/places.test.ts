@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Entry, ImportStatus, UsbDrive } from "@idealos/sdk";
+import type { Entry, ImportStatus, UsbDrive } from "moxonkit";
 import {
   copiedText,
   copyPaths,

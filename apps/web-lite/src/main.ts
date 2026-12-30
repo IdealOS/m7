@@ -32,7 +32,7 @@ import {
   windowsKept,
   type WebLitePage,
   type WebLitePicture,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { BOOKMARK, bookmarkOf, comparable } from "../../web/src/bookmarks.ts";
 import { forgetOld, keepVisit, savedPages } from "../../web/src/saved.ts";
 import {

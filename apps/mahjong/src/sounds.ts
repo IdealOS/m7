@@ -1,7 +1,7 @@
 // The game's sounds: a bright click of two tiles for a match, and a dull knock
 // for two that don't match.
 
-import type { sound } from "@idealos/sdk";
+import type { sound } from "moxonkit";
 import type { Action, Session } from "./session.ts";
 
 const note = (frequency: number, gain: number, decay: number): sound.Playable => ({

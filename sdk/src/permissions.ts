@@ -1,7 +1,7 @@
 // Permissions, through the `perm` service. An app starts with none: it may use
 // the documents it creates, and asks for more with `request`, which shows the
 // user a prompt. Apps usually list what they need in their package.json's
-// `idealos.permissions` instead, which the system grants when it installs them.
+// `moxon.permissions` instead, which the system grants when it installs them.
 
 import { request as busRequest } from "./bus.ts";
 import type { Grant, GrantsResult, RequestResult, Rule } from "./protocol.ts";

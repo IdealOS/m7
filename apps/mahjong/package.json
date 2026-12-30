@@ -1,9 +1,9 @@
 {
-  "name": "@idealos/app-mahjong",
+  "name": "@moxon/app-mahjong",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "idealos": {
+  "moxon": {
     "id": "org.idealos.mahjong",
     "name": "Mahjong",
     "category": "Games",

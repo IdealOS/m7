@@ -1,5 +1,5 @@
 // dialog: A panel over its window, which takes all the window's input while it shows.
-import { button, dialog, hstack, label, signal, vstack } from "@idealos/sdk";
+import { button, dialog, hstack, label, signal, vstack } from "moxonkit";
 
 export const height = 200;
 

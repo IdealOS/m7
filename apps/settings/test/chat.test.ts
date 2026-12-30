@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Doc } from "@idealos/sdk";
+import type { Doc } from "moxonkit";
 import { accountLine, canAdd, EMPTY_SIGN_IN, fieldsFor, listed, signInParams, unverified } from "../src/chat-text.ts";
 
 const account = (data: Record<string, unknown>, id = "a"): Doc => ({ id, type: "ChatAccount", created: 0, updated: 0, data });

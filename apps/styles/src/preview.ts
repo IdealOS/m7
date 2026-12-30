@@ -7,7 +7,7 @@
 import {
   button, buttonGroup, checkbox, details, graph, hstack, image, label, menu, progress, scroll, select, signal, slider, split, table, textArea,
   textField, toggle, toolbar, vstack, type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { titleBarHeight } from "./controls.ts";
 import type { Editing } from "./editing.ts";
 import type { Panel } from "./panel.ts";

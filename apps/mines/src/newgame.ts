@@ -2,7 +2,7 @@
 // is like, and Play deals it. It opens on what's being played, so Play alone
 // deals another of the same.
 
-import { button, checkbox, dialog, each, hstack, label, select, signal, textField, virtualList, vstack, type UiNode } from "@idealos/sdk";
+import { button, checkbox, dialog, each, hstack, label, select, signal, textField, virtualList, vstack, type UiNode } from "moxonkit";
 
 import { customSize, LIMITS, type Mode, MODES, mostMines, type Often, type Piles, type Size, sizeText } from "./modes.ts";
 

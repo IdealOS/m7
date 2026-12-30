@@ -1,7 +1,7 @@
 // The sheet being edited, shared by the panes: its text (the only state there
 // is), what it comes to over the built-in one, and the one way to change it.
 
-import { batch, countText, db, effect, memo, request, signal, untrack, type CheckStyleResult, type Doc, type StyleError, type TextControl } from "@idealos/sdk";
+import { batch, countText, db, effect, memo, request, signal, untrack, type CheckStyleResult, type Doc, type StyleError, type TextControl } from "moxonkit";
 import { cascade, type Cascade } from "./cascade.ts";
 import { type Decl, type Rule, rules, type Scope, type Splice } from "./rules.ts";
 import type { Theme, View } from "./rows.ts";

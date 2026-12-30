@@ -1,9 +1,9 @@
 {
-  "name": "@idealos/app-assistant",
+  "name": "@moxon/app-assistant",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "idealos": {
+  "moxon": {
     "id": "org.idealos.assistant",
     "name": "Assistant",
     "autostart": true,

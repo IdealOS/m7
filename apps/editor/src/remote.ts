@@ -4,7 +4,7 @@
 // stands, and a bar to settle a conflict. remoted does the work: it opens a file
 // as a TextDocument and writes the body back as it changes.
 
-import { button, dialog, effect, hstack, icon, label, loadChildren, onCleanup, remote, select, signal, textArea, treeModel, treeTable, untrack, vstack, type Doc, type RemoteServer, type RemoteStatus, type Syntax, type UiNode } from "@idealos/sdk";
+import { button, dialog, effect, hstack, icon, label, loadChildren, onCleanup, remote, select, signal, textArea, treeModel, treeTable, untrack, vstack, type Doc, type RemoteServer, type RemoteStatus, type Syntax, type UiNode } from "moxonkit";
 import { codeOf, itemsIn, modifiedText, openProblem, parentOf, placeOf, sizeText, sourceOf, stateText, type RemoteItem } from "./remote-text.ts";
 
 export interface OpenerProps {

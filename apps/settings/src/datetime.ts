@@ -2,7 +2,7 @@
 // tested: the time zones Settings offers (zones.ts), searching them, and the
 // place the `location.place` setting keeps for the weather.
 
-import type { Place as FoundPlace, Weather } from "@idealos/sdk";
+import type { Place as FoundPlace, Weather } from "moxonkit";
 
 import { type ZoneRow, ZONES } from "./zones.ts";
 

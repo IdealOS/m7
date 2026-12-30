@@ -1,9 +1,9 @@
 {
-  "name": "@idealos/app-terminal",
+  "name": "@moxon/app-terminal",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "idealos": {
+  "moxon": {
     "id": "org.idealos.terminal",
     "name": "Terminal",
     "category": "System",

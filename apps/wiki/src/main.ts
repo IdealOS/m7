@@ -37,7 +37,7 @@ import {
   type ZimHit,
   type ZimSearchResult,
   type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import {
   articlesText,
   canGoBack,

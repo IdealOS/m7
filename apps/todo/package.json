@@ -1,9 +1,9 @@
 {
-  "name": "@idealos/app-todo",
+  "name": "@moxon/app-todo",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "idealos": {
+  "moxon": {
     "id": "org.idealos.todo",
     "name": "Tasks",
     "autostart": false,

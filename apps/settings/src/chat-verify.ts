@@ -1,7 +1,7 @@
 // The dialog that shows this device is the user's own, to a chat network with encrypted
 // conversations: by comparing emoji with another device, or with a recovery key.
 
-import { button, CHAT_SERVICE_PREFIX, dialog, eachInRow, hstack, label, request, signal, stream, textField, vstack, type ChatVerifyEmoji, type ChatVerifyEvent, type Doc, type UiNode } from "@idealos/sdk";
+import { button, CHAT_SERVICE_PREFIX, dialog, eachInRow, hstack, label, request, signal, stream, textField, vstack, type ChatVerifyEmoji, type ChatVerifyEvent, type Doc, type UiNode } from "moxonkit";
 import { verifyFailed } from "./chat-text.ts";
 
 const errorText = (e: unknown) => verifyFailed((e as { code?: string }).code ?? "", e instanceof Error ? e.message : String(e));

@@ -7,7 +7,7 @@
 // screen, the controls coming and going with the pointer; Escape then only leaves
 // that (the compositor sees to it: the app doesn't hear that key).
 
-import { button, dialog, each, group, hstack, label, progress, select, signal, slider, surface, toolbar, vstack, type UiNode } from "@idealos/sdk";
+import { button, dialog, each, group, hstack, label, progress, select, signal, slider, surface, toolbar, vstack, type UiNode } from "moxonkit";
 import { DETAILS_WIDTH, detailsButton, detailsPanel } from "./details.ts";
 import { playsText } from "./facts.ts";
 import { labelOf, NO_SUBTITLES, trackLabels, trackOf } from "./jellyfin.ts";

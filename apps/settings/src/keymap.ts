@@ -3,7 +3,7 @@
 // what it changes in the keys the system and apps come with, by where they hold.
 // The compositor says what a profile comes to (`describe_keymap`).
 
-import type { KeymapAction, KeymapDescription, KeymapKeys } from "@idealos/sdk";
+import type { KeymapAction, KeymapDescription, KeymapKeys } from "moxonkit";
 
 /** The setting that names the profile in use. */
 export const CHOSEN_KEY = "input.keymap";

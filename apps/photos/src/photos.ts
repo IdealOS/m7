@@ -2,7 +2,7 @@
 // document as a photo, the library's order and its rows by month, and the
 // words the info panel shows. Kept apart so it can be tested on its own.
 
-import type { Doc } from "@idealos/sdk";
+import type { Doc } from "moxonkit";
 import { dateFormat, dateTimeText } from "../../../sdk/src/date.ts";
 import { countText } from "../../../sdk/src/count.ts";
 

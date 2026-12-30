@@ -5,7 +5,7 @@ import { importSvg, parsePath, pathBox, type SvgNode } from "../src/svg.ts";
 
 const PNG = "iVBORw0KGgo=";
 const stored: string[] = [];
-(globalThis as { __idealos?: unknown }).__idealos = {
+(globalThis as { __moxon?: unknown }).__moxon = {
   storeBlob: async (data: string) => {
     if (data === "AAAA") throw new Error("full");
     stored.push(data);

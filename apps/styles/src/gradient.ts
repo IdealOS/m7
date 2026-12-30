@@ -2,7 +2,7 @@
 // in, and a bar of its stops. Press the bar to add one, drag them along it, and
 // choose one to change its colour and place.
 
-import { button, group, hstack, icon, label, layers, rect, select, signal, toggle, vstack, type UiNode } from "@idealos/sdk";
+import { button, group, hstack, icon, label, layers, rect, select, signal, toggle, vstack, type UiNode } from "moxonkit";
 import { colorField, named, numberField } from "./fields.ts";
 import {
   addHandle, angleOf, centreOf, colorAt, flipped, type Handle, handleAt, handles, isCircle, MOST_STOPS, moveHandle, removeHandle, type Rgba,

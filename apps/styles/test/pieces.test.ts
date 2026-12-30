@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 // (The bundler finds the SDK by its name; Node is told where it is.)
 const SDK = new URL("../../../sdk/src/index.ts", import.meta.url).href;
-registerHooks({ resolve: (name, context, next) => (name === "@idealos/sdk" ? { url: SDK, shortCircuit: true } : next(name, context)) });
+registerHooks({ resolve: (name, context, next) => (name === "moxonkit" ? { url: SDK, shortCircuit: true } : next(name, context)) });
 const { effect, signal } = await import("../../../sdk/src/index.ts");
 const { inPieces } = await import("../src/pieces.ts");
 

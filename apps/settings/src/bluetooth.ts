@@ -2,7 +2,7 @@
 // be tested: what to say about each device, which devices go where, and
 // errors in plain words.
 
-import type { BtDevice, BtStatus } from "@idealos/sdk";
+import type { BtDevice, BtStatus } from "moxonkit";
 
 /** How long pairing may take: the device has to answer, and some are slow. */
 export const PAIR_TIMEOUT_MS = 60_000;

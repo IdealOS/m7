@@ -2118,14 +2118,14 @@ This section is the reference.
 
 Apps are TypeScript, run as written in QuickJS by `app-host`, sandboxed: each
 file is a module, whose types are stripped as it loads. `node
-tools/build-app.ts apps/NAME` gathers an app's files, with `@idealos/sdk`'s, to install; `osctl app install apps/NAME` installs and starts it. The manifest is the
-`idealos` section of the app's `package.json`: `id`, `name`, `autostart`, the
+tools/build-app.ts apps/NAME` gathers an app's files, with `moxonkit`'s, to install; `osctl app install apps/NAME` installs and starts it. The manifest is the
+`moxon` section of the app's `package.json`: `id`, `name`, `autostart`, the
 `permissions` rules it's granted, and the document types it `opens` (see
 [session](#session)).
 
 ```ts
 import style from "./style.css";
-import { openWindow, vstack, label, button, signal, db } from "@idealos/sdk";
+import { openWindow, vstack, label, button, signal, db } from "moxonkit";
 
 await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
   const [count, setCount] = signal(0);

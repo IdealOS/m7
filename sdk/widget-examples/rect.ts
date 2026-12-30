@@ -1,5 +1,5 @@
 // rect: A filled box, for colour and decoration: a solid colour, a gradient, a border.
-import { hstack, rect } from "@idealos/sdk";
+import { hstack, rect } from "moxonkit";
 
 export default () =>
   hstack({ padding: 16, gap: 12 },

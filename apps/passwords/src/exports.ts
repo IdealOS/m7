@@ -2,7 +2,7 @@
 // Brave, …), Firefox, Bitwarden and 1Password. Which one a file is from is told by
 // its columns. Kept free of the UI so the tests can run it in Node.
 
-import type { LoginToImport, SavedLogin } from "@idealos/sdk";
+import type { LoginToImport, SavedLogin } from "moxonkit";
 import { hostOf, siteOf } from "./logins.ts";
 
 /** What a file of logins holds. */

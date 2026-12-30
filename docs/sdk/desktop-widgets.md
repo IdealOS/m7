@@ -18,7 +18,7 @@ newest unread news.
 List them in the manifest:
 
 ```json
-"idealos": {
+"moxon": {
   "id": "org.example.clocks",
   "name": "Clocks",
   "widgets": [{ "id": "world-clock", "name": "World Clock" }],
@@ -31,7 +31,7 @@ List them in the manifest:
 and hand `widgetHost` a kind for each, by its `id`:
 
 ```ts
-import { label, vstack, widgetHost } from "@idealos/sdk";
+import { label, vstack, widgetHost } from "moxonkit";
 
 widgetHost({
   kinds: {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Doc } from "@idealos/sdk";
+import type { Doc } from "moxonkit";
 import { readFileSync } from "node:fs";
 
 import { clipOf, clock, controlsShow, details, doubleClicks, fitted, frameAt, newestFirst, PLAYER_ACTIONS, seeker, videoCount } from "../src/videos.ts";

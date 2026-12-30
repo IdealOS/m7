@@ -37,7 +37,7 @@ import {
   type ScreenInfo,
   type UiNode,
   type Wakeup,
-} from "@idealos/sdk";
+} from "moxonkit";
 import style from "./style.css";
 import {
   FRAME_BUDGET_MS,

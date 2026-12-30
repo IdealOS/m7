@@ -50,7 +50,7 @@ import {
   type SpeakResult,
   type Voice,
   type VoicesResult,
-} from "@idealos/sdk";
+} from "moxonkit";
 import {
   addListenRun,
   anyMissing,

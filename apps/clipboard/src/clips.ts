@@ -3,7 +3,7 @@
 // copied in Passwords), read into items, grouped so the same thing copied twice
 // shows once, and searched.
 
-import type { ClipFile, Clipboard, Doc } from "@idealos/sdk";
+import type { ClipFile, Clipboard, Doc } from "moxonkit";
 import { countText } from "../../../sdk/src/count.ts";
 
 /** One item of history, as the app shows it. */

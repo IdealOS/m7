@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Doc, Grant } from "@idealos/sdk";
+import type { Doc, Grant } from "moxonkit";
 import { copyText, docFields, fieldsOf, grantsLine, hasFields, MAX_VALUE, summary, typeName, typeRows, valueText } from "../src/data.ts";
 import { noDataReason } from "../src/logs.ts";
 

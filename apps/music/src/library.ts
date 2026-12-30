@@ -2,7 +2,7 @@
 // documents read into tracks, grouped into albums and artists, sorted the way
 // people expect, and searched.
 
-import type { Doc } from "@idealos/sdk";
+import type { Doc } from "moxonkit";
 import { byteText } from "../../../sdk/src/bytes.ts";
 
 export const TYPE = "Track";

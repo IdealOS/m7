@@ -1,5 +1,5 @@
 // toolbar: A row of controls on a bar, for the top of a window.
-import { button, hstack, label, textField, toolbar, vstack } from "@idealos/sdk";
+import { button, hstack, label, textField, toolbar, vstack } from "moxonkit";
 
 export default () =>
   vstack({},

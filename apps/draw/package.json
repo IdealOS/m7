@@ -1,9 +1,9 @@
 {
-  "name": "@idealos/app-draw",
+  "name": "@moxon/app-draw",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "idealos": {
+  "moxon": {
     "id": "org.idealos.draw",
     "name": "Draw",
     "autostart": false,

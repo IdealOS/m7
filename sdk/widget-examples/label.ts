@@ -1,5 +1,5 @@
 // label: Text in one style, or rich text in several (`runs`).
-import { label, vstack } from "@idealos/sdk";
+import { label, vstack } from "moxonkit";
 
 export default () =>
   vstack({ padding: 16, gap: 8 },

@@ -4,7 +4,7 @@
 // needs only the database: feedd fetches the feeds whether it's open or not
 // (see crates/protocol/src/feed.rs).
 
-import type { Doc } from "@idealos/sdk";
+import type { Doc } from "moxonkit";
 import { byteText } from "../../../sdk/src/bytes.ts";
 import { countText, numberText } from "../../../sdk/src/count.ts";
 import { dateTimeText, whenText } from "../../../sdk/src/date.ts";

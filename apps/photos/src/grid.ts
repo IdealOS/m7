@@ -3,7 +3,7 @@
 // exist, since every image in a scroll view stays on the GPU whether it shows
 // or not (10,000 thumbnails would be 3.5 GB).
 
-import { each, hstack, image, label, memo, virtualList, type ListControl, type UiNode } from "@idealos/sdk";
+import { each, hstack, image, label, memo, virtualList, type ListControl, type UiNode } from "moxonkit";
 import type { Library } from "./library.ts";
 import { columnsFor, rowOf, rowsByMonth, rowsInOrder, shownBlob, type Row } from "./photos.ts";
 

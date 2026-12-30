@@ -2,7 +2,7 @@
 // clock's hands, which to-dos are on for today, the weather's icon, what's
 // playing, how busy the device is, and how times and sizes read.
 
-import type { AudioStatus, Doc, Sample } from "@idealos/sdk";
+import type { AudioStatus, Doc, Sample } from "moxonkit";
 import { byteText } from "../../../sdk/src/bytes.ts";
 import { countText } from "../../../sdk/src/count.ts";
 import { dateFormat } from "../../../sdk/src/date.ts";

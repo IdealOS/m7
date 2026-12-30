@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Hit } from "@idealos/sdk";
+import type { Hit } from "moxonkit";
 import type { Match } from "../src/match.ts";
 import { choosable, context, Latest, OneAtATime, openersOf, PER_KIND, rows, searchesDocs, shortened, when, NO_ACTIONS } from "../src/results.ts";
 

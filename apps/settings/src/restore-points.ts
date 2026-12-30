@@ -1,7 +1,7 @@
 // The Backup section's restore points, in words. The UI is in main.ts
 // (restorePointsPart).
 
-import type { WentBack } from "@idealos/sdk";
+import type { WentBack } from "moxonkit";
 import { countText } from "../../../sdk/src/count.ts";
 
 /** Points listed before "Show all" is pressed. */

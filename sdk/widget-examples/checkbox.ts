@@ -1,5 +1,5 @@
 // checkbox: A box that's ticked or not, with a label.
-import { checkbox, signal, vstack } from "@idealos/sdk";
+import { checkbox, signal, vstack } from "moxonkit";
 
 export default () => {
   const [read, setRead] = signal(true);

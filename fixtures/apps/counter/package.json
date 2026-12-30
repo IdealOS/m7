@@ -1,9 +1,9 @@
 {
-  "name": "@idealos/app-counter",
+  "name": "@moxon/app-counter",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "idealos": {
+  "moxon": {
     "id": "org.idealos.counter",
     "name": "Counter",
     "category": "Developer",

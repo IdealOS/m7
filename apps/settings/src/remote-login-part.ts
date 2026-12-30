@@ -12,7 +12,7 @@ import {
   type SshOnResult,
   type SshStatus,
   type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { sshCommand, sshSummary } from "./format.ts";
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));

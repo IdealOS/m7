@@ -1,9 +1,9 @@
 {
-  "name": "@idealos/app-editor",
+  "name": "@moxon/app-editor",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "idealos": {
+  "moxon": {
     "id": "org.idealos.editor",
     "name": "Editor",
     "autostart": false,

@@ -8,7 +8,7 @@
 import {
   button, canvasEach, type CanvasEditEvent, checkbox, db, dialog, effect, hstack, label, memo, menu, onCleanup, type Pin, pinned, type PlaceOn, printing, richText, select, signal, textControl, textField, untrack, vstack,
   type AppAction, type ColorPicker, type Doc, type ObjectChange, type ParagraphKey, type PasteEvent, setClipboard, type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { countText } from "../../../sdk/src/count.ts";
 import { copied, moved, restacked, type Shape, styled, type Where } from "../../../sdk/src/shapes.ts";
 import { type Raw, shapeNode } from "../../../sdk/src/shapenode.ts";

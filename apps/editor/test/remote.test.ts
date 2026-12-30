@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { codeOf, itemsIn, joinPath, modifiedText, openProblem, parentOf, placeOf, SERVERS_SETTINGS, sizeText, sourceOf, stateText } from "../src/remote-text.ts";
-import type { RemoteServer } from "@idealos/sdk";
+import type { RemoteServer } from "moxonkit";
 
 test("paths go up and in", () => {
   assert.equal(parentOf("/home/josh/src"), "/home/josh");

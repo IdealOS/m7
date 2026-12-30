@@ -2,7 +2,7 @@
 // `summarize`): its first pages' text, as DocumentTexts hold it, in page order.
 // The model reads only the start (about 4,000 characters), so a few pages do.
 
-import { db, request } from "@idealos/sdk";
+import { db, request } from "moxonkit";
 import { SUMMARY_PAGES, textOfPages } from "./summary-text.ts";
 
 export { summaryFailure } from "./summary-text.ts";

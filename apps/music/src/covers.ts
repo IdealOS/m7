@@ -3,7 +3,7 @@
 // shows the covers found, through importd. Picking one sets it on the album's
 // songs; until then nothing changes.
 
-import { button, dialog, each, hstack, image, IMPORT_SERVICE, label, scroll, signal, stream, textControl, textField, untrack, vstack, type FindCoversResult, type FoundCover, type UiNode } from "@idealos/sdk";
+import { button, dialog, each, hstack, image, IMPORT_SERVICE, label, scroll, signal, stream, textControl, textField, untrack, vstack, type FindCoversResult, type FoundCover, type UiNode } from "moxonkit";
 import { coverSearch, withCover, type Album } from "./library.ts";
 
 const COVER = 128;

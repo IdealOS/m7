@@ -1,4 +1,4 @@
-// The bus, as app-host's prelude provides it (`__idealos`). Every app process has
+// The bus, as app-host's prelude provides it (`__moxon`). Every app process has
 // one connection, made by session, which identifies the app to the broker.
 
 import type { SurfaceEvent } from "./protocol.ts";
@@ -31,14 +31,21 @@ export interface Host {
   app?: string;
 }
 
+/** What app-host gives apps. It was `__idealos` before SDK 0.2, and still is on a
+ * system that hasn't been updated since. */
+export function appHost(): Host | undefined {
+  const g = globalThis as { __moxon?: Host; __idealos?: Host };
+  return g.__moxon ?? g.__idealos;
+}
+
 /** This app's id, if app-host said. */
 export function appId(): string | undefined {
-  return (globalThis as { __idealos?: Host }).__idealos?.app;
+  return appHost()?.app;
 }
 
 function host(): Host {
-  const h = (globalThis as { __idealos?: Host }).__idealos;
-  if (!h) throw new Error("@idealos/sdk runs inside app-host (no __idealos here)");
+  const h = appHost();
+  if (!h) throw new Error("moxonkit runs inside app-host (no __moxon here)");
   return h;
 }
 

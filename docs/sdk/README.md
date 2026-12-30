@@ -3,12 +3,12 @@
 Apps for Moxon are written in TypeScript. Each one runs in its own sandboxed
 process on the device, keeps its data as documents in the system database, and
 describes its windows as a tree of widgets that the compositor draws and runs.
-The SDK is everything you need to write one: the `@idealos/sdk` library, a
+The SDK is everything you need to write one: the `moxonkit` library, a
 command line that makes, checks, builds and installs apps, templates and
 example apps, and this guide.
 
-Moxon was called IdealOS until December 2026. Commands, packages, folders and app ids
-still use `idealos` for now; [#1602](https://github.com/moxonhq/moxon-os/issues/1602) tracks changing them.
+Moxon was called IdealOS until December 2026. System folders and app ids still use
+`idealos` for now; [#1602](https://github.com/moxonhq/moxon-os/issues/1602) tracks changing them.
 
 ## What's in the download
 
@@ -16,12 +16,12 @@ Download it from the [SDK releases](https://github.com/moxonhq/moxon-os/releases
 on GitHub, or build it from the repository with `make sdk-pack`.
 
 ```
-idealos-sdk-0.1.1/
-  idealos              the command line (see cli.md)
+moxonkit-0.2.0/
+  moxon                the command line (see cli.md)
   README.md            this page
   docs/                the guide, and the full API reference (api.md)
-  sdk/src/             the @idealos/sdk library, as TypeScript source
-  sdk/templates/       what `idealos create` starts an app from
+  sdk/src/             the moxonkit library, as TypeScript source
+  sdk/templates/       what `moxon create` starts an app from
   tools/build-app.ts   gathers an app's sources, for the command line
   examples/            Counter, Notes and Tasks, ready to build
 ```
@@ -60,7 +60,7 @@ installed into your app's folder: there's no `node_modules`.
     Inspector app.
 11. **[Shipping](shipping.md)**: installing on a device, versions, and apps
     that come with the system.
-12. **[The command line](cli.md)**: every `idealos` command.
+12. **[The command line](cli.md)**: every `moxon` command.
 
 The [API reference](../api.md) lists every service on the bus and every
 method; this guide links into it where you need the detail.
@@ -68,7 +68,7 @@ method; this guide links into it where you need the detail.
 ## The smallest app
 
 ```ts
-import { button, label, openWindow, signal, vstack } from "@idealos/sdk";
+import { button, label, openWindow, signal, vstack } from "moxonkit";
 
 const [count, setCount] = signal(0);
 
@@ -83,5 +83,5 @@ await openWindow({ title: "Counter", width: 260, height: 130 }, () =>
 The SDK is version 0.1. The library is the one the system's own apps use, so
 it's complete and well exercised, but its API can still change between
 releases; [shipping.md](shipping.md#versions) says how to tell. There's no app
-store yet, and apps aren't signed: an app installed with `idealos install` is
+store yet, and apps aren't signed: an app installed with `moxon install` is
 granted every permission its manifest lists, without asking.

@@ -6,7 +6,7 @@
 // off as it's done. So a run that's cut short is finished by the next, a note set
 // back to Plain text stays so, and notes made later are left alone.
 
-import type { Doc } from "@idealos/sdk";
+import type { Doc } from "moxonkit";
 import { TYPE } from "./library.ts";
 
 /** The Setting that keeps the notes still to convert, none once it's done. */

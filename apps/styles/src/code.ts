@@ -4,7 +4,7 @@
 // it's closed too, only hidden, as its text area keeps the undo history of the
 // panel's changes.
 
-import { button, each, hstack, label, scroll, signal, textArea, vstack, type UiNode } from "@idealos/sdk";
+import { button, each, hstack, label, scroll, signal, textArea, vstack, type UiNode } from "moxonkit";
 import type { Editing } from "./editing.ts";
 
 export function codePane(e: Editing, builtin: string): UiNode {

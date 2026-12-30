@@ -1,7 +1,7 @@
 // The About section's lines, apart from the widgets so they can be tested: a
 // build stamp (the branch and commit a program was built from), and a display.
 
-import type { BinaryInfo, BuildStamp, DisplayInfo, Sort } from "@idealos/sdk";
+import type { BinaryInfo, BuildStamp, DisplayInfo, Sort } from "moxonkit";
 import { dateTimeText } from "../../../sdk/src/date.ts";
 
 /** `main @ 1063a22ef8`: the branch and commit, or what of them is known. */
