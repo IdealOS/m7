@@ -300,6 +300,9 @@ pub struct LayoutMarks {
     /// A node was made, moved or destroyed, or shown or hidden: which nodes are
     /// layout roots may have changed. Otherwise they're the last pass's.
     pub roots: bool,
+    /// Nodes made: one made again under an id that was in use is another node,
+    /// though nothing else says so.
+    pub made: HashSet<NodeId>,
 }
 
 impl LayoutMarks {
@@ -3296,6 +3299,9 @@ impl Scene {
             // Destroyed, or created again (which destroys the old one first).
             SceneOp::Destroy { id } | SceneOp::Create { id, .. } => {
                 marks.roots = true;
+                if matches!(op, SceneOp::Create { .. }) {
+                    marks.made.insert(*id);
+                }
                 marks.shallow.extend(parent_of(id));
             }
             // Which events go to the app changes nothing on screen.
