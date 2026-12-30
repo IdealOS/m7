@@ -3,11 +3,13 @@
 //
 // A note is a TextDocument, whatever its format, except a file open from a server.
 
-import { FORMATS } from "../../editor/src/library.ts";
+import { FORMATS, isArchived } from "../../editor/src/library.ts";
 import type { Format } from "../../editor/src/library.ts";
 import { parseTags, tagsOf } from "../../editor/src/tags.ts";
 
 export const NOTE = "TextDocument";
+
+export { isArchived };
 
 /** The parts of a note that are edited as text. */
 export type NoteField = "title" | "body";
@@ -26,6 +28,9 @@ export const noteField = (d: Noted, field: NoteField): string => {
 };
 
 export const noteTitle = (d: Noted): string => noteField(d, "title").trim() || "Untitled";
+
+/** What to change to archive a note, or to take it out of the archive. */
+export const archiving = (on: boolean) => ({ archived: on ? true : null });
 
 /** The start of the body, on one line. */
 export const noteSnippet = (d: Noted): string => noteField(d, "body").slice(0, 300).replace(/\s+/g, " ").trim();

@@ -3681,7 +3681,7 @@ fn find_returns_small_hits_with_snippets_and_asked_for_fields() {
         text: "dinner".into(),
         types: vec!["Mail".into()],
         fields: vec!["from".into(), "missing".into()],
-        limit: None,
+        ..Default::default()
     };
     let hits = s.find(&p).unwrap();
     assert_eq!(hits.len(), 1, "only Mail");
@@ -3700,6 +3700,27 @@ fn find_returns_small_hits_with_snippets_and_asked_for_fields() {
     }
     let p = protocol::db::FindParams { text: "dinner".into(), limit: Some(3), ..Default::default() };
     assert_eq!(s.find(&p).unwrap().len(), 3);
+}
+
+#[test]
+fn find_leaves_out_archived_notes_unless_asked() {
+    use protocol::db::Matched::{Body, Title};
+    let mut s = Store::open_in_memory().unwrap();
+    let put = |s: &mut Store, title: &str, body: &str| {
+        s.create("TextDocument", &obj(json!({"title": title, "body": body})), "t").unwrap().id
+    };
+    let trip = put(&mut s, "Lisbon trip", "Tram 28");
+    put(&mut s, "Lisbon food", "By tram");
+    // Only a note can be archived: another type's field of the name means something else.
+    s.create("Plan", &obj(json!({"title": "Lisbon plan", "archived": true})), "t").unwrap();
+    assert_eq!(find(&s, "lisbon").len(), 3);
+    s.update(&trip, &obj(json!({"archived": true})), "t").unwrap();
+    assert_eq!(find(&s, "lisbon").len(), 2);
+    assert_eq!(find(&s, "tram"), [("Lisbon food".to_owned(), Body)]);
+    let all = protocol::db::FindParams { text: "lisbon trip".into(), archived: true, ..Default::default() };
+    assert_eq!(s.find(&all).unwrap()[0].matched, Title);
+    s.update(&trip, &obj(json!({"archived": null})), "t").unwrap();
+    assert_eq!(find(&s, "tram").len(), 2);
 }
 
 #[test]

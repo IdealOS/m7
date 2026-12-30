@@ -1874,6 +1874,11 @@ export type FindCoversResult = {
 export type FindParams = {
   text: string;
   /**
+   * Notes that have been archived (a TextDocument's `archived`) too: they're left
+   * out otherwise.
+   */
+  archived?: boolean;
+  /**
    * Top-level fields of each hit's data to send along (none when empty), such
    * as `from` for an Email, to show beside its title.
    */

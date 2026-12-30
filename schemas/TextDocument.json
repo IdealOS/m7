@@ -9,6 +9,7 @@
     "body": { "type": "string" },
     "format": { "enum": ["plain", "markdown", "rust", "javascript", "typescript", "python", "json", "shell", "css", "c", "go", "xml"], "default": "plain", "description": "Plain text, Markdown, or code in a language; the Editor styles Markdown and code as they're typed. An imported .opml file (a feed subscription list) is xml." },
     "tags": { "type": "array", "items": { "type": "string", "minLength": 1 }, "examples": [["draft", "letters"]] },
+    "archived": { "type": "boolean", "description": "Put away: only the archive lists it, and `find` leaves it out unless asked." },
     "links": { "type": "array", "items": { "x-kind": "link" } },
     "images": { "type": "array", "items": { "x-kind": "blob" } },
     "pins": { "type": "object", "description": "Names of pinned versions, by change set.", "examples": [{ "1042": "draft sent" }] },

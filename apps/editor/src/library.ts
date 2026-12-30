@@ -51,6 +51,11 @@ export function titleOf(d: Doc): string {
   return t || "Untitled";
 }
 
+/** Whether a document is put away: only the archive in Notes lists it and finds it. */
+export function isArchived(d: { data: Record<string, unknown> }): boolean {
+  return d.data.archived === true;
+}
+
 export function formatOf(d: Doc): Format {
   return FORMATS.find(([k]) => k === d.data.format)?.[0] ?? "plain";
 }
@@ -62,10 +67,11 @@ export interface Filter {
   tag: string | null;
 }
 
-/** The documents left showing, in the order they came (most recent first). */
+/** The documents left showing, without those archived in Notes, in the order they came (most recent first). */
 export function shown(docs: readonly Doc[], f: Filter): Doc[] {
   return docs.filter(
     (d) =>
+      !isArchived(d) &&
       (f.found === null || f.found.has(d.id)) &&
       (f.format === null || formatOf(d) === f.format) &&
       (f.tag === null || tagsOf(d).includes(f.tag)),

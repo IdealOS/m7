@@ -4083,6 +4083,10 @@
     "FindParams": {
       "description": "Params of `find`: search as the user types. The last word is a prefix unless\n`text` ends in a space, so \"din\" finds \"dinner\". Documents whose title (the\nfirst of `title`, `name`, `subject` or `key` that is a non-empty string)\nmatches come first, best first; then documents with the words anywhere, once\nthe prefix has at least `FIND_BODY_MIN_CHARS` letters or digits (or, with no\nprefix, the whole text has).",
       "properties": {
+        "archived": {
+          "description": "Notes that have been archived (a TextDocument's `archived`) too: they're left\nout otherwise.",
+          "type": "boolean"
+        },
         "fields": {
           "description": "Top-level fields of each hit's data to send along (none when empty), such\nas `from` for an Email, to show beside its title.",
           "items": {

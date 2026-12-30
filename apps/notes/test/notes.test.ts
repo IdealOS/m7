@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { changedTags, findNotes, noteFormats, noteSnippet, noteTagLine, noteTitle, suggestedTags, typedTags } from "../src/notes.ts";
+import { archiving, changedTags, findNotes, isArchived, noteFormats, noteSnippet, noteTagLine, noteTitle, suggestedTags, typedTags } from "../src/notes.ts";
 
 const note = (title: string, body = "", tags: unknown = []) => ({ data: { title, body, tags } });
 
@@ -28,6 +28,13 @@ test("finding needs every word, in the title, text or tags, in any case", () => 
   assert.deepEqual(findNotes(notes, "TRAM lisbon"), [notes[1]]);
   assert.deepEqual(findNotes(notes, "#home milk"), [notes[0]]);
   assert.deepEqual(findNotes(notes, "milk tram"), []);
+});
+
+test("a note is archived only when it says so", () => {
+  assert.equal(isArchived(note("A")), false);
+  assert.equal(isArchived({ data: archiving(true) }), true);
+  // Taken out, the field goes.
+  assert.deepEqual(archiving(false), { archived: null });
 });
 
 test("a note can be Markdown or plain text, or stay what it is", () => {

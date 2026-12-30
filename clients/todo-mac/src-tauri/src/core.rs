@@ -20,7 +20,7 @@ use backupd::offsite::state::State;
 use backupd::offsite::sync::{Replica, cursor_for, sync_once};
 use backupd::offsite::{self, Keys, files};
 use db::{Record, Store};
-use protocol::db::{Doc, MAX_QUERY_LIMIT, Query, SYNC_BATCH_BYTES, SyncImported};
+use protocol::db::{DeletedDoc, DeletedParams, Doc, MAX_QUERY_LIMIT, Query, SYNC_BATCH_BYTES, SyncImported};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -35,7 +35,7 @@ pub const SENT_FILE: &str = "SentFile";
 /// A note's fields that [`Core::splice`] edits: collaborative text in its schema.
 pub const NOTE_TEXTS: [&str; 2] = ["title", "body"];
 /// A note's fields that [`Core::update`] sets.
-pub const NOTE_FIELDS: [&str; 2] = ["tags", "format"];
+pub const NOTE_FIELDS: [&str; 3] = ["tags", "format", "archived"];
 /// The document types this app shows and syncs.
 pub const TYPES: &[&str] = &[
     "Todo", "Project", "Area", NOTE, "Document", "Image", "Album", "Video", "Sound", "Track", "Playlist",
@@ -437,6 +437,31 @@ impl Core {
         }
         store.splice(id, field, *at, *delete, insert, ORIGIN).map_err(|e| e.to_string())?;
         Ok(Spliced { applied: true, doc: store.get(id).map_err(|e| e.to_string())? })
+    }
+
+    /// The notes deleted here or on another device, the latest first: at most as many
+    /// as the database lists at once.
+    pub fn deleted_notes(&self) -> Result<Vec<DeletedDoc>, String> {
+        let store = self.store.lock().expect("store lock");
+        let p = DeletedParams {
+            doc_type: Some(NOTE.into()),
+            limit: Some(200),
+            system: true,
+            ..Default::default()
+        };
+        let mut docs = store.deleted(&p).map_err(|e| e.to_string())?.docs;
+        // Not files opened from a server, which aren't notes (see [`is_server_file`]).
+        docs.retain(|d| store.at(&d.id, d.change_set).is_ok_and(|data| !data.contains_key("remote")));
+        Ok(docs)
+    }
+
+    /// Bring back a deleted note, as it was when it was deleted.
+    pub fn bring_back(&self, id: &str) -> Result<Doc, String> {
+        let found = self.deleted_notes()?.into_iter().find(|d| d.id == id);
+        let gone = found.ok_or("that note can't be brought back any more")?;
+        let mut store = self.store.lock().expect("store lock");
+        store.put_back(id, gone.change_set, ORIGIN).map_err(|e| e.to_string())?;
+        store.get(id).map_err(|e| e.to_string())
     }
 
     pub fn delete(&self, id: &str) -> Result<(), String> {
