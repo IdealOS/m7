@@ -173,12 +173,21 @@ impl Roots {
     }
 }
 
+/// A tree's nodes, in the order [`build`] made them, each with its scene node.
+#[cfg(test)]
+type Ids<'a> = &'a [(taffy::NodeId, NodeId)];
+/// A tree, its top node and its nodes.
+#[cfg(test)]
+type Built<'a> = (&'a TaffyTree<Leaf>, taffy::NodeId, Ids<'a>);
+
 /// A layout root's tree, kept from one pass to the next with what taffy cached
 /// in it: its top node, and its nodes in the order [`build`] made them.
 struct Kept {
     tree: TaffyTree<Leaf>,
     top: taffy::NodeId,
     ids: Vec<(taffy::NodeId, NodeId)>,
+    /// `ids`, by scene node.
+    index: HashMap<NodeId, taffy::NodeId>,
 }
 
 // SAFETY: a `TaffyTree` isn't `Send` only because a style's lengths are stored in
@@ -552,7 +561,7 @@ impl Layout {
             }
         }
         for root in others.into_iter().chain(rows).filter(|r| dirty.contains(r)) {
-            let ids = self.lay_out_root(scene, root, &mut out, None, &changed);
+            let ids = self.lay_out_root(scene, root, &mut out, None, &changed, !marks.all && !marks.roots);
             out.laid.push((root, ids));
         }
         self.kept.retain(|root, _| out.roots.contains(root));
@@ -578,7 +587,7 @@ impl Layout {
         let mut out = Computed::default();
         let taller = Rect { h: area.h + extra, ..area };
         for &root in &roots {
-            let _ = self.lay_out_root(scene, root, &mut out, Some(taller), &HashSet::default());
+            let _ = self.lay_out_root(scene, root, &mut out, Some(taller), &HashSet::default(), false);
         }
         let changed = |id: &NodeId, after: &Rect| {
             !roots.contains(id)
@@ -600,11 +609,23 @@ impl Layout {
         out: &mut Computed,
         area: Option<Rect>,
         changed: &HashSet<NodeId>,
+        same_shape: bool,
     ) -> Vec<NodeId> {
-        let mut tree: TaffyTree<Leaf> = TaffyTree::new();
-        let mut ids: Vec<(taffy::NodeId, NodeId)> = Vec::new();
-        let Some(top) = build(scene, &mut tree, root, &mut ids, true) else { return Vec::new() };
-        let props = &scene.node(root).expect("root exists").props;
+        // The tree as it was last pass. With no node made, moved, destroyed, shown
+        // or hidden since (`same_shape`), it's the same tree: only the nodes that
+        // changed are styled again, in place. Otherwise it's built from the scene.
+        let keep = self.keep_trees && area.is_none();
+        let mut kept = if keep { self.kept.remove(&root) } else { None };
+        let patched = same_shape && kept.as_mut().is_some_and(|k| restyle(scene, k, changed));
+        let (mut tree, top, ids) = match kept.take_if(|_| patched) {
+            Some(k) => (k.tree, k.top, k.ids),
+            None => {
+                let mut tree: TaffyTree<Leaf> = TaffyTree::new();
+                let mut ids: Vec<(taffy::NodeId, NodeId)> = Vec::new();
+                let Some(top) = build(scene, &mut tree, root, &mut ids, true) else { return Vec::new() };
+                (tree, top, ids)
+            }
+        };
         // A root fills its parent (a window's content area) unless it has a size; a
         // dialog keeps its own size, since it floats over its parent.
         let floats = scene.node(root).is_some_and(|n| n.kind == NodeKind::Dialog);
@@ -642,46 +663,38 @@ impl Layout {
             })
         }
         .filter(|r| r.w > 0.0 && r.h > 0.0 && !floats);
-        let mut style = tree.style(top).expect("built").clone();
-        // A table's row: its children go into the columns, edge to edge.
-        if let Some(p) = parent
-            && in_vlist(scene, root)
-            && is_container(scene, root)
-        {
-            let list = scene.parent(root).expect("in a list");
-            let columns = crate::table::columns(&scene.node(list).expect("exists").props);
-            if !columns.is_empty() {
-                style.padding = Rect4::uniform(0.0).into();
-                style.gap = Size { width: length(0.0), height: length(0.0) };
-                fit_cells(scene, &mut tree, root, &ids, &crate::table::spans(&columns, p.w));
+        fit_top(scene, &mut tree, top, &ids, root, parent);
+        let (mut tree, top, ids) = if patched {
+            #[cfg(test)]
+            {
+                let mut fresh: TaffyTree<Leaf> = TaffyTree::new();
+                let mut fresh_ids = Vec::new();
+                let fresh_top = build(scene, &mut fresh, root, &mut fresh_ids, true).expect("kept, so built");
+                fit_top(scene, &mut fresh, fresh_top, &fresh_ids, root, parent);
+                assert_eq!(ids.len(), fresh_ids.len(), "the kept tree under {root} has other nodes");
+                for (&(k, id), &(f, fid)) in ids.iter().zip(&fresh_ids) {
+                    assert_eq!(id, fid, "the kept tree under {root} is in another order");
+                    assert_eq!(
+                        tree.style(k).ok(),
+                        fresh.style(f).ok(),
+                        "node {id}'s kept style is out of date"
+                    );
+                    assert_eq!(tree.get_node_context(k).is_some(), fresh.get_node_context(f).is_some());
+                }
+                self.same_as_fresh(scene, (&tree, top, &ids), (fresh, fresh_top), &fresh_ids);
             }
-        }
-        // A root with no size, or `"fill"`, takes its parent's: there's no
-        // stack around it to fill.
-        let fills = |key: &str| matches!(dim(props.get(key)), None | Some(Dim::Fill));
-        if fills("w")
-            && let Some(p) = parent
-        {
-            style.size.width = Dimension::length(p.w);
-        }
-        if fills("h")
-            && let Some(p) = parent
-        {
-            style.size.height = Dimension::length(p.h);
-        }
-        tree.set_style(top, style).expect("built");
-        // The tree as it was last pass, made this one wherever it differs, so
-        // taffy lays out again only what changed and what's around it.
-        let keep = self.keep_trees && area.is_none();
-        let mut kept = if keep { self.kept.remove(&root) } else { None };
-        let reused = kept.as_mut().is_some_and(|k| reuse(k, &tree, &ids, changed));
-        let (mut tree, top, ids) = match kept {
-            Some(k) if reused => {
-                #[cfg(test)]
-                self.same_as_fresh(scene, &k, tree, top, &ids);
-                (k.tree, k.top, k.ids)
+            (tree, top, ids)
+        } else {
+            // Built from the scene: made the kept tree, if it's the same shape
+            // after all, so taffy lays out again only what changed.
+            match kept.take_if(|k| reuse(k, &tree, &ids, changed)) {
+                Some(k) => {
+                    #[cfg(test)]
+                    self.same_as_fresh(scene, (&k.tree, k.top, &k.ids), (tree, top), &ids);
+                    (k.tree, k.top, k.ids)
+                }
+                None => (tree, top, ids),
             }
-            _ => (tree, top, ids),
         };
         if !self.lay_out_tree(scene, &mut tree, top) {
             return Vec::new();
@@ -736,7 +749,8 @@ impl Layout {
         }
         let placed = ids.iter().map(|&(_, id)| id).collect();
         if keep {
-            self.kept.insert(root, Kept { tree, top, ids });
+            let index = ids.iter().map(|&(tid, id)| (id, tid)).collect();
+            self.kept.insert(root, Kept { tree, top, ids, index });
         }
         placed
     }
@@ -808,16 +822,17 @@ impl Layout {
     fn same_as_fresh(
         &mut self,
         scene: &Scene,
-        kept: &Kept,
-        mut fresh: TaffyTree<Leaf>,
-        top: taffy::NodeId,
-        ids: &[(taffy::NodeId, NodeId)],
+        kept: Built<'_>,
+        fresh: (TaffyTree<Leaf>, taffy::NodeId),
+        ids: Ids<'_>,
     ) {
+        let (kept, kept_top, kept_ids) = kept;
+        let (mut fresh, top) = fresh;
         let (leaf_sizes, html_time) = (self.leaf_sizes, self.html_time);
-        let mut again = kept.tree.clone();
-        assert!(self.lay_out_tree(scene, &mut again, kept.top) && self.lay_out_tree(scene, &mut fresh, top));
+        let mut again = kept.clone();
+        assert!(self.lay_out_tree(scene, &mut again, kept_top) && self.lay_out_tree(scene, &mut fresh, top));
         (self.leaf_sizes, self.html_time) = (leaf_sizes, html_time);
-        for (&(k, id), &(f, _)) in kept.ids.iter().zip(ids) {
+        for (&(k, id), &(f, _)) in kept_ids.iter().zip(ids) {
             let (k, f) = (again.layout(k).expect("laid out"), fresh.layout(f).expect("laid out"));
             assert_eq!(
                 (k.location, k.size),
@@ -827,6 +842,78 @@ impl Layout {
             );
         }
     }
+}
+
+/// Give the top of `root`'s tree its size, `parent`'s where it fills it, and a
+/// table row's cells their columns. Styles are set only where they differ, so a
+/// kept tree keeps what taffy worked out.
+fn fit_top(
+    scene: &Scene,
+    tree: &mut TaffyTree<Leaf>,
+    top: taffy::NodeId,
+    ids: &[(taffy::NodeId, NodeId)],
+    root: NodeId,
+    parent: Option<Rect>,
+) {
+    let props = &scene.node(root).expect("root exists").props;
+    let Some((mut style, _)) = node_style(scene, root, true) else { return };
+    // A table's row: its children go into the columns, edge to edge.
+    if let Some(p) = parent
+        && in_vlist(scene, root)
+        && is_container(scene, root)
+    {
+        let list = scene.parent(root).expect("in a list");
+        let columns = crate::table::columns(&scene.node(list).expect("exists").props);
+        if !columns.is_empty() {
+            style.padding = Rect4::uniform(0.0).into();
+            style.gap = Size { width: length(0.0), height: length(0.0) };
+            fit_cells(scene, tree, root, ids, &crate::table::spans(&columns, p.w));
+        }
+    }
+    // A root with no size, or `"fill"`, takes its parent's: there's no
+    // stack around it to fill.
+    let fills = |key: &str| matches!(dim(props.get(key)), None | Some(Dim::Fill));
+    if fills("w")
+        && let Some(p) = parent
+    {
+        style.size.width = Dimension::length(p.w);
+    }
+    if fills("h")
+        && let Some(p) = parent
+    {
+        style.size.height = Dimension::length(p.h);
+    }
+    set_style(tree, top, style);
+}
+
+/// Set a node's style if it isn't that already: setting it has taffy lay the
+/// node out again.
+fn set_style(tree: &mut TaffyTree<Leaf>, node: taffy::NodeId, style: Style) {
+    if tree.style(node).ok() != Some(&style) {
+        tree.set_style(node, style).expect("in the tree");
+    }
+}
+
+/// Style again, in kept tree `kept`, the nodes in `changed`, and have those of
+/// them that are measured measured again. For a tree the same shape as the
+/// scene's; false if it turns out not to be (a leaf that was measured has a
+/// size now, or the other way round).
+fn restyle(scene: &Scene, kept: &mut Kept, changed: &HashSet<NodeId>) -> bool {
+    for &id in changed {
+        let Some(&node) = kept.index.get(&id) else { continue };
+        let Some((style, measured)) = node_style(scene, id, node == kept.top) else { return false };
+        if measured != kept.tree.get_node_context(node).is_some() {
+            return false;
+        }
+        if node == kept.top {
+            // Its size comes from around it: see `fit_top`.
+        } else if kept.tree.style(node).ok() != Some(&style) {
+            kept.tree.set_style(node, style).expect("kept");
+        } else if measured {
+            kept.tree.mark_dirty(node).expect("kept");
+        }
+    }
+    true
 }
 
 /// Make kept tree `kept` the same as `fresh` (just built from the scene, `ids` its
@@ -940,7 +1027,7 @@ fn fit_cells(
         cs.flex_grow = 0.0;
         cs.flex_shrink = 0.0;
         cs.flex_basis = Dimension::auto();
-        tree.set_style(tid, cs).expect("built");
+        set_style(tree, tid, cs);
     }
 }
 
@@ -1024,81 +1111,82 @@ fn build(
     if node.kind == NodeKind::Dialog && !root {
         return None;
     }
-    let mut style = style_for(node.kind, &node.props);
+    let (style, measured) = node_style(scene, id, root)?;
     let tid = if container_kind(node.kind) {
-        let mut children = Vec::new();
-        for (i, &c) in node.children.iter().enumerate() {
-            let Some(child) = build(scene, tree, c, ids, false) else { continue };
-            if node.kind == NodeKind::Split {
-                // The first pane takes `ratio` of the space; the second the rest.
-                let ratio = num(&node.props, "ratio", 0.5).clamp(0.05, 0.95);
-                let mut cs = tree.style(child).expect("built").clone();
-                if i == 0 {
-                    cs.flex_basis = Dimension::percent(ratio);
-                    cs.flex_grow = 0.0;
-                } else {
-                    cs.flex_basis = Dimension::length(0.0);
-                    cs.flex_grow = 1.0;
-                }
-                cs.flex_shrink = 1.0;
-                // A pane keeps to its share, and to the split's size the other
-                // way, even when what's in it is bigger: a wide heading runs off
-                // its edge, and a table or a long message in it scrolls, rather
-                // than the pane pushing the split (and the window) out.
-                cs.min_size.height = length(0.0);
-                cs.min_size.width = length(0.0);
-                tree.set_style(child, cs).expect("built");
-            } else if let Some(cross) = cross_axis(node.kind) {
-                let cp = &scene.node(c).expect("built").props;
-                let main = if cross == "w" { "h" } else { "w" };
-                // A child that grows along a stack takes the room it's given, not
-                // its content's size: what it holds scrolls (a scroll view in it)
-                // rather than pushing the stack, and everything beside it, out.
-                // In a flexbox an item's least size is its content's, unless set;
-                // a scroll view's content is the one place that size is wanted.
-                if node.kind != NodeKind::Scroll && num(cp, "grow", 0.0) > 0.0 && dim(cp.get(main)).is_none()
-                {
-                    let mut cs = tree.style(child).expect("built").clone();
-                    let least = if main == "h" { &mut cs.min_size.height } else { &mut cs.min_size.width };
-                    if *least == taffy::style_helpers::auto() {
-                        *least = length(0.0);
-                    }
-                    tree.set_style(child, cs).expect("built");
-                }
-                // "fill" across a stack (a column's width, a row's height) stretches
-                // the child across it, rather than growing it along the stack.
-                if matches!(dim(cp.get(cross)), Some(Dim::Fill))
-                    && !matches!(dim(cp.get(main)), Some(Dim::Fill))
-                {
-                    let mut cs = tree.style(child).expect("built").clone();
-                    cs.flex_grow = num(cp, "grow", 0.0);
-                    cs.flex_basis = Dimension::auto();
-                    cs.align_self = Some(AlignItems::STRETCH);
-                    tree.set_style(child, cs).expect("built");
-                }
-            }
-            children.push(child);
-        }
+        let children: Vec<taffy::NodeId> =
+            node.children.iter().filter_map(|&c| build(scene, tree, c, ids, false)).collect();
+        tree.new_with_children(style, &children).ok()?
+    } else if measured {
+        tree.new_leaf_with_context(style, Leaf(id)).ok()?
+    } else {
+        // Fully sized: nothing to measure.
+        tree.new_leaf(style).ok()?
+    };
+    ids.push((tid, id));
+    Some(tid)
+}
+
+/// Node `id`'s style in its tree, and whether it's a leaf to be measured: from
+/// its own kind and props, and (unless it's the tree's `root`) its parent's.
+fn node_style(scene: &Scene, id: NodeId, root: bool) -> Option<(Style, bool)> {
+    let node = scene.node(id)?;
+    let mut style = style_for(node.kind, &node.props);
+    let mut measured = false;
+    if container_kind(node.kind) {
         if node.kind == NodeKind::Scroll {
             // Content may be taller than the view; that's what scrolling is for.
             style.overflow = taffy::Point { x: taffy::Overflow::Hidden, y: taffy::Overflow::Hidden };
         }
-        tree.new_with_children(style, &children).ok()?
-    } else {
-        if dim(node.props.get("w")).is_some() && dim(node.props.get("h")).is_some() {
-            // Fully sized: nothing to measure.
-            tree.new_leaf(style).ok()?
-        } else {
-            if node.kind == NodeKind::Vlist && dim(node.props.get("h")).is_none() {
-                style.flex_grow = 1.0;
-                style.min_size.height = length(80.0);
-            }
-            style.flex_shrink = if matches!(node.kind, NodeKind::Label | NodeKind::Text) { 1.0 } else { 0.0 };
-            tree.new_leaf_with_context(style, Leaf(id)).ok()?
+    } else if dim(node.props.get("w")).is_none() || dim(node.props.get("h")).is_none() {
+        if node.kind == NodeKind::Vlist && dim(node.props.get("h")).is_none() {
+            style.flex_grow = 1.0;
+            style.min_size.height = length(80.0);
         }
-    };
-    ids.push((tid, id));
-    Some(tid)
+        style.flex_shrink = if matches!(node.kind, NodeKind::Label | NodeKind::Text) { 1.0 } else { 0.0 };
+        measured = true;
+    }
+    let parent = scene.parent(id).and_then(|p| scene.node(p)).filter(|p| !root && container_kind(p.kind));
+    let Some(parent) = parent else { return Some((style, measured)) };
+    if parent.kind == NodeKind::Split {
+        // The first pane takes `ratio` of the space; the second the rest.
+        let ratio = num(&parent.props, "ratio", 0.5).clamp(0.05, 0.95);
+        if parent.children.first() == Some(&id) {
+            style.flex_basis = Dimension::percent(ratio);
+            style.flex_grow = 0.0;
+        } else {
+            style.flex_basis = Dimension::length(0.0);
+            style.flex_grow = 1.0;
+        }
+        style.flex_shrink = 1.0;
+        // A pane keeps to its share, and to the split's size the other
+        // way, even when what's in it is bigger: a wide heading runs off
+        // its edge, and a table or a long message in it scrolls, rather
+        // than the pane pushing the split (and the window) out.
+        style.min_size.height = length(0.0);
+        style.min_size.width = length(0.0);
+    } else if let Some(cross) = cross_axis(parent.kind) {
+        let cp = &node.props;
+        let main = if cross == "w" { "h" } else { "w" };
+        // A child that grows along a stack takes the room it's given, not
+        // its content's size: what it holds scrolls (a scroll view in it)
+        // rather than pushing the stack, and everything beside it, out.
+        // In a flexbox an item's least size is its content's, unless set;
+        // a scroll view's content is the one place that size is wanted.
+        if parent.kind != NodeKind::Scroll && num(cp, "grow", 0.0) > 0.0 && dim(cp.get(main)).is_none() {
+            let least = if main == "h" { &mut style.min_size.height } else { &mut style.min_size.width };
+            if *least == taffy::style_helpers::auto() {
+                *least = length(0.0);
+            }
+        }
+        // "fill" across a stack (a column's width, a row's height) stretches
+        // the child across it, rather than growing it along the stack.
+        if matches!(dim(cp.get(cross)), Some(Dim::Fill)) && !matches!(dim(cp.get(main)), Some(Dim::Fill)) {
+            style.flex_grow = num(cp, "grow", 0.0);
+            style.flex_basis = Dimension::auto();
+            style.align_self = Some(AlignItems::STRETCH);
+        }
+    }
+    Some((style, measured))
 }
 
 /// The size prop across a stack's direction (`w` in a column, `h` in a row).
@@ -2099,6 +2187,57 @@ mod tests {
             // where one was made again.
             assert!((1..=8).contains(&kept), "change {i}: a kept tree measures what changed, {kept}");
         }
+    }
+
+    /// A kept tree's nodes are styled again in place when no node came or went:
+    /// a split's ratio, a child that starts to grow, a label given a size (so
+    /// no longer measured) and its size taken away again all land where a
+    /// fresh layout puts them.
+    #[test]
+    fn a_kept_tree_is_styled_again_in_place_like_a_fresh_one() {
+        let made = json!([
+            {"op": "create", "id": 1, "type": "split", "props": {"w": 600, "h": 400, "ratio": 0.5}},
+            {"op": "insert", "parent": 0, "child": 1, "index": 0},
+            {"op": "create", "id": 2, "type": "vstack", "props": {}},
+            {"op": "create", "id": 3, "type": "vstack", "props": {}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 1, "child": 3, "index": 1},
+            {"op": "create", "id": 4, "type": "label", "props": {"text": "A label"}},
+            {"op": "create", "id": 5, "type": "button", "props": {"label": "Go"}},
+            {"op": "insert", "parent": 2, "child": 4, "index": 0},
+            {"op": "insert", "parent": 2, "child": 5, "index": 1},
+        ]);
+        let changes = [
+            json!({"op": "set", "id": 1, "props": {"ratio": 0.3}}),
+            json!({"op": "set", "id": 5, "props": {"grow": 1}}),
+            json!({"op": "set", "id": 4, "props": {"w": 50, "h": 20}}),
+            json!({"op": "set", "id": 4, "props": {"w": null, "h": null, "text": "Longer than before"}}),
+            json!({"op": "set", "id": 5, "props": {"w": "fill", "grow": 0}}),
+        ];
+        let run = |keep: bool| {
+            let mut scene = Scene::new();
+            for o in made.as_array().unwrap() {
+                scene.apply(op(o.clone()));
+            }
+            let mut layout = Layout::new(crate::fonts::ui_only());
+            layout.keep_trees = keep;
+            layout.run(&mut scene);
+            let mut rects = Vec::new();
+            for change in &changes {
+                scene.apply(op(change.clone()));
+                layout.run(&mut scene);
+                rects.push((1..=5).map(|id| scene.layout_rect(id).expect("laid out")).collect::<Vec<_>>());
+            }
+            (rects, layout.root_searches)
+        };
+        let ((kept, searches), (fresh, _)) = (run(true), run(false));
+        assert_eq!(kept, fresh);
+        assert_eq!(searches, 1, "no node came or went, so each pass styled the kept tree in place");
+        // And each change did move something.
+        for pair in kept.windows(2) {
+            assert_ne!(pair[0], pair[1]);
+        }
+        assert!(kept[0][1].w < kept[0][2].w / 2.0, "the first pane has 0.3 of the split: {:?}", kept[0]);
     }
 
     /// Which nodes are layout roots is found once, and again only after a node
