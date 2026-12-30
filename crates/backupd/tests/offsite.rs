@@ -768,3 +768,64 @@ async fn files_are_sent() {
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
 }
+
+/// A stand-in for the service `name`, answering every request with `answer`.
+async fn stand_in(socket: &Path, name: &str, answer: Value) {
+    let c = Client::connect(socket).await.unwrap();
+    c.claim(name).await.unwrap();
+    let mut requests = c.take_requests().unwrap();
+    tokio::spawn(async move {
+        while let Some(incoming) = requests.next().await {
+            if let Incoming::Request { id, .. } = incoming {
+                c.respond(id, Ok(answer.clone())).await.unwrap();
+            }
+        }
+    });
+}
+
+/// session starts every service at once, so backupd can be up before secretsd and dbd.
+/// It once took that for offsite backup not being set up, and didn't sync until it was
+/// restarted (#1563).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn started_before_secrets_and_db_it_finds_them_later() {
+    let tmp = temp("early");
+    let socket = tmp.0.join("bus.sock");
+    tokio::spawn(busd::serve(UnixListener::bind(&socket).unwrap(), Box::new(busd::AllowAll), None));
+    let bus = Client::connect(&socket).await.unwrap();
+    bus.claim(protocol::backup::SERVICE).await.unwrap();
+    let config = backupd::Config {
+        db_dir: tmp.0.join("db"),
+        drives: Drives::Dir(tmp.0.join("no-drive")),
+        automatic: false,
+        state_dir: tmp.0.join("backup"),
+        passwords_dir: tmp.0.join("passwords"),
+        kdf: FAST_KDF,
+        allow_http: true,
+    };
+    tokio::spawn(backupd::serve(bus, config));
+    let c = Client::connect(&socket).await.unwrap();
+    let status = async || -> BackupStatus {
+        serde_json::from_value(call(&c, "status", Value::Null).await.unwrap()).unwrap()
+    };
+    // It answers without them, and says what's wrong.
+    let early = status().await;
+    assert!(!early.offsite.set_up && early.offsite.error.is_some(), "{early:?}");
+
+    let keys = json!({
+        "server": "http://127.0.0.1:9",
+        "signing_key": "07".repeat(32),
+        "vault_key": "09".repeat(32),
+    });
+    stand_in(&socket, protocol::secrets::SERVICE, json!({"value": keys.to_string()})).await;
+    stand_in(&socket, protocol::db::SERVICE, json!({"types": ["Todo"]})).await;
+    let until = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
+    loop {
+        let now = status().await;
+        if now.offsite.set_up && now.sync.types == ["Todo"] {
+            assert_eq!(now.offsite.error, None);
+            break;
+        }
+        assert!(tokio::time::Instant::now() < until, "still not loaded: {now:?}");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+}
