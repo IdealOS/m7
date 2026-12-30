@@ -72,8 +72,8 @@ is a third run, settled for 60 seconds, for the pages that had one.
 
 "Closed" was read with the page's GPU context still held by the bench. A later run of
 four pages let that go first: they kept 10 to 14 MB less resident, and all of their GPU
-memory. Whether the next page uses that memory again, and whether the web service
-keeps it too, wasn't checked.
+memory. That was the graphics driver's doing, and is
+[put right since](#the-gpus-memory-counted-and-given-back).
 
 Before a page opens, Servo holds 31 MB. No page had memory swapped out when opened
 alone. The addresses are in
@@ -188,13 +188,31 @@ Web and Web Lite don't fetch from a list of advert and tracker domains
 Web Lite wasn't measured again. It runs no scripts, so all it saves is the adverts'
 pictures and style sheets.
 
+## The GPU's memory, counted and given back
+
+What pages hold on the GPU now has a budget and a limit of its own in browser-host
+(`src/budget.rs`), apart from the 350 MB target for a page's resident memory: no
+new page opens over 300 MB, and browser-host starts afresh over 450 MB.
+`BROWSER_HOST_GPU_MB` and `BROWSER_HOST_GPU_LIMIT_MB` change them.
+
+Closed pages also give theirs back. The driver keeps freed buffers for using again,
+and looks for old ones only as it frees another, which after the last page closes never
+happens. So 5 seconds after a page closes, browser-host makes a small GPU context
+and lets it go. In MB, with the page closed and resident memory trimmed:
+
+| Page | On the GPU, before | After | Available in the system, before | After |
+| --- | --: | --: | --: | --: |
+| wikipedia | 114 | 0 | 844 | 957 |
+| theverge | 159 | 0 | 688 | 849 |
+| google-docs | 178 | 0 | 682 | 868 |
+
 ## What this means for the next phases
 
 In the order the numbers suggest:
 
 1. **Block adverts and trackers.** Done: see above.
 2. **Count the GPU's memory** in the budget and the exit, and find out why it's still
-   held after a page closes.
+   held after a page closes. Done: see above.
 3. **Discard hidden pages** when memory is short. A second page cost 120 to 150 MB
    resident and 105 to 160 MB on the GPU.
 4. **Cap decoded images**, in Servo and in the compositor for Web Lite.
