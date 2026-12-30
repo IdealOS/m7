@@ -332,15 +332,16 @@ impl Desktop {
 
     /// Where `object`, on `canvas`, could be pinned: the page it's on (from 0) and the
     /// paragraph it's by, each with how far down it starts from where it's pinned now.
-    pub(super) fn place_on(&self, canvas: NodeId, object: NodeId) -> Option<Value> {
-        let flow = self.layout.flow(self.scene.on_document(canvas)?)?;
+    pub(super) fn place_on(&mut self, canvas: NodeId, object: NodeId) -> Option<Value> {
+        let area = self.scene.on_document(canvas)?;
         let (pose, at) = self.scene.pose(object)?;
         let (top, middle) = (pose.rect.y, pose.centre().1);
         // What it's in isn't scaled or turned, so its rect is the pages' but for the
         // canvas's corner.
         let corner = self.scene.placed(canvas)?.rect.y;
-        let name = self.prop(object, "object").and_then(Value::as_str).unwrap_or_default();
-        let (page, para, starts) = flow.near(name, top - corner, middle - corner);
+        let name = self.prop(object, "object").and_then(Value::as_str).unwrap_or_default().to_owned();
+        let (fonts, flow) = self.layout.flow_and_fonts(area)?;
+        let (page, para, starts) = flow.near(fonts, &name, top - corner, middle - corner);
         let pin = at.corner.1 - corner;
         Some(json!({
             "page": page, "page_y": objects::round(flow.anchor(&json!({"page": page})) - pin),

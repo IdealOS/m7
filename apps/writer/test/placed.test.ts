@@ -160,6 +160,12 @@ test("the text leaves room for the upright box round a thing, and a little over"
   const turned = roomFor({ ...t, rotate: 90 });
   assert.deepEqual([Math.round(turned.y), Math.round(turned.h)], [42, 216]);
   assert.deepEqual(readPlaced(saved([t])), [t]);
+  // Beside it as well, it has a left and a width.
+  const round = { ...t, x: 50, wrap: "around" as const };
+  assert.deepEqual(roomFor(round), { object: t.id, on: { page: 0 }, x: 42, y: 92, w: 216, h: 116 });
+  const up = roomFor({ ...round, rotate: 90 });
+  assert.deepEqual([up.x, up.w].map((n) => Math.round(n!)), [92, 116]);
+  assert.deepEqual(readPlaced(saved([round])), [round]);
 });
 
 test("without flowing text everything stays where it is, on its page", () => {

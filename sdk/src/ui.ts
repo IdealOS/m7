@@ -1259,13 +1259,16 @@ export interface RichPages {
 }
 
 /** Room on a {@link richText}'s pages that its text goes above and below: `h` tall, and
- * from `y` down from what the thing it's for is pinned to. `object` is that thing's name:
+ * from `y` down from what the thing it's for is pinned to. With `x` (from the paper's left)
+ * and `w`, the text goes beside it too, on the side with more room. `object` is that thing's name:
  * where it could be pinned is worked out as if it took no room. */
 export interface Avoid {
   readonly object: string;
   readonly on: Pin;
   readonly y: number;
   readonly h: number;
+  readonly x?: number;
+  readonly w?: number;
 }
 
 /** Changes a {@link richText} from code: made by {@link richControl}. */

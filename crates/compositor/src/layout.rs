@@ -1769,6 +1769,11 @@ impl Layout {
         self.flows.entry(node).or_default()
     }
 
+    /// The same, as it was last laid out, and the fonts to ask it with.
+    pub fn flow_and_fonts(&mut self, node: NodeId) -> Option<(&mut FontSystem, &mut crate::flow::Flow)> {
+        Some((&mut self.fonts, self.flows.get_mut(&node)?))
+    }
+
     /// `node`'s document, laid out in `font` at `width`, and the fonts to ask it with.
     pub fn laid_flow(
         &mut self,

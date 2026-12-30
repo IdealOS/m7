@@ -7,12 +7,14 @@ import type { Avoid, ObjectChange, Pin, PlaceOn } from "@idealos/sdk";
 import { changed, LEAST, merged as mergedShapes, newId, patched, readShape, round, type Shape } from "../../../sdk/src/shapes.ts";
 import { asData, but, type Fields, merged, para as newPara, type Paras, patchFor, readWriting, textOf } from "./model.ts";
 
+export type Wrap = "apart" | "around";
+
 export interface Placed extends Shape {
   readonly on: Pin;
   readonly behind?: boolean;
-  /** What the text does about it: stops above it and goes on below, or without, runs
-   * straight on. */
-  readonly wrap?: "apart";
+  /** What the text does about it: stops above it and goes on below, or goes beside it
+   * too, or without, runs straight on. */
+  readonly wrap?: Wrap;
   /** A text box's own: always one at least, and no pictures. Its box is as tall as they
    * need, or as `h` if that's more. */
   readonly paras?: Paras;
@@ -108,8 +110,11 @@ const SPARE = 8;
 /** The room the text leaves for `t`: the upright box round it, however it's turned. */
 export function roomFor(t: Placed): Avoid {
   const turn = ((t.rotate ?? 0) * Math.PI) / 180;
-  const half = (Math.abs(t.w * Math.sin(turn)) + Math.abs(t.h * Math.cos(turn))) / 2 + (t.stroke && t.stroke !== "none" ? (t.strokeWidth ?? 1) / 2 : 0) + SPARE;
-  return { object: t.id, on: t.on, y: round(t.y + t.h / 2 - half), h: round(half * 2) };
+  const [sin, cos] = [Math.abs(Math.sin(turn)), Math.abs(Math.cos(turn))];
+  const more = (t.stroke && t.stroke !== "none" ? (t.strokeWidth ?? 1) / 2 : 0) + SPARE;
+  const [across, down] = [(t.w * cos + t.h * sin) / 2 + more, (t.w * sin + t.h * cos) / 2 + more];
+  const room = { object: t.id, on: t.on, y: round(t.y + t.h / 2 - down), h: round(down * 2) };
+  return t.wrap === "around" ? { ...room, x: round(t.x + t.w / 2 - across), w: round(across * 2) } : room;
 }
 
 /** `things` for pages with no text: each stays on its page where it is, `at` saying where
@@ -137,7 +142,7 @@ function readOne(id: string, v: unknown): Placed | null {
   const { on, behind, wrap, blocks, order } = v as Fields;
   const to = (typeof on === "object" && on !== null ? on : {}) as Fields;
   const page = typeof to.page === "number" && Number.isFinite(to.page) ? Math.max(0, Math.min(LAST_PAGE, Math.round(to.page))) : 0;
-  return { ...s, on: typeof to.para === "string" ? { para: to.para } : { page }, ...(behind === true ? { behind } : {}), ...(wrap === "apart" ? { wrap } : {}), ...(s.kind === "rect" && blocks !== undefined ? { paras: readBox({ blocks, order }) } : {}) };
+  return { ...s, on: typeof to.para === "string" ? { para: to.para } : { page }, ...(behind === true ? { behind } : {}), ...(wrap === "apart" || wrap === "around" ? { wrap } : {}), ...(s.kind === "rect" && blocks !== undefined ? { paras: readBox({ blocks, order }) } : {}) };
 }
 function readBox(data: Fields): Paras {
   const paras = boxable(readWriting(data));

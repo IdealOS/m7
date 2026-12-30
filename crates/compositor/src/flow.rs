@@ -17,7 +17,6 @@
 //! under it. It works at the document's own size, in px from the text's top left,
 //! and what it answers is at the zoom it's shown at.
 
-use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
@@ -44,6 +43,10 @@ const ZOOMS: (f32, f32) = (0.5, 2.0);
 /// How many names there are for what's drawn of a paragraph: its pieces, its marker and
 /// a page's number.
 const SLOTS: u64 = 64;
+/// Text goes beside a thing where there's this much room or more, in px.
+const NARROWEST: f32 = 96.0;
+/// How many pieces' rows are kept before they're worked out anew.
+const PIECES: usize = 512;
 /// The gap between a list's marker and its text.
 const MARKER_GAP: f32 = 8.0;
 /// Between pages, and round them.
@@ -174,6 +177,13 @@ impl Para {
             }
         }
         &self.end
+    }
+
+    /// It from byte `from` on.
+    fn rest(&self, from: usize) -> Para {
+        let chars = self.text[..from].chars().count();
+        let (text, runs) = (self.text[from..].to_owned(), self.cut(chars, usize::MAX));
+        Para { id: self.id, text, runs, end: self.end.clone(), shape: self.shape.clone() }
     }
 
     /// The runs of characters `from..to`.
@@ -535,9 +545,32 @@ impl Paper {
     }
 }
 
+/// Part of a paragraph that's wrapped by itself: its text from byte `from` on, in rows
+/// `wrap` wide and `left` across the text column. One with nothing beside it is one of
+/// these; beside a thing, there's another wherever the room changes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Piece {
+    from: usize,
+    left: f32,
+    wrap: f32,
+}
+
+/// A [`Piece`], to look it up by.
+type PieceKey = (usize, u32, u32);
+
+impl Piece {
+    fn key(&self) -> PieceKey {
+        (self.from, self.left.to_bits(), self.wrap.to_bits())
+    }
+}
+
 /// A row of a paragraph: how tall it is, and the text across it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Row {
+    piece: Piece,
+    /// Which row of its piece it is, and how tall those above it there are.
+    nth: usize,
+    above: f32,
     h: f32,
     x: f32,
     w: f32,
@@ -561,7 +594,8 @@ enum On {
     Para(Arc<str>),
 }
 
-/// Room on the pages that no text goes in: from `y` down from `on`, `h` tall.
+/// Room on the pages that no text goes in: from `y` down from `on`, `h` tall. Text goes
+/// beside it if it says where it is `across` the paper: its left and right.
 #[derive(Debug, Clone, PartialEq)]
 struct Avoid {
     /// The object it's for.
@@ -569,6 +603,7 @@ struct Avoid {
     on: On,
     y: f32,
     h: f32,
+    across: Option<(f32, f32)>,
 }
 
 impl Avoid {
@@ -580,7 +615,73 @@ impl Avoid {
             Some(name) => On::Para(name),
             None => On::Page(on.get("page")?.as_u64()?.min(MOST_LEAST) as usize),
         };
-        Some(Avoid { name: word(v.get("object")), on, y: n("y")?, h: n("h").filter(|h| *h > 0.0)? })
+        let across = n("x").zip(n("w")).map(|(x, w)| (x, x + w.max(0.0)));
+        Some(Avoid { name: word(v.get("object")), on, y: n("y")?, h: n("h").filter(|h| *h > 0.0)?, across })
+    }
+}
+
+/// An [`Avoid`] on its page, from where the text there starts, down and across.
+#[derive(Debug, Clone, Copy)]
+struct Band {
+    top: f32,
+    bottom: f32,
+    across: Option<(f32, f32)>,
+}
+
+/// The room for a row `h` tall from `y` down, past `bands`, in a column `wide`: how far
+/// down, and its left and width. It's beside a thing if there's `least` across there, on
+/// the side with more of it, or else below.
+fn room_for(bands: &[Band], mut y: f32, h: f32, wide: f32, indent: f32, least: f32) -> (f32, f32, f32) {
+    let all = (wide - indent).max(20.0);
+    loop {
+        let on: Vec<&Band> = bands.iter().filter(|b| y + 0.01 < b.bottom && y + h > b.top + 0.01).collect();
+        if on.is_empty() {
+            return (y, indent, all);
+        }
+        let Some(mut across) = on.iter().map(|b| b.across).collect::<Option<Vec<_>>>() else {
+            let whole = on.iter().filter(|b| b.across.is_none());
+            y = whole.map(|b| b.bottom).fold(y, f32::max);
+            continue;
+        };
+        across.retain(|a| a.1 > 0.0 && a.0 < wide);
+        if across.is_empty() {
+            return (y, indent, all);
+        }
+        across.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let (mut best, mut at) = ((0.0, 0.0), 0.0_f32);
+        for (from, to) in across.into_iter().chain([(wide, wide)]) {
+            if from - at > best.1 {
+                best = (at, from - at);
+            }
+            at = at.max(to);
+        }
+        if best.1 - indent >= least.min(all) {
+            return (y, best.0 + indent, best.1 - indent);
+        }
+        y = on.iter().map(|b| b.bottom).fold(f32::MAX, f32::min);
+    }
+}
+
+/// The rows of a paragraph that fit on a page.
+#[derive(Default)]
+struct Fill {
+    /// Each with how far down it is.
+    rows: Vec<(Row, f32)>,
+    /// The first that didn't fit, and how many there are from there on.
+    next: Option<Row>,
+    left: usize,
+}
+
+impl Fill {
+    /// How many of them to put there: two or more on either side of the break. `start`
+    /// is whether these are the paragraph's first.
+    fn keep(&self, start: bool) -> usize {
+        let fit = match self.left {
+            0 => return self.rows.len(),
+            1 => (self.rows.len() + 1).saturating_sub(2),
+            _ => self.rows.len(),
+        };
+        if start && fit < 2 { 0 } else { fit }
     }
 }
 
@@ -590,6 +691,8 @@ struct Laid {
     placed: Vec<Placed>,
     firsts: Vec<usize>,
     tops: Vec<f32>,
+    /// The rows of the paragraphs that aren't in one piece, by which they are.
+    beside: HashMap<usize, Arc<[Row]>>,
     pages: usize,
     height: f32,
 }
@@ -610,17 +713,21 @@ pub struct Flow {
     width: f32,
     /// Each paragraph's rows, by its id.
     rows: HashMap<u32, Arc<[Row]>>,
+    /// The rows of pieces that aren't the whole of one, by its id too.
+    pieces: HashMap<(u32, PieceKey), Arc<[Row]>>,
+    /// The rows of the paragraphs that aren't in one piece, by which they are.
+    beside: HashMap<usize, Arc<[Row]>>,
     /// The text of those looked at last, newest last.
-    shaped: Vec<(u32, Paragraphs)>,
+    shaped: Vec<((u32, PieceKey), Paragraphs)>,
     placed: Vec<Placed>,
     /// Where each paragraph's first row is in `placed`.
     firsts: Vec<usize>,
     /// Where each paragraph would start if what goes with it took no room.
-    tops: Vec<f32>,
+    tops: Arc<[f32]>,
     /// What its text makes room for.
     avoid: Vec<Avoid>,
     /// `tops` without the thing named, as last asked for.
-    without: RefCell<Option<(String, Vec<f32>)>>,
+    without: Option<(String, Arc<[f32]>)>,
     pages: usize,
     /// Its height, at the document's size.
     height: f32,
@@ -636,12 +743,14 @@ impl Default for Flow {
             zoom: 1.0,
             width: 0.0,
             rows: HashMap::new(),
+            pieces: HashMap::new(),
+            beside: HashMap::new(),
             shaped: Vec::new(),
             placed: Vec::new(),
             firsts: Vec::new(),
-            tops: Vec::new(),
+            tops: Arc::from([]),
             avoid: Vec::new(),
-            without: RefCell::default(),
+            without: None,
             pages: 1,
             height: 0.0,
             stale: true,
@@ -670,7 +779,8 @@ impl Flow {
     }
 
     /// Its text goes above and below each of `list`: `{object, on: {page} or {para}, y, h}`,
-    /// `y` down from what it's on.
+    /// `y` down from what it's on. With `x` and `w` as well, across the paper, it goes
+    /// beside it too.
     pub fn set_avoid(&mut self, list: Option<&Value>) {
         let list = list.and_then(Value::as_array).into_iter().flatten().filter_map(Avoid::of);
         let avoid: Vec<Avoid> = list.collect();
@@ -682,6 +792,7 @@ impl Flow {
 
     fn forget(&mut self) {
         self.rows.clear();
+        self.pieces.clear();
         self.shaped.clear();
     }
 
@@ -708,26 +819,27 @@ impl Flow {
         (self.column() - p.shape.indent).max(20.0)
     }
 
-    /// Paragraph `i`'s text, shaped.
-    fn shape(&mut self, fonts: &mut FontSystem, i: usize) -> &mut Paragraphs {
+    /// Paragraph `p` with nothing beside it.
+    fn whole(&self, p: &Para) -> Piece {
+        Piece { from: 0, left: p.shape.indent, wrap: self.wrap(p) }
+    }
+
+    /// `piece` of paragraph `i`'s text, shaped.
+    fn shape(&mut self, fonts: &mut FontSystem, i: usize, piece: Piece) -> &mut Paragraphs {
         let p = self.rich.paras[i].clone();
-        if let Some(at) = self.shaped.iter().rposition(|s| s.0 == p.id) {
+        let key = (p.id, piece.key());
+        if let Some(at) = self.shaped.iter().rposition(|s| s.0 == key) {
             let s = self.shaped.remove(at);
             self.shaped.push(s);
         } else {
             if self.shaped.len() >= SHAPED {
                 self.shaped.remove(0);
             }
+            let p = if piece.from > 0 { Arc::new(p.rest(piece.from)) } else { p };
             let runs = p.shaped(1.0, self.font.size);
-            let made = Paragraphs::rich(
-                fonts,
-                &p.text,
-                &self.font,
-                Some(self.wrap(&p)),
-                text_align(p.shape.align),
-                runs,
-            );
-            self.shaped.push((p.id, made));
+            let align = text_align(p.shape.align);
+            let made = Paragraphs::rich(fonts, &p.text, &self.font, Some(piece.wrap), align, runs);
+            self.shaped.push((key, made));
         }
         &mut self.shaped.last_mut().expect("just pushed").1
     }
@@ -737,37 +849,108 @@ impl Flow {
         if let Some(r) = self.rows.get(&p.id) {
             return r.clone();
         }
-        let wrap = self.wrap(&p);
+        let rows = self.broken(fonts, i, self.whole(&p));
+        self.rows.insert(p.id, rows.clone());
+        rows
+    }
+
+    /// The rows of `piece` of paragraph `i`, and which of them is its first: with all the
+    /// room there is, they're the paragraph's own from there on.
+    fn rows_from(&mut self, fonts: &mut FontSystem, i: usize, piece: Piece) -> (Arc<[Row]>, usize) {
+        let p = self.rich.paras[i].clone();
+        if piece == (Piece { from: piece.from, ..self.whole(&p) }) {
+            let rows = self.rows_of(fonts, i);
+            if let Some(k) = rows.iter().position(|r| r.from == piece.from) {
+                return (rows, k);
+            }
+        }
+        let key = (p.id, piece.key());
+        if let Some(rows) = self.pieces.get(&key) {
+            return (rows.clone(), 0);
+        }
+        let rows = self.broken(fonts, i, piece);
+        self.pieces.insert(key, rows.clone());
+        (rows, 0)
+    }
+
+    /// `piece` of paragraph `i`, broken into rows.
+    fn broken(&mut self, fonts: &mut FontSystem, i: usize, piece: Piece) -> Arc<[Row]> {
+        let p = self.rich.paras[i].clone();
         let alone = |h: f32, w: f32| {
             let x = match p.shape.align {
-                crate::scene::Align::Center => ((wrap - w) / 2.0).max(0.0),
-                crate::scene::Align::Right => (wrap - w).max(0.0),
+                crate::scene::Align::Center => ((piece.wrap - w) / 2.0).max(0.0),
+                crate::scene::Align::Right => (piece.wrap - w).max(0.0),
                 _ => 0.0,
             };
-            Arc::from([Row { h, x, w, from: 0, to: p.text.len() }])
+            Arc::from([Row { piece, nth: 0, above: 0.0, h, x, w, from: piece.from, to: p.text.len() }])
         };
-        let rows: Arc<[Row]> = if let Some((w, h)) = self.picture_size(&p) {
-            alone(h, w)
-        } else if p.text.is_empty() {
-            alone(p.end.size.unwrap_or(self.font.size) * 1.3 * p.shape.line, 0.0)
-        } else {
-            let (_, rows) = self.shape(fonts, i).rows(fonts, 0, 0);
-            rows.map(|r| {
+        if let Some((w, h)) = self.picture_size(&p) {
+            return alone(h, w);
+        }
+        if p.text.len() == piece.from {
+            return alone(p.end.size.unwrap_or(self.font.size) * 1.3 * p.shape.line, 0.0);
+        }
+        let (_, rows) = self.shape(fonts, i, piece).rows(fonts, 0, 0);
+        let mut above = 0.0;
+        rows.enumerate()
+            .map(|(nth, r)| {
                 let x = r.glyphs.iter().map(|g| g.x).fold(f32::MAX, f32::min);
                 let end = r.glyphs.iter().map(|g| g.x + g.w).fold(0.0, f32::max);
                 let x = if r.glyphs.is_empty() { 0.0 } else { x };
+                above += r.line_height;
                 Row {
+                    piece,
+                    nth,
+                    above: above - r.line_height,
                     h: r.line_height,
                     x,
                     w: end - x,
-                    from: r.glyphs.iter().map(|g| g.start).min().unwrap_or(0),
-                    to: r.glyphs.iter().map(|g| g.end).max().unwrap_or(0),
+                    from: piece.from + r.glyphs.iter().map(|g| g.start).min().unwrap_or(0),
+                    to: piece.from + r.glyphs.iter().map(|g| g.end).max().unwrap_or(0),
                 }
             })
             .collect()
-        };
-        self.rows.insert(p.id, rows.clone());
-        rows
+    }
+
+    /// The rows of paragraph `i` from byte `from` on that fit in `room`, from `y` down
+    /// past `bands`.
+    fn fill(
+        &mut self,
+        fonts: &mut FontSystem,
+        i: usize,
+        from: usize,
+        bands: &[Band],
+        mut y: f32,
+        room: f32,
+    ) -> Fill {
+        let p = self.rich.paras[i].clone();
+        let (wide, indent) = (self.column(), p.shape.indent);
+        let least = self.picture_size(&p).map_or(NARROWEST, |s| s.0);
+        let (mut rows, mut k) = self.rows_from(fonts, i, Piece { from, ..self.whole(&p) });
+        let mut fill = Fill::default();
+        while let Some(mut row) = rows.get(k).copied() {
+            let mut to = y;
+            if !bands.is_empty() {
+                // Broken for the room there, it may be taller, and that room another.
+                for _ in 0..4 {
+                    let (down, left, wrap) = room_for(bands, y, row.h, wide, indent, least);
+                    to = down;
+                    if (left, wrap) == (row.piece.left, row.piece.wrap) {
+                        break;
+                    }
+                    (rows, k) = self.rows_from(fonts, i, Piece { from: row.from, left, wrap });
+                    row = rows[k];
+                }
+            }
+            if to + row.h > room + 0.01 {
+                (fill.next, fill.left) = (Some(row), rows.len() - k);
+                break;
+            }
+            fill.rows.push((row, to));
+            y = to + row.h;
+            k += 1;
+        }
+        fill
     }
 
     /// How big paragraph `p`'s picture is drawn: its size, or what fits.
@@ -803,50 +986,51 @@ impl Flow {
             let live: std::collections::HashSet<u32> = self.rich.paras.iter().map(|p| p.id).collect();
             self.rows.retain(|id, _| live.contains(id));
         }
-        let laid = self.settle(&all, None);
-        self.without.take();
+        if self.pieces.len() > PIECES {
+            self.pieces.clear();
+        }
+        let laid = self.settle(fonts, &all, None);
+        self.without = None;
         self.pages = laid.pages.max(self.paper.map_or(1, |p| p.least));
         self.height = match self.paper {
             Some(p) => GAP + self.pages as f32 * (p.h + GAP),
             None => laid.height,
         };
-        (self.placed, self.firsts, self.tops) = (laid.placed, laid.firsts, laid.tops);
+        (self.placed, self.firsts, self.tops) = (laid.placed, laid.firsts, laid.tops.into());
+        self.beside = laid.beside;
     }
 
     /// Where every row goes, `all` being each paragraph's. Rows go under what they're to
-    /// avoid, but for the thing named `without`.
+    /// avoid, or beside it, but for the thing named `without`.
     ///
     /// What stays on a page is known before any row is placed. What goes with a paragraph
     /// is known as that one is reached, and only rows from there on make room for it: it's
     /// measured from where the paragraph would start without it, so the two don't push
     /// each other about.
-    fn settle(&self, all: &[Arc<[Row]>], without: Option<&str>) -> Laid {
+    fn settle(&mut self, fonts: &mut FontSystem, all: &[Arc<[Row]>], without: Option<&str>) -> Laid {
         let room = self.paper.map_or(f32::MAX, |p| p.room().1);
         let mut laid = Laid::default();
-        // What's on each page, from where its text starts: top and bottom.
-        let mut bands: HashMap<usize, Vec<(f32, f32)>> = HashMap::new();
+        let [inset, _, _, aside] = self.paper.map_or([0.0; 4], |p| p.margins);
+        let across = |a: &Avoid| a.across.map(|(l, r)| (l - aside, r - aside));
+        let mut bands: HashMap<usize, Vec<Band>> = HashMap::new();
+        let avoid = self.avoid.clone();
         let mut with: HashMap<&str, Vec<&Avoid>> = HashMap::new();
-        for a in self.avoid.iter().filter(|a| without.is_none() || a.name.as_deref() != without) {
+        for a in avoid.iter().filter(|a| without.is_none() || a.name.as_deref() != without) {
             match &a.on {
                 On::Page(page) => {
-                    let top = a.y - self.paper.map_or(0.0, |p| p.margins[0]);
-                    bands.entry(*page).or_default().push((top, top + a.h));
+                    let top = a.y - inset;
+                    let band = Band { top, bottom: top + a.h, across: across(a) };
+                    bands.entry(*page).or_default().push(band);
                 }
                 On::Para(name) => with.entry(name).or_default().push(a),
             }
         }
-        // The first place from `y` down for a row `h` tall.
-        let clear = |bands: &HashMap<usize, Vec<(f32, f32)>>, page: usize, mut y: f32, h: f32| {
-            let Some(on) = bands.get(&page) else { return y };
-            while let Some(b) = on.iter().find(|b| y + 0.01 < b.1 && y + h > b.0 + 0.01) {
-                y = b.1;
-            }
-            y
-        };
+        let wide = self.column();
         // The page, and how far down its text.
         let (mut page, mut y, mut gap) = (0_usize, 0.0_f32, 0.0_f32);
         for (i, rows) in all.iter().enumerate() {
-            let s = &self.rich.paras[i].shape;
+            let para = self.rich.paras[i].clone();
+            let s = &para.shape;
             if s.breaks && y > 0.0 {
                 (page, y) = (page + 1, 0.0);
             }
@@ -867,63 +1051,63 @@ impl Flow {
                 (page, y) = (page + 1, 0.0);
             }
             let first = rows.first().map_or(0.0, |r| r.h);
-            y = clear(&bands, page, y, first);
+            let least = self.picture_size(&para).map_or(NARROWEST, |s| s.0);
+            let on = |bands: &HashMap<usize, Vec<Band>>, page| bands.get(&page).cloned().unwrap_or_default();
+            let clear = |here: &[Band], y| room_for(here, y, first, wide, s.indent, least).0;
+            let mut here = on(&bands, page);
+            y = clear(&here, y);
             let mine = s.name.as_deref().and_then(|n| with.get(n)).map_or(&[][..], |w| w);
             // It starts where enough of its rows fit, and what goes with it too: if there's
             // no room left on this page, both are on the next.
-            let start = if rows.len() <= 3 { rows } else { &rows[..2] };
-            let used = |bands: &HashMap<usize, Vec<_>>, page, y: f32| y > 0.0 || bands.contains_key(&page);
-            let fits = |bands: &HashMap<usize, Vec<(f32, f32)>>, page, y: f32| {
-                let end = start.iter().fold(y, |y, r| clear(bands, page, y, r.h) + r.h);
+            let mut fill = loop {
+                let fill = self.fill(fonts, i, 0, &here, y, room);
                 let off = |a: &&Avoid| y > 0.0 && y + a.y + a.h > room && a.y + a.h <= room;
-                end <= room + 0.01 && !mine.iter().any(off)
-            };
-            while used(&bands, page, y) && !fits(&bands, page, y) {
+                let fits = fill.keep(true) > 0 && !mine.iter().any(off);
+                if fits || (y == 0.0 && here.is_empty()) {
+                    break fill;
+                }
                 page += 1;
-                y = clear(&bands, page, 0.0, first);
-            }
+                here = on(&bands, page);
+                y = clear(&here, 0.0);
+            };
             laid.tops.push(self.page_top(page) + y);
             if !mine.is_empty() {
-                let these = mine.iter().map(|a| (y + a.y, y + a.y + a.h));
-                bands.entry(page).or_default().extend(these);
+                let these =
+                    mine.iter().map(|a| Band { top: y + a.y, bottom: y + a.y + a.h, across: across(a) });
+                here.extend(these);
+                bands.insert(page, here.clone());
+                fill = self.fill(fonts, i, 0, &here, y, room);
             }
             laid.firsts.push(laid.placed.len());
-            let mut k = 0;
-            while k < rows.len() {
-                // As many as fit, two or more on either side of the break.
-                let (mut at, mut down) = (Vec::new(), y);
-                for r in &rows[k..] {
-                    let to = clear(&bands, page, down, r.h);
-                    if to + r.h > room + 0.01 {
-                        break;
-                    }
-                    at.push(to);
-                    down = to + r.h;
-                }
-                let left = rows.len() - k;
-                let mut fit = at.len();
-                if fit < left {
-                    if left - fit < 2 {
-                        fit = left.saturating_sub(2);
-                    }
-                    if k == 0 && fit < 2 {
-                        fit = 0;
-                    }
-                    if y == 0.0 && fit == 0 && !bands.contains_key(&page) {
-                        // A page to itself holds at least a row, however tall.
-                        fit = 1;
-                        at = vec![y];
+            let mut done: Vec<Row> = Vec::with_capacity(rows.len());
+            loop {
+                let mut fit = fill.keep(done.is_empty());
+                if fit == 0 && y == 0.0 && here.is_empty() {
+                    // A page to itself holds at least a row, however tall.
+                    fit = 1;
+                    if let Some(row) = fill.next.filter(|_| fill.rows.is_empty()) {
+                        fill.rows.push((row, y));
+                        (fill.next, fill.left) = (None, fill.left - 1);
                     }
                 }
                 let top = self.page_top(page);
-                for (row, (r, to)) in rows[k..].iter().zip(&at).take(fit).enumerate() {
-                    laid.placed.push(Placed { para: i, row: k + row, y: top + to });
-                    y = to + r.h;
+                for (row, to) in fill.rows.iter().take(fit) {
+                    laid.placed.push(Placed { para: i, row: done.len(), y: top + to });
+                    done.push(*row);
+                    y = to + row.h;
                 }
-                k += fit;
-                if k < rows.len() {
-                    (page, y) = (page + 1, 0.0);
-                }
+                let next = match fill.rows.get(fit).map(|r| r.0).or(fill.next) {
+                    Some(row) => Some(row.from),
+                    None if fill.left > 0 => done.last().map(|r| r.to),
+                    None => None,
+                };
+                let Some(from) = next else { break };
+                (page, y) = (page + 1, 0.0);
+                here = on(&bands, page);
+                fill = self.fill(fonts, i, from, &here, y, room);
+            }
+            if done.iter().any(|r| r.piece != rows[0].piece) {
+                laid.beside.insert(i, done.into());
             }
             gap = s.after;
         }
@@ -931,18 +1115,18 @@ impl Flow {
         laid
     }
 
-    /// Where paragraph `i` would start were there no thing named `without` on the pages.
-    fn top_without(&self, without: &str, i: usize) -> f32 {
+    /// Where each paragraph would start were there no thing named `without` on the pages.
+    fn tops_without(&mut self, fonts: &mut FontSystem, without: &str) -> Arc<[f32]> {
         if !self.avoid.iter().any(|a| a.name.as_deref() == Some(without)) {
-            return self.para_top(i);
+            return self.tops.clone();
         }
-        let mut kept = self.without.borrow_mut();
-        if kept.as_ref().is_none_or(|k| k.0 != without) {
-            let all: Option<Vec<_>> = self.rich.paras.iter().map(|p| self.rows.get(&p.id).cloned()).collect();
-            let Some(all) = all else { return self.para_top(i) };
-            *kept = Some((without.to_owned(), self.settle(&all, Some(without)).tops));
+        if let Some((_, tops)) = self.without.as_ref().filter(|k| k.0 == without) {
+            return tops.clone();
         }
-        kept.as_ref().and_then(|k| k.1.get(i)).copied().unwrap_or(0.0)
+        let all: Vec<_> = (0..self.rich.paras.len()).map(|i| self.rows_of(fonts, i)).collect();
+        let tops: Arc<[f32]> = self.settle(fonts, &all, Some(without)).tops.into();
+        self.without = Some((without.to_owned(), tops.clone()));
+        tops
     }
 
     /// The top of page `page`'s text.
@@ -986,7 +1170,12 @@ impl Flow {
 
     fn row(&self, i: usize) -> Row {
         let p = self.placed[i];
-        self.rows[&self.rich.paras[p.para].id][p.row]
+        self.rows_at(p.para)[p.row]
+    }
+
+    /// Paragraph `para`'s rows, as they're placed.
+    fn rows_at(&self, para: usize) -> &[Row] {
+        self.beside.get(&para).unwrap_or_else(|| &self.rows[&self.rich.paras[para].id])
     }
 
     /// Character `at` as a paragraph and a byte in it.
@@ -1013,8 +1202,9 @@ impl Flow {
         } else if para.text.is_empty() || byte <= r.from {
             r.x
         } else {
-            let (_, mut rows) = self.shape(fonts, p.para).rows(fonts, 0, 0);
-            let Some(run) = rows.nth(p.row) else { return para.shape.indent + r.x };
+            let byte = byte - r.piece.from;
+            let (_, mut rows) = self.shape(fonts, p.para, r.piece).rows(fonts, 0, 0);
+            let Some(run) = rows.nth(r.nth) else { return r.piece.left + r.x };
             let at = run.glyphs.iter().find(|g| byte < g.end).map(|g| {
                 // Inside a cluster: as far across as it is through its bytes.
                 let k = byte.saturating_sub(g.start) as f32 / (g.end - g.start).max(1) as f32;
@@ -1022,7 +1212,7 @@ impl Flow {
             });
             at.unwrap_or(r.x + r.w)
         };
-        para.shape.indent + within
+        r.piece.left + within
     }
 
     /// The caret at character `at`: x, y and height, as shown.
@@ -1038,7 +1228,7 @@ impl Flow {
     /// space, as after that is the next row's start.
     fn last_place(&self, p: Placed) -> usize {
         let text = &self.rich.paras[p.para].text;
-        match self.rows[&self.rich.paras[p.para].id].get(p.row + 1) {
+        match self.rows_at(p.para).get(p.row + 1) {
             Some(next) => text[..next.from].char_indices().next_back().map_or(0, |(b, _)| b),
             None => text.len(),
         }
@@ -1049,15 +1239,14 @@ impl Flow {
         let p = self.placed[i];
         let r = self.row(i);
         let para = self.rich.paras[p.para].clone();
-        let x = x / self.zoom - self.left() - para.shape.indent;
+        let x = x / self.zoom - self.left() - r.piece.left;
         let byte = if para.shape.picture.is_some() {
             if x < r.x + r.w / 2.0 { 0 } else { para.text.len() }
         } else if para.text.is_empty() {
             0
         } else {
-            let tops: f32 = self.rows[&para.id][..p.row].iter().map(|r| r.h).sum();
-            let hit = self.shape(fonts, p.para).hit(fonts, x.max(0.0), tops + r.h / 2.0);
-            let byte = hit.map_or(r.to, |c| c.index);
+            let hit = self.shape(fonts, p.para, r.piece).hit(fonts, x.max(0.0), r.above + r.h / 2.0);
+            let byte = hit.map_or(r.to, |c| r.piece.from + c.index);
             byte.min(self.last_place(p))
         };
         let before: usize = self.rich.paras[..p.para].iter().map(|p| p.chars() + 1).sum();
@@ -1129,13 +1318,13 @@ impl Flow {
             }
             let from = if p.para == pa { ba.max(r.from) } else { r.from };
             let to = if p.para == pb { bb.min(r.to) } else { r.to };
-            let last = p.row + 1 == self.rows[&self.rich.paras[p.para].id].len();
+            let last = p.row + 1 == self.rows_at(p.para).len();
             // A line break selected shows as a sliver.
             let sliver = if last && p.para < pb && from <= r.to { 5.0 } else { 0.0 };
             if from > to || (from == to && sliver == 0.0) {
                 continue;
             }
-            let indent = self.rich.paras[p.para].shape.indent;
+            let indent = r.piece.left;
             let x0 = if from == r.from { indent + r.x } else { self.x_of(fonts, i, from) };
             let x1 = if to == r.to { indent + r.x + r.w } else { self.x_of(fonts, i, to) };
             out.push(Rect { x: (left + x0) * z, y: p.y * z, w: (x1 - x0 + sliver) * z, h: r.h * z });
@@ -1143,12 +1332,19 @@ impl Flow {
         out
     }
 
-    /// How many pieces placed row `i`'s paragraph is in above it: across pages, or over
-    /// and under a thing, it's drawn once for each.
+    /// Whether placed row `i` goes on right below the one before, of its paragraph too.
+    fn goes_on(&self, i: usize) -> bool {
+        let (a, b) = (self.row(i - 1), self.row(i));
+        a.piece == b.piece
+            && a.nth + 1 == b.nth
+            && (self.placed[i].y - self.placed[i - 1].y - a.h).abs() < 0.5
+    }
+
+    /// How many parts placed row `i`'s paragraph is in above it: across pages, or over,
+    /// beside and under a thing, it's drawn once for each.
     fn pieces_above(&self, i: usize) -> u64 {
         let first = self.firsts[self.placed[i].para];
-        let parts = |k: &usize| self.placed[*k].y - (self.placed[k - 1].y + self.row(k - 1).h) > 0.5;
-        (first + 1..i + 1).filter(parts).count() as u64
+        (first + 1..i + 1).filter(|&k| !self.goes_on(k)).count() as u64
     }
 
     /// The rectangles over characters `a..b`, as shown.
@@ -1202,14 +1398,11 @@ impl Flow {
         let mut chars: Option<(usize, usize)> = None;
         let mut i = start;
         while i < end {
-            // The rows of one paragraph that are together: on one page.
+            // The rows of one paragraph that are together: on one page, and as wide.
             let (p, row) = (self.placed[i], self.row(i));
             let mut bottom = p.y + row.h;
             let mut n = 1;
-            while i + n < end
-                && self.placed[i + n].para == p.para
-                && (self.placed[i + n].y - bottom).abs() < 0.5
-            {
+            while i + n < end && self.placed[i + n].para == p.para && self.goes_on(i + n) {
                 bottom += self.row(i + n).h;
                 n += 1;
             }
@@ -1220,8 +1413,7 @@ impl Flow {
                 None => self.rich.paras[..p.para].iter().map(|p| p.chars() + 1).sum(),
             };
             chars = Some((p.para, before));
-            let x = left + para.shape.indent;
-            let wrap = self.wrap(&para);
+            let x = left + row.piece.left;
             if !para.shape.marker.is_empty() && p.row == 0 {
                 let look = para.look_at(0);
                 let size = look.size.unwrap_or(self.font.size);
@@ -1246,13 +1438,14 @@ impl Flow {
                     "x": (x + row.x) * z, "y": p.y * z, "w": row.w * z, "h": row.h * z,
                 }));
             } else if !para.text.is_empty() {
-                let above: f32 = self.rows[&para.id][..p.row].iter().map(|r| r.h).sum();
+                let part =
+                    if row.piece.from > 0 { Arc::new(para.rest(row.piece.from)) } else { para.clone() };
                 texts.push(json!({
                     "slot": para.id as u64 * SLOTS + self.pieces_above(i) % (SLOTS - 2),
-                    "x": x * z, "y": (p.y - above) * z, "w": wrap * z,
+                    "x": x * z, "y": (p.y - row.above) * z, "w": row.piece.wrap * z,
                     "top": p.y * z, "bottom": bottom * z, "size": self.font.size * z,
-                    "text": para.text, "align": align_name(para.shape.align),
-                    "runs": run_values(&para, z, self.font.size),
+                    "text": part.text, "align": align_name(para.shape.align),
+                    "runs": run_values(&part, z, self.font.size),
                 }));
                 let mut at = before;
                 for (len, look) in &para.runs {
@@ -1336,21 +1529,23 @@ impl Flow {
     /// its middle is on, and the paragraph that starts last above it there, or first on
     /// the page, with where that starts. The text is as it would be without `thing`, so
     /// that put there it's where it was.
-    pub fn near(&self, thing: &str, top: f32, middle: f32) -> (usize, usize, f32) {
+    pub fn near(
+        &mut self,
+        fonts: &mut FontSystem,
+        thing: &str,
+        top: f32,
+        middle: f32,
+    ) -> (usize, usize, f32) {
         let page = self.page_at(middle).min(self.pages.saturating_sub(1));
-        let starts = |i: usize| self.top_without(thing, i);
-        let on = |i: &usize| self.page_at(starts(*i)) == page;
+        let tops = self.tops_without(fonts, thing);
+        let on = |i: &usize| self.page_at(tops[*i]) == page;
         // They're in order, so the ones that start above are the first of them.
-        let (mut above, mut end) = (0, self.tops.len());
-        while above < end {
-            let half = (above + end) / 2;
-            if starts(half) <= top { above = half + 1 } else { end = half }
-        }
+        let above = tops.partition_point(|t| *t <= top);
         let last = above.checked_sub(1).filter(on);
-        let first = Some(above).filter(|&i| i < self.tops.len()).filter(on);
+        let first = Some(above).filter(|&i| i < tops.len()).filter(on);
         // On a page no paragraph starts on, the one that's gone on onto it.
         let para = last.or(first).unwrap_or(above.saturating_sub(1));
-        (page, para, starts(para))
+        (page, para, tops.get(para).copied().unwrap_or(0.0))
     }
 
     /// Whether there are words, or a picture, at (`x`, `y`), from the paper's left.
@@ -1358,7 +1553,7 @@ impl Flow {
         let end = self.placed.partition_point(|p| p.y <= y);
         let Some(i) = end.checked_sub(1) else { return false };
         let (p, row) = (self.placed[i], self.row(i));
-        let left = self.left() - self.paper_left() + self.rich.paras[p.para].shape.indent + row.x;
+        let left = self.left() - self.paper_left() + row.piece.left + row.x;
         y < p.y + row.h && row.w > 0.0 && (left..left + row.w).contains(&x)
     }
 
@@ -1509,13 +1704,96 @@ mod tests {
         assert_eq!(f.anchor(&pin), top + h, "it doesn't follow what it pushes down");
         assert_eq!(starts(&f)[1].2, h + 50.0);
         // Taken down to under "three", it goes with that, which will have moved up.
-        let (page, para, starts_at) = f.near("x", top + h * 3.0 + 50.0, top + h * 3.0 + 75.0);
+        let (page, para, starts_at) = f.near(&mut fonts, "x", top + h * 3.0 + 50.0, top + h * 3.0 + 75.0);
         assert_eq!((page, para, starts_at), (0, 2, top + h * 2.0));
         // With no room left for it, both go to the next page.
         let (mut f, mut fonts) = flow(json!([p("one"), p("two"), named("b", "three")]), Some(PAPER));
         avoiding(&mut f, &mut fonts, json!([{"object": "x", "on": pin, "y": 0, "h": 165}]));
         assert_eq!((f.anchor(&pin), starts(&f)[2]), (f.page_top(1), (2, 1, 165.0)));
         assert_eq!(f.whereabouts("b"), Some((1, 50.0)));
+    }
+
+    const LONG: &str = "The plot behind the boathouse has stood empty for three years, and it \
+        drains well, and the wall keeps off the worst of the wind, so this spring we would like to \
+        plant it with whatever the allotment committee can find.";
+
+    /// Every word is in one row or another, in order.
+    fn whole(f: &Flow, para: usize) {
+        let rows = f.rows_at(para);
+        let text = &f.rich.paras[para].text;
+        let said: Vec<&str> = rows.iter().flat_map(|r| text[r.from..r.to].split_whitespace()).collect();
+        assert_eq!(said, text.split_whitespace().collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn text_goes_down_the_wider_side_of_a_thing() {
+        let (mut f, mut fonts) = flow(json!([p(LONG)]), Some(PAPER));
+        let (h, plain) = (f.row(0).h, f.placed.len());
+        // Over the second and third rows, 100 px into a 300 px column that starts at 50.
+        let y = 50.0 + h * 1.2;
+        let thing = json!([{"on": {"page": 0}, "y": y, "h": h * 1.6, "x": 50, "w": 100}]);
+        avoiding(&mut f, &mut fonts, thing);
+        let pieces: Vec<_> = f.rows_at(0).iter().map(|r| (r.piece.left, r.piece.wrap)).collect();
+        assert_eq!(pieces[..4], [(0.0, 300.0), (100.0, 200.0), (100.0, 200.0), (0.0, 300.0)]);
+        assert!(f.placed.len() > plain);
+        whole(&f, 0);
+        // The rows are still one under another.
+        let ys: Vec<f32> = starts(&f).iter().map(|s| s.2).collect();
+        assert!(ys.windows(2).all(|w| (w[1] - w[0] - h).abs() < 0.01), "{ys:?}");
+        // On the right, they keep to the left; with no room on either side, they go under.
+        avoiding(&mut f, &mut fonts, json!([{"on": {"page": 0}, "y": y, "h": h * 1.6, "x": 220, "w": 200}]));
+        assert_eq!((f.row(1).piece.left, f.row(1).piece.wrap), (0.0, 170.0));
+        avoiding(&mut f, &mut fonts, json!([{"on": {"page": 0}, "y": y, "h": h * 1.6, "x": 120, "w": 160}]));
+        assert_eq!(f.row(1).piece, f.row(0).piece);
+        assert!((starts(&f)[1].2 - h * 2.8).abs() < 0.01);
+        // In the margin it's in nobody's way.
+        avoiding(&mut f, &mut fonts, json!([{"on": {"page": 0}, "y": 0, "h": 300, "x": 0, "w": 45}]));
+        assert_eq!(f.placed.len(), plain);
+        assert!(f.beside.is_empty());
+    }
+
+    #[test]
+    fn a_click_beside_a_thing_finds_its_character_and_each_part_is_drawn_once() {
+        let (mut f, mut fonts) = flow(json!([p("one"), p(LONG)]), Some(PAPER));
+        let h = f.row(0).h;
+        let thing = json!([{"on": {"page": 0}, "y": 50.0 + h * 2.2, "h": h * 1.6, "x": 50, "w": 100}]);
+        avoiding(&mut f, &mut fonts, thing);
+        let n = 4 + LONG.chars().count();
+        for at in 0..n {
+            let (x, y, h) = f.caret(&mut fonts, at);
+            assert_eq!(f.index_at(&mut fonts, x + 0.1, y + h / 2.0), at, "character {at}");
+        }
+        let shown = f.frame(&mut fonts, 0.0, 400.0, Some((0, n)), &|_| true).0;
+        let texts = shown["texts"].as_array().unwrap();
+        let slots: std::collections::HashSet<u64> =
+            texts.iter().map(|t| t["slot"].as_u64().unwrap()).collect();
+        assert_eq!((texts.len(), slots.len()), (4, 4));
+        // What's selected beside it starts where the text does.
+        let left = f.left();
+        let xs: Vec<f64> = shown["sel"].as_array().unwrap().iter().map(|r| r[0].as_f64().unwrap()).collect();
+        assert_eq!((xs[1], xs[2]), (left as f64, left as f64 + 100.0));
+    }
+
+    #[test]
+    fn text_beside_a_thing_goes_on_over_the_page() {
+        let (mut f, mut fonts) = flow(json!([p(LONG), p(LONG), p(LONG)]), Some(PAPER));
+        let thing = json!([{"on": {"page": 0}, "y": 50, "h": 200, "x": 50, "w": 120},
+            {"on": {"page": 1}, "y": 50, "h": 60, "x": 230, "w": 120}]);
+        avoiding(&mut f, &mut fonts, thing);
+        for para in 0..3 {
+            whole(&f, para);
+        }
+        for i in 0..f.placed.len() {
+            let (page, y) = (f.page_at(f.placed[i].y), f.placed[i].y - f.page_top(f.page_at(f.placed[i].y)));
+            let piece = f.row(i).piece;
+            let expect = match page {
+                0 => (120.0, 180.0),
+                1 if y < 60.0 => (0.0, 180.0),
+                _ => (0.0, 300.0),
+            };
+            assert_eq!((piece.left, piece.wrap), expect, "row {i} on page {page} at {y}");
+            assert!(y + f.row(i).h <= 200.02);
+        }
     }
 
     #[test]

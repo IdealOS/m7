@@ -259,6 +259,7 @@ richText({
   moves with.
 - **Making room for them**: the text runs straight on past a thing unless `avoid` says to
   stop above it and go on below: `[{ object: "note", on: { para: "p2" }, y: 0, h: 80 }]`.
+  With `x` and `w` too, it goes beside it, on the side with more room.
   A thing that goes with a paragraph is where that would start if it took no room, so it
   doesn't push itself down.
 - **Editing** is a canvas's: `onEdit`, `onObjects` and the rest. They scroll and zoom with
