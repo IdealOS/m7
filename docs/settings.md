@@ -114,6 +114,14 @@ city from the list, which works offline, or type in coordinates.
 
 ![Settings' Location panel](screenshots/apps/settings-location.png)
 
+## Web
+
+Whether Web and Web Lite leave adverts and trackers out of pages, which they do unless
+it's turned off. It goes by a list of domains that comes with the system, so an advert a
+site serves itself still shows.
+
+![Settings' Web panel](screenshots/apps/settings-web.png)
+
 ## Mail
 
 The mail account, how much of its mail is on this device, and how far back to keep it.

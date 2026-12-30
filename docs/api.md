@@ -1867,6 +1867,9 @@ own, sent with `open_window`. Layout stays in props.
   changes anything; off without the document), all of
   which Settings > Display writes. An app's sheet
   applies inside its windows only, never to the frame, title bar or prompts.
+- **Adverts and trackers**: the `Setting` with key `web.block_ads` and value `false`
+  lets Web and Web Lite fetch them. Without it they don't: `crates/webfilter` has the
+  list of domains.
 - **Desktop background**: the `Setting` with key `desktop.background` picks what
   the desktop shows, which Settings > Desktop and Photos' "Set as background"
   write. Its value is an object with a `kind`:

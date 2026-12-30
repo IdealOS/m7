@@ -23,6 +23,7 @@
 //!   --proxy URL       fetch through this proxy, trusting any certificate: for
 //!                     recorded pages (tools/page-replay.ts)
 //!   --shot FILE       save what the page looks like at the end, as a PNG
+//!   --adverts         load adverts and trackers too, which the web service blocks
 //!   --keep-open       leave each page open, hidden, as the next one opens
 
 use std::cell::{Cell, RefCell};
@@ -32,11 +33,13 @@ use std::time::{Duration, Instant};
 use dpi::PhysicalSize;
 use servo::{
     DeviceIntPoint, DeviceIntRect, DeviceIntSize, DevicePoint, InputEvent, LoadStatus, RenderingContext,
-    ServoBuilder, WebView, WebViewBuilder, WebViewDelegate, WebViewPoint, WheelDelta, WheelEvent, WheelMode,
+    ServoBuilder, WebResourceLoad, WebView, WebViewBuilder, WebViewDelegate, WebViewPoint, WheelDelta,
+    WheelEvent, WheelMode,
 };
 use url::Url;
 
 use crate::Waker;
+use crate::filter::Filter;
 use crate::gl::GpuContext;
 
 #[derive(Default)]
@@ -46,6 +49,7 @@ struct Watch {
     ready_at: Cell<Option<Instant>>,
     complete: Cell<bool>,
     crashed: RefCell<Option<String>>,
+    filter: Filter,
 }
 
 impl WebViewDelegate for Watch {
@@ -57,6 +61,9 @@ impl WebViewDelegate for Watch {
         if !matches!(status, LoadStatus::Started | LoadStatus::HeadParsed) {
             self.complete.set(true);
         }
+    }
+    fn load_web_resource(&self, view: WebView, load: WebResourceLoad) {
+        self.filter.load(view.url().as_ref(), load);
     }
     fn notify_crashed(&self, _: WebView, reason: String, _: Option<String>) {
         *self.crashed.borrow_mut() = Some(reason);
@@ -74,6 +81,7 @@ struct Options {
     proxy: bool,
     shot: Option<String>,
     keep_open: bool,
+    adverts: bool,
     urls: Vec<Url>,
 }
 
@@ -113,6 +121,7 @@ fn options(args: impl Iterator<Item = String>) -> Result<Options, String> {
         proxy: false,
         shot: None,
         keep_open: false,
+        adverts: false,
         urls: Vec::new(),
     };
     let mut args = args.peekable();
@@ -146,6 +155,7 @@ fn options(args: impl Iterator<Item = String>) -> Result<Options, String> {
                 }
             }
             "--shot" => o.shot = Some(value()?),
+            "--adverts" => o.adverts = true,
             "--keep-open" => o.keep_open = true,
             url => o.urls.push(Url::parse(url).map_err(|e| format!("{url}: {e}"))?),
         }
@@ -395,6 +405,7 @@ fn smaps_top(n: usize) -> String {
 struct Limit<'a> {
     budget: RefCell<crate::budget::Budget>,
     options: &'a Options,
+    filter: &'a Filter,
     servo: &'a servo::Servo,
     waker: &'a Waker,
 }
@@ -409,6 +420,9 @@ impl Limit<'_> {
             "- over the limit while {doing}, after {at:.0} ms: {held_mb} MB held, {limit_mb} MB allowed"
         );
         println!("- then: {}", m.line());
+        if !self.options.adverts {
+            println!("- {} requests for adverts and trackers blocked", self.filter.blocked());
+        }
         if self.options.report {
             println!("- Servo's memory report:\n```\n{}\n```", memory_report(self.servo, self.waker));
         }
@@ -458,9 +472,13 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
     let idle = Mem::now();
     println!("- Servo started in {servo_ms:.0} ms: {}", idle.line());
 
+    let filter = Filter::default();
+    filter.set(!o.adverts);
+    servo.set_delegate(Rc::new(filter.clone()));
     let limit = Limit {
         budget: RefCell::new(crate::budget::Budget::from_env()),
         options: &o,
+        filter: &filter,
         servo: &servo,
         waker: &waker,
     };
@@ -471,7 +489,7 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
             GpuContext::new(PhysicalSize::new(o.size.0, o.size.1)).map_err(|e| format!("no GL: {e:?}"))?,
         );
         let _ = rc.make_current();
-        let watch = Rc::new(Watch::default());
+        let watch = Rc::new(Watch { filter: filter.clone(), ..Default::default() });
         let opened = Instant::now();
         let view = WebViewBuilder::new(&servo, rc.clone()).url(url.clone()).delegate(watch.clone()).build();
 
@@ -594,6 +612,9 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
         );
         let after = Mem::now();
         println!("- after scrolling: {}", after.line());
+        if !o.adverts {
+            println!("- {} requests for adverts and trackers blocked", filter.blocked());
+        }
         let t = Instant::now();
         crate::malloc::trim();
         let trim_ms = ms(t.elapsed());

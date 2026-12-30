@@ -17,6 +17,7 @@ publish = false
 [dependencies]
 protocol = { path = "../protocol" }
 bus-client = { path = "../bus-client" }
+webfilter = { path = "../webfilter" }
 serde = "1"
 serde_json = "1"
 log = "0.4"

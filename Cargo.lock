@@ -11798,6 +11798,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "webfilter"
+version = "0.1.0"
+
+[[package]]
 name = "webimage"
 version = "0.1.0"
 dependencies = [
@@ -11827,6 +11831,7 @@ dependencies = [
  "serde_json",
  "simplehtml",
  "tokio",
+ "webfilter",
  "webimage",
 ]
 
