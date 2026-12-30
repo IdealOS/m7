@@ -7,8 +7,9 @@
 
 import {
   button, canvasEach, type CanvasEditEvent, checkbox, db, dialog, effect, hstack, label, memo, menu, onCleanup, type Pin, pinned, type PlaceOn, printing, richText, select, signal, type Stored, textControl, textField, untrack, vstack,
-  type AppAction, type ColorPicker, type Doc, type ObjectChange, type ParagraphKey, type PasteEvent, setClipboard, type UiNode,
+  type AppAction, type ColorPicker, type Doc, type ExportSheet, type ObjectChange, type ParagraphKey, type PasteEvent, setClipboard, type UiNode,
 } from "moxonkit";
+import { canHaveBacks, canMark, cardPage, CARDS, cardText, kindsFor, pagesOf, sheetsOf, sideName, sidesOf } from "./cards.ts";
 import { countText } from "../../../sdk/src/count.ts";
 import { copied, moved, restacked, type Shape, styled, type Where } from "../../../sdk/src/shapes.ts";
 import { type Raw, shapeNode } from "../../../sdk/src/shapenode.ts";
@@ -21,7 +22,8 @@ import {
 import { picturePicker } from "./pictures.ts";
 import { anchors, boxable, boxesIn, dropped, kept, made, NEW, type NewShape, type Placed, pageAdded, pageRemoved, placedPicture, pagesFor, pinnedTo, roomFor, textBox, type Things, unflowed, type Wrap } from "./placed.ts";
 import { store } from "./store.ts";
-import { lengthText, margined, MARGINS, onPaper, type Page, PAPERS, readLength, readPage, room, sheet, sized, type Unit } from "./paper.ts";
+import { sheetPicture } from "./sheets.ts";
+import { type Card, type CardId, lengthText, margined, MARGINS, onPaper, type Page, PAPERS, readLength, readPage, room, sheet, sized, type Unit } from "./paper.ts";
 import { FONTS, LINES, type Look, own, SIZES, STYLE_IDS, type StyleId, STYLES } from "./styles.ts";
 import { type Selection, type Words, words } from "./words.ts";
 
@@ -48,7 +50,7 @@ export interface EditorOptions {
   doc: Doc;
   picker: ColorPicker;
   /** Write a node's pages as a PDF; its blob, and what's not in it. */
-  exportPdf: (node: UiNode, title: string) => Promise<{ blob: string; left_out: readonly { what: string }[] }>;
+  exportPdf: (node: UiNode, title: string, sheets?: readonly ExportSheet[]) => Promise<{ blob: string; left_out: readonly { what: string }[] }>;
   /** What paper is measured in here, and what new documents start on. */
   unit: Unit;
   starts: Stored<Page>;
@@ -100,6 +102,7 @@ export function editor(o: EditorOptions): Editor {
     const own = flowing()[part()]?.section;
     return own ? { ...own, ...(page().facing ? { facing: true } : {}) } : page();
   }, (a, b) => JSON.stringify(a) === JSON.stringify(b));
+  const card = () => page().card;
   const title = () => titleOf(s.doc()?.data ?? {});
   const fail = (e: Error) => setProblem(e.message);
 
@@ -271,7 +274,7 @@ export function editor(o: EditorOptions): Editor {
   });
   /** Pages from the caret on that have a size and margins of their own, to choose now. */
   const newSection = () => {
-    if (untrack(box) || untrack(bare)) return;
+    if (untrack(box) || untrack(bare) || untrack(card)) return;
     const { facing: _, ...own } = untrack(pageHere);
     newPage({ section: own });
     setSetup(true);
@@ -683,9 +686,10 @@ export function editor(o: EditorOptions): Editor {
 
   /** It as a PDF in Reader; that document's id. */
   const pdf = async (): Promise<string> => {
-    const name = untrack(title);
-    const made = await o.exportPdf(text, name);
-    const doc = await db.put("Document", { type: "application/pdf", title: name, pages: untrack(at).pages, blob: { $blob: made.blob } });
+    const [name, cards, { pages }] = [untrack(title), untrack(card), untrack(at)];
+    const sheets = cards && sheetsOf(cards, pages);
+    const made = await o.exportPdf(text, name, sheets);
+    const doc = await db.put("Document", { type: "application/pdf", title: name, pages: sheets?.length ?? pages, blob: { $blob: made.blob } });
     const left = made.left_out.map((l) => l.what);
     tell(`“${name}” is a PDF in Reader now${left.length > 0 ? `, without ${left.join(", ")}` : ""}.`);
     return doc.id;
@@ -700,12 +704,34 @@ export function editor(o: EditorOptions): Editor {
       .finally(() => setBusy(false));
   };
   const exportPdf = making("exported", pdf);
-  const print = making("printed", async () => printing.print(await pdf()));
+  const print = making("printed", async () => {
+    const cards = untrack(card);
+    await printing.print(await pdf(), cards ? { sides: sidesOf(cards) } : {});
+  });
 
   // --- The window's part --------------------------------------------------------------------
 
   const zoomBy = (by: 1 | -1) => setZoom((z) => (by > 0 ? ZOOMS.find((x) => x > z) : ZOOMS.findLast((x) => x < z)) ?? z);
   const setDocument = (to: Partial<Page>) => void db.update(id, { page: readPage({ ...untrack(page), ...to }) }).catch(fail);
+  /** Have at least `n` pages, blank ones at the end. */
+  const havePages = (n: number) => {
+    const missing = n - untrack(at).pages;
+    if (missing <= 0) return;
+    if (untrack(bare)) s.edit({ sheets: n });
+    else s.edit({ paras: [...untrack(paras), ...Array.from({ length: missing }, () => para({ break: true }))] });
+    main.sync();
+  };
+  const setCard = (to: Card) => {
+    setDocument({ card: to });
+    havePages(pagesOf(to));
+  };
+  /** Make its pages cards of kind `kind`, or ordinary pages again. */
+  const setKind = (kind: CardId | null) => {
+    if (kind === untrack(card)?.id) return;
+    if (!kind) return setDocument({ card: undefined, size: undefined, sides: undefined, ...readPage({ ...untrack(o.starts.value), card: undefined }) });
+    setDocument({ facing: undefined, ...cardPage(kind) });
+    havePages(pagesOf({ id: kind }));
+  };
   /** Change the pages of the section the caret is in. */
   const setPage = (to: Partial<Page>) => {
     const [now, i] = [untrack(paras), untrack(part)];
@@ -741,7 +767,7 @@ export function editor(o: EditorOptions): Editor {
     { id: "writer.to-back", label: "Send to Back", enabled: holding().length > 0, run: () => arrange("back") },
     { id: "writer.delete", label: "Delete Object", enabled: holding().length > 0, run: removeThings },
     { id: "writer.page-break", label: bare() ? "Add Page" : "Insert Page Break", run: pageBreak },
-    { id: "writer.section", label: "Insert Section…", enabled: !bare() && !box(), run: newSection },
+    { id: "writer.section", label: "Insert Section…", enabled: !bare() && !box() && !card(), run: newSection },
     { id: "writer.remove-page", label: "Remove Page", enabled: (s.now().sheets ?? 1) > 1, run: removePage },
     { id: "writer.page-setup", label: "Page Setup…", run: () => setSetup(true) },
     { id: "writer.export-pdf", label: "Export as PDF", enabled: !busy(), run: exportPdf },
@@ -895,6 +921,7 @@ export function editor(o: EditorOptions): Editor {
   const status = hstack(
     { padding: [4, 12], gap: 12, align: "center", class: "bar status" },
     label({ text: () => `Page ${at().page} of ${at().pages}`, class: "hint" }),
+    label({ text: () => (card() ? sideName(card()!, at().page, at().pages) : ""), class: "hint", hidden: () => !card() }),
     label({ text: counted, class: "hint" }),
     label({ text: () => problem() || (busy() ? "Making the PDF…" : message()), class: () => (problem() ? "err" : "hint"), truncate: true, grow: 1 }),
     button({ label: "Dismiss", hidden: () => problem() === "", onClick: () => setProblem("") }),
@@ -943,24 +970,36 @@ export function editor(o: EditorOptions): Editor {
   };
   const sections = memo(() => flowing().some((p) => p.section !== undefined));
   const isStart = () => JSON.stringify(readPage(pageHere())) === JSON.stringify(readPage(o.starts.value()));
+  const PLAIN_PAGES = "Ordinary pages";
+  const kinds = kindsFor(o.starts.value().paper === "a4" || o.unit === "cm" ? "a4" : "letter");
+  /** What cards have no use for: their kind says it. */
+  const ordinary = (what: UiNode) => vstack({ hidden: () => card() !== undefined }, what);
   const setupDialog = dialog(
     { hidden: () => !setup(), onCancel: closeSetup, gap: 12, padding: 20, w: 420 },
     label({ text: "Page Setup", size: 18, weight: "bold" }),
     label({ text: () => `The section with page ${at().page}. The rest of the document stays as it is.`, class: "hint", hidden: () => part() < 0 && !sections() }),
-    line("Paper", select({ grow: 1, options: [...names(PAPERS), OWN], value: () => nameIn(PAPERS, pageHere().paper), onChange: (n) => choose(onPaper(untrack(pageHere), n === OWN ? "custom" : named(PAPERS, n))) })),
-    line("Size", length("w", 126, () => sheet(pageHere()).w, (n) => sized(untrack(pageHere), "w", n)), label({ text: "×" }), length("h", 126, () => sheet(pageHere()).h, (n) => sized(untrack(pageHere), "h", n))),
-    line("Turned", select({ grow: 1, options: TURNS, value: () => TURNS[pageHere().landscape ? 1 : 0]!, onChange: (n) => choose({ landscape: n === TURNS[1] }) })),
+    line("Pages", select({ grow: 1, options: [PLAIN_PAGES, ...kinds.map((k) => CARDS[k].name)], value: () => (card() ? CARDS[card()!.id].name : PLAIN_PAGES), onChange: (n) => setKind(kinds.find((k) => CARDS[k].name === n) ?? null), hidden: () => part() >= 0 || sections() })),
+    vstack(
+      { gap: 10, hidden: () => !card() },
+      label({ text: () => (card() ? cardText(card()!) : ""), class: "hint" }),
+      sheetPicture(() => (setup() ? card() : undefined), () => at().pages),
+      checkbox({ label: "Every second page is the back of the one before", checked: () => card()?.back === true, onChange: (back) => setCard({ ...untrack(card)!, back }), hidden: () => !card() || !canHaveBacks(card()!.id) }),
+      checkbox({ label: "Marks to cut by", checked: () => card()?.marks === true, onChange: (marks) => setCard({ ...untrack(card)!, marks }), hidden: () => !card() || !canMark(card()!.id) }),
+    ),
+    ordinary(line("Paper", select({ grow: 1, options: [...names(PAPERS), OWN], value: () => nameIn(PAPERS, pageHere().paper), onChange: (n) => choose(onPaper(untrack(pageHere), n === OWN ? "custom" : named(PAPERS, n))) }))),
+    ordinary(line("Size", length("w", 126, () => sheet(pageHere()).w, (n) => sized(untrack(pageHere), "w", n)), label({ text: "×" }), length("h", 126, () => sheet(pageHere()).h, (n) => sized(untrack(pageHere), "h", n)))),
+    ordinary(line("Turned", select({ grow: 1, options: TURNS, value: () => TURNS[pageHere().landscape ? 1 : 0]!, onChange: (n) => choose({ landscape: n === TURNS[1] }) }))),
     line("Margins", select({ grow: 1, options: [...names(MARGINS), OWN], value: () => nameIn(MARGINS, pageHere().margins), onChange: (n) => choose(n === OWN ? { margins: "custom", sides: sheet(untrack(pageHere)).margins } : { margins: named(MARGINS, n), sides: undefined }) })),
     line("", side("Top", 0), side("Bottom", 2)),
     line("", side("Left", 3, "Inside"), side("Right", 1, "Outside")),
-    checkbox({ label: "Number the pages", checked: () => pageHere().numbers, onChange: (numbers) => setPage({ numbers }) }),
-    checkbox({ label: "Facing pages, as in a book", checked: () => page().facing === true, onChange: (facing) => setDocument({ facing }) }),
+    ordinary(checkbox({ label: "Number the pages", checked: () => pageHere().numbers, onChange: (numbers) => setPage({ numbers }) })),
+    ordinary(checkbox({ label: "Facing pages, as in a book", checked: () => page().facing === true, onChange: (facing) => setDocument({ facing }) })),
     checkbox({ label: "No flowing text, only what you place", checked: bare, onChange: setBare }),
     label({ text: "The text is kept. It shows again when you turn this off.", class: "hint", hidden: () => !bare() || wordsIn(paras()) === 0 }),
     hstack({ hidden: () => part() < 0 }, button({ label: "Join to the Section Before", onClick: joinSection })),
     hstack(
       { gap: 8, align: "center" },
-      button({ label: "Use for New Documents", hidden: isStart, onClick: () => o.starts.save(untrack(pageHere)) }),
+      button({ label: "Use for New Documents", hidden: () => isStart() || card() !== undefined, onClick: () => o.starts.save(untrack(pageHere)) }),
       label({ text: () => (isStart() ? "New documents start like this." : ""), class: "hint", grow: 1 }),
       button({ label: "Done", class: "primary", onClick: closeSetup }),
     ),

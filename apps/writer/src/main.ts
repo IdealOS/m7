@@ -10,12 +10,14 @@
 
 import style from "./style.css";
 import {
-  agoText, button, colorPicker, db, dialog, each, effect, hstack, installedPalettes, label, listStatus, memo, onCleanup, opens, openWindow, signal, split, stored, untrack, virtualList, vstack, windowsKept,
+  agoText, button, colorPicker, db, dialog, each, effect, hstack, installedPalettes, label, listStatus, memo, onCleanup, opens, openWindow, select, signal, split, stored, untrack, virtualList, vstack, windowsKept,
   type AppAction, type Doc,
 } from "moxonkit";
 import { type Editor, editor } from "./editor.ts";
 import { asData, para, titleOf, WRITING } from "./model.ts";
-import { type Page, readPage, unitFor, usual } from "./paper.ts";
+import { CARDS, cardPage, cardText, kindsFor, pagesOf } from "./cards.ts";
+import { type CardId, type Page, readPage, unitFor, usual } from "./paper.ts";
+import { sheetPicture } from "./sheets.ts";
 
 const WIDTH = 1220;
 const HEIGHT = 820;
@@ -43,7 +45,7 @@ const main = await openWindow(
     height: HEIGHT,
     style,
     keep: () => openId() ?? undefined,
-    menu: [{ action: "new-document" }, { action: "find" }, { action: "writer.picture" }, { action: "writer.page-break" }, { action: "writer.section" }, { action: "writer.remove-page" }, { action: "writer.page-setup" }, { action: "writer.export-pdf" }, { action: "print" }, { action: "writer.delete" }],
+    menu: [{ action: "new-document" }, { action: "writer.new-cards" }, { action: "find" }, { action: "writer.picture" }, { action: "writer.page-break" }, { action: "writer.section" }, { action: "writer.remove-page" }, { action: "writer.page-setup" }, { action: "writer.export-pdf" }, { action: "print" }, { action: "writer.delete" }],
     actions: () => [...actions(), ...(now()?.actions() ?? [])],
     onClose: () => {
       const e = now();
@@ -71,10 +73,16 @@ const main = await openWindow(
     });
     /** The one just made: it opens ready to type in. */
     let made: string | null = null;
-    const create = async () => {
-      made = (await db.put(WRITING, { title: "", page: starts.value(), ...asData([para()]) })).id;
+    const create = async (page = starts.value()) => {
+      const pages = page.card ? pagesOf(page.card) : 1;
+      const paras = Array.from({ length: pages }, (_, i) => para(i > 0 ? { break: true } : {}));
+      made = (await db.put(WRITING, { title: "", page, ...asData(paras) })).id;
       open(made);
     };
+    /** The kind of card being made, while it's chosen. */
+    const kinds = kindsFor(unitFor(locale) === "cm" ? "a4" : "letter");
+    const [kind, setKind] = signal<CardId>(kinds[0]!);
+    const [making, setMaking] = signal(false);
     const remove = async () => {
       setConfirming(false);
       const id = openId();
@@ -84,6 +92,7 @@ const main = await openWindow(
     };
     actions = () => [
       { id: "new-document", label: "New Document", run: () => void create().catch(fail) },
+      { id: "writer.new-cards", label: "New Cards or Labels…", run: () => setMaking(true) },
       { id: "writer.delete", label: "Delete Document…", enabled: current() !== undefined, run: () => setConfirming(true) },
     ];
 
@@ -101,6 +110,7 @@ const main = await openWindow(
       hstack(
         { gap: 8, padding: [8, 10, 8, 12], align: "center" },
         label({ text: "Documents", weight: "bold", grow: 1 }),
+        button({ icon: "layout-grid", class: "flat", onClick: () => setMaking(true) }),
         button({ icon: "plus", class: "primary", onClick: () => void create().catch(fail) }),
       ),
       listStatus({ loading: writings.loading, empty: () => (writings.ready() && writings().length === 0 ? "Nothing written yet." : ""), padding: [4, 12] }),
@@ -132,7 +142,7 @@ const main = await openWindow(
       db.get(id).then((d) => untrack(openId) === id && setLoaded(d), fail);
     });
     const one = (doc: Doc) => {
-      const e = editor({ doc, picker, starts, unit: unitFor(locale), exportPdf: (node, title) => main.exportCanvas(node, { format: "pdf", title }), onDelete: () => setConfirming(true) });
+      const e = editor({ doc, picker, starts, unit: unitFor(locale), exportPdf: (node, title, sheets) => main.exportCanvas(node, { format: "pdf", title, ...(sheets ? { sheets } : {}) }), onDelete: () => setConfirming(true) });
       setNow(e);
       if (doc.id === made) setTimeout(e.focus, 0);
       onCleanup(() => setNow((was) => (was === e ? null : was)));
@@ -156,7 +166,21 @@ const main = await openWindow(
         button({ label: "Delete", class: "danger", onClick: () => void remove().catch(fail) }),
       ),
     );
-    return vstack({ grow: 1 }, split({ ratio: LIST, grow: 1 }, list, right), confirm, picker.node);
+    const about = () => cardPage(kind()).card!;
+    const cards = dialog(
+      { hidden: () => !making(), onCancel: () => setMaking(false), gap: 14, padding: 20, w: 440 },
+      label({ text: "New Cards or Labels", size: 18, weight: "bold" }),
+      select({ options: kinds.map((k) => CARDS[k].name), value: () => CARDS[kind()].name, onChange: (n) => setKind(kinds.find((k) => CARDS[k].name === n)!) }),
+      label({ text: () => cardText(about()), class: "hint" }),
+      sheetPicture(() => (making() ? about() : undefined), () => pagesOf(about())),
+      label({ text: "You write each card the right way up, at its real size. They’re put together on the sheet when you print.", class: "hint" }),
+      hstack(
+        { gap: 8, justify: "end" },
+        button({ label: "Cancel", onClick: () => setMaking(false) }),
+        button({ label: "Create", class: "primary", onClick: () => (setMaking(false), void create(cardPage(kind())).catch(fail)) }),
+      ),
+    );
+    return vstack({ grow: 1 }, split({ ratio: LIST, grow: 1 }, list, right), confirm, cards, picker.node);
   },
 );
 

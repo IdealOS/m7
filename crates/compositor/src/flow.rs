@@ -537,7 +537,7 @@ impl Paper {
     /// An area's `pages`, if it's a page to lay text out on.
     pub fn of(v: &Value) -> Option<Paper> {
         let n = |v: Option<&Value>| v.and_then(Value::as_f64).map(|v| v as f32).filter(|v| v.is_finite());
-        let (w, h) = (n(v.get("w"))?.clamp(100.0, 8000.0), n(v.get("h"))?.clamp(100.0, 8000.0));
+        let (w, h) = (n(v.get("w"))?.clamp(48.0, 8000.0), n(v.get("h"))?.clamp(48.0, 8000.0));
         let m = v.get("margins").and_then(Value::as_array);
         let side = |i: usize, most: f32| n(m.and_then(|m| m.get(i))).unwrap_or(96.0).clamp(0.0, most * 0.4);
         Some(Paper {
