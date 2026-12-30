@@ -5,6 +5,8 @@
 //! Every change is also returned as a [`Splice`] (at, delete, insert), which is
 //! what a field bound to a document sends to `dbd`.
 
+use crate::syntax;
+
 /// One change to the text: at character `at`, delete `delete` characters, then
 /// insert `insert`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -490,6 +492,59 @@ impl Edit {
         })
     }
 
+    /// Check the tasks (Markdown's `- [ ]`) on the selected lines (or the caret's),
+    /// or, where every one already is, uncheck them. Where there are none, the
+    /// lines become tasks.
+    pub fn toggle_tasks(&mut self) -> Option<Splice> {
+        let chars: Vec<char> = self.text.chars().collect();
+        let (start, end) = self.selected_lines(&chars);
+        let block: String = chars[start..end].iter().collect();
+        let tasks: Vec<bool> = block.split('\n').filter_map(|l| Some(syntax::task(l)?.1)).collect();
+        let alone = !block.contains('\n');
+        let selected = self.selection().is_some();
+        let mut splice = self.change_lines(|line| {
+            if let Some((at, _)) = syntax::task(line) {
+                let mark = if tasks.contains(&false) { "x" } else { " " };
+                return (format!("{}{mark}{}", &line[..at + 1], &line[at + 2..]), 0);
+            }
+            if !tasks.is_empty() || (line.trim().is_empty() && !alone) {
+                return (line.to_owned(), 0);
+            }
+            let indent = line.len() - line.trim_start_matches([' ', '\t']).len();
+            let (head, words) = match syntax::list_marker(&line[indent..]) {
+                Some(marker) => (line[..indent + marker].to_owned(), &line[indent + marker..]),
+                None => (format!("{}- ", &line[..indent]), &line[indent..]),
+            };
+            let out = format!("{head}[ ] {words}");
+            let added = out.chars().count() - line.chars().count();
+            (out, added as isize)
+        })?;
+        if !selected {
+            self.anchor = None;
+        }
+        // Only what changed: someone else may be typing in the same line.
+        let new: Vec<char> = splice.insert.chars().collect();
+        let old = &chars[start..end];
+        let same = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
+        let room = old.len().min(new.len()) - same;
+        let after = old.iter().rev().zip(new.iter().rev()).take(room).take_while(|(a, b)| a == b).count();
+        splice.at += same;
+        splice.delete = old.len() - same - after;
+        splice.insert = new[same..new.len() - after].iter().collect();
+        Some(splice)
+    }
+
+    /// Check or uncheck the task whose `[ ]` starts at character `at`, and put the
+    /// caret at its words.
+    pub fn toggle_task_at(&mut self, at: usize) -> Option<Splice> {
+        let mark = self.text.chars().nth(at + 1)?;
+        let new = if mark == ' ' { "x" } else { " " };
+        let (from, to) = (self.byte(at + 1), self.byte(at + 2));
+        self.text.replace_range(from..to, new);
+        self.select_range(at + 4, at + 4);
+        Some(Splice { at: at + 1, delete: 1, insert: new.to_owned() })
+    }
+
     /// Swap the selected lines (or the caret's) with the line above, or below
     /// (`up` false), keeping the selection on them. None at the top (or the
     /// bottom).
@@ -623,6 +678,26 @@ mod tests {
         e.toggle_comment("//", "").unwrap();
         assert_eq!((e.text(), e.caret()), ("// let x;", 7));
         assert_eq!(code("\n\n", 0, 0).toggle_comment("//", ""), None);
+    }
+
+    #[test]
+    fn tasks_toggle_on_the_selected_lines() {
+        let mut e = code("- [ ] é\n- [x] b\n\nc", 3, 14);
+        // One isn't checked: all get checked, and only that one changes.
+        assert_eq!(e.toggle_tasks(), Some(Splice { at: 3, delete: 1, insert: "x".into() }));
+        assert_eq!((e.text(), e.anchor(), e.caret()), ("- [x] é\n- [x] b\n\nc", 3, 14));
+        e.toggle_tasks().unwrap();
+        assert_eq!(e.text(), "- [ ] é\n- [ ] b\n\nc");
+        // Lines without a box get one, a list's keeping its marker.
+        let mut e = code("  1. a\n\nb", 0, 9);
+        e.toggle_tasks().unwrap();
+        assert_eq!(e.text(), "  1. [ ] a\n\n- [ ] b");
+        // On an empty line the caret goes past the new box, with nothing selected.
+        let mut e = code("a\n", 2, 2);
+        assert_eq!(e.toggle_tasks(), Some(Splice { at: 2, delete: 0, insert: "- [ ] ".into() }));
+        assert_eq!((e.anchor(), e.caret()), (8, 8));
+        assert_eq!(e.toggle_task_at(4), Some(Splice { at: 5, delete: 1, insert: "x".into() }));
+        assert_eq!((e.text(), e.caret()), ("a\n- [x] ", 8));
     }
 
     #[test]

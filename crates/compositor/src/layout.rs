@@ -2045,6 +2045,39 @@ impl Layout {
         p.tops_between(fonts, from, to)
     }
 
+    /// The boxes of the tasks (Markdown's `- [ ]`) that show between `from` and `to`
+    /// from the top of `text` in text widget `node`: where each `[ ]` is, the
+    /// character it starts at, and whether it's checked.
+    pub fn tasks(
+        &mut self,
+        node: NodeId,
+        text: &str,
+        font: &Font,
+        width: Option<f32>,
+        (from, to): (f32, f32),
+    ) -> Vec<(Rect, usize, bool)> {
+        let (fonts, p) = self.paragraphs(node, text, font, width);
+        let tasks = p.tasks_between(fonts, from, to);
+        let mut lines = text.split('\n').scan(0, |at, line| {
+            let start = *at;
+            *at += line.chars().count() + 1;
+            Some(start)
+        });
+        // Each line is found going on from the one before.
+        let mut next = 0;
+        let mut found = Vec::new();
+        for (line, byte, checked) in tasks {
+            let Some(start) = lines.nth(line - next) else { break };
+            next = line + 1;
+            // What's before a box is a line's indent and marker: a byte a character.
+            let at = start + byte;
+            if let Some(&r) = rects_between(fonts, p, text, at, at + 3).first() {
+                found.push((r, at, checked));
+            }
+        }
+        found
+    }
+
     /// The height of `text` in text widget `node`, wrapped at `width`: exact
     /// through `through` from its top, estimated below (see
     /// [`Paragraphs::height_through`]).

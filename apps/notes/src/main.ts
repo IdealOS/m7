@@ -60,7 +60,7 @@ await openWindow({
   width: 980,
   height: 680,
   style,
-  menu: [{ action: "new-document" }, { action: "find" }, { action: "notes.archive" }, { action: "delete" }],
+  menu: [{ action: "new-document" }, { action: "find" }, { action: "toggle-checkbox" }, { action: "notes.archive" }, { action: "delete" }],
   actions: () => actions(),
 }, () => {
   const notes = db.live({ type: NOTE, where: { remote: { $exists: false } }, orderBy: [["$updated", "desc"]], limit: 10_000 });

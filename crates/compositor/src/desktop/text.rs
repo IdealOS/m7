@@ -311,6 +311,7 @@ impl Desktop {
         if multiline {
             self.show_document(node);
             self.show_gutter(node);
+            self.show_tasks(node);
             self.show_brackets(node);
             self.show_words_caret(node, (cx + pad_l, cy + crate::draw::AREA_TOP, ch));
         }
@@ -404,6 +405,71 @@ impl Desktop {
         let caret = self.edits.get(&node).map_or(0, Edit::caret);
         let at = text.chars().take(caret).filter(|&c| c == '\n').count() + 1;
         Some(json!({"w": w, "rows": rows, "at": at}))
+    }
+
+    /// Put checkboxes over the tasks that show in Markdown text area `node`
+    /// (`_tasks`: each one's place, size, whether it's checked, and the character
+    /// its `[ ]` starts at). There, empty or not, it has the text's own `- [ ]`
+    /// drawn clear.
+    pub(super) fn show_tasks(&mut self, node: NodeId) {
+        let on = self.markdown(node) && self.layout.flow(node).is_none();
+        let tasks = if on { self.tasks(node) } else { None };
+        let tasks = tasks.map_or(Value::Null, Value::Array);
+        if self.prop(node, "_tasks").cloned().unwrap_or(Value::Null) != tasks {
+            self.set(node, json!({"_tasks": tasks}));
+        }
+    }
+
+    /// What [`Desktop::show_tasks`] shows, or None before `node` is laid out.
+    fn tasks(&mut self, node: NodeId) -> Option<Vec<Value>> {
+        let rect = self.scene.layout_rect(node).or_else(|| self.scene.local_rect(node))?;
+        let text = self.text_value(node);
+        let font = self.font_of(node);
+        let (pad_l, pad_r) = self.text_pad(node);
+        let width = Some((rect.w - pad_l - pad_r).max(1.0));
+        let scrolled = num(&self.scene.node(node).expect("exists").props, "_scroll", 0.0);
+        let view = (scrolled - 2.0, scrolled + (rect.h - 8.0).max(1.0));
+        let tasks = self.layout.tasks(node, &text, &font, width, view);
+        let boxes = tasks.into_iter().map(|(r, at, checked)| {
+            let size = (font.size * 1.15).min(r.h).round();
+            json!([r.x + (r.w - size) / 2.0, r.y + (r.h - size) / 2.0, size, checked, at])
+        });
+        Some(boxes.collect())
+    }
+
+    /// Whether `node` is a text area of Markdown.
+    fn markdown(&self, node: NodeId) -> bool {
+        self.kind(node) == Some(NodeKind::TextArea)
+            && self.prop(node, "secret").and_then(Value::as_bool) != Some(true)
+            && self.scene.node(node).and_then(|n| Syntax::of(&n.props)) == Some(Syntax::Markdown)
+    }
+
+    /// The character the task whose checkbox is at (`x`, `y`) in text area `node`,
+    /// at `rect`, has its `[ ]` at. None where it can't be changed.
+    pub(super) fn task_at(&self, node: NodeId, rect: Rect, x: f32, y: f32) -> Option<usize> {
+        let tasks = self.prop(node, "_tasks")?.as_array()?;
+        if self.read_only(node) {
+            return None;
+        }
+        let scrolled = num(&self.scene.node(node)?.props, "_scroll", 0.0);
+        let (left, top) = (rect.x + self.text_pad(node).0, rect.y + 6.0 - scrolled);
+        tasks.iter().find_map(|t| {
+            let n = |i: usize| t.get(i).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+            let area = Rect { x: left + n(0), y: top + n(1), w: n(2), h: n(2) }.expand(3.0);
+            area.contains(x, y).then(|| t.get(4)?.as_u64()).flatten().map(|at| at as usize)
+        })
+    }
+
+    /// Check or uncheck the task in text area `node` whose `[ ]` is at character
+    /// `at`, as a click on its checkbox does. The caret goes to its words.
+    pub(super) fn press_task(&mut self, node: NodeId, at: usize) {
+        self.set_focus(Some(node));
+        self.edit(node, |e| e.toggle_task_at(at));
+    }
+
+    /// The focused text area, if it's Markdown that can be changed.
+    pub(super) fn task_focus(&self) -> Option<NodeId> {
+        self.focus.filter(|&n| self.scene.node(n).is_some() && self.markdown(n) && !self.read_only(n))
     }
 
     /// The font node `node`'s text is drawn in, from its style and props.
@@ -516,9 +582,15 @@ impl Desktop {
     }
 
     /// Do one of code's editing actions (comments, moving and copying lines,
-    /// brackets) in the focused text area, if it's code. None elsewhere, so the
+    /// brackets) in the focused text area, if it's code, or check a task off in one
+    /// that's Markdown. None elsewhere, so the
     /// keys go on as typing: Alt-Up is still by paragraphs in other text.
     pub(super) fn code_action(&mut self, action: Standard) -> Option<By> {
+        if action == Standard::ToggleCheckbox {
+            let node = self.task_focus()?;
+            self.edit(node, Edit::toggle_tasks);
+            return Some(By::Widget);
+        }
         let node = self.code_focus()?;
         let syntax = self.scene.node(node).and_then(|n| Syntax::of(&n.props));
         match action {

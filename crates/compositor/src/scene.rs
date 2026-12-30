@@ -454,6 +454,7 @@ const VISUAL: &[&str] = &[
     "_marks",
     "_highlight",
     "_gutter",
+    "_tasks",
     "_brackets",
     "_found",
     "_scroll_x",

@@ -2022,11 +2022,19 @@ impl Desktop {
         }
         // Text areas with line numbers number what shows now (and those that
         // stopped having them put them away).
+        let tasked: Vec<NodeId> = (touched_areas.iter().chain(self.scene.last_laid()))
+            .copied()
+            .filter(|&id| self.prop(id, "syntax").is_some() || self.prop(id, "_tasks").is_some())
+            .collect();
         let numbered: Vec<NodeId> = (touched_areas.into_iter().chain(self.scene.last_laid().iter().copied()))
             .filter(|&id| self.prop(id, "lineNumbers").is_some() || self.prop(id, "_gutter").is_some())
             .collect();
         for area in numbered {
             self.show_gutter(area);
+        }
+        // Checkboxes over the tasks that show, now the numbers have their room.
+        for area in tasked {
+            self.show_tasks(area);
         }
         self.size_terminals();
         self.size_surfaces();
