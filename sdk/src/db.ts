@@ -2,7 +2,7 @@
 // type; queries filter, order and limit them (see protocol.ts `Query`).
 
 import { request, stream } from "./bus.ts";
-import type { AtResult, Doc, DocsResult, EraseResult, FindResult, Hit, HistoryResult, LinksResult, MissingBlobsResult, Query, SearchResult, UndoResult, VersionInfo, WatchEvent } from "./protocol.ts";
+import type { AtResult, DeletedParams, DeletedResult, DiffResult, Doc, DocsResult, EraseResult, FieldChangeInfo, FindResult, Hit, HistoryResult, LinksResult, MissingBlobsResult, Query, SearchResult, TimelineParams, TimelineResult, UndoResult, VersionInfo, WatchEvent } from "./protocol.ts";
 import { signal, untrack } from "./signals.ts";
 
 export type Data = Record<string, unknown>;
@@ -90,6 +90,36 @@ export function history(id: string): Promise<VersionInfo[]> {
 /** A document's data as it was after change set `changeSet`. */
 export function at(id: string, changeSet: number): Promise<Record<string, unknown>> {
   return request<AtResult>("db", "at", { id, change_set: changeSet }).then((r) => r.data);
+}
+
+/** What changed in a document from just after change set `from` (0: from nothing)
+ * to just after change set `to`, field by field. */
+export function diff(id: string, from: number, to: number): Promise<FieldChangeInfo[]> {
+  return request<DiffResult>("db", "diff", { id, from, to }).then((r) => r.changes);
+}
+
+/** Every app's change sets, newest first, a page at a time. Needs the `history`
+ * capability, as do `deleted`, `putBack` and `undoEdits`; with it, `undo`,
+ * `history`, `at` and `diff` take any app's changes and documents. */
+export function timeline(params: TimelineParams = {}): Promise<TimelineResult> {
+  return request<TimelineResult>("db", "timeline", params);
+}
+
+/** Deleted documents, the latest deleted first. */
+export function deleted(params: Partial<DeletedParams> = {}): Promise<DeletedResult> {
+  return request<DeletedResult>("db", "deleted", params);
+}
+
+/** Make a document what it was just after change set `changeSet`, bringing it back
+ * if it's deleted. Gives the new change set, which `undo` takes. */
+export function putBack(id: string, changeSet: number): Promise<number> {
+  return request<UndoResult>("db", "put_back", { id, change_set: changeSet }).then((r) => r.change_set);
+}
+
+/** Undo one app's edits to a document from change set `from` to `to` as one change
+ * set, keeping later ones. */
+export function undoEdits(id: string, from: number, to: number): Promise<number> {
+  return request<UndoResult>("db", "undo_edits", { id, from, to }).then((r) => r.change_set);
 }
 
 /** Keep (or stop keeping) a version through history compaction. */

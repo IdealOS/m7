@@ -550,3 +550,41 @@ async fn sql_reads_only_views_of_types_an_app_reads_all_of() {
     // A service reads them all.
     assert!(call(&tool, "sql", sql("SELECT count(*) FROM tracks")).await.is_ok());
 }
+
+#[tokio::test]
+async fn the_history_capability_sees_and_undoes_what_every_app_did() {
+    let s = Setup::start("history").await;
+    let history = ("org.example.history", Rule::capability(perm::capability::HISTORY));
+    let notes = ("org.example.notes", Rule::data("Note", &[Access::Create]));
+    s.grant(&[history, notes]).await;
+    let app = s.bus.app("org.example.history").await;
+    let maker = s.bus.app("org.example.notes").await;
+
+    let note = create(&maker, "Note", json!({"title": "a"})).await.unwrap();
+    call(&maker, "update", json!({"id": note.id, "patch": {"title": "b"}})).await.unwrap();
+    call(&maker, "delete", json!({"id": note.id})).await.unwrap();
+
+    let page = call(&app, "timeline", json!({})).await.unwrap();
+    let sets: Vec<i64> =
+        page["entries"].as_array().unwrap().iter().map(|e| e["id"].as_i64().unwrap()).collect();
+    assert_eq!(sets.len(), 3);
+    assert_eq!(page["entries"][0]["docs"][0]["title"], "b");
+    // A deleted document's versions are there to look at, and it comes back.
+    let diff = call(&app, "diff", json!({"id": note.id, "from": sets[2], "to": sets[1]})).await.unwrap();
+    assert_eq!(diff["changes"][0]["path"], "title");
+    let gone = call(&app, "deleted", json!({})).await.unwrap();
+    assert_eq!(gone["docs"][0]["id"], json!(note.id));
+    call(&app, "put_back", json!({"id": note.id, "change_set": sets[2]})).await.unwrap();
+    let now = call(&maker, "get", json!({"id": note.id})).await.unwrap();
+    assert_eq!(now["data"]["title"], "a");
+    // It may undo what it didn't make; but nothing lets it write as it likes.
+    call(&maker, "update", json!({"id": note.id, "patch": {"title": "c"}})).await.unwrap();
+    let edit = call(&app, "timeline", json!({"limit": 1})).await.unwrap()["entries"][0]["id"].clone();
+    call(&app, "undo_edits", json!({"id": note.id, "from": edit, "to": edit})).await.unwrap();
+    assert!(denied(call(&app, "update", json!({"id": note.id, "patch": {"title": "x"}})).await));
+
+    for method in ["timeline", "deleted", "put_back", "undo_edits"] {
+        let p = json!({"id": note.id, "change_set": sets[2], "from": edit, "to": edit});
+        assert!(denied(call(&maker, method, p).await), "{method} without the capability");
+    }
+}

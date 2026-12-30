@@ -145,6 +145,10 @@ const then = await db.at(id, versions[0].change_set);
 await db.pin(id, versions[3].change_set);       // keep this version for good
 ```
 
+The History app shows all of it, across every app, and takes changes back. What it's built
+on (`db.timeline`, `db.deleted`, `db.putBack` and `db.undoEdits`) needs the `history`
+[capability](permissions.md).
+
 ## Links
 
 A field holding `{ "$link": id }` links one document to another. Queries can

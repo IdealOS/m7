@@ -75,6 +75,12 @@ fn document() -> Value {
     g.subschema_for::<db::ChangesResult>();
     g.subschema_for::<db::UndoParams>();
     g.subschema_for::<db::UndoResult>();
+    g.subschema_for::<db::TimelineParams>();
+    g.subschema_for::<db::TimelineResult>();
+    g.subschema_for::<db::DeletedParams>();
+    g.subschema_for::<db::DeletedResult>();
+    g.subschema_for::<db::PutBackParams>();
+    g.subschema_for::<db::UndoEditsParams>();
     g.subschema_for::<db::WatchEvent>();
     g.subschema_for::<db::LinksResult>();
     g.subschema_for::<db::DiffParams>();

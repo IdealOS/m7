@@ -89,6 +89,11 @@ struct Args {
 /// `{"open": "..."}`, last of all too, clicks it and leaves what that opens (a
 /// select's menu) open.
 ///
+/// A document's `"by"` is the app or service that made it (`app-shot` without it), and
+/// `changes` are made to them after, in order: `{"doc": "@dawn", "by":
+/// "org.idealos.notes", "ago": 3600000, "update": {...}}` (a merge patch), or
+/// `"delete": true` in place of the update, `ago` ms before [`NOW`].
+///
 /// `mail` runs maild with its pretend account, whose mail it syncs into the
 /// database (other apps would see it, so only an app that asks gets it).
 /// `chat` runs chatd-dummy, still (its friends neither chat unprompted nor
@@ -107,6 +112,7 @@ struct Args {
 /// `"vault": "locked"` locks it and `"vault": "empty"` leaves it not set up.
 struct Setup {
     docs: Vec<Value>,
+    changes: Vec<Value>,
     wakeups: Vec<Value>,
     /// Files on the USB drive, by path, each with the file it holds the contents of
     /// (else it's empty); none: unplugged.
@@ -138,6 +144,7 @@ impl Default for Setup {
     fn default() -> Setup {
         Setup {
             docs: Vec::new(),
+            changes: Vec::new(),
             wakeups: Vec::new(),
             drive: Vec::new(),
             steps: Vec::new(),
@@ -276,7 +283,19 @@ impl Setup {
                 _ => Err(at(&"\"drive\" lists paths of files: \"DCIM/100CANON/IMG_0001.JPG\"")),
             })
             .collect::<Result<_, _>>()?;
-        Ok(Setup { docs: list("docs")?, wakeups, drive, steps, mail, chat, vault, last_window, fit, dir })
+        Ok(Setup {
+            docs: list("docs")?,
+            changes: list("changes")?,
+            wakeups,
+            drive,
+            steps,
+            mail,
+            chat,
+            vault,
+            last_window,
+            fit,
+            dir,
+        })
     }
 }
 
@@ -371,6 +390,7 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     // directory.
     let (ready_tx, ready) = std::sync::mpsc::channel();
     let (services_socket, services_dir) = (socket.clone(), dir.to_path_buf());
+    let changes = setup.changes;
     let (docs, docs_dir, mail, chat, vault) = (setup.docs, setup.dir, setup.mail, setup.chat, setup.vault);
     let wakeups = setup.wakeups;
     // The images the app ships with, beside its bundle, as installing stores them.
@@ -379,7 +399,7 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
         let local = tokio::task::LocalSet::new();
         local.block_on(&rt, async move {
-            let seeds = Seeds { docs: &docs, docs_dir: &docs_dir, wakeups: &wakeups };
+            let seeds = Seeds { docs: &docs, changes: &changes, docs_dir: &docs_dir, wakeups: &wakeups };
             let started =
                 start_services(&services_socket, &services_dir, seeds, &assets, mail, chat, vault).await;
             let ok = started.is_ok();
@@ -531,6 +551,8 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
 struct Seeds<'a> {
     /// The database's documents.
     docs: &'a [Value],
+    /// Changes made to them after.
+    changes: &'a [Value],
     /// Where their `{"file": ...}` blobs are.
     docs_dir: &'a Path,
     /// schedd's wakeups.
@@ -549,7 +571,7 @@ async fn start_services(
     chat: bool,
     vault: Vault,
 ) -> Result<(), String> {
-    let Seeds { docs, docs_dir, wakeups } = seeds;
+    let Seeds { docs, changes, docs_dir, wakeups } = seeds;
     let listener = tokio::net::UnixListener::bind(socket).map_err(|e| e.to_string())?;
     tokio::spawn(busd::serve(listener, Box::new(busd::AllowAll), None));
     let claim = async |name: &str| -> Result<Client, String> {
@@ -561,7 +583,7 @@ async fn start_services(
     let db_path = dir.join("app-shot.db");
     let config = dbd::Config::beside(&db_path);
     let mut store = db::Store::open(&db_path).map_err(|e| e.to_string())?;
-    seed(&mut store, &config.blobs, docs, docs_dir)?;
+    seed(&mut store, &config.blobs, docs, changes, docs_dir)?;
     store_assets(&mut store, &config.blobs, assets)?;
     tokio::spawn(dbd::serve(claim(protocol::db::SERVICE).await?, store, config));
 
@@ -738,7 +760,13 @@ fn store_assets(store: &mut db::Store, blobs: &Path, assets: &Path) -> Result<()
     Ok(())
 }
 
-fn seed(store: &mut db::Store, blobs: &Path, docs: &[Value], beside: &Path) -> Result<(), String> {
+fn seed(
+    store: &mut db::Store,
+    blobs: &Path,
+    docs: &[Value],
+    changes: &[Value],
+    beside: &Path,
+) -> Result<(), String> {
     let blobs = db::Blobs::new(blobs).map_err(|e| e.to_string())?;
     let mut ids: HashMap<String, String> = HashMap::new();
     for (i, entry) in docs.iter().enumerate() {
@@ -785,7 +813,9 @@ fn seed(store: &mut db::Store, blobs: &Path, docs: &[Value], beside: &Path) -> R
         })
         .map_err(|e| at(&e))?;
         let data = data.as_object().ok_or_else(|| at("\"data\" is an object"))?;
-        let doc = store.create(doc_type, data, "app-shot").map_err(|e| at(&e.to_string()))?;
+        let doc = store
+            .create(doc_type, data, entry["by"].as_str().unwrap_or("app-shot"))
+            .map_err(|e| at(&e.to_string()))?;
         let id = format!("01960000-0000-7000-8000-{:012x}", i + 1);
         settle(store, &doc.id, &id, SEEDED + 60_000 * i as i64).map_err(|e| at(&e.to_string()))?;
         for hash in cache {
@@ -794,6 +824,28 @@ fn seed(store: &mut db::Store, blobs: &Path, docs: &[Value], beside: &Path) -> R
         if let Some(name) = entry.get("as").and_then(Value::as_str) {
             ids.insert(name.to_string(), id);
         }
+    }
+    for (i, c) in changes.iter().enumerate() {
+        let at = |why: &str| format!("setup changes[{i}]: {why}");
+        let name = c["doc"].as_str().and_then(|d| d.strip_prefix('@'));
+        let id = name.and_then(|n| ids.get(n)).ok_or_else(|| at("\"doc\" is \"@name\", of one of docs"))?;
+        let by = c["by"].as_str().unwrap_or("app-shot");
+        match (c["update"].as_object(), c["delete"].as_bool()) {
+            (Some(patch), None) => store.update(id, patch, by).map(|_| ()),
+            (None, Some(true)) => store.delete(id, by).map(|_| ()),
+            _ => return Err(at("has an \"update\" or \"delete\": true")),
+        }
+        .map_err(|e| at(&e.to_string()))?;
+        let when = NOW - c["ago"].as_i64().ok_or_else(|| at("no \"ago\""))?;
+        let conn = store.connection();
+        conn.execute("UPDATE change_sets SET at = ?1 WHERE id = (SELECT max(id) FROM change_sets)", [when])
+            .and_then(|_| {
+                conn.execute(
+                    "UPDATE documents SET updated = ?1, deleted = iif(deleted IS NULL, NULL, ?1) WHERE id = ?2",
+                    rusqlite::params![when, id],
+                )
+            })
+            .map_err(|e| at(&e.to_string()))?;
     }
     Ok(())
 }

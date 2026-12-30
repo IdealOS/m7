@@ -1,0 +1,23 @@
+{
+  "name": "@idealos/app-history",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "idealos": {
+    "id": "org.idealos.history",
+    "name": "History",
+    "category": "Utilities",
+    "autostart": false,
+    "permissions": [
+      { "type": "*", "access": ["read"] },
+      { "capability": "history" }
+    ]
+  },
+  "scripts": {
+    "build": "node ../../tools/build-app.ts .",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "typescript": "~5.9.0"
+  }
+}

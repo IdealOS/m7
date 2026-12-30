@@ -33,6 +33,8 @@ pub struct Version {
     pub kind: Kind,
     /// The change set this one undid, if it was an undo.
     pub undoes: Option<i64>,
+    /// Whether it's undone now.
+    pub undone: bool,
     /// Whether it's pinned, so history compaction keeps it.
     pub pinned: bool,
 }
@@ -73,7 +75,8 @@ impl Store {
         })?;
         rows.map(|r| {
             let (change_set, at, origin, kind, undoes, pinned) = r?;
-            Ok(Version { change_set, at, origin, kind: Kind::parse(&kind)?, undoes, pinned })
+            let undone = crate::timeline::undone(&self.conn, change_set)?;
+            Ok(Version { change_set, at, origin, kind: Kind::parse(&kind)?, undoes, undone, pinned })
         })
         .collect()
     }
@@ -217,7 +220,7 @@ impl Store {
 
 /// Undo what took `doc` from version `before` to `after`, whatever came later. A key
 /// goes back to what it held; text and lists keep later edits, wherever they were.
-fn revert(doc: &LoroDoc, before: &Frontiers, after: &Frontiers) -> Result<()> {
+pub(crate) fn revert(doc: &LoroDoc, before: &Frontiers, after: &Frontiers) -> Result<()> {
     let mut back = doc.inner().diff(after, before)?;
     let now = doc.oplog_frontiers();
     if *after != now {
