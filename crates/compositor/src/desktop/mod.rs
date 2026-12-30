@@ -1980,6 +1980,7 @@ impl Desktop {
         // marks again (`marks`, character ranges, become `_marks`, rects).
         let touched_areas: Vec<NodeId> =
             touched.iter().copied().filter(|&id| self.kind(id) == Some(NodeKind::TextArea)).collect();
+        let touched_canvases = touched.clone();
         let areas: HashSet<NodeId> = (touched.into_iter().chain(self.scene.last_laid().iter().copied()))
             .filter(|&id| {
                 self.kind(id) == Some(NodeKind::TextArea)
@@ -1991,10 +1992,17 @@ impl Desktop {
         for area in areas {
             self.show_marks(area);
         }
-        // Those that hold a document show the part of it that's in view.
+        // Those that hold a document show the part of it that's in view, and so do
+        // those whose pages have a thing put on them, or pinned elsewhere.
+        let on_pages: Vec<NodeId> = (touched_canvases.iter())
+            .filter_map(|&id| {
+                self.scene.on_document(id).or_else(|| self.scene.on_document(self.scene.parent(id)?))
+            })
+            .collect();
         let documents: HashSet<NodeId> = (touched_areas.iter().chain(self.scene.last_laid()))
             .copied()
             .filter(|&id| self.layout.flow(id).is_some())
+            .chain(on_pages)
             .collect();
         for area in documents {
             self.show_document(area);

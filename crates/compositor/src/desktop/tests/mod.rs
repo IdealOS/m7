@@ -34,6 +34,7 @@ mod lists;
 mod objects;
 mod paths;
 mod pie;
+mod placed;
 mod plane_plan;
 mod pointer;
 mod prompts;

@@ -44,6 +44,8 @@ const ZOOMS: (f32, f32) = (0.5, 2.0);
 const MARKER_GAP: f32 = 8.0;
 /// Between pages, and round them.
 const GAP: f32 = 24.0;
+/// The most pages an app may ask for past what the text needs.
+const MOST_LEAST: u64 = 1000;
 
 /// How some text looks: what it says over the area's own style.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -102,6 +104,8 @@ pub struct Shape {
     breaks: bool,
     /// A picture in place of text: its blob and size.
     picture: Option<(String, f32, f32)>,
+    /// What things placed on its page know it by (see [`Flow::anchor`]).
+    name: Option<Arc<str>>,
 }
 
 impl Shape {
@@ -133,6 +137,7 @@ impl Shape {
             keep: on("keep"),
             breaks: on("break"),
             picture,
+            name: m.get("name").and_then(Value::as_str).filter(|n| !n.is_empty()).map(Arc::from),
         }
     }
 }
@@ -497,6 +502,8 @@ pub struct Paper {
     pub margins: [f32; 4],
     /// Each page has its number at the bottom.
     pub numbers: bool,
+    /// How many pages there are at least, whatever the text needs.
+    pub least: usize,
 }
 
 impl Paper {
@@ -511,6 +518,7 @@ impl Paper {
             h,
             margins: [side(0, h), side(1, w), side(2, h), side(3, w)],
             numbers: v.get("numbers").and_then(Value::as_bool) == Some(true),
+            least: v.get("least").and_then(Value::as_u64).unwrap_or(1).clamp(1, MOST_LEAST) as usize,
         })
     }
 
@@ -788,7 +796,7 @@ impl Flow {
             }
             gap = s.after;
         }
-        self.pages = page + 1;
+        self.pages = (page + 1).max(self.paper.map_or(1, |p| p.least));
         self.height = match self.paper {
             Some(p) => GAP + self.pages as f32 * (p.h + GAP),
             None => y + gap,
@@ -1123,6 +1131,60 @@ impl Flow {
         }))
     }
 
+    /// Where things placed on its pages are measured from across: the paper's left edge,
+    /// in px at the document's size from the text area's own left. Down, it's as rows are.
+    pub fn paper_left(&self) -> f32 {
+        self.paper.map_or(0.0, |p| self.left() - p.margins[3])
+    }
+
+    /// The paper of page `page`, and its margins' box, from [`Flow::paper_left`].
+    pub fn sheet(&self, page: usize) -> Option<(Rect, Rect)> {
+        let p = self.paper?;
+        let paper = Rect { x: 0.0, y: GAP + page as f32 * (p.h + GAP), w: p.w, h: p.h };
+        let [t, _, _, l] = p.margins;
+        let (w, h) = p.room();
+        Some((paper, Rect { x: l, y: paper.y + t, w, h }))
+    }
+
+    /// The top of page `page` or of the paragraph named, as `v` says: `{page}` (from 0)
+    /// or `{para}`. A paragraph that's gone is the first page.
+    pub fn anchor(&self, v: &Value) -> f32 {
+        if let Some(name) = v.get("para").and_then(Value::as_str)
+            && let Some(i) = self.rich.paras.iter().position(|p| p.shape.name.as_deref() == Some(name))
+        {
+            return self.para_top(i);
+        }
+        let page = v.get("page").and_then(Value::as_u64).unwrap_or(0) as usize;
+        self.sheet(page.min(self.pages.saturating_sub(1))).map_or(0.0, |s| s.0.y)
+    }
+
+    pub fn para_top(&self, i: usize) -> f32 {
+        self.firsts.get(i).and_then(|&k| self.placed.get(k)).map_or(0.0, |p| p.y)
+    }
+
+    /// What a thing whose top is at `top` and middle at `middle` would go with: the page
+    /// its middle is on, and the paragraph that starts last above it there, or first on
+    /// the page.
+    pub fn near(&self, top: f32, middle: f32) -> (usize, usize) {
+        let page = self.page_at(middle).min(self.pages.saturating_sub(1));
+        let on = |i: &usize| self.page_at(self.para_top(*i)) == page;
+        // They're in order, so the ones that start above are the first of them.
+        let above = self.firsts.partition_point(|&k| self.placed.get(k).is_some_and(|p| p.y <= top));
+        let last = above.checked_sub(1).filter(on);
+        let first = Some(above).filter(|&i| i < self.firsts.len()).filter(on);
+        // On a page no paragraph starts on, the one that's gone on onto it.
+        (page, last.or(first).unwrap_or(above.saturating_sub(1)))
+    }
+
+    /// Whether there are words, or a picture, at (`x`, `y`), from the paper's left.
+    pub fn covers(&self, x: f32, y: f32) -> bool {
+        let end = self.placed.partition_point(|p| p.y <= y);
+        let Some(i) = end.checked_sub(1) else { return false };
+        let (p, row) = (self.placed[i], self.row(i));
+        let left = self.left() - self.paper_left() + self.rich.paras[p.para].shape.indent + row.x;
+        y < p.y + row.h && row.w > 0.0 && (left..left + row.w).contains(&x)
+    }
+
     fn page_at(&self, y: f32) -> usize {
         self.paper.map_or(0, |p| ((y - GAP) / (p.h + GAP)).max(0.0) as usize)
     }
@@ -1203,7 +1265,7 @@ fn run_values(p: &Para, zoom: f32, base: f32) -> Vec<Value> {
 mod tests {
     use super::*;
 
-    const PAPER: Paper = Paper { w: 400.0, h: 300.0, margins: [50.0; 4], numbers: false };
+    const PAPER: Paper = Paper { w: 400.0, h: 300.0, margins: [50.0; 4], numbers: false, least: 1 };
 
     fn rich(paras: Value) -> Rich {
         let mut r = Rich::default();

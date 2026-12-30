@@ -3616,7 +3616,7 @@ impl Scene {
             if scroll.is_some() && scroll_end.is_none() && lifting.is_some_and(|s| self.within(id, s)) {
                 return;
             }
-            if let Some((_, over)) = editing.take_if(|(canvas, _)| !self.within(id, *canvas)) {
+            if let Some((_, over)) = editing.take_if(|(of, _)| !self.within(id, *of)) {
                 drawing.over(over);
             }
             while let Some(bar) = bars.pop_if(|b| !self.within(id, b.view)) {
@@ -3706,6 +3706,13 @@ impl Scene {
             }
             let style = moving.as_ref().unwrap_or(style);
             let before = (layer.quads.len(), layer.texts.len(), layer.images.len(), layer.paths.len());
+            // The last canvas on a document's pages holds what's in front of its words.
+            if let Some(area) = self.on_document(id).filter(|_| apart.is_none())
+                && let Some(n) = self.nodes.get(&area).filter(|n| n.children.last() == Some(&id))
+            {
+                let style = styles.get(&area).unwrap_or(root);
+                crate::draw::document_words(area, n, rect, clip, style, layer);
+            }
             if node.kind == NodeKind::Html {
                 let laid = self.html_laid.get(&id).map(|l| l.for_theme(&node.props, style));
                 crate::html::draw(id, &node.props, laid, rect, clip, style, layer)
@@ -3759,8 +3766,13 @@ impl Scene {
                 canvases.insert(id, part);
             }
             if node.kind == NodeKind::Canvas && apart.is_none() && node.props.contains_key("edit") {
-                let over = self.draw_editing(id, style, origin, xf0.bounds(rect.intersect(&clip)));
-                editing = Some((id, over));
+                let mut over = self.draw_editing(id, style, origin, xf0.bounds(rect.intersect(&clip)));
+                // The handles of what's behind a document's words go over them too.
+                let of = self.on_document(id).unwrap_or(id);
+                if let Some((_, under)) = editing.take_if(|(was, _)| *was == of) {
+                    over.splice(0..0, under);
+                }
+                editing = Some((of, over));
             }
         };
         let all = Rect::INFINITE;
@@ -3906,6 +3918,13 @@ impl Scene {
         }
     }
 
+    /// Whether anything on canvas `canvas`, or pinned on it, is an object.
+    pub fn holds_objects(&self, canvas: NodeId) -> bool {
+        let named = |id: &NodeId| self.nodes.get(id).is_some_and(|n| n.props.contains_key("object"));
+        let children = |id: &NodeId| self.nodes.get(id).map_or(&[][..], |n| &n.children);
+        children(&canvas).iter().any(|c| named(c) || children(c).iter().any(named))
+    }
+
     /// The object named `name` on canvas `canvas`.
     pub fn object_named(&self, canvas: NodeId, name: &str) -> Option<NodeId> {
         self.objects.get(name)?.iter().copied().find(|&id| self.canvas_of(id) == Some(canvas))
@@ -3935,6 +3954,7 @@ impl Scene {
             let r = up.rect;
             let xf = up.through();
             match p.kind {
+                NodeKind::TextArea => (r, xf, Some(Rect { x: 0.0, y: 0.0, ..r })),
                 NodeKind::Canvas => {
                     let view = crate::canvas::view(&p.props, r.w, r.h);
                     (r, crate::canvas::transform(view, r).then(&xf), None)
@@ -4184,6 +4204,12 @@ impl Scene {
         out
     }
 
+    /// The text area whose document's pages canvas `id` holds things on: the one it's in.
+    pub fn on_document(&self, id: NodeId) -> Option<NodeId> {
+        let n = self.nodes.get(&id).filter(|n| n.kind == NodeKind::Canvas)?;
+        n.parent.filter(|p| self.nodes.get(p).is_some_and(|p| p.kind == NodeKind::TextArea))
+    }
+
     /// The canvas whose children `id` is among, or under: the nearest canvas
     /// above it, unless a window or other root child comes first.
     fn canvas_of(&self, id: NodeId) -> Option<NodeId> {
@@ -4214,7 +4240,8 @@ impl Scene {
         xf: &Affine,
     ) -> Option<(CanvasPart, Affine)> {
         let p = &node.props;
-        if !self.has_descendants(node, crate::canvas::PLANE_MIN) || crate::canvas::page(p).is_some() {
+        let plain = crate::canvas::page(p).is_none() && self.on_document(id).is_none();
+        if !plain || !self.has_descendants(node, crate::canvas::PLANE_MIN) {
             return None;
         }
         let view = crate::canvas::transform(crate::canvas::view(p, rect.w, rect.h), rect).then(xf);
@@ -4367,11 +4394,20 @@ impl Scene {
         // against the clip there, not the clip mapped into the group.
         if in_canvas {
             let shown = own.map_or(rect, |o| o.bounds(rect)).expand(crate::canvas::CULL_MARGIN);
-            if shown.intersect(&outer_clip).is_empty() {
+            // What's pinned to a page isn't, only where it's measured from.
+            if shown.intersect(&outer_clip).is_empty() && !p.contains_key("anchor") {
                 return;
             }
         }
         visit(id, node, rect, clip, &xf);
+        // The canvases of things placed on a document's pages lie over all of it: their
+        // view follows its scrolling (see `Desktop::place_things`).
+        if node.kind == NodeKind::TextArea {
+            for &c in &node.children {
+                self.walk_at(c, rect, Some(Rect { x: 0.0, y: 0.0, ..rect }), clip, xf, false, at, visit);
+            }
+            return;
+        }
         if node.kind == NodeKind::Canvas {
             // Its children, placed from its corner, drawn through its view.
             let view = crate::canvas::transform(crate::canvas::view(p, rect.w, rect.h), rect);
@@ -4418,7 +4454,8 @@ impl Scene {
         let inner = Rect { x: shown.x - scrolled_x, y: shown.y - scrolled, ..shown };
         for &c in &node.children {
             let forced = self.row_rect(node, c, row_w);
-            self.walk_at(c, inner, forced, child_clip, xf, false, at, visit);
+            let pinned = in_canvas && p.contains_key("anchor");
+            self.walk_at(c, inner, forced, child_clip, xf, pinned, at, visit);
         }
     }
 }
@@ -4628,7 +4665,7 @@ impl Scene {
     /// moved a child since. Children animating are always in, as the index has
     /// where they were. `None` for a canvas with few children: visit them all.
     fn canvas_children(&self, id: NodeId, node: &Node, rect: Rect, clip: Rect) -> Option<Vec<u32>> {
-        if node.children.len() < crate::canvas::INDEX_MIN {
+        if node.children.len() < crate::canvas::INDEX_MIN || self.on_document(id).is_some() {
             return None;
         }
         #[cfg(test)]

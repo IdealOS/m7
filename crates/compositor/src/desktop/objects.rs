@@ -110,7 +110,7 @@ impl Desktop {
     }
 
     fn canvas_at(&self, root: NodeId, x: f32, y: f32, is: impl Fn(NodeId) -> bool) -> Option<NodeId> {
-        for (id, rect, clip, xf) in self.scene.paint_order_at(root, x, y).into_iter().rev() {
+        'under: for (id, rect, clip, xf) in self.scene.paint_order_at(root, x, y).into_iter().rev() {
             let (px, py) = untransformed(&xf, x, y);
             if !rect.intersect(&clip).contains(px, py) {
                 continue;
@@ -118,7 +118,11 @@ impl Desktop {
             let mut at = Some(id);
             while let Some(n) = at.filter(|&n| n != root) {
                 if is(n) {
-                    return Some(n);
+                    if self.takes_press(n, x, y) {
+                        return Some(n);
+                    }
+                    // Nothing of its is there: on to what's under it.
+                    continue 'under;
                 }
                 at = self.scene.parent(n);
             }
@@ -210,6 +214,11 @@ impl Desktop {
         Some((frame.hit(&handles, x, y)?, frame))
     }
 
+    /// Whether (`x`, `y`) is on a handle of what's selected on `canvas`.
+    pub(super) fn on_handle(&self, canvas: NodeId, x: f32, y: f32) -> bool {
+        self.handle_at(canvas, x, y).is_some()
+    }
+
     /// The cursor over canvas `canvas` at (`x`, `y`): a handle's, by which way it goes.
     pub(super) fn canvas_cursor(&self, canvas: NodeId, x: f32, y: f32) -> Shape {
         match self.handle_at(canvas, x, y) {
@@ -227,9 +236,23 @@ impl Desktop {
         if now == names {
             return;
         }
+        // Of what's on a document's pages, what's behind the words or in front.
+        if let Some(area) = self.scene.on_document(canvas).filter(|_| !names.is_empty()) {
+            for c in self.canvases_on(area).into_iter().filter(|&c| c != canvas) {
+                self.select_objects(c, Vec::new());
+            }
+        }
         self.set(canvas, json!({"_selected": names}));
         self.apps.reported(canvas, json!(names));
         self.event(canvas, "objects", json!({"selected": names}));
+        self.tell_places(canvas);
+    }
+
+    /// Select nothing on the pages of text area `node`'s document.
+    pub(super) fn leave_things(&mut self, node: NodeId) {
+        for c in self.canvases_on(node) {
+            self.select_objects(c, Vec::new());
+        }
     }
 
     /// Edit the points of the object named `name` on `canvas`, or stop.
@@ -351,7 +374,13 @@ impl Desktop {
         // The other objects in view, by the boxes they show.
         let mut others = Vec::new();
         if options.snap {
-            for (id, _, _, _) in self.scene.paint_order_through(canvas) {
+            // With what's behind a document's words, or in front, and its pages.
+            let area = self.scene.on_document(canvas);
+            if let Some(flow) = area.and_then(|a| self.layout.flow(a)) {
+                let pages = (0..flow.pages()).filter_map(|i| flow.sheet(i));
+                others.extend(pages.flat_map(|(paper, text)| [paper, text]));
+            }
+            for (id, _, _, _) in self.scene.paint_order_through(area.unwrap_or(canvas)) {
                 if mine.contains(&id) || self.prop(id, "object").is_none() {
                     continue;
                 }
@@ -499,7 +528,9 @@ impl Desktop {
                 }
                 if let [one] = &d.held[..] {
                     let to = one.doc.inverse().map_or(p, |i| i.apply(p.0, p.1));
-                    vec![pose(objects::scaled(&one.pose, (*hx, *hy), to, constrain), one)]
+                    // Some keep their shape unless it's asked not to, as a picture does.
+                    let keeps = self.prop(one.node, "keep_shape") == Some(&Value::Bool(true));
+                    vec![pose(objects::scaled(&one.pose, (*hx, *hy), to, constrain != keeps), one)]
                 } else {
                     // Several keep their shapes: by how far along the box's diagonal it went.
                     let far = frame.handle(Handle::Scale(-hx, -hy));
@@ -562,6 +593,9 @@ impl Desktop {
             .map(|c| {
                 let mut v = c.props.clone();
                 v.insert("object".into(), json!(c.name));
+                if let Some(on) = self.place_on(canvas, c.node) {
+                    v.insert("on".into(), on);
+                }
                 Value::Object(v)
             })
             .collect();
@@ -787,6 +821,18 @@ impl Desktop {
         let held = self.held(canvas);
         let b = objects::bounds(held.iter().flat_map(|h| h.pose.corners().map(|(x, y)| h.doc.apply(x, y))));
         let view = crate::canvas::view(&self.scene.node(canvas).expect("placed").props, at.rect.w, at.rect.h);
+        if let Some(area) = self.scene.on_document(canvas) {
+            // The document scrolls, and it with it.
+            let (top, room) = (view.y, at.rect.h / view.zoom);
+            let by =
+                if b.y < top { b.y - top } else { (b.y + b.h - top - room).clamp(0.0, (b.y - top).max(0.0)) };
+            if by != 0.0 {
+                let now = self.prop(area, "_scroll").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+                self.set(area, json!({"_scroll": (now + by * view.zoom).max(0.0)}));
+                self.show_document(area);
+            }
+            return;
+        }
         let (w, h) = (at.rect.w / view.zoom, at.rect.h / view.zoom);
         let to = |at: f32, size: f32, from: f32, room: f32| {
             let shown = at >= from && at + size <= from + room;
@@ -830,7 +876,14 @@ impl Desktop {
             (Key::Escape, None) => {
                 let any = !self.scene.selected_objects(canvas).is_empty();
                 self.select_objects(canvas, Vec::new());
-                any
+                // From a document's pages, back to its words.
+                match self.scene.on_document(canvas) {
+                    Some(area) => {
+                        self.set_focus(Some(area));
+                        true
+                    }
+                    None => any,
+                }
             }
             (Key::Enter, None) if !mods.alt => {
                 let one = self.scene.selected_objects(canvas);

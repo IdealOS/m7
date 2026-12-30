@@ -62,14 +62,16 @@ export function markers(paras: Paras): string[] {
 }
 
 const made = new WeakMap<Para, { key: string; drawn: Drawn }>();
-/** `paras` as the text area shows them, pictures no larger than `room`. */
-export function drawn(paras: Paras, room: { w: number; h: number }): readonly Drawn[] {
+/** `paras` as the text area shows them, pictures no larger than `room`. Those in `named`
+ * have something on the page that goes with them, and say who they are. */
+export function drawn(paras: Paras, room: { w: number; h: number }, named: ReadonlySet<string> = new Set()): readonly Drawn[] {
   const marks = markers(paras);
   return paras.map((p, i) => {
     const marker = marks[i]!;
     const next = paras[i + 1];
     const tight = p.list !== undefined && next?.list !== undefined;
-    const key = `${marker} ${tight} ${p.picture ? `${room.w} ${room.h}` : ""}`;
+    const has = named.has(p.id);
+    const key = `${marker} ${tight} ${has} ${p.picture ? `${room.w} ${room.h}` : ""}`;
     const kept = made.get(p);
     if (kept?.key === key) return kept.drawn;
     const s = STYLES[p.style];
@@ -81,7 +83,7 @@ export function drawn(paras: Paras, room: { w: number; h: number }): readonly Dr
       end: drawnLook(p.style, p.end),
       shape: {
         align: p.align ?? "left", indent, before: s.before * POINT, after: (tight ? 2 : s.after) * POINT,
-        line: p.line ?? s.line, marker, keep: s.keep ?? false,
+        line: p.line ?? s.line, marker, keep: s.keep ?? false, ...(has ? { name: p.id } : {}),
       },
       ...(p.break ? { break: true } : {}),
       ...(picture ? { picture: { blob: picture.blob, w: picture.w * k, h: picture.h * k } } : {}),

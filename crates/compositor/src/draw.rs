@@ -802,9 +802,51 @@ pub fn document_page(
 ) -> Layer {
     let mut layer = Layer::default();
     let mut o = Out { id, clip, layer: &mut layer };
-    o.quad(clip, Rgba([255, 255, 255, 255]), Rgba::TRANSPARENT, 0.0, 0.0);
     document(&mut o, d, origin, clip, style, &text_font(style, p), None);
     layer
+}
+
+/// A page's paper: what goes under all that's on it.
+pub fn blank_page(id: NodeId, page: Rect) -> Layer {
+    let mut layer = Layer::default();
+    let mut o = Out { id, clip: page, layer: &mut layer };
+    o.quad(page, Rgba([255, 255, 255, 255]), Rgba::TRANSPARENT, 0.0, 0.0);
+    layer
+}
+
+/// How far a text area's text stops short of its top and bottom, and starts under that.
+const AREA_MARGIN: (f32, f32) = (4.0, 2.0);
+
+/// How far down text area's text starts, before it's scrolled.
+pub const AREA_TOP: f32 = AREA_MARGIN.0 + AREA_MARGIN.1;
+
+/// The words of text area `node`'s document and all that goes with them but its paper:
+/// what's drawn between the things placed behind them and those in front.
+pub fn document_words(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, layer: &mut Layer) {
+    let p = &node.props;
+    let Some(d) = p.get("_document") else { return };
+    let (l, r) = text_pad(style, p);
+    let inner = Rect {
+        x: rect.x + l,
+        y: rect.y + AREA_MARGIN.0,
+        w: (rect.w - l - r).max(0.0),
+        h: (rect.h - 2.0 * AREA_MARGIN.0).max(0.0),
+    };
+    let origin = (inner.x, inner.y + AREA_MARGIN.1 - num(p, "_scroll", 0.0));
+    let clip = clip.intersect(&inner);
+    let mut o = Out { id, clip, layer };
+    let font = text_font(style, p);
+    document(&mut o, d, origin, clip, style, &font, Some(p));
+    if flag(p, "_focus") {
+        area_caret(&mut o, p, origin, clip, style, (font.size * 1.3).ceil());
+    }
+}
+
+fn area_caret(o: &mut Out, p: &Props, origin: (f32, f32), clip: Rect, style: &Style, line: f32) {
+    let Some(Value::Array(c)) = p.get("_caret") else { return };
+    let n = |i: usize| c.get(i).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+    let caret = Rect { x: origin.0 + n(0), y: origin.1 + n(1), w: 1.5, h: n(2).max(line) };
+    o.quad_clipped(caret, style.caret.unwrap_or(style.color), Rgba::TRANSPARENT, 0.0, 0.0, clip);
 }
 
 /// What the app points out in a text area (`_highlight`), and its marks (`_marks`).
@@ -833,9 +875,27 @@ fn pointed_out(o: &mut Out, p: &Props, origin: (f32, f32), clip: Rect, style: &S
     }
 }
 
+/// The paper of a text area's document, with its text's top left at `origin`.
+fn papers(o: &mut Out, d: &Value, origin: (f32, f32), clip: Rect) {
+    for r in d.get("papers").and_then(Value::as_array).into_iter().flatten() {
+        let n = |i: usize| r.get(i).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+        let r = Rect { x: origin.0 + n(0), y: origin.1 + n(1), w: n(2), h: n(3) };
+        // A soft edge under it, as paper on a desk has.
+        o.quad_clipped(
+            Rect { y: r.y + 1.0, ..r.expand(1.0) },
+            Rgba([0, 0, 0, 38]),
+            Rgba::TRANSPARENT,
+            0.0,
+            2.0,
+            clip,
+        );
+        o.quad_clipped(r, Rgba([255, 255, 255, 255]), Rgba::TRANSPARENT, 0.0, 0.0, clip);
+    }
+}
+
 /// What shows of a text area's document (`_document`; see [`crate::flow`]), with its
-/// text's top left at `origin`: paper, what's behind the text, the selection, pictures,
-/// the text itself, and the lines under and through it.
+/// text's top left at `origin`, over its paper ([`papers`]): what's behind the text, the
+/// selection, pictures, the text itself, and the lines under and through it.
 /// `marked` is the area whose `highlight` and `marks` go over the paper, under the text.
 fn document(
     o: &mut Out,
@@ -852,19 +912,6 @@ fn document(
         Rect { x: origin.0 + n(0), y: origin.1 + n(1), w: n(2), h: n(3) }
     };
     let ink = |v: Option<&Value>| v.and_then(Value::as_str).and_then(Rgba::parse);
-    for r in list("papers") {
-        // A soft edge under it, as paper on a desk has.
-        let r = rect(r);
-        o.quad_clipped(
-            Rect { y: r.y + 1.0, ..r.expand(1.0) },
-            Rgba([0, 0, 0, 38]),
-            Rgba::TRANSPARENT,
-            0.0,
-            2.0,
-            clip,
-        );
-        o.quad_clipped(r, Rgba([255, 255, 255, 255]), Rgba::TRANSPARENT, 0.0, 0.0, clip);
-    }
     for r in list("under") {
         o.quad_clipped(
             rect(r),
@@ -1337,7 +1384,7 @@ pub fn draw(
             let line = (size * 1.3).ceil();
             // Text stops 4px short of the top and bottom, or a field's one line
             // would be cut off where its padding is less than that.
-            let margin = if multiline { 4.0 } else { ((rect.h - line) / 2.0).clamp(0.0, 4.0) };
+            let margin = if multiline { AREA_MARGIN.0 } else { ((rect.h - line) / 2.0).clamp(0.0, 4.0) };
             let inner = Rect {
                 x: rect.x + pad_l,
                 y: rect.y + margin,
@@ -1352,7 +1399,7 @@ pub fn draw(
             let (sx, sy) = (num(p, "_scroll_x", 0.0), num(p, "_scroll", 0.0));
             // The text's origin: one line centered in a field, the top of an area.
             let origin = if multiline {
-                (inner.x, inner.y + 2.0 - sy)
+                (inner.x, inner.y + AREA_MARGIN.1 - sy)
             } else {
                 (inner.x - sx, line_in(in_padding(rect, style), size).y)
             };
@@ -1412,8 +1459,14 @@ pub fn draw(
                 }
             }
             let holds = p.get("_document").filter(|_| multiline);
+            // Things placed on its pages go between its paper and its words, which the
+            // canvas of those in front draws (see [`document_words`]).
+            let apart = holds.is_some() && !node.children.is_empty();
             if let Some(d) = holds {
-                document(&mut o, d, origin, inner_clip, style, &font, Some(p));
+                papers(&mut o, d, origin, inner_clip);
+                if !apart {
+                    document(&mut o, d, origin, inner_clip, style, &font, Some(p));
+                }
             }
             let width = if multiline { inner.w } else { 0.0 };
             let text_rect =
@@ -1450,11 +1503,8 @@ pub fn draw(
                     });
                 }
             }
-            if focused && let Some(Value::Array(c)) = p.get("_caret") {
-                let n = |i: usize| c.get(i).and_then(Value::as_f64).unwrap_or(0.0) as f32;
-                let caret = Rect { x: origin.0 + n(0), y: origin.1 + n(1), w: 1.5, h: n(2).max(line) };
-                let ink = style.caret.unwrap_or(style.color);
-                o.quad_clipped(caret, ink, Rgba::TRANSPARENT, 0.0, 0.0, inner_clip);
+            if focused && !apart {
+                area_caret(&mut o, p, origin, inner_clip, style, line);
             }
         }
         NodeKind::Terminal => {

@@ -1484,7 +1484,7 @@ impl Desktop {
                 continue;
             }
             // A canvas pans, or with Ctrl or Command zooms, as far as it goes.
-            if self.kind(id) == Some(NodeKind::Canvas) {
+            if self.kind(id) == Some(NodeKind::Canvas) && self.scene.on_document(id).is_none() {
                 if self.command_held(self.seat.mods()) {
                     self.zoom_canvas(id, rect, (-dy * CTRL_ZOOM).exp(), x, y);
                 } else {
@@ -1518,8 +1518,10 @@ impl Desktop {
         let found =
             self.scene.paint_order_through(root).into_iter().rev().find_map(|(id, rect, clip, xf)| {
                 let (x, y) = super::focus::untransformed(&xf, x, y);
-                (rect.intersect(&clip).contains(x, y) && self.kind(id) == Some(NodeKind::Canvas))
-                    .then_some((id, rect, x, y))
+                (rect.intersect(&clip).contains(x, y)
+                    && self.kind(id) == Some(NodeKind::Canvas)
+                    && self.scene.on_document(id).is_none())
+                .then_some((id, rect, x, y))
             });
         if let Some((id, rect, x, y)) = found {
             self.zoom_canvas(id, rect, scale, x, y);
