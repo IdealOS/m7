@@ -10,7 +10,7 @@ configs:
 settingGroups:
   app:
     base:
-      PRODUCT_NAME: Ideal OS Companion
+      PRODUCT_NAME: Moxon Companion
       PRODUCT_BUNDLE_IDENTIFIER: org.idealos.todo
 targetTemplates:
   app:

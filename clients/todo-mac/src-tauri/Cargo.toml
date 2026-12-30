@@ -1,6 +1,6 @@
 [package]
 name = "idealos-todo"
-description = "Ideal OS Companion: the device's to-dos and notes on a Mac, synced through the vault's backup server."
+description = "Moxon Companion: the device's to-dos and notes on a Mac, synced through the vault's backup server."
 version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
@@ -22,7 +22,7 @@ tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 log = "0.4"
-# IdealOS's own database and sync: the same code the device runs.
+# Moxon's own database and sync: the same code the device runs.
 db = { path = "../../../crates/db" }
 protocol = { path = "../../../crates/protocol" }
 backupd = { path = "../../../crates/backupd" }

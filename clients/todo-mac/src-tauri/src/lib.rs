@@ -1,5 +1,5 @@
-//! Ideal OS Companion: a Tauri window over [`core::Core`], which keeps the to-dos
-//! and notes in an IdealOS database and syncs them through the vault's backup
+//! Moxon Companion: a Tauri window over [`core::Core`], which keeps the to-dos
+//! and notes in a Moxon database and syncs them through the vault's backup
 //! server (`docs/companion-app.md`).
 //!
 //! The window calls the commands below. A thread syncs every [`SYNC_EVERY`], and

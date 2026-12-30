@@ -70,7 +70,7 @@ export function controlLine({ stage, device, edge }: ControlStatus): { title: st
     case "permission":
       return {
         title: "macOS needs your permission",
-        text: "In System Settings, under Privacy & Security, then Accessibility, switch on Ideal OS Companion. Sharing starts by itself once you have.",
+        text: "In System Settings, under Privacy & Security, then Accessibility, switch on Moxon Companion. Sharing starts by itself once you have.",
       };
     case "looking":
       return {

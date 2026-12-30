@@ -46,7 +46,7 @@ export function SendFiles({ sending: s, joined, children }: Props) {
       <div className="send-body">
         <p className="send-about">
           Drop photos, PDFs, music, videos or text files anywhere on this window, or on the app’s icon in the Dock. Your
-          Ideal OS device imports them once “Import files sent from my other computers” is on in its settings, under
+          Moxon device imports them once “Import files sent from my other computers” is on in its settings, under
           Backup.
         </p>
         {s.problem && (

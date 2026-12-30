@@ -1,14 +1,15 @@
-# Ideal OS Companion
+# Moxon Companion
 
-The to-dos, notes, photos, PDFs, music and videos of an IdealOS device, on a Mac,
+The to-dos, notes, photos, PDFs, music and videos of a Moxon device, on a Mac,
 synced through the vault's backup server. `docs/companion-app.md` has what comes next, and
 `docs/todo-sync-proposal.md` how sync came about. A Tauri app: the window is
-React, and the Rust side is IdealOS's own code.
+React, and the Rust side is Moxon's own code.
 
-It used to be IdealOS To-Do. It keeps that app's identifier (`org.idealos.todo`),
-database and Keychain item, so it's still joined to the vault. It installs beside
-the old app rather than over it: quit and delete `IdealOS To-Do.app`, so the two
-never use the database at once.
+It used to be Ideal OS Companion, and before that IdealOS To-Do. It keeps their
+identifier (`org.idealos.todo`), database and Keychain item, so it's still joined to
+the vault. On a Mac it installs beside the old app rather than over it: quit and
+delete `Ideal OS Companion.app` or `IdealOS To-Do.app`, so the two never use the
+database at once.
 
 - **The database** is `db::Store` (SQLite and Loro), the code the device runs,
   in `~/Library/Application Support/org.idealos.todo/todo.db`.
@@ -22,7 +23,7 @@ never use the database at once.
   owner (`backup-server invite VAULT --name mac`) and the recovery code the
   device showed when it set up off-site backup. The vault's keys go in the login
   Keychain (`org.idealos.todo`).
-- **The rules** for filing a to-do (Inbox, Today, Upcoming, …) are the IdealOS
+- **The rules** for filing a to-do (Inbox, Today, Upcoming, …) are the Moxon
   Todo app's own, `apps/todo/src/todo.ts`, imported from the repo.
 - **Notes** are the Editor's documents. Typing goes to the database as small
   splices (`src/noteStore.ts`), so edits made on two devices merge. Each says what
@@ -64,11 +65,11 @@ never use the database at once.
 ## Building
 
 It builds on its own, outside the repo's Cargo workspace and pnpm workspace, so
-Tauri and WebKit stay out of IdealOS's builds.
+Tauri and WebKit stay out of Moxon's builds.
 
 ```sh
 npm install
-npm run tauri build     # src-tauri/target/release/bundle/macos/Ideal OS Companion.app
+npm run tauri build     # src-tauri/target/release/bundle/macos/Moxon Companion.app
 npm run tauri dev       # the app, reloading the window as it changes
 npm run dev             # the window alone in a browser, with samples in memory
 ```

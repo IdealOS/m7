@@ -1,7 +1,7 @@
 //! The app's state and what its commands do, apart from Tauri so it can be tested
 //! against a real backup server.
 //!
-//! The to-dos and notes live in an IdealOS database ([`db::Store`], SQLite and
+//! The to-dos and notes live in a Moxon database ([`db::Store`], SQLite and
 //! Loro), the same code the device runs, in the app's data folder. It syncs
 //! documents of [`TYPES`] with the vault's other devices through the backup server,
 //! with backupd's own round ([`sync_once`]): this app is one more device in the

@@ -100,7 +100,7 @@ function accessLine(access: MessageSharing["access"]): { title: string; text: st
     case "denied":
       return {
         title: "macOS needs your permission",
-        text: "In System Settings, under Privacy & Security, then Full Disk Access, switch on Ideal OS Companion. If it isn't in the list, add it with +. macOS may then ask to quit this app and open it again.",
+        text: "In System Settings, under Privacy & Security, then Full Disk Access, switch on Moxon Companion. If it isn't in the list, add it with +. macOS may then ask to quit this app and open it again.",
       };
     case "missing":
       return {
@@ -162,6 +162,6 @@ export function sharingLine(status: MessageSharing): { title: string; text: stri
     case "refused":
       return { title: `${name} didn't let this Mac in`, text: "It's not in the same vault as this Mac." };
     case "old":
-      return { title: `${name} can't show messages yet`, text: "Update Ideal OS on it first." };
+      return { title: `${name} can't show messages yet`, text: "Update Moxon on it first." };
   }
 }

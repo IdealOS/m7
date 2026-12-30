@@ -1,5 +1,5 @@
 //! A throwaway vault to try the app against: a real backup server on a local port,
-//! and a pretend IdealOS device that set the vault up and syncs every two seconds.
+//! and a pretend Moxon device that set the vault up and syncs every two seconds.
 //! It prints what the app's join form asks for, then the device's to-dos and notes
 //! whenever they change. It has a few made-up photos in an album, a PDF and a sound too,
 //! with their files in the vault, and sends one more photo a while later. Each line typed

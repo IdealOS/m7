@@ -29,9 +29,9 @@ describe("sending files", () => {
     const { backend } = await setup();
     await screen.findByRole("button", { name: /Send Files/ });
     act(() => backend.drag("over"));
-    expect(screen.getByText("Drop to send to your Ideal OS device")).toBeInTheDocument();
+    expect(screen.getByText("Drop to send to your Moxon device")).toBeInTheDocument();
     act(() => backend.drag("added"));
-    expect(screen.queryByText("Drop to send to your Ideal OS device")).toBeNull();
+    expect(screen.queryByText("Drop to send to your Moxon device")).toBeNull();
     expect(screen.getByRole("heading", { name: "Send Files" })).toBeInTheDocument();
 
     act(() => backend.setOutbox({ files: [file("pass"), file("map")], refused: [] }));
