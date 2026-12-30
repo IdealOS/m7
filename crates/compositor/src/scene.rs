@@ -87,7 +87,7 @@ pub struct Scene {
     /// value (null if it had none), kept here while the inspector's is shown.
     shadowed: HashMap<NodeId, Props>,
     /// Style computing since [`Scene::take_style_work`] last took it.
-    style_work: Cell<crate::stats::Work>,
+    style_work: Cell<crate::work::Work>,
     /// App windows and menus cast a soft shadow (the `display.window_shadows` setting).
     shadows: bool,
     /// How each animating window (or ghost) is: what it morphs toward
@@ -1516,12 +1516,28 @@ pub struct CanvasPart {
     pub zooming: bool,
 }
 
+/// Snow over the desktop, for the renderer.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Particles {
+    /// Animation seconds, already scaled by the speed.
+    pub time: f32,
+    /// Flakes per million logical pixels.
+    pub per_megapixel: f32,
+}
+
+impl Particles {
+    /// How many flakes cover a screen of `w` by `h` logical pixels.
+    pub fn count(&self, w: f32, h: f32) -> u32 {
+        (self.per_megapixel * w * h / 1e6).round().clamp(0.0, 20_000.0) as u32
+    }
+}
+
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct DrawList {
     pub layers: Vec<Layer>,
     /// Snow over the desktop (see [`crate::background`]), drawn over the backdrop and
     /// under every layer.
-    pub particles: Option<crate::background::Particles>,
+    pub particles: Option<Particles>,
     /// While the background animates: where the desktop shows, logical pixels. A
     /// change to the first layer (the desktop's own) or to `particles` damages only
     /// these, not the screen under the windows ([`crate::damage`]).
@@ -1562,7 +1578,7 @@ impl Scene {
             fade: Cell::new(None),
             anim: RefCell::new(Animator::default()),
             shadowed: HashMap::default(),
-            style_work: Cell::new(crate::stats::Work::default()),
+            style_work: Cell::new(crate::work::Work::default()),
             shadows: true,
             draw_cache: RefCell::new(DrawCache::default()),
             window_anims: HashMap::default(),
@@ -2474,13 +2490,13 @@ impl Scene {
         n
     }
 
-    /// The style computing done so far (see [`crate::stats::Work`]).
-    pub fn style_work(&self) -> crate::stats::Work {
+    /// The style computing done so far (see [`crate::work::Work`]).
+    pub fn style_work(&self) -> crate::work::Work {
         self.style_work.get()
     }
 
     /// The style computing done since this was last called, and start again.
-    pub fn take_style_work(&self) -> crate::stats::Work {
+    pub fn take_style_work(&self) -> crate::work::Work {
         self.style_work.take()
     }
 

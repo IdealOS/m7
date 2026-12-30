@@ -100,10 +100,10 @@ pub struct Layout {
     /// these, not of `paragraphs`.
     flows: HashMap<NodeId, crate::flow::Flow>,
     /// Layout passes since [`Layout::take_work`] last took them, styles left out.
-    work: crate::stats::Work,
+    work: crate::work::Work,
     /// Of `work`: laying out html nodes' trees, since [`Layout::take_html_work`]
     /// last took it. What's left is the widgets' own layout.
-    html_work: crate::stats::Work,
+    html_work: crate::work::Work,
     /// Html layout's time in the pass under way.
     html_time: std::time::Duration,
     /// Html nodes' trees laid out at the widths last asked for.
@@ -464,8 +464,8 @@ impl Layout {
             paragraphs: HashMap::default(),
             syntaxes: HashMap::default(),
             flows: HashMap::default(),
-            work: crate::stats::Work::default(),
-            html_work: crate::stats::Work::default(),
+            work: crate::work::Work::default(),
+            html_work: crate::work::Work::default(),
             html_time: std::time::Duration::ZERO,
             html: HashMap::default(),
             html_cache: crate::html::Cache::default(),
@@ -544,18 +544,18 @@ impl Layout {
     }
 
     /// The layout passes since [`Layout::take_work`] last took them.
-    pub fn work(&self) -> crate::stats::Work {
+    pub fn work(&self) -> crate::work::Work {
         self.work
     }
 
-    /// The layout passes since this was last called (see [`crate::stats::Work`]).
-    pub fn take_work(&mut self) -> crate::stats::Work {
+    /// The layout passes since this was last called (see [`crate::work::Work`]).
+    pub fn take_work(&mut self) -> crate::work::Work {
         std::mem::take(&mut self.work)
     }
 
     /// Of [`Layout::take_work`]'s passes, the html nodes' layout since this was
     /// last called: its time, and the html nodes laid out.
-    pub fn take_html_work(&mut self) -> crate::stats::Work {
+    pub fn take_html_work(&mut self) -> crate::work::Work {
         std::mem::take(&mut self.html_work)
     }
 

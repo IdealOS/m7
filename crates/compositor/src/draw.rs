@@ -1884,6 +1884,10 @@ fn round_top(quad: &mut QuadItem) {
     quad.rect.h = taller;
 }
 
+/// How wide the border round a window is (`.window`'s `border-width`): the title
+/// bar and the content area are this far inside the frame.
+pub const FRAME_BORDER: f32 = 1.0;
+
 /// The least a window's content is rounded by, logical px: any less, as at the
 /// system sheet's `--radius`, and a square corner is under a pixel past the
 /// window's curve, so nothing is changed.
@@ -1907,8 +1911,8 @@ impl Inside {
     /// Inside the border of a window whose frame is `frame`, drawn with corners of
     /// `radius`. `None` if they're too little round to matter.
     pub(crate) fn of(frame: Rect, radius: f32) -> Option<Inside> {
-        let rect = frame.expand(-crate::apps::FRAME_BORDER);
-        let radius = (radius - crate::apps::FRAME_BORDER).min(rect.w / 2.0).min(rect.h / 2.0);
+        let rect = frame.expand(-FRAME_BORDER);
+        let radius = (radius - FRAME_BORDER).min(rect.w / 2.0).min(rect.h / 2.0);
         (radius >= LEAST_CUT).then_some(Inside { rect, radius })
     }
 
