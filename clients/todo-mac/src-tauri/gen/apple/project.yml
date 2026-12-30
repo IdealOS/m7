@@ -47,6 +47,13 @@ targets:
         # Under the icon, where there's room for one word.
         CFBundleDisplayName: Companion
         LSRequiresIPhoneOS: true
+        # What other apps can share with this one, to send: a copy of the file.
+        LSSupportsOpeningDocumentsInPlace: false
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Files your device imports
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.image, public.movie, public.audio, com.adobe.pdf, public.plain-text]
         UILaunchStoryboardName: LaunchScreen
         UIRequiredDeviceCapabilities: [arm64, metal]
         UISupportedInterfaceOrientations:
@@ -80,9 +87,11 @@ targets:
       - sdk: CoreGraphics.framework
       - sdk: Metal.framework
       - sdk: MetalKit.framework
+      - sdk: PhotosUI.framework
       - sdk: QuartzCore.framework
       - sdk: Security.framework
       - sdk: UIKit.framework
+      - sdk: UniformTypeIdentifiers.framework
       - sdk: WebKit.framework
     preBuildScripts:
       - script: |

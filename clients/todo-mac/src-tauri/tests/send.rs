@@ -34,7 +34,7 @@ fn a_file_goes_to_the_device_which_says_what_became_of_it() {
     };
     let paths = [here("Boarding pass.pdf", &pdf), here("Pier.MOV", &video)];
 
-    mac.send_files(&paths);
+    mac.send_files(&paths, Vec::new());
     assert!(mac.sending().unwrap().refused.is_empty());
     // The Mac's own copies: the files can be moved or changed now.
     for path in &paths {
@@ -96,10 +96,11 @@ fn only_what_the_device_imports_is_sent() {
     std::fs::write(dir.0.join("empty.txt"), b"").unwrap();
     std::fs::write(dir.0.join("notes.txt"), b"hello").unwrap();
     let paths = ["Photos.pdf", "tool.zip", "empty.txt", "gone.pdf", "notes.txt"].map(|n| dir.0.join(n));
-    mac.send_files(&paths);
+    mac.send_files(&paths, vec!["Couldn't get IMG_1.".into()]);
     let out = mac.sending().unwrap();
     assert_eq!(out.files.len(), 1, "the one that can be is");
-    let said = ["is a folder", "isn't a kind of file", "is empty", "Couldn't read gone.pdf"];
+    let said =
+        ["Couldn't get IMG_1.", "is a folder", "isn't a kind of file", "is empty", "Couldn't read gone.pdf"];
     assert_eq!(out.refused.len(), said.len());
     for (why, want) in out.refused.iter().zip(said) {
         assert!(why.contains(want), "{why}");

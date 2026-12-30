@@ -37,17 +37,10 @@ pub const NOTE_TEXTS: [&str; 2] = ["title", "body"];
 /// A note's fields that [`Core::update`] sets.
 pub const NOTE_FIELDS: [&str; 2] = ["tags", "format"];
 /// The document types this app shows and syncs.
-#[cfg(not(target_os = "ios"))]
 pub const TYPES: &[&str] = &[
     "Todo", "Project", "Area", NOTE, "Document", "Image", "Album", "Video", "Sound", "Track", "Playlist",
     SENT_FILE,
 ];
-/// The iPhone doesn't send files yet.
-#[cfg(target_os = "ios")]
-pub const TYPES: &[&str] =
-    &["Todo", "Project", "Area", NOTE, "Document", "Image", "Album", "Video", "Sound", "Track", "Playlist"];
-/// Whether this build sends files to the device ([`crate::send`]).
-pub const SENDS_FILES: bool = cfg!(not(target_os = "ios"));
 /// The change set origin of edits made here.
 pub const ORIGIN: &str = "todo-mac";
 
