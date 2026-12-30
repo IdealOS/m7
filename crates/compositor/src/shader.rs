@@ -1527,14 +1527,14 @@ fn effect(uv: vec2f) -> vec4f { return src(uv) * P.offset_y * P.color.a; }
         }
     }
 
-    /// GLOBE_MAPS=dir (with day.jpg and night.jpg, as tools/install-globe-imagery
-    /// keeps them in target/globe) and GLOBE_SHOT=file.png: the globe at 1720x720
-    /// on 2026-12-20 at 17:00 UTC, seen from Pacific time, to look at. Optionally
+    /// GLOBE_SHOT=file.png: the globe at 1720x720 with the maps Settings has, on
+    /// 2026-12-20 at 17:00 UTC, seen from Pacific time, to look at. Optionally
     /// GLOBE_AT, seconds after 1970.
     #[test]
-    #[ignore = "needs the globe's maps; writes a picture"]
+    #[ignore = "writes a picture"]
     fn globe_shot() {
-        let (Ok(dir), Ok(out)) = (std::env::var("GLOBE_MAPS"), std::env::var("GLOBE_SHOT")) else { return };
+        let Ok(out) = std::env::var("GLOBE_SHOT") else { return };
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../apps/settings/assets");
         let load = |f: &str| crate::image::decode(&std::fs::read(format!("{dir}/{f}")).unwrap()).unwrap();
         let at = std::env::var("GLOBE_AT").ok().and_then(|s| s.parse().ok()).unwrap_or(1_797_786_000);
         let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(at);
@@ -1542,9 +1542,9 @@ fn effect(uv: vec2f) -> vec4f { return src(uv) * P.offset_y * P.color.a; }
             crate::background::Background::Globe { day: "0".repeat(64), night: "1".repeat(64), view: None };
         let (w, h) = (1720, 720);
         let rect = crate::scene::Rect { x: 0.0, y: 0.0, w: w as f32, h: h as f32 };
-        let mut spec = spec(effect("globe").unwrap(), 0.0, Some(load("day.jpg")));
+        let mut spec = spec(effect("globe").unwrap(), 0.0, Some(load("globe-day.jpg")));
         spec.backdrop = Some("cd".repeat(32));
-        spec.backdrop_px = Some(load("night.jpg"));
+        spec.backdrop_px = Some(load("globe-night.jpg"));
         // Seen from GLOBE_HOME ("lat,lon"), or else from Pacific time's offset.
         let home = std::env::var("GLOBE_HOME").ok().and_then(|s| {
             let (a, b) = s.split_once(',')?;

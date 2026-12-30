@@ -1875,8 +1875,8 @@ own, sent with `open_window`. Layout stays in props.
   `{"kind": "photo", "blob": {"$blob": "<sha-256>"}, "fit": "cover" | "contain", "fill": "#000000"}`
   (a photo the compositor fetches itself, decoded at the screen's size); or
   `{"kind": "globe", "day": {"$blob": ...}, "night": {"$blob": ...}, "lat"?, "lon"?}`
-  (the Earth as the sun lights it, from the maps `tools/install-globe-imagery`
-  stores). The references keep the files from the database's clean-up. Older
+  (the Earth as the sun lights it, from two whole-world maps, which Settings has
+  among its assets). The references keep the files from the database's clean-up. Older
   settings hold bare hashes: they still work, and dbd makes them references before
   it cleans up. If the database has lost a picture, the desktop is the theme's. Without
   the document, or with a value it can't use, the desktop is the theme's

@@ -7,13 +7,13 @@ import { test } from "node:test";
 
 import {
   BACKGROUND_KEY,
-  GLOBE_MAPS_KEY,
+  GLOBE_DAY,
+  GLOBE_NIGHT,
   GRAIN_KEY,
   GRADIENT_PRESETS,
   MAX_COLORS,
   addStop,
   applyPreset,
-  globeMapsOf,
   grainOf,
   isColor,
   presetOf,
@@ -101,20 +101,34 @@ test("switching kinds carries a colour over, and a photo waits for one to be pic
 
 test("the globe needs its maps, and keeps a place it's seen from", () => {
   const maps = { day: HASH, night: "cd".repeat(32) };
-  assert.equal(GLOBE_MAPS_KEY, "desktop.globe_maps");
-  assert.deepEqual(globeMapsOf(doc({ day: HASH.toUpperCase(), night: maps.night })), maps);
-  assert.equal(globeMapsOf(doc({ day: HASH })), undefined);
-  assert.equal(globeMapsOf(undefined), undefined);
   const color = { kind: "color", color: "#ff0000" } as const;
   assert.equal(switchKind(color, "globe"), null, "no maps, no globe");
   assert.deepEqual(switchKind(color, "globe", undefined, maps), { kind: "globe", ...maps });
   assert.deepEqual(backgroundOf(doc({ kind: "globe", ...maps })), { kind: "globe", ...maps });
+  assert.deepEqual(backgroundOf(doc({ kind: "globe", ...maps, day: HASH.toUpperCase() })), { kind: "globe", ...maps });
   assert.deepEqual(backgroundOf(doc({ kind: "globe", ...maps, lat: 51.5, lon: 0 })), { kind: "globe", ...maps, lat: 51.5, lon: 0 });
   assert.deepEqual(backgroundOf(doc({ kind: "globe", day: HASH })), { kind: "theme" });
   assert.equal(takesGrain({ kind: "globe", ...maps }), false, "the globe covers the grain");
 });
 
-test("the manifest asks for the settings used here, and only to read the globe's maps", () => {
+test("the globe's maps come with the app, twice as wide as they're high", () => {
+  for (const [name, width] of [[GLOBE_DAY, 4096], [GLOBE_NIGHT, 3600]] as const) {
+    const jpeg = readFileSync(new URL(`../assets/${name}`, import.meta.url));
+    assert.deepEqual(jpegSize(jpeg), { width, height: width / 2 }, name);
+  }
+});
+
+/** A JPEG's size, from its frame header. */
+function jpegSize(b: Buffer): { width: number; height: number } | undefined {
+  // Segments: 0xff, a marker, and a length that counts itself.
+  for (let i = 2; b[i] === 0xff; i += 2 + b.readUInt16BE(i + 2)) {
+    const marker = b[i + 1]!;
+    if (marker >= 0xc0 && marker <= 0xc2) return { height: b.readUInt16BE(i + 5), width: b.readUInt16BE(i + 7) };
+  }
+  return undefined;
+}
+
+test("the manifest asks for the settings used here", () => {
   const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
     idealos: { permissions: { type?: string; access?: string[]; filter?: unknown }[] };
   };
@@ -123,7 +137,6 @@ test("the manifest asks for the settings used here, and only to read the globe's
     manifest.idealos.permissions
       .filter((p) => p.type === "Setting" && JSON.stringify(p.filter).includes(JSON.stringify(key)))
       .flatMap((p) => p.access);
-  assert.deepEqual(may(GLOBE_MAPS_KEY), ["read"], "without it, Settings can't offer the globe");
   for (const key of [BACKGROUND_KEY, GRAIN_KEY]) assert.deepEqual(may(key), ["read", "write", "create"]);
 });
 
@@ -135,8 +148,7 @@ test("pictures are saved as references, which keep them, and read back either wa
   assert.deepEqual(savedAs(photo), { ...photo, blob: { $blob: HASH }, day: null, night: null });
   assert.deepEqual(savedAs({ kind: "theme" }), { kind: "theme", blob: null, day: null, night: null }, "none kept");
   for (const b of [globe, photo]) assert.deepEqual(backgroundOf(doc(savedAs(b))), b);
-  assert.deepEqual(globeMapsOf(doc({ day: { $blob: HASH }, night })), { day: HASH, night });
-  assert.equal(globeMapsOf(doc({ day: { $link: HASH }, night })), undefined);
+  assert.deepEqual(backgroundOf(doc({ kind: "globe", day: { $link: HASH }, night })), { kind: "theme" });
 });
 
 const g3: GradientValue = { kind: "gradient", colors: ["#000000", "#ff0000", "#ffffff"], stops: [0, 0.5, 1], angle: 180, shape: "linear" };
