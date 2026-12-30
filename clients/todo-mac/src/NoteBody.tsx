@@ -7,6 +7,7 @@ import { changes, charsOf } from "./merge.ts";
 
 import type { NoteText } from "./noteText.ts";
 import { noteStyle } from "./noteStyle.ts";
+import { noteTasks } from "./noteTasks.ts";
 
 /** Marks a change that came from the note's text, which has it already. */
 const fromText = Annotation.define<boolean>();
@@ -95,7 +96,7 @@ export function NoteBody({ text, format }: Props) {
   }, [text]);
   useLayoutEffect(() => {
     const e = editor.current;
-    e?.view.dispatch({ effects: e.style.reconfigure(noteStyle(format)) });
+    e?.view.dispatch({ effects: e.style.reconfigure([noteStyle(format), format === "markdown" ? noteTasks : []]) });
   }, [text, format]);
   return <div className="note-body" ref={parent} />;
 }

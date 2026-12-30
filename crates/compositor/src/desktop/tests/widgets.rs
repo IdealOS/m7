@@ -930,6 +930,49 @@ fn code_text_areas_number_lines_and_type_indents() {
     assert_eq!(prop(&d, area, "_gutter"), Value::Null);
 }
 
+/// A Markdown text area's tasks are drawn as checkboxes: a click on one checks it,
+/// and so does Mod-Shift-U on the caret's line. A code block's stay as typed.
+#[test]
+fn markdown_tasks_are_checkboxes() {
+    let mut d = desk();
+    let text = "- [ ] milk\n- [x] eggs\n```\n- [ ] code\n```\n";
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "text_area", "props": {"grow": 1, "value": text, "syntax": "markdown"}},
+            {"op": "create", "id": 3, "type": "vstack", "props": {"padding": 10}},
+            {"op": "insert", "parent": 3, "child": 2, "index": 0},
+            {"op": "insert", "parent": 1, "child": 3, "index": 0}
+        ]),
+    );
+    let area = global(&d, w, 2);
+    d.relayout();
+    let tasks = prop(&d, area, "_tasks");
+    let boxes = tasks.as_array().unwrap().clone();
+    assert_eq!(
+        boxes.iter().map(|b| (&b[3], &b[4])).collect::<Vec<_>>(),
+        [(&json!(false), &json!(2)), (&json!(true), &json!(13))]
+    );
+    // A click on the first.
+    let r = d.scene.screen_rects()[&area].0;
+    let n = |i: usize| boxes[0][i].as_f64().unwrap() as f32;
+    let left = d.text_pad(area).0;
+    let at = (r.x + left + n(0) + n(2) / 2.0, r.y + 6.0 + n(1) + n(2) / 2.0);
+    click(&mut d, at);
+    assert!(d.edits[&area].text().starts_with("- [x] milk\n- [x] eggs"));
+    assert_eq!(d.edits[&area].caret(), 6, "at its words");
+    assert_eq!(prop(&d, area, "_tasks")[0][3], true);
+    // The shortcut unchecks it again.
+    d.input(Input::Key { key: Key::Char('u'), mods: Mods { logo: true, shift: true, ..Mods::default() } });
+    assert!(d.edits[&area].text().starts_with("- [ ] milk\n- [x] eggs"));
+    // Read-only, a click only selects.
+    commit(&mut d, 8, w, json!([{"op": "set", "id": 2, "props": {"readOnly": true}}]));
+    d.relayout();
+    click(&mut d, at);
+    assert!(d.edits[&area].text().starts_with("- [ ] milk"));
+}
+
 /// Code's own editing keys, in a text area with `tabs`: Mod-; comments lines
 /// out and back, Alt-Up and Alt-Down move them, Mod-Shift-D copies them, and
 /// the bracket by the caret is outlined with its pair, which Mod-Shift-\ goes

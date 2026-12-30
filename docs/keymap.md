@@ -292,6 +292,12 @@ the usual key for comments, but it shows the shortcuts everywhere.
 | `duplicate-line` | Copy the selected lines below themselves | `Mod+Shift+D` (text) |
 | `go-to-bracket` | Move the caret to the bracket that pairs with the one by it | `Mod+Shift+\` (text) |
 
+In Markdown (a text area whose `syntax` is `markdown`):
+
+| Action | Does | Keys |
+|---|---|---|
+| `toggle-checkbox` | Check the selected lines' tasks (`- [ ]`), or uncheck them; lines without one become tasks | `Mod+Shift+U` (text) |
+
 ### Windows and workspaces
 
 The compositor's. `close-window` and `quit-app` ask the app first, as the close button

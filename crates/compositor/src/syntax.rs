@@ -27,6 +27,8 @@ pub struct Palette {
     pub text: Rgba,
     pub muted: Rgba,
     pub accent: Rgba,
+    /// A task's `- [ ]`: clear where a checkbox is drawn over it.
+    pub task: Rgba,
     pub code: Rgba,
     pub keyword: Rgba,
     pub string: Rgba,
@@ -44,6 +46,7 @@ impl Default for Palette {
             text: grey,
             muted: grey,
             accent: grey,
+            task: grey,
             code: grey,
             keyword: grey,
             string: grey,
@@ -82,6 +85,7 @@ pub fn look(role: Role, palette: &Palette, markdown: bool) -> Look {
         Role::Emphasis => Look { italic: true, ..plain },
         Role::StrongEmphasis => Look { bold: true, italic: true, ..plain },
         Role::Quote => Look { color: palette.muted, italic: true, ..plain },
+        Role::Task => Look { color: palette.task, ..plain },
         Role::Link | Role::ListMarker => Look { color: palette.accent, ..plain },
         Role::Code => code(palette.code),
         Role::CodeBlock => code(palette.text),
@@ -236,6 +240,8 @@ pub enum Role {
     Quote,
     /// A list item's bullet or number.
     ListMarker,
+    /// A task's `- [ ]`, which a checkbox is drawn over.
+    Task,
     Keyword,
     Type,
     String,
@@ -355,23 +361,43 @@ fn markdown_line(text: &str, state: State) -> (Vec<Span>, State) {
             spans.extend(fill(inline(text, mark), mark..text.len(), Role::Quote));
             return (spans, State::Normal);
         }
-        // A list item: - * + or a number and . or ), then a space; and a task's box.
-        if let Some(marker) = list_marker(rest) {
-            let mut mark = indent + marker;
-            let after = &text[mark..];
-            if after.starts_with("[ ] ") || after.starts_with("[x] ") || after.starts_with("[X] ") {
-                mark += 4;
+    }
+    // A list item, however deep: - * + or a number and . or ), then a space; and a
+    // task's box. A bullet goes with its box, which stands for both.
+    let indent = text.len() - text.trim_start_matches([' ', '\t']).len();
+    if let Some(marker) = list_marker(&text[indent..]) {
+        let mut mark = indent + marker;
+        let mut spans = Vec::new();
+        if task(text).is_some() {
+            let numbered = text.as_bytes()[indent].is_ascii_digit();
+            if numbered {
+                spans.push(span(indent..mark, Role::ListMarker));
             }
-            let mut spans = vec![span(indent..mark, Role::ListMarker)];
-            spans.extend(inline(text, mark));
-            return (spans, State::Normal);
+            spans.push(span(if numbered { mark } else { indent }..mark + 4, Role::Task));
+            mark += 4;
+        } else {
+            spans.push(span(indent..mark, Role::ListMarker));
         }
+        spans.extend(inline(text, mark));
+        return (spans, State::Normal);
     }
     (inline(text, 0), State::Normal)
 }
 
+/// The box of the task that line `text` is (`- [ ] milk`), if it is one: the byte its
+/// `[` is at, and whether it's checked.
+pub fn task(text: &str) -> Option<(usize, bool)> {
+    let indent = text.len() - text.trim_start_matches([' ', '\t']).len();
+    let at = indent + list_marker(&text[indent..])?;
+    match text.as_bytes().get(at..at + 4)? {
+        b"[ ] " => Some((at, false)),
+        b"[x] " | b"[X] " => Some((at, true)),
+        _ => None,
+    }
+}
+
 /// The length of a list item's marker and the space after it, if `rest` starts with one.
-fn list_marker(rest: &str) -> Option<usize> {
+pub fn list_marker(rest: &str) -> Option<usize> {
     let b = rest.as_bytes();
     if matches!(b.first(), Some(b'-' | b'*' | b'+')) && b.get(1) == Some(&b' ') {
         return Some(2);
@@ -979,7 +1005,11 @@ mod tests {
         );
         assert_eq!(md("- milk"), pairs(&[("- ", ListMarker)]));
         assert_eq!(md("  12. eggs"), pairs(&[("12. ", ListMarker)]));
-        assert_eq!(md("- [x] done"), pairs(&[("- [x] ", ListMarker)]));
+        assert_eq!(md("- [x] done"), pairs(&[("- [x] ", Task)]));
+        // Under another item too, and a number stays beside its box.
+        assert_eq!(md("    - [ ] later"), pairs(&[("- [ ] ", Task)]));
+        assert_eq!(md("1. [ ] first"), pairs(&[("1. ", ListMarker), ("[ ] ", Task)]));
+        assert_eq!(md("- [ ]"), pairs(&[("- ", ListMarker)]));
         assert_eq!(md("---"), pairs(&[("---", Markup)]));
         assert_eq!(md("* * *"), pairs(&[("* * *", Markup)]));
     }

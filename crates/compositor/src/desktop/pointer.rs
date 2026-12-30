@@ -413,6 +413,10 @@ impl Desktop {
                         self.drag = Some(Drag::Scrub(Scrub { node, from: (x, y), text, active: false }));
                         return Effect::default();
                     }
+                    if let Some(at) = self.task_at(node, rect, x, y) {
+                        self.press_task(node, at);
+                        return Effect::default();
+                    }
                     let (unit, origin) = self.press_text(node, rect, x, y);
                     self.drag = Some(Drag::Text { node, unit, origin });
                 }
@@ -921,6 +925,9 @@ impl Desktop {
                     if at >= 0.0 && pos >= start + at - 2.0 && pos <= start + at + DIVIDER + 2.0 {
                         return Over::Divider(id, vertical);
                     }
+                }
+                Some(NodeKind::TextArea) if self.task_at(id, rect, x, y).is_some() => {
+                    return Over::Control(id);
                 }
                 Some(NodeKind::Vlist)
                     if matches!(
