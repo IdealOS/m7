@@ -1,7 +1,7 @@
 // @name Zoom open / close
 // @category Transition
 // @tier composite
-// @description Scales and fades the window from its center as progress() goes from 0 (closed) to 1 (open). progress() is already eased, as idealos's Animator gives it; pick the easing in the top bar. In idealos this is just the composite rect scaled.
+// @description Scales and fades the window from its center as progress() goes from 0 (closed) to 1 (open). progress() is already eased, as Moxon's Animator gives it; pick the easing in the top bar. In Moxon this is just the composite rect scaled.
 // @param min_scale f32 0 1 0.01 0.6 "Start scale"
 // @param fade bool 1 "Fade"
 fn effect(uv: vec2f) -> vec4f {

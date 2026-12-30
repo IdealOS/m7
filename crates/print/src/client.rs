@@ -29,7 +29,7 @@ const ANSWER_TIME: Duration = Duration::from_secs(5 * 60);
 const MAX_ANSWER: u64 = 4 * 1024 * 1024;
 
 /// Who jobs are from, as printers are told.
-const USER: &str = "idealos";
+const USER: &str = "moxon";
 
 /// A printer at an address.
 pub struct Client {
@@ -70,7 +70,7 @@ impl Client {
                 .timeout_recv_response(Some(ANSWER_TIME))
                 .http_status_as_error(false)
                 .max_redirects(0)
-                .user_agent("idealos-print")
+                .user_agent("moxon-print")
                 .build(),
         );
         Ok(Client { agent, uri: parsed, url })

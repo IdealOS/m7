@@ -118,14 +118,14 @@ test("the library's PDFs are listed with their file name, title, date, page coun
       id: "a",
       data: { title: " Invoice 2026-0142 ", pages: 1, created: 1_790_000_000_000, source: { path: "Mail/inv-0142.PDF" }, tags: ["bills", "", "2026"] },
     },
-    { id: "b", data: { title: "  ", pages: 3, source: { path: "Documents/Ideal OS Quick Start.pdf" } } },
+    { id: "b", data: { title: "  ", pages: 3, source: { path: "Documents/Moxon Quick Start.pdf" } } },
     { id: "c", data: { pages: "many", created: "today", tags: "x", source: { path: "Documents/" } } },
     { id: "d", data: { title: "Epoch", pages: 0, created: 0, source: { path: "epoch.pdf" } } },
     { id: "e", data: { title: "Far off", pages: 1.5, created: 1e300 } },
   ]);
   assert.deepEqual(shelf, [
     { id: "a", name: "inv-0142.PDF", title: "Invoice 2026-0142", created: 1_790_000_000_000, pages: 1, tags: "bills, 2026" },
-    { id: "b", name: "Ideal OS Quick Start.pdf", title: "Ideal OS Quick Start", pages: 3, tags: "" },
+    { id: "b", name: "Moxon Quick Start.pdf", title: "Moxon Quick Start", pages: 3, tags: "" },
     { id: "c", name: "", title: "Untitled document", tags: "" },
     { id: "d", name: "epoch.pdf", title: "Epoch", created: 0, tags: "" },
     { id: "e", name: "", title: "Far off", tags: "" },

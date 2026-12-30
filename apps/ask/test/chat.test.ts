@@ -66,7 +66,7 @@ test("the install line says how big the model is and what went wrong", () => {
   assert.equal(installText({ kind: "idle" }, null), "No language model is installed yet.");
 });
 
-test("a newer IdealOS model is offered in place of the old one, not of someone's own", () => {
+test("a newer Moxon model is offered in place of the old one, not of someone's own", () => {
   const d = { file: "idealos-0.8b-v2-q4_0.gguf", size: 501_450_368, installed: false };
   assert.equal(updateAvailable("idealos-0.8b-q4_0.gguf", d), true);
   assert.equal(updateAvailable("idealos-0.8b-v2-q4_0.gguf", { ...d, installed: true }), false);

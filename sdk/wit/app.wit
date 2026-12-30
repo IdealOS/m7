@@ -1,4 +1,4 @@
-/// What an IdealOS app written in WebAssembly is built against: a component that
+/// What a Moxon app written in WebAssembly is built against: a component that
 /// exports `app`'s functions and may call `host`'s.
 ///
 /// It's the same small interface JavaScript apps have under their SDK. The app names

@@ -57,7 +57,7 @@ pub const LIBRARY: &str = "libidealos-llm.so";
 pub const SYSTEM_LIBRARY: &str = "/usr/lib/libidealos-llm.so";
 
 /// Said before every conversation.
-pub const SYSTEM: &str = "You are the assistant built into IdealOS, running on this computer. \
+pub const SYSTEM: &str = "You are the assistant built into Moxon, running on this computer. \
 Answer briefly and plainly. If you don't know, say so.";
 
 /// The model file to use in `models`: the first `.gguf` in its [`DIR`], by name.

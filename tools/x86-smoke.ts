@@ -5,7 +5,7 @@
 // partition labelled "data". That disk has to come through byte for byte the same.
 // It's put to sleep (S3) and has to wake with everything still running.
 // Last, another system's disk is put first in the boot order, as Windows is on that
-// laptop: a restart from idealos has to come back to it, and a reset go to the other.
+// laptop: a restart from Moxon has to come back to it, and a reset go to the other.
 //
 //   node tools/x86-smoke.ts [--screenshot out.png] [--entry N] [--keep] [--only-restart]
 //
@@ -332,8 +332,8 @@ async function sleeps(): Promise<void> {
   check("/data is still there to write to", /ext4 rw/.test(data), data || "no");
 }
 
-/** Restart with the other system first in the boot order: idealos comes back each time
- * it's asked to restart, and a reset, which idealos has no part in, goes to the other. */
+/** Restart with the other system first in the boot order: Moxon comes back each time
+ * it's asked to restart, and a reset, which Moxon has no part in, goes to the other. */
 async function restarts(): Promise<void> {
   const bootId = () => guest("cat /proc/sys/kernel/random/boot_id", 30_000);
   const others = () => readFileSync(SERIAL, "latin1").split(OTHER).length - 1;
@@ -350,7 +350,7 @@ async function restarts(): Promise<void> {
     await guest(command, 30_000);
     const back = (id: string) => id !== "" && id !== was;
     const now = await until(async () => (others() > 0 ? was : await bootId()), (id) => back(id) || others() > 0, BOOT_MS);
-    check(`${name} comes back to idealos`, back(now), back(now) ? "started again" : `${others()} starts of the other system`);
+    check(`${name} comes back to Moxon`, back(now), back(now) ? "started again" : `${others()} starts of the other system`);
     if (!back(now)) return;
     const left = await guest("mount -t efivarfs none /mnt && ls /mnt | grep -c BootNext-; umount /mnt");
     check("and only that once", left === "0", `${left} BootNext left`);

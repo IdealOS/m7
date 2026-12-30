@@ -51,7 +51,7 @@
 //! if init started session (its parent is pid 1: a device), runs `poweroff`, which
 //! has init unmount the disks and turn the device off. Otherwise (a Mac) it only
 //! exits. `restart` (the Apps menu's Restart) is the same with `reboot`, after having
-//! a PC's firmware start idealos again rather than another system on it.
+//! a PC's firmware start Moxon again rather than another system on it.
 
 /// Log one line to stderr as `session: ...`, in a single write. Stderr is
 /// unbuffered, so `eprintln!` with arguments can take several writes, and on the
@@ -242,7 +242,7 @@ enum Ending {
     Restart,
 }
 
-/// Have a PC's firmware start idealos again, rather than another system that's first in
+/// Have a PC's firmware start Moxon again, rather than another system that's first in
 /// its boot order. `reboot` does this itself on the PC image, but a build of session on an
 /// older image needs it here. It never holds a restart up: a problem is logged, and it
 /// gets a few seconds.

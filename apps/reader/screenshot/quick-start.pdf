@@ -16,7 +16,7 @@ endobj
 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>
 endobj
 6 0 obj
-<< /Title (Ideal OS Quick Start) /Author (Ideal OS demo library) /Creator (idealos demo-content) /CreationDate (D:20261201090000Z) >>
+<< /Title (Moxon Quick Start) /Author (Moxon demo library) /Creator (Moxon demo-content) /CreationDate (D:20261201090000Z) >>
 endobj
 7 0 obj
 << /Type /Outlines /First 10 0 R /Last 16 0 R /Count 3 >>
@@ -25,13 +25,13 @@ endobj
 << /Type /Page /Parent 2 0 R /Contents 9 0 R >>
 endobj
 9 0 obj
-<< /Length 5978 >>
+<< /Length 5972 >>
 stream
 0.106 0.122 0.290 rg 0.00 492.00 612.00 300.00 re f
 1.000 0.478 0.349 rg [] 0 d 500.00 672.00 m 500.00 660.33 496.46 647.10 490.62 637.00 c 484.79 626.90 475.10 617.21 465.00 611.38 c 454.90 605.54 441.67 602.00 430.00 602.00 c 418.33 602.00 405.10 605.54 395.00 611.38 c 384.90 617.21 375.21 626.90 369.38 637.00 c 363.54 647.10 360.00 660.33 360.00 672.00 c 360.00 683.67 363.54 696.90 369.38 707.00 c 375.21 717.10 384.90 726.79 395.00 732.62 c 405.10 738.46 418.33 742.00 430.00 742.00 c 441.67 742.00 454.90 738.46 465.00 732.62 c 475.10 726.79 484.79 717.10 490.62 707.00 c 496.46 696.90 500.00 683.67 500.00 672.00 c h f [] 0 d
 0.353 0.820 0.902 rg [] 0 d 532.00 642.00 m 532.00 632.67 529.16 622.08 524.50 614.00 c 519.83 605.92 512.08 598.17 504.00 593.50 c 495.92 588.84 485.33 586.00 476.00 586.00 c 466.67 586.00 456.08 588.84 448.00 593.50 c 439.92 598.17 432.17 605.92 427.50 614.00 c 422.84 622.08 420.00 632.67 420.00 642.00 c 420.00 651.33 422.84 661.92 427.50 670.00 c 432.17 678.08 439.92 685.83 448.00 690.50 c 456.08 695.16 466.67 698.00 476.00 698.00 c 485.33 698.00 495.92 695.16 504.00 690.50 c 512.08 685.83 519.83 678.08 524.50 670.00 c 529.16 661.92 532.00 651.33 532.00 642.00 c h f [] 0 d
 0.227 0.427 0.941 rg [] 0 d 564.00 612.00 m 564.00 605.00 561.87 597.06 558.37 591.00 c 554.87 584.94 549.06 579.13 543.00 575.63 c 536.94 572.13 529.00 570.00 522.00 570.00 c 515.00 570.00 507.06 572.13 501.00 575.63 c 494.94 579.13 489.13 584.94 485.63 591.00 c 482.13 597.06 480.00 605.00 480.00 612.00 c 480.00 619.00 482.13 626.94 485.63 633.00 c 489.13 639.06 494.94 644.87 501.00 648.37 c 507.06 651.87 515.00 654.00 522.00 654.00 c 529.00 654.00 536.94 651.87 543.00 648.37 c 549.06 644.87 554.87 639.06 558.37 633.00 c 561.87 626.94 564.00 619.00 564.00 612.00 c h f [] 0 d
-BT 1.000 1.000 1.000 rg /F2 40 Tf 64.00 592.00 Td (Ideal OS) Tj ET
+BT 1.000 1.000 1.000 rg /F2 40 Tf 64.00 592.00 Td (Moxon) Tj ET
 BT 0.784 0.804 0.910 rg /F1 18 Tf 64.00 556.00 Td (Quick Start Guide) Tj ET
 BT 0.122 0.141 0.188 rg /F2 18 Tf 64.00 424.00 Td (Welcome) Tj ET
 0.227 0.427 0.941 rg 64.00 413.00 40.00 3.00 re f
@@ -55,7 +55,7 @@ BT 0.122 0.141 0.188 rg /F1 11 Tf 151.56 188.20 Td (notes, a recipe and plans in
 BT 0.122 0.141 0.188 rg /F2 11 Tf 82.00 166.80 Td (Mail:) Tj ET
 BT 0.122 0.141 0.188 rg /F1 11 Tf 113.06 166.80 Td (a pretend inbox of conversations, newsletters and receipts.) Tj ET
 0.816 0.831 0.863 RG 0.5 w 64.00 48.00 m 548.00 48.00 l S
-BT 0.357 0.384 0.439 rg /F1 9 Tf 64.00 32.00 Td (Ideal OS Quick Start) Tj ET
+BT 0.357 0.384 0.439 rg /F1 9 Tf 64.00 32.00 Td (Moxon Quick Start) Tj ET
 BT 0.357 0.384 0.439 rg /F1 9 Tf 543.00 32.00 Td (1) Tj ET
 endstream
 endobj
@@ -66,7 +66,7 @@ endobj
 << /Type /Page /Parent 2 0 R /Contents 12 0 R >>
 endobj
 12 0 obj
-<< /Length 6003 >>
+<< /Length 5999 >>
 stream
 BT 0.122 0.141 0.188 rg /F2 18 Tf 64.00 702.00 Td (Apps to try) Tj ET
 0.227 0.427 0.941 rg 64.00 691.00 40.00 3.00 re f
@@ -78,7 +78,7 @@ BT 0.122 0.141 0.188 rg /F2 11 Tf 82.00 643.60 Td (Photos) Tj ET
 BT 0.122 0.141 0.188 rg /F1 11 Tf 125.28 643.60 Td (shows the pictures by date. Open one to see it large.) Tj ET
 0.227 0.427 0.941 rg [] 0 d 70.50 626.20 m 70.50 625.78 70.37 625.31 70.17 624.95 c 69.96 624.59 69.61 624.24 69.25 624.03 c 68.89 623.83 68.42 623.70 68.00 623.70 c 67.58 623.70 67.11 623.83 66.75 624.03 c 66.39 624.24 66.04 624.59 65.83 624.95 c 65.63 625.31 65.50 625.78 65.50 626.20 c 65.50 626.62 65.63 627.09 65.83 627.45 c 66.04 627.81 66.39 628.16 66.75 628.37 c 67.11 628.57 67.58 628.70 68.00 628.70 c 68.42 628.70 68.89 628.57 69.25 628.37 c 69.61 628.16 69.96 627.81 70.17 627.45 c 70.37 627.09 70.50 626.62 70.50 626.20 c h f [] 0 d
 BT 0.122 0.141 0.188 rg /F2 11 Tf 82.00 622.20 Td (Reader) Tj ET
-BT 0.122 0.141 0.188 rg /F1 11 Tf 125.29 622.20 Td (lists the PDFs in the library when started from the app menu. Click one to read it.) Tj ET
+BT 0.122 0.141 0.188 rg /F1 11 Tf 125.29 622.20 Td (lists the PDFs in the library when started from the app menu. Open one to read it.) Tj ET
 0.227 0.427 0.941 rg [] 0 d 70.50 604.80 m 70.50 604.38 70.37 603.91 70.17 603.55 c 69.96 603.19 69.61 602.84 69.25 602.63 c 68.89 602.43 68.42 602.30 68.00 602.30 c 67.58 602.30 67.11 602.43 66.75 602.63 c 66.39 602.84 66.04 603.19 65.83 603.55 c 65.63 603.91 65.50 604.38 65.50 604.80 c 65.50 605.22 65.63 605.69 65.83 606.05 c 66.04 606.41 66.39 606.76 66.75 606.97 c 67.11 607.17 67.58 607.30 68.00 607.30 c 68.42 607.30 68.89 607.17 69.25 606.97 c 69.61 606.76 69.96 606.41 70.17 606.05 c 70.37 605.69 70.50 605.22 70.50 604.80 c h f [] 0 d
 BT 0.122 0.141 0.188 rg /F2 11 Tf 82.00 600.80 Td (Editor) Tj ET
 BT 0.122 0.141 0.188 rg /F1 11 Tf 119.78 600.80 Td (opens the Markdown documents, styled as you type, with a preview.) Tj ET
@@ -97,7 +97,7 @@ BT 0.122 0.141 0.188 rg /F1 12 Tf 64.00 458.20 Td (Nothing in demo mode reaches 
 BT 0.122 0.141 0.188 rg /F1 12 Tf 64.00 441.40 Td (sending a message only adds it to the pretend Sent folder. To start over, start the demo) Tj ET
 BT 0.122 0.141 0.188 rg /F1 12 Tf 64.00 424.60 Td (again with a fresh data folder.) Tj ET
 0.816 0.831 0.863 RG 0.5 w 64.00 48.00 m 548.00 48.00 l S
-BT 0.357 0.384 0.439 rg /F1 9 Tf 64.00 32.00 Td (Ideal OS Quick Start) Tj ET
+BT 0.357 0.384 0.439 rg /F1 9 Tf 64.00 32.00 Td (Moxon Quick Start) Tj ET
 BT 0.357 0.384 0.439 rg /F1 9 Tf 543.00 32.00 Td (2) Tj ET
 endstream
 endobj
@@ -108,12 +108,12 @@ endobj
 << /Type /Page /Parent 2 0 R /Contents 15 0 R >>
 endobj
 15 0 obj
-<< /Length 2011 >>
+<< /Length 2005 >>
 stream
 BT 0.122 0.141 0.188 rg /F2 18 Tf 64.00 702.00 Td (About this demo) Tj ET
 0.227 0.427 0.941 rg 64.00 691.00 40.00 3.00 re f
-BT 0.122 0.141 0.188 rg /F1 12 Tf 64.00 664.00 Td (Every file in the demo library was made by Ideal OS\222s demo-content program: the songs) Tj ET
-BT 0.122 0.141 0.188 rg /F1 12 Tf 64.00 647.20 Td (are synthesized, the photos are painted from noise, and the documents were written for it.) Tj ET
+BT 0.122 0.141 0.188 rg /F1 12 Tf 64.00 664.00 Td (Every file in the demo library was made by Moxon\222s demo-content program: the songs are) Tj ET
+BT 0.122 0.141 0.188 rg /F1 12 Tf 64.00 647.20 Td (synthesized, the photos are painted from noise, and the documents were written for it.) Tj ET
 BT 0.122 0.141 0.188 rg /F1 12 Tf 64.00 630.40 Td (None of it is anyone\222s real data.) Tj ET
 BT 0.122 0.141 0.188 rg /F1 12 Tf 64.00 603.60 Td (The library is dedicated to the public domain under CC0 1.0 Universal: copy it, change it) Tj ET
 BT 0.122 0.141 0.188 rg /F1 12 Tf 64.00 586.80 Td (and share it, for any purpose, without asking.) Tj ET
@@ -134,7 +134,7 @@ BT 0.122 0.141 0.188 rg /F1 11 Tf 74.00 463.00 Td (Documents) Tj ET
 BT 0.122 0.141 0.188 rg /F1 11 Tf 194.00 463.00 Td (Markdown and PDF) Tj ET
 BT 0.122 0.141 0.188 rg /F1 11 Tf 498.00 463.00 Td (10) Tj ET
 0.816 0.831 0.863 RG 0.5 w 64.00 48.00 m 548.00 48.00 l S
-BT 0.357 0.384 0.439 rg /F1 9 Tf 64.00 32.00 Td (Ideal OS Quick Start) Tj ET
+BT 0.357 0.384 0.439 rg /F1 9 Tf 64.00 32.00 Td (Moxon Quick Start) Tj ET
 BT 0.357 0.384 0.439 rg /F1 9 Tf 543.00 32.00 Td (3) Tj ET
 endstream
 endobj
@@ -150,18 +150,18 @@ xref
 0000000354 00000 n 
 0000000456 00000 n 
 0000000561 00000 n 
-0000000710 00000 n 
-0000000783 00000 n 
-0000000846 00000 n 
-0000006875 00000 n 
-0000006960 00000 n 
-0000007025 00000 n 
-0000013080 00000 n 
-0000013183 00000 n 
-0000013248 00000 n 
-0000015311 00000 n 
+0000000702 00000 n 
+0000000775 00000 n 
+0000000838 00000 n 
+0000006861 00000 n 
+0000006946 00000 n 
+0000007011 00000 n 
+0000013062 00000 n 
+0000013165 00000 n 
+0000013230 00000 n 
+0000015287 00000 n 
 trailer
 << /Size 17 /Root 1 0 R /Info 6 0 R >>
 startxref
-15405
+15381
 %%EOF

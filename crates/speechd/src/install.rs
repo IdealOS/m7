@@ -194,7 +194,7 @@ impl Default for Web {
             .timeout_recv_response(Some(Duration::from_secs(60)))
             // The biggest archive at a slow 1 MB/s takes six minutes.
             .timeout_recv_body(Some(Duration::from_secs(60 * 60)))
-            .user_agent("idealos-speechd")
+            .user_agent("moxon-speechd")
             .build()
             .into();
         Web { agent }

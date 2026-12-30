@@ -498,7 +498,7 @@ fn document() -> Value {
     let mut doc = json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "$id": "idealos:protocol",
-        "title": "idealos wire protocol",
+        "title": "Moxon wire protocol",
         "description": "Bus frames are a 4-byte big-endian length followed by one UTF-8 JSON `Message`.",
         "$comment": "Generated from crates/protocol by crates/protocol-schema; do not edit. Run `make protocol`.",
         "x-constants": constants,

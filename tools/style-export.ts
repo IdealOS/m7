@@ -1,5 +1,5 @@
 // Export the system style sheet as a standalone HTML page that shows the widgets
-// the way the Widget Gallery does, to experiment with a style outside idealos.
+// the way the Widget Gallery does, to experiment with a style outside Moxon.
 //
 //   node tools/style-export.ts [EDITS.css] [-o OUT.html]
 //   make style-export [EDITS=my.css] [OUT=style.html]
@@ -7,7 +7,7 @@
 // The page holds the built-in sheet (crates/compositor/src/system.css) followed by
 // EDITS if given (`osctl style get system` prints the device's). Both are in
 // editable boxes on the page: the preview restyles as you type, translating the
-// idealos dialect to browser CSS (kind selectors become classes, `:pressed` is
+// Moxon dialect to browser CSS (kind selectors become classes, `:pressed` is
 // `:active`, `@dark` or
 // `@media (prefers-color-scheme: dark)` is the Dark switch, and `@light` or its
 // `@media` applies with it off). Copy your edits back with
@@ -33,7 +33,7 @@ const page = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>idealos style</title>
+<title>Moxon style</title>
 <style>
 /* Structure only: sizes and shapes as the compositor draws them. Colours and
    fonts all come from the sheet below. */
@@ -130,7 +130,7 @@ h3 { margin: 6px 0 0; font-size: 13px; color: var(--muted); font-weight: 600; }
   </div>
 </div>
 <script>
-// Translate the idealos style dialect to browser CSS. Kinds become .w-<kind>
+// Translate the Moxon style dialect to browser CSS. Kinds become .w-<kind>
 // classes, states become pseudo-classes or is-<state> classes (for widgets drawn
 // as plain elements), and a few properties become variables the structure reads.
 const STATE = { hover: ":is(:hover,.is-hover)", pressed: ":is(:active,.is-pressed)", active: ":is(:active,.is-pressed)", focus: ":is(:focus,.is-focus)", disabled: ":is(:disabled,.is-disabled)", checked: ".is-checked" };

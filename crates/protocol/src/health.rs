@@ -18,7 +18,7 @@ pub const METHOD: &str = "health";
 pub struct Health {
     /// The program serving, such as `maild`.
     pub program: String,
-    /// The build it is from: idealos's version and the commit ([`crate::build`]).
+    /// The build it is from: Moxon's version and the commit ([`crate::build`]).
     pub version: String,
     pub commit: String,
     pub pid: u32,

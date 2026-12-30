@@ -412,7 +412,7 @@ async fn a_document_prints_and_says_how_it_goes() {
     assert_eq!(of(DelimiterTag::JobAttributes, "copies").unwrap(), "2");
     assert_eq!(of(DelimiterTag::JobAttributes, "sides").unwrap(), "two-sided-long-edge");
     assert_eq!(of(DelimiterTag::OperationAttributes, "job-name").unwrap(), "Sample");
-    assert_eq!(of(DelimiterTag::OperationAttributes, "requesting-user-name").unwrap(), "idealos");
+    assert_eq!(of(DelimiterTag::OperationAttributes, "requesting-user-name").unwrap(), "moxon");
 }
 
 #[tokio::test]

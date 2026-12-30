@@ -20,7 +20,7 @@ BR2_TOOLCHAIN_EXTERNAL_CXX=y
 BR2_GLOBAL_PATCH_DIR="$(BR2_EXTERNAL_IDEALOS_PATH)/board/common/patches"
 
 BR2_TARGET_GENERIC_HOSTNAME="idealos"
-BR2_TARGET_GENERIC_ISSUE="idealos (Phase 0, QEMU)"
+BR2_TARGET_GENERIC_ISSUE="Moxon (Phase 0, QEMU)"
 # The time zones, in /usr/share/zoneinfo, for the time.zone setting: the
 # compositor's clock and the TZ session gives apps both look them up there.
 BR2_TARGET_TZ_INFO=y

@@ -1,5 +1,5 @@
 //! `osctl boot again`: on a PC started through EFI, have its firmware start the same
-//! thing at the next start, once. Otherwise a PC with idealos on a USB drive restarts into
+//! thing at the next start, once. Otherwise a PC with Moxon on a USB drive restarts into
 //! whatever is first in its boot order, such as the Windows inside.
 //!
 //! The firmware says which of its boot entries it started from in `BootCurrent`, and

@@ -10,7 +10,7 @@ use crate::raster::Rng;
 /// Write the PDFs into `dir` (`Documents`).
 pub fn write(dir: &Path) -> std::io::Result<usize> {
     std::fs::create_dir_all(dir)?;
-    std::fs::write(dir.join("Ideal OS Quick Start.pdf"), quick_start())?;
+    std::fs::write(dir.join("Moxon Quick Start.pdf"), quick_start())?;
     std::fs::write(dir.join("Ridge Loop Trail Guide.pdf"), trail_guide())?;
     std::fs::write(dir.join("Invoice 2026-0142.pdf"), invoice())?;
     Ok(3)
@@ -289,7 +289,7 @@ impl Doc {
             ));
         }
         objects.push(format!(
-            "<< /Title {} /Author {} /Creator (idealos demo-content) /CreationDate (D:20261201090000Z) >>",
+            "<< /Title {} /Author {} /Creator (Moxon demo-content) /CreationDate (D:20261201090000Z) >>",
             string(&self.title),
             string(&self.author)
         ));
@@ -382,7 +382,7 @@ fn footer(p: &mut Page, left: &str, page: usize) {
 }
 
 pub fn quick_start() -> Vec<u8> {
-    let mut doc = Doc::new("Ideal OS Quick Start", "Ideal OS demo library");
+    let mut doc = Doc::new("Moxon Quick Start", "Moxon demo library");
     let w = LETTER.0 - 2.0 * MARGIN;
     {
         let p = doc.page("Welcome");
@@ -390,7 +390,7 @@ pub fn quick_start() -> Vec<u8> {
         for (i, c) in [0xff7a59u32, 0x5ad1e6, 0x3a6df0].iter().enumerate() {
             p.circle(430.0 + i as f32 * 46.0, 120.0 + i as f32 * 30.0, 70.0 - i as f32 * 14.0, hex(*c));
         }
-        p.text(MARGIN, 200.0, 40.0, Font::Bold, (1.0, 1.0, 1.0), "Ideal OS");
+        p.text(MARGIN, 200.0, 40.0, Font::Bold, (1.0, 1.0, 1.0), "Moxon");
         p.text(MARGIN, 236.0, 18.0, Font::Regular, hex(0xc8cde8), "Quick Start Guide");
         let mut y = 350.0;
         y = heading(p, y, "Welcome");
@@ -431,7 +431,7 @@ pub fn quick_start() -> Vec<u8> {
                 ("Mail:", "a pretend inbox of conversations, newsletters and receipts."),
             ],
         );
-        footer(p, "Ideal OS Quick Start", 1);
+        footer(p, "Moxon Quick Start", 1);
     }
     {
         let p = doc.page("Apps to try");
@@ -465,14 +465,14 @@ pub fn quick_start() -> Vec<u8> {
             "Nothing in demo mode reaches the internet on your behalf: the mailbox is pretend, and sending a \
              message only adds it to the pretend Sent folder. To start over, start the demo again with a fresh \
              data folder.");
-        footer(p, "Ideal OS Quick Start", 2);
+        footer(p, "Moxon Quick Start", 2);
     }
     {
         let p = doc.page("About this demo");
         let mut y = 72.0;
         y = heading(p, y, "About this demo");
         y = p.paragraph(MARGIN, y, w, 12.0, Font::Regular, hex(INK),
-            "Every file in the demo library was made by Ideal OS’s demo-content program: the songs are \
+            "Every file in the demo library was made by Moxon’s demo-content program: the songs are \
              synthesized, the photos are painted from noise, and the documents were written for it. None of it \
              is anyone’s real data.");
         y += 10.0;
@@ -499,7 +499,7 @@ pub fn quick_start() -> Vec<u8> {
             p.text(MARGIN + 130.0, row_y + 17.0, 11.0, font, hex(INK), b);
             p.text(MARGIN + w - 50.0, row_y + 17.0, 11.0, font, hex(INK), c);
         }
-        footer(p, "Ideal OS Quick Start", 3);
+        footer(p, "Moxon Quick Start", 3);
     }
     doc.bytes()
 }
@@ -579,7 +579,7 @@ pub fn trail_guide() -> Vec<u8> {
         p.text(mx + mw - 34.0, my + 20.0, 11.0, Font::Bold, hex(INK), "N");
         p.paragraph(MARGIN, my + mh + 20.0, w, 10.0, Font::Italic, hex(MUTED),
             "Contour interval 100 ft. The trail runs clockwise from the trailhead parking area; the dashed red line marks the route.");
-        footer(p, "Ridge Loop Trail Guide · a fictional trail, drawn for the Ideal OS demo", 1);
+        footer(p, "Ridge Loop Trail Guide · a fictional trail, drawn for the Moxon demo", 1);
     }
     {
         let p = doc.page("Trail notes");
@@ -622,7 +622,7 @@ pub fn trail_guide() -> Vec<u8> {
             hex(INK),
             "Stay on the trail, carry out everything you carry in, and give wildlife plenty of room.",
         );
-        footer(p, "Ridge Loop Trail Guide · a fictional trail, drawn for the Ideal OS demo", 2);
+        footer(p, "Ridge Loop Trail Guide · a fictional trail, drawn for the Moxon demo", 2);
     }
     doc.bytes()
 }
@@ -707,7 +707,7 @@ pub fn invoice() -> Vec<u8> {
     y += 40.0;
     y = heading(p, y, "Thank you");
     p.paragraph(MARGIN, y, w, 11.0, Font::Regular, hex(INK),
-        "Payment is due within 30 days. Cobalt & Pine Design Co. and Sample Customer are made up for the Ideal OS demo; this invoice asks nobody for money.");
+        "Payment is due within 30 days. Cobalt & Pine Design Co. and Sample Customer are made up for the Moxon demo; this invoice asks nobody for money.");
     footer(p, "Cobalt & Pine Design Co. · Invoice 2026-0142", 1);
     doc.bytes()
 }
