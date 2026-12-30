@@ -957,11 +957,11 @@ export function editor(o: EditorOptions): Editor {
     checkbox({ label: "Facing pages, as in a book", checked: () => page().facing === true, onChange: (facing) => setDocument({ facing }) }),
     checkbox({ label: "No flowing text, only what you place", checked: bare, onChange: setBare }),
     label({ text: "The text is kept. It shows again when you turn this off.", class: "hint", hidden: () => !bare() || wordsIn(paras()) === 0 }),
+    hstack({ hidden: () => part() < 0 }, button({ label: "Join to the Section Before", onClick: joinSection })),
     hstack(
       { gap: 8, align: "center" },
       button({ label: "Use for New Documents", hidden: isStart, onClick: () => o.starts.save(untrack(pageHere)) }),
       label({ text: () => (isStart() ? "New documents start like this." : ""), class: "hint", grow: 1 }),
-      button({ label: "Join to Section Before", hidden: () => part() < 0, onClick: joinSection }),
       button({ label: "Done", class: "primary", onClick: closeSetup }),
     ),
   );
