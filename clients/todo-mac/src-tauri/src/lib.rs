@@ -101,6 +101,17 @@ fn join(
     Ok(status)
 }
 
+/// Leave the vault, and delete what's here of it. The window then starts afresh.
+#[tauri::command]
+async fn leave(webview: tauri::Webview, core: State<'_, Arc<Core>>, anyway: bool) -> Result<Status, String> {
+    let status = aside(core, move |c| c.leave(anyway)).await?;
+    // The library's pictures, which the web view may keep.
+    if let Err(e) = webview.clear_all_browsing_data() {
+        log::warn!("clearing the web view's data: {e}");
+    }
+    Ok(status)
+}
+
 #[tauri::command]
 fn docs(core: State<Arc<Core>>) -> Result<Vec<Doc>, String> {
     core.docs()
@@ -590,6 +601,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             status,
             join,
+            leave,
             types,
             docs,
             notes,

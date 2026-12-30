@@ -5,7 +5,7 @@ its to-dos and notes, what's in its database, a way to hand it files, and the
 Mac's mouse and keyboard. It lands as five pull requests, in this order.
 
 The Mac comes first. The iPhone build of the same app (PR 1210) has to-dos,
-notes, the library and sending files (#1310).
+notes, the library and sending files, and can leave the vault (#1310).
 
 Reading the Mac's iMessages on the device has a plan of its own:
 [imessage-relay-plan.md](imessage-relay-plan.md).

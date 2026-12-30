@@ -252,6 +252,15 @@ impl FileCache {
         Ok(())
     }
 
+    /// Delete every file, as when leaving the vault.
+    pub fn clear(&self) -> Result<(), String> {
+        for (hash, ..) in self.blobs.files().map_err(|e| e.to_string())? {
+            self.blobs.remove(&hash).map_err(|e| e.to_string())?;
+            self.forget_opened(&hash);
+        }
+        Ok(())
+    }
+
     /// Delete the named copy of blob `hash`, unless another app has saved over it.
     fn forget_opened(&self, hash: &str) {
         let dir = self.opened.join(hash);

@@ -198,6 +198,7 @@ impl Server {
         let (kind, name) = match path.strip_prefix("/v1/") {
             Some("vault") if method == Method::GET => return self.vault(&caller),
             Some("rotate") if method == Method::POST => return self.rotate(&caller, request).await,
+            Some("leave") if method == Method::POST => return self.leave(&caller).await,
             Some("sync/changes") if method == Method::GET => return self.sync_changes(&caller, &query),
             Some(rest) if rest.starts_with("sync/") => {
                 return match (rest.strip_prefix("sync/logs/"), &method) {
@@ -356,6 +357,33 @@ impl Server {
                 );
                 error(StatusCode::CONFLICT, &why)
             }
+            Err(UpdateError::Io(e)) => internal(&e),
+        }
+    }
+
+    /// Revoke the caller's own credential, as a device leaving the vault asks. What it
+    /// stored stays: the vault's other devices use it.
+    async fn leave(&self, caller: &Caller) -> Response<Body> {
+        let (key, file) = (caller.key.clone(), self.registry.file().clone());
+        let result = tokio::task::spawn_blocking(move || {
+            file.update(crate::now(), |r: &mut Registry| {
+                let Some(credential) = r.credentials.get_mut(&key).filter(|c| c.revoked.is_none()) else {
+                    return Err("this key was revoked meanwhile".to_string());
+                };
+                credential.revoked = Some(crate::now());
+                Ok(())
+            })
+        })
+        .await
+        .unwrap_or_else(|e| Err(UpdateError::Io(io::Error::other(e))));
+        match result {
+            Ok(()) => {
+                log::info!("{} left vault {}", caller.credential.name, caller.credential.vault);
+                self.audit
+                    .record(json!({"action": "leave", "key": caller.key, "vault": caller.credential.vault}));
+                json_response(StatusCode::OK, json!({"left": true}))
+            }
+            Err(UpdateError::Refused(why)) => error(StatusCode::UNAUTHORIZED, &why),
             Err(UpdateError::Io(e)) => internal(&e),
         }
     }
