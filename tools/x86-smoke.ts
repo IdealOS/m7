@@ -359,8 +359,8 @@ async function sleepsUntilAlarm(size: { w: number; h: number }): Promise<void> {
   // Awake again after the last sleep, it doesn't sleep at once.
   await sleep(20_000);
   const had = plain(await sessionLog()).length;
-  // 100 s from now: the machine is to wake 60 s before it.
-  const at = Number(await guest("date +%s")) * 1000 + 100_000;
+  // The machine is to wake 60 s before it. One within 3 minutes it would wait for awake.
+  const at = Number(await guest("date +%s")) * 1000 + 225_000;
   const app = "org.idealos.clock";
   await guest(`osctl bus call sched set '${JSON.stringify({ as: app, key: "smoke", at, note: null })}'`);
   // Up from the menu's last item, past Restart.
@@ -377,8 +377,9 @@ async function sleepsUntilAlarm(size: { w: number; h: number }): Promise<void> {
   const asleep = async () => String(await suspended(monitor));
   const fell = await until(asleep, (s) => s === "true", 45_000);
   check("the Apps menu's Sleep is the machine's", fell === "true", fell === "true" ? "asleep" : "still awake");
-  // 40 s of sleep, and some to spare. It says nothing while it sleeps.
-  const woke = await until(asleep, (s) => s === "false", 90_000);
+  if (fell !== "true") return;
+  // About 150 s of sleep, and some to spare. It says nothing while it sleeps.
+  const woke = await until(asleep, (s) => s === "false", 210_000);
   check("it wakes by itself ahead of the alarm", woke === "false", woke === "false" ? "awake" : "still asleep");
   if (woke !== "false") return qmp(monitor, [{ execute: "system_wakeup" }]);
   const since = async () => plain(await sessionLog()).slice(had);
