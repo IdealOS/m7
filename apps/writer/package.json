@@ -1,0 +1,27 @@
+{
+  "name": "@idealos/app-writer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "idealos": {
+    "id": "org.idealos.writer",
+    "name": "Writer",
+    "autostart": false,
+    "permissions": [
+      { "type": "Writing", "access": ["read", "write", "create"] },
+      { "type": "Document", "access": ["read", "create"] },
+      { "type": "Image", "access": ["read"] },
+      { "type": "Palette", "access": ["read"] },
+      { "capability": "service:session" },
+      { "capability": "service:print" }
+    ],
+    "opens": ["Writing"]
+  },
+  "scripts": {
+    "build": "node ../../tools/build-app.ts .",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "typescript": "~5.9.0"
+  }
+}

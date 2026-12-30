@@ -1416,6 +1416,20 @@ whole number, 1 to 32, default 8), each pixel a hard-edged square; its middle sh
 what's right under its middle. The app can't read what it shows. The pointer and
 falling snow don't show in it. Open its window `on_top` (the SDK's `onTop`).
 
+A `text_area` with a `rich` prop holds a document in place of plain text: styled
+paragraphs, list markers and pictures, on pages with a `pages` prop. `rich` is a change,
+`{rev, at, remove, insert, select?}`: paragraphs `at` to `at + remove` go and `insert`
+come, in the document as it was after edit `rev`. Later edits are made again over it,
+moved along by what it did to the text. The compositor makes the user's edits itself and
+sends `edit`, `{at, remove, insert, rev, seen, look}` in characters, where `seen` counts
+the changes it had made by then. Both sides must make an edit the same way:
+`crates/compositor/src/splices.json` and `crossings.json` hold cases that the
+compositor's tests and Writer's both run. The other events are `select`, `paragraph`
+(`{key, at}`: a list's or an indent's key, for the app to act on), `pages`
+(`{page, pages}`) and `lost` (the change's `rev` is too old: send the whole document).
+Other props are `typing` (the look of what's typed next), `zoom`, `highlight` and
+`readOnly`. The SDK's `richText` wraps it.
+
 A `graph` draws a history: one bar per number in `values` (0 to 1, oldest first,
 at most 600), right-aligned in `count` slots, in `color` (the accent by default)
 over its style's background; with `count` fixed it scrolls left as values are
@@ -2144,7 +2158,7 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
   the window also has `setStyle(css)`), `onClose`, `actions` (what the app does, by name), and `menu` and `onMenu` (the app menu's items);
   builders `vstack`, `hstack`, `toolbar`,
   `grid`, `scroll`, `split`, `dialog`, `label`, `button`, `checkbox`, `toggle`,
-  `slider`, `select`, `menu`, `textField`, `textArea`, `image`, `path` (with
+  `slider`, `select`, `menu`, `textField`, `textArea`, `richText`, `image`, `path` (with
   `onError`), `rect`, `group`,
   `virtualList`, `terminal`, `graph`, `html` (with `onLink`), `each(list, key,
   render)` for lists, and

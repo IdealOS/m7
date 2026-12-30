@@ -62,7 +62,10 @@ impl Desktop {
         }
         match self.kind(id) {
             Some(NodeKind::Vlist) => self.vlist_range(id),
-            Some(NodeKind::TextArea) => self.show_gutter(id),
+            Some(NodeKind::TextArea) => {
+                self.show_gutter(id);
+                self.show_document(id);
+            }
             Some(NodeKind::Scroll) => self.scroll_near_top(id),
             _ => {}
         }

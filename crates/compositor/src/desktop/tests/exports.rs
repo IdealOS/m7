@@ -144,7 +144,7 @@ fn a_slide_looks_the_same_on_screen_and_in_both_files() {
     assert!(d.finish_decoding(std::time::Duration::from_secs(20)));
     let sheet = d.scene.sheet(node, &Default::default()).unwrap();
     let mut layers = sheet.layers;
-    layers.insert(0, sheet.back.over(sheet.page.unwrap()));
+    layers.insert(0, sheet.back.expect("a canvas has one").over(sheet.page.unwrap()));
     for i in layers.iter_mut().flat_map(|l| &mut l.images).filter(|i| i.blob == blob) {
         i.pixels = Some(crate::image::decode(&picture()).unwrap());
     }

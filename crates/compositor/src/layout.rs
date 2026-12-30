@@ -96,6 +96,9 @@ pub struct Layout {
     /// Text areas' syntaxes (`syntax`), as of the last layout pass, so their
     /// paragraphs are styled, and sized, as the renderer draws them.
     syntaxes: HashMap<NodeId, crate::syntax::Syntax>,
+    /// Text areas' documents (`rich`), laid out: where their text sits is asked of
+    /// these, not of `paragraphs`.
+    flows: HashMap<NodeId, crate::flow::Flow>,
     /// Layout passes since [`Layout::take_work`] last took them, styles left out.
     work: crate::stats::Work,
     /// Of `work`: laying out html nodes' trees, since [`Layout::take_html_work`]
@@ -361,6 +364,7 @@ impl Layout {
             shaped: HashMap::default(),
             paragraphs: HashMap::default(),
             syntaxes: HashMap::default(),
+            flows: HashMap::default(),
             work: crate::stats::Work::default(),
             html_work: crate::stats::Work::default(),
             html_time: std::time::Duration::ZERO,
@@ -1479,8 +1483,35 @@ impl Layout {
     /// that `gone` says no longer exist.
     pub fn forget(&mut self, gone: impl Fn(NodeId) -> bool) {
         self.paragraphs.retain(|n, _| !gone(*n));
+        self.flows.retain(|n, _| !gone(*n));
         self.shaped.retain(|n, _| !gone(*n));
         self.html.retain(|n, _| !gone(*n));
+    }
+
+    /// Text area `node`'s document, if it has one.
+    pub fn flow(&self, node: NodeId) -> Option<&crate::flow::Flow> {
+        self.flows.get(&node)
+    }
+
+    pub fn flow_mut(&mut self, node: NodeId) -> Option<&mut crate::flow::Flow> {
+        self.flows.get_mut(&node)
+    }
+
+    /// The same, a new one if it had none.
+    pub fn flow_or_new(&mut self, node: NodeId) -> &mut crate::flow::Flow {
+        self.flows.entry(node).or_default()
+    }
+
+    /// `node`'s document, laid out in `font` at `width`, and the fonts to ask it with.
+    pub fn laid_flow(
+        &mut self,
+        node: NodeId,
+        font: &Font,
+        width: Option<f32>,
+    ) -> Option<(&mut FontSystem, &mut crate::flow::Flow)> {
+        let flow = self.flows.get_mut(&node)?;
+        flow.lay_out(&mut self.fonts, font, width.unwrap_or(600.0));
+        Some((&mut self.fonts, flow))
     }
 
     /// The caret for character `index` of `text` in text widget `node`: (x, y,
@@ -1494,6 +1525,9 @@ impl Layout {
         width: Option<f32>,
         index: usize,
     ) -> (f32, f32, f32) {
+        if let Some((fonts, flow)) = self.laid_flow(node, font, width) {
+            return flow.caret(fonts, index);
+        }
         let (line, offset) = line_and_byte(text, index);
         let (fonts, p) = self.paragraphs(node, text, font, width);
         let (top, rows) = p.rows(fonts, line, line);
@@ -1528,6 +1562,9 @@ impl Layout {
         x: f32,
         y: f32,
     ) -> usize {
+        if let Some((fonts, flow)) = self.laid_flow(node, font, width) {
+            return flow.index_at(fonts, x, y);
+        }
         let (fonts, p) = self.paragraphs(node, text, font, width);
         hit_index(fonts, p, text, x, y)
     }
@@ -1546,6 +1583,9 @@ impl Layout {
     ) -> Vec<Rect> {
         if a >= b {
             return Vec::new();
+        }
+        if let Some((fonts, flow)) = self.laid_flow(node, font, width) {
+            return flow.selection(fonts, a, b);
         }
         let (fonts, p) = self.paragraphs(node, text, font, width);
         rects_between(fonts, p, text, a, b)
@@ -1594,6 +1634,9 @@ impl Layout {
         width: Option<f32>,
         through: f32,
     ) -> f32 {
+        if let Some((_, flow)) = self.laid_flow(node, font, width) {
+            return flow.height();
+        }
         let (fonts, p) = self.paragraphs(node, text, font, width);
         p.height_through(fonts, through).ceil().max((font.size * 1.3).ceil())
     }
@@ -1622,6 +1665,7 @@ impl Drawn {
             crate::scene::Align::FlushLeft => Some(Align::Left),
             crate::scene::Align::Center => Some(Align::Center),
             crate::scene::Align::Right => Some(Align::Right),
+            crate::scene::Align::Justified => Some(Align::Justified),
         };
         match &self.runs {
             Some(runs) => Paragraphs::rich(fonts, &self.text, &self.font, self.width, align, runs.clone()),

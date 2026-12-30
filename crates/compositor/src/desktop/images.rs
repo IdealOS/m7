@@ -122,6 +122,10 @@ impl Desktop {
         }
         let r = self.scene.layout_rect(id).filter(|r| r.w >= 1.0 && r.h >= 1.0)?;
         let s = self.pixel_scale;
+        if kind == NodeKind::TextArea {
+            // A document's pictures are no wider than it is.
+            return Some(((r.w * s).ceil() as u32, (r.w * s).ceil() as u32));
+        }
         if kind == NodeKind::Shader {
             // Stretched over the node.
             return Some(((r.w * s).ceil() as u32, (r.h * s).ceil() as u32));
@@ -379,6 +383,15 @@ impl Desktop {
             .collect();
         for id in pages {
             self.size_html_images(id);
+        }
+        let documents: Vec<NodeId> = (self.scene.ids())
+            .filter(|&id| {
+                self.kind(id) == Some(NodeKind::TextArea)
+                    && self.blobs_of(id).any(|b| by_hash.contains_key(b))
+            })
+            .collect();
+        for id in documents {
+            self.show_document(id);
         }
         // Shader nodes take their pictures as they're drawn.
         if self.scene.ids().any(|id| self.kind(id) == Some(NodeKind::Shader)) {

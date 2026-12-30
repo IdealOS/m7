@@ -184,6 +184,12 @@ importers:
         specifier: ~5.9.0
         version: 5.9.3
 
+  apps/writer:
+    devDependencies:
+      typescript:
+        specifier: ~5.9.0
+        version: 5.9.3
+
   fixtures/apps/notes:
     devDependencies:
       typescript:

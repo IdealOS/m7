@@ -32,13 +32,13 @@ const MOST: f32 = 14_400.0;
 /// The most pages in one file.
 pub const MAX_PAGES: usize = 500;
 
-/// A canvas as it's to be exported: its layers, the part of them that's the page
-/// (if not all that's drawn), and what it's drawn on.
+/// A canvas, or a page of a document, as it's to be exported: its layers, the part of
+/// them that's the page (if not all that's drawn), and a canvas's own background.
 #[derive(Debug, Clone)]
 pub struct Sheet {
     pub layers: Vec<Layer>,
     pub page: Option<Rect>,
-    pub back: Back,
+    pub back: Option<Back>,
 }
 
 pub use protocol::scene::ExportFormat as Format;
@@ -109,7 +109,7 @@ impl Scene {
         let mut layers = self.canvas_layers(id, sizes);
         layers.retain(|l| l.items() > 0);
         let page = crate::canvas::page(&node.props).map(|(w, h)| Rect { x: 0.0, y: 0.0, w, h });
-        Ok(Sheet { layers, page, back: Back { node: id, style: self.style(id), of: node.clone() } })
+        Ok(Sheet { layers, page, back: Some(Back { node: id, style: self.style(id), of: node.clone() }) })
     }
 }
 
@@ -160,7 +160,7 @@ pub fn write(
         if ![r.w, r.h].iter().all(|v| v.is_finite() && *v > 0.0 && *v <= MOST) {
             return Err(format!("the canvas is {:.0} by {:.0}, and a page is at most {MOST}", r.w, r.h));
         }
-        let mut all = maker.layers(&[s.back.over(r)], 1.0);
+        let mut all = s.back.as_ref().map_or_else(Vec::new, |b| maker.layers(&[b.over(r)], 1.0));
         all.append(&mut items);
         let to = Affine::translate((-f64::from(r.x), -f64::from(r.y)));
         let clip = Some((kurbo_rect(r).to_path(0.1), false));
@@ -541,6 +541,7 @@ impl Maker<'_> {
             A::Left => None,
             A::Center => Some(Align::Center),
             A::Right => Some(Align::Right),
+            A::Justified => Some(Align::Justified),
             A::FlushLeft => Some(Align::Left),
         };
         // As the renderer shapes it (`Renderer::shape`).

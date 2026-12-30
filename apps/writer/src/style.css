@@ -1,0 +1,19 @@
+/* Writer's look: white pages on a desk, flat tools with the ones in use in the accent. */
+.bar { background: var(--surface); }
+.tools { border-bottom: 1px solid var(--border); }
+.status { border-top: 1px solid var(--border); }
+.tool, .flat { background: transparent; border-color: transparent; }
+.tool:hover, .flat:hover { background: var(--control-hover); }
+.tool:pressed, .flat:pressed { background: var(--control-pressed); }
+.on, .on:hover, .on:pressed { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.hint { font-size: 12px; color: var(--muted); }
+.title { font-weight: bold; background: transparent; border-color: transparent; }
+.title:focus { border-color: var(--focus); }
+.side { background: var(--surface); }
+/* The paper's colours are the document's, whatever the desktop's theme. */
+.desk { background: #d9dce1; border-width: 0; border-radius: 0; padding: 0; color: #1f2328; caret-color: #1f2328; }
+@dark { .desk { background: #2a2d33; } }
+.err { color: var(--danger); }
+.danger { background: var(--danger); border-color: var(--danger); color: #ffffff; }
+.danger:hover { background: #c92a2a; border-color: #c92a2a; }
+.danger:pressed { background: #a51d1d; border-color: #a51d1d; }

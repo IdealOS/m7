@@ -50,6 +50,9 @@ impl Desktop {
             *e = before;
         }
         let text = e.text().to_owned();
+        if self.layout.flow(node).is_some() {
+            return self.edited_document(node, splice, text);
+        }
         if let Some(s) = splice {
             let kind = Kind::of(&s);
             self.set(node, json!({"_value": text.clone()}));
@@ -202,9 +205,12 @@ impl Desktop {
     /// Focus moves only within the frontmost window, so an app behind can't take
     /// the keyboard.
     pub(super) fn do_asked(&mut self, node: NodeId, asked: Asked) {
-        if let Asked::Find { text, at } = asked {
-            return self.find_in_page(node, text, at);
-        }
+        let asked = match asked {
+            Asked::Find { text, at } => return self.find_in_page(node, text, at),
+            Asked::Rich(v) => return self.change_document(node, &v),
+            Asked::Typing(v) => return self.type_as(node, &v),
+            other => other,
+        };
         let keyed_list = asked == Asked::Focus && (self.scroll_keys(node) || self.selectable(node).is_some());
         let canvas = asked == Asked::Focus && self.kind(node) == Some(NodeKind::Canvas);
         if !matches!(self.kind(node), Some(NodeKind::TextField | NodeKind::TextArea))
@@ -219,7 +225,7 @@ impl Desktop {
                 None
             }),
             Asked::Undoable(sets) => self.histories.entry(node).or_default().add(sets),
-            Asked::Find { .. } => {}
+            Asked::Find { .. } | Asked::Rich(_) | Asked::Typing(_) => {}
             Asked::Focus => {
                 let mut at = Some(node);
                 while let Some(n) = at {
@@ -249,8 +255,10 @@ impl Desktop {
         let width = multiline.then_some(inner_w);
         let shown = self.shown_text(node, e.text());
         let (cx, cy, ch) = self.layout.caret_at(node, &shown, &font, width, e.caret());
+        // (A document's is drawn with it, as far as it shows.)
         let sel: Vec<Value> = e
             .selection()
+            .filter(|_| self.layout.flow(node).is_none())
             .map(|(a, b)| self.layout.selection_rects(node, &shown, &font, width, a, b))
             .unwrap_or_default()
             .into_iter()
@@ -260,6 +268,13 @@ impl Desktop {
         if multiline {
             let inner_h = (rect.h - 8.0).max(1.0);
             let scrolled = num(&self.scene.node(node).expect("exists").props, "_scroll", 0.0);
+            // A document's caret has a little of what's round it shown too, and one
+            // that isn't laid out yet has no top to be scrolled past.
+            let (cy, ch, inner_h) = match self.layout.flow(node) {
+                Some(_) if rect.h < 3.0 * ch => (0.0, 0.0, 1.0),
+                Some(flow) => flow.round_caret(cy, ch, inner_h),
+                None => (cy, ch, inner_h),
+            };
             let to = if cy < scrolled {
                 cy
             } else if cy + ch > scrolled + inner_h {
@@ -284,6 +299,7 @@ impl Desktop {
         }
         self.set(node, changes);
         if multiline {
+            self.show_document(node);
             self.show_gutter(node);
             self.show_brackets(node);
         }
@@ -557,6 +573,9 @@ impl Desktop {
     }
 
     pub(super) fn text_key(&mut self, node: NodeId, key: Key, typing: Typing) {
+        if self.document_key(node, key, typing) {
+            return;
+        }
         let multiline = self.kind(node) == Some(NodeKind::TextArea);
         let Typing { extend, word, line, .. } = typing;
         // Emacs keys, as macOS text fields take them.

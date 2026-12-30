@@ -164,6 +164,7 @@ mistakes (a window that doesn't grow, text cut off, a node sticking out), and
 | `menu({ label, icon, options })` | a button that opens a menu of actions | `onChoose(option)` |
 | `textField({ value, placeholder })` | one line of text; `secret` for passwords, `search` for one Escape clears, `scrub` for a number to drag | `onChange`, `onSubmit`, `onSelect`, `onScrub` |
 | `textArea({ value, syntax })` | many lines; `syntax` styles Markdown or code as it's typed | `onChange`, `onSelect` |
+| `richText({ paragraphs, control, pages })` | a document of styled paragraphs, lists and pictures on pages ([below](#documents)) | `onEdit`, `onParagraph`, `onPages` and more |
 | `icon({ name, size })` | a [Lucide](https://lucide.dev/icons) icon, by name | |
 | `image({ blob, fit })` | a PNG or JPEG from a blob | `onClick`, `onState` |
 | `rect({ color, radius, gradient })` | a filled box, for colour and decoration | `onClick` |
@@ -198,6 +199,46 @@ A palette is a `Palette` document: `{"name": "Brand", "colors": [{"color": "#f60
 "Orange"}], "columns": 8}`. People add them in Settings, under Colours, from a list of CSS
 colours, a GIMP palette or JSON (`parsePalette` reads all three), and
 `osctl db create Palette JSON` does it from a terminal.
+
+
+### Documents
+
+`richText` is what a word processor edits: paragraphs with their own alignment, indent,
+spacing and list markers, text in any mix of fonts, sizes and colours, and pictures,
+laid out on paper of the size `pages` gives. The Writer app is built on it.
+
+Typing never waits for the app. The text area makes each edit at once and tells the app
+with `onEdit`; the app makes the same edit to its own copy, and saves that. To change how
+something looks, or to paste or undo, the app sends paragraphs back:
+
+```ts
+const control = richControl();
+richText({
+  control,
+  paragraphs: [{ runs: [{ text: "Hello, " }, { text: "world", weight: "bold" }] }],
+  pages: { w: 816, h: 1056, margins: [96, 96, 96, 96], numbers: true }, // US Letter
+  onEdit: (e) => {
+    rev = e.rev;
+    // Take `e.remove` characters out at `e.at`, and put `e.insert` in, looking like `e.look`.
+  },
+});
+// Paragraph 0 centred, as the app last heard of it:
+control.change({ rev, at: 0, remove: 1, insert: [{ align: "center", runs }] });
+```
+
+- **`rev`** is the last edit the app had heard of. Anything typed since is made again over
+  the change, so nothing is lost. The other way round, `onEdit`'s `seen` says how many of
+  the app's changes an edit was made after: move one made before a change along by what
+  that change did to the text (`crossed` in `apps/writer/src/model.ts` does it).
+- **`onParagraph`** reports Tab, Shift-Tab, and Return or Backspace where they'd mean
+  something else in a list or at a paragraph's start. Nothing happens until the app acts.
+- **Undo and the clipboard** are the app's: offer the `undo` and `redo` actions, and hear
+  `onCopy`, `onCut` and `onPaste`.
+- **A PDF**: the window's `exportCanvas` takes a `richText`, and writes a page for each.
+- Paper is white and its text dark in both themes. The document's colours are its own.
+
+It has no tables, columns, footnotes or links yet, and pictures sit in a paragraph of their
+own. Every paragraph is measured when a document opens, so a very long one opens slowly.
 
 ### Text you edit from code
 

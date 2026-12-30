@@ -151,6 +151,10 @@ pub enum Asked {
     Undoable(Vec<i64>),
     /// Find `text` in an html page (none if empty), match `at` the current one.
     Find { text: String, at: usize },
+    /// Change a text area's document (see [`crate::flow`]).
+    Rich(Value),
+    /// What's typed next in it looks like this, or with null, as the text there.
+    Typing(Value),
 }
 
 /// A window event for the app whose request opened the window.
@@ -1123,6 +1127,16 @@ impl Apps {
                     if let Some(Err(e)) = effects.map(crate::groups::check) {
                         result = Err(e);
                         break;
+                    }
+                    // A text area's document is the desktop's to keep, and changed a
+                    // part at a time.
+                    if let SceneOp::Create { id, props, .. } | SceneOp::Set { id, props } = &mut op {
+                        if let Some(v) = props.remove("rich").filter(|v| !v.is_null()) {
+                            asked.push((*id, Asked::Rich(v)));
+                        }
+                        if let Some(v) = props.remove("typing") {
+                            asked.push((*id, Asked::Typing(v)));
+                        }
                     }
                     // A node's own sheet is kept with the scene's, not in its props.
                     if let SceneOp::Create { id, props, .. } | SceneOp::Set { id, props } = &mut op

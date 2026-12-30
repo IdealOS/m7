@@ -30,6 +30,8 @@ pub struct Run {
     pub weight: Option<u16>,
     pub italic: Option<bool>,
     pub color: Option<Rgba>,
+    /// How tall its rows are, over what its size needs.
+    pub line: Option<f32>,
 }
 
 pub type Runs = Arc<[Run]>;
@@ -59,6 +61,7 @@ pub fn parse(v: &Value, ink: impl Fn(&str) -> Option<Rgba>) -> Option<(String, R
             weight,
             italic: r.get("italic").and_then(Value::as_bool),
             color: r.get("color").and_then(Value::as_str).and_then(&ink),
+            line: r.get("line").and_then(Value::as_f64).map(|l| (l as f32).clamp(0.5, 5.0)),
         });
     }
     Some((text, runs.into()))
@@ -87,8 +90,8 @@ fn font_of(font: &Font, r: &Run) -> Font {
 fn paragraph(db: &Database, font: &Font, runs: &[Run], start: usize, end: usize) -> AttrsList {
     // Every span says its size, the label's own included: a row's height is
     // its spans' largest only where each span has one.
-    let metrics = |size: f32| Metrics::new(size, size * 1.3);
-    let mut list = AttrsList::new(&crate::fonts::attrs(db, font).metrics(metrics(font.size)));
+    let metrics = |size: f32, line: f32| Metrics::new(size, size * 1.3 * line);
+    let mut list = AttrsList::new(&crate::fonts::attrs(db, font).metrics(metrics(font.size, 1.0)));
     let mut at = 0;
     for r in runs {
         let (from, to) = (at.max(start), (at + r.len).min(end));
@@ -100,7 +103,7 @@ fn paragraph(db: &Database, font: &Font, runs: &[Run], start: usize, end: usize)
             continue;
         }
         let f = font_of(font, r);
-        let mut a: Attrs = crate::fonts::attrs(db, &f).metrics(metrics(f.size));
+        let mut a: Attrs = crate::fonts::attrs(db, &f).metrics(metrics(f.size, r.line.unwrap_or(1.0)));
         if let Some(c) = r.color {
             a = a.color(Color::rgba(c.0[0], c.0[1], c.0[2], c.0[3]));
         }

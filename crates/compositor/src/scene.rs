@@ -1313,6 +1313,8 @@ pub enum Align {
     /// At the left edge whatever the text's direction, for text placed run
     /// by run where it starts (HTML), in a rectangle with room to spare.
     FlushLeft,
+    /// Spread to both edges, but for a paragraph's last row.
+    Justified,
 }
 
 /// A path node's shape, filled, drawn by the GPU from its curves (see

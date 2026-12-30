@@ -77,6 +77,7 @@ pub fn align_of(p: &Props) -> Align {
     match p.get("align").and_then(Value::as_str) {
         Some("center") => Align::Center,
         Some("right") => Align::Right,
+        Some("justify") => Align::Justified,
         _ => Align::Left,
     }
 }
@@ -789,6 +790,154 @@ impl Parts {
     }
 }
 
+/// A page of text area `id`'s document, `d` of it (see [`crate::flow::Flow::page`]),
+/// with its text's top left at `origin`.
+pub fn document_page(
+    id: NodeId,
+    d: &Value,
+    origin: (f32, f32),
+    clip: Rect,
+    style: &Style,
+    p: &Props,
+) -> Layer {
+    let mut layer = Layer::default();
+    let mut o = Out { id, clip, layer: &mut layer };
+    o.quad(clip, Rgba([255, 255, 255, 255]), Rgba::TRANSPARENT, 0.0, 0.0);
+    document(&mut o, d, origin, clip, style, &text_font(style, p), None);
+    layer
+}
+
+/// What the app points out in a text area (`_highlight`), and its marks (`_marks`).
+fn pointed_out(o: &mut Out, p: &Props, origin: (f32, f32), clip: Rect, style: &Style) {
+    // What the app points out (`highlight`): a tint in --accent.
+    if let Some(Value::Array(stretches)) = p.get("_highlight") {
+        let Rgba([r, g, b, _]) = style.var("accent");
+        for m in stretches {
+            let n = |i: usize| m.get(i).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+            let at = Rect { x: origin.0 + n(0), y: origin.1 + n(1), w: n(2), h: n(3) };
+            o.quad_clipped(at, Rgba([r, g, b, 90]), Rgba::TRANSPARENT, 0.0, 0.0, clip);
+        }
+    }
+    // Marks (a checker's mistakes, `marks`): a tint over each marked
+    // stretch and a line under it, in --danger.
+    if let Some(Value::Array(marks)) = p.get("_marks") {
+        let Rgba([r, g, b, _]) = style.var("danger");
+        let (tint, line) = (Rgba([r, g, b, 40]), Rgba([r, g, b, 255]));
+        for m in marks {
+            let n = |i: usize| m.get(i).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+            let at = Rect { x: origin.0 + n(0), y: origin.1 + n(1), w: n(2).max(4.0), h: n(3) };
+            o.quad_clipped(at, tint, Rgba::TRANSPARENT, 0.0, 0.0, clip);
+            let under = Rect { y: at.y + at.h - 2.0, h: 2.0, ..at };
+            o.quad_clipped(under, line, Rgba::TRANSPARENT, 0.0, 0.0, clip);
+        }
+    }
+}
+
+/// What shows of a text area's document (`_document`; see [`crate::flow`]), with its
+/// text's top left at `origin`: paper, what's behind the text, the selection, pictures,
+/// the text itself, and the lines under and through it.
+/// `marked` is the area whose `highlight` and `marks` go over the paper, under the text.
+fn document(
+    o: &mut Out,
+    d: &Value,
+    origin: (f32, f32),
+    clip: Rect,
+    style: &Style,
+    font: &Font,
+    marked: Option<&Props>,
+) {
+    let list = |k: &str| d.get(k).and_then(Value::as_array).into_iter().flatten();
+    let rect = |r: &Value| {
+        let n = |i: usize| r.get(i).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+        Rect { x: origin.0 + n(0), y: origin.1 + n(1), w: n(2), h: n(3) }
+    };
+    let ink = |v: Option<&Value>| v.and_then(Value::as_str).and_then(Rgba::parse);
+    for r in list("papers") {
+        // A soft edge under it, as paper on a desk has.
+        let r = rect(r);
+        o.quad_clipped(
+            Rect { y: r.y + 1.0, ..r.expand(1.0) },
+            Rgba([0, 0, 0, 38]),
+            Rgba::TRANSPARENT,
+            0.0,
+            2.0,
+            clip,
+        );
+        o.quad_clipped(r, Rgba([255, 255, 255, 255]), Rgba::TRANSPARENT, 0.0, 0.0, clip);
+    }
+    for r in list("under") {
+        o.quad_clipped(
+            rect(r),
+            ink(r.get(4)).unwrap_or(Rgba::TRANSPARENT),
+            Rgba::TRANSPARENT,
+            0.0,
+            0.0,
+            clip,
+        );
+    }
+    for i in list("pictures") {
+        let n = |k: &str| num_in(i, k);
+        let rect = Rect { x: origin.0 + n("x"), y: origin.1 + n("y"), w: n("w"), h: n("h") };
+        match i.get("blob").and_then(Value::as_str) {
+            Some(blob) if i.get("ready").and_then(Value::as_bool) == Some(true) => {
+                o.layer.images.push(ImageItem {
+                    node: o.id,
+                    blob: blob.to_owned(),
+                    pixels: None,
+                    shared: None,
+                    rect,
+                    clip,
+                    radius: 0.0,
+                    uv: Rect::UNIT,
+                    turn: 0,
+                    shader: None,
+                    group: None,
+                });
+            }
+            _ => o.quad_clipped(rect, Rgba([0, 0, 0, 16]), Rgba([0, 0, 0, 60]), 1.0, 0.0, clip),
+        }
+    }
+    if let Some(p) = marked {
+        pointed_out(o, p, origin, clip, style);
+    }
+    let selection = style.selection.unwrap_or(style.var("selection"));
+    for r in list("sel") {
+        o.quad_clipped(rect(r), selection, Rgba::TRANSPARENT, 0.0, 0.0, clip);
+    }
+    for t in list("texts") {
+        let n = |k: &str| num_in(t, k);
+        let said = |k: &str| t.get(k).and_then(Value::as_str);
+        let (top, bottom) = (origin.1 + n("top"), origin.1 + n("bottom"));
+        let at = Rect { x: origin.0 + n("x"), y: origin.1 + n("y"), w: n("w"), h: n("bottom") - n("y") };
+        // Its own rows, with room at the sides for a slanted letter.
+        let clip = clip.intersect(&Rect { x: at.x - 8.0, y: top, w: at.w + 16.0, h: bottom - top });
+        let mut font = font.clone();
+        font.size = n("size").max(1.0);
+        font.weight = 400;
+        let align = match said("align") {
+            Some("center") => Align::Center,
+            Some("right") => Align::Right,
+            Some("justify") => Align::Justified,
+            _ => Align::Left,
+        };
+        let one = Value::Array(vec![t.clone()]);
+        let runs = t.get("runs").unwrap_or(&one);
+        let Some((text, runs)) = crate::rich::parse(runs, Rgba::parse) else { continue };
+        let slot = t.get("slot").and_then(Value::as_u64).unwrap_or(0) as u32;
+        o.label(slot, None, text, &font, style.color, align, false, at, clip);
+        if let Some(item) = o.layer.texts.last_mut() {
+            item.runs = Some(runs);
+        }
+    }
+    for r in list("over") {
+        o.quad_clipped(rect(r), ink(r.get(4)).unwrap_or(style.color), Rgba::TRANSPARENT, 0.0, 0.0, clip);
+    }
+}
+
+fn num_in(v: &Value, key: &str) -> f32 {
+    v.get(key).and_then(Value::as_f64).unwrap_or(0.0) as f32
+}
+
 /// `parts` are the node's parts (see [`Parts`]): a list's, slider's or toggle's.
 pub fn draw(
     id: NodeId,
@@ -1246,27 +1395,10 @@ pub fn draw(
                     o.quad_clipped(r, selection, Rgba::TRANSPARENT, 0.0, 0.0, inner_clip);
                 }
             }
-            // What the app points out (`highlight`): a tint in --accent.
-            if let Some(Value::Array(stretches)) = p.get("_highlight") {
-                let Rgba([r, g, b, _]) = style.var("accent");
-                for m in stretches {
-                    let n = |i: usize| m.get(i).and_then(Value::as_f64).unwrap_or(0.0) as f32;
-                    let at = Rect { x: origin.0 + n(0), y: origin.1 + n(1), w: n(2), h: n(3) };
-                    o.quad_clipped(at, Rgba([r, g, b, 90]), Rgba::TRANSPARENT, 0.0, 0.0, inner_clip);
-                }
-            }
-            // Marks (a checker's mistakes, `marks`): a tint over each marked
-            // stretch and a line under it, in --danger.
-            if let Some(Value::Array(marks)) = p.get("_marks") {
-                let Rgba([r, g, b, _]) = style.var("danger");
-                let (tint, line) = (Rgba([r, g, b, 40]), Rgba([r, g, b, 255]));
-                for m in marks {
-                    let n = |i: usize| m.get(i).and_then(Value::as_f64).unwrap_or(0.0) as f32;
-                    let at = Rect { x: origin.0 + n(0), y: origin.1 + n(1), w: n(2).max(4.0), h: n(3) };
-                    o.quad_clipped(at, tint, Rgba::TRANSPARENT, 0.0, 0.0, inner_clip);
-                    let under = Rect { y: at.y + at.h - 2.0, h: 2.0, ..at };
-                    o.quad_clipped(under, line, Rgba::TRANSPARENT, 0.0, 0.0, inner_clip);
-                }
+            // (A document's are drawn over its paper.)
+            let on_paper = multiline && p.contains_key("_document");
+            if !on_paper {
+                pointed_out(&mut o, p, origin, inner_clip, style);
             }
             // Code's bracket by the caret and its pair (`_brackets`): outlined,
             // while the area has the focus.
@@ -1279,10 +1411,16 @@ pub fn draw(
                     o.quad_clipped(at, fill, edge, 1.0, 2.0, inner_clip);
                 }
             }
+            let holds = p.get("_document").filter(|_| multiline);
+            if let Some(d) = holds {
+                document(&mut o, d, origin, inner_clip, style, &font, Some(p));
+            }
             let width = if multiline { inner.w } else { 0.0 };
             let text_rect =
                 Rect { x: origin.0, y: origin.1, w: width, h: if multiline { inner.h + sy } else { line } };
-            if value.is_empty() {
+            if holds.is_some() {
+                // Drawn above.
+            } else if value.is_empty() {
                 let placeholder = text_of(p, "placeholder");
                 let muted = style.placeholder.unwrap_or(style.var("muted"));
                 o.text(1, placeholder, &font, muted, false, text_rect, inner_clip);

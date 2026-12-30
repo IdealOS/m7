@@ -64,6 +64,7 @@ mod closing;
 mod control;
 mod desktop_widgets;
 mod devices;
+mod document;
 mod editmenu;
 mod effects;
 mod exports;
@@ -1052,6 +1053,9 @@ pub struct Desktop {
     histories: HashMap<NodeId, TextHistory>,
     /// The caret and selection each text widget last told its app, as [anchor, caret].
     selects_told: HashMap<NodeId, (usize, usize)>,
+    /// The page the caret was on, and how many there were, as each document's app was
+    /// last told.
+    pages_told: HashMap<NodeId, (usize, usize)>,
     drag: Option<Drag>,
     settling: Option<Settling>,
     /// Canvases being exported, waiting for their pictures.
@@ -1399,6 +1403,7 @@ impl Desktop {
             follows: HashMap::new(),
             histories: HashMap::new(),
             selects_told: HashMap::new(),
+            pages_told: HashMap::new(),
             holds: Vec::new(),
             drag: None,
             settling: None,
@@ -1953,6 +1958,14 @@ impl Desktop {
             .collect();
         for area in areas {
             self.show_marks(area);
+        }
+        // Those that hold a document show the part of it that's in view.
+        let documents: HashSet<NodeId> = (touched_areas.iter().chain(self.scene.last_laid()))
+            .copied()
+            .filter(|&id| self.layout.flow(id).is_some())
+            .collect();
+        for area in documents {
+            self.show_document(area);
         }
         // Text areas with line numbers number what shows now (and those that
         // stopped having them put them away).

@@ -1,0 +1,161 @@
+// Writer: a word processor.
+//
+// On the left what's been written, most recently changed first. The one open has its
+// tools over its pages (editor.ts). It's a Writing document, `{title, page, blocks: {id:
+// paragraph}, order: [id]}`, saved as it's typed: paragraphs are kept by id, so edits on
+// two devices merge paragraph by paragraph (model.ts, store.ts). `opening` is its first
+// words, for the list to know an untitled one by.
+
+import style from "./style.css";
+import {
+  agoText, button, colorPicker, db, dialog, each, effect, hstack, installedPalettes, label, listStatus, memo, onCleanup, opens, openWindow, signal, split, untrack, virtualList, vstack, windowsKept,
+  type AppAction, type Doc,
+} from "@idealos/sdk";
+import { type Editor, editor } from "./editor.ts";
+import { asData, para, titleOf, WRITING } from "./model.ts";
+
+const WIDTH = 1220;
+const HEIGHT = 820;
+/** The list's share of the window. */
+const LIST = 0.17;
+
+const [openId, setOpenId] = signal<string | null>(null);
+const [now, setNow] = signal<Editor | null>(null);
+let actions = (): AppAction[] => [];
+/** One opened in the app, or open before a restart, comes before the last changed. */
+let chosen = false;
+const open = (id: string | null) => {
+  chosen = true;
+  setOpenId(id);
+};
+
+const kept = (await windowsKept())[0];
+if (typeof kept === "string") open(kept);
+
+const main = await openWindow(
+  {
+    title: "Writer",
+    width: WIDTH,
+    height: HEIGHT,
+    style,
+    keep: () => openId() ?? undefined,
+    menu: [{ action: "new-document" }, { action: "find" }, { action: "writer.picture" }, { action: "writer.page-break" }, { action: "writer.page-setup" }, { action: "writer.export-pdf" }, { action: "print" }, { action: "writer.delete" }],
+    actions: () => [...actions(), ...(now()?.actions() ?? [])],
+    onClose: () => {
+      const e = now();
+      if (!e?.unsaved()) return;
+      void e.flush().finally(() => main.close());
+      return false;
+    },
+  },
+  () => {
+    const writings = db.live({ type: WRITING, orderBy: [["$updated", "desc"]], limit: 2000, fields: ["title", "opening"] });
+    onCleanup(() => writings.close());
+    const [problem, setProblem] = signal("");
+    const [confirming, setConfirming] = signal(false);
+    const [time, setTime] = signal(Date.now());
+    const clock = setInterval(() => setTime(Date.now()), 60_000);
+    onCleanup(() => clearInterval(clock));
+    const fail = (e: Error) => setProblem(e.message);
+    const picker = colorPicker({ palettes: installedPalettes() });
+
+    const current = memo(() => writings().find((d) => d.id === openId()));
+    effect(() => {
+      if (!chosen && writings.ready()) open(writings()[0]?.id ?? null);
+    });
+    /** The one just made: it opens ready to type in. */
+    let made: string | null = null;
+    const create = async () => {
+      made = (await db.put(WRITING, { title: "", ...asData([para()]) })).id;
+      open(made);
+    };
+    const remove = async () => {
+      setConfirming(false);
+      const id = openId();
+      if (!id) return;
+      open(writings().find((d) => d.id !== id)?.id ?? null);
+      await db.remove(id);
+    };
+    actions = () => [
+      { id: "new-document", label: "New Document", run: () => void create().catch(fail) },
+      { id: "writer.delete", label: "Delete Document…", enabled: current() !== undefined, run: () => setConfirming(true) },
+    ];
+
+    const row = (i: number) => {
+      const d = () => writings()[i];
+      const text = (of: (d: Doc) => string) => () => (d() ? of(d()!) : "");
+      return vstack(
+        { gap: 1, padding: [5, 12], hidden: () => d() === undefined },
+        label({ text: text((x) => titleOf(x.data)), truncate: true }),
+        label({ text: text((x) => agoText(x.updated, time())), size: 12, color: "$muted", truncate: true }),
+      );
+    };
+    const list = vstack(
+      { grow: 1, class: "side" },
+      hstack(
+        { gap: 8, padding: [8, 10, 8, 12], align: "center" },
+        label({ text: "Documents", weight: "bold", grow: 1 }),
+        button({ icon: "plus", class: "primary", onClick: () => void create().catch(fail) }),
+      ),
+      listStatus({ loading: writings.loading, empty: () => (writings.ready() && writings().length === 0 ? "Nothing written yet." : ""), padding: [4, 12] }),
+      virtualList(
+        {
+          count: () => writings().length,
+          rowHeight: 44,
+          grow: 1,
+          selectable: "single",
+          selected: () => {
+            const i = writings().findIndex((d) => d.id === openId());
+            return i >= 0 ? [i] : [];
+          },
+          onSelectionChange: (rows) => {
+            const d = writings()[rows[0] ?? -1];
+            if (d && d.id !== openId()) open(d.id);
+          },
+        },
+        row,
+      ),
+      label({ text: problem, class: "err", hidden: () => problem() === "" }),
+    );
+
+    /** The one open, once it's here. */
+    const [loaded, setLoaded] = signal<Doc | null>(null);
+    effect(() => {
+      const id = openId();
+      if (!id) return setLoaded(null);
+      db.get(id).then((d) => untrack(openId) === id && setLoaded(d), fail);
+    });
+    const one = (doc: Doc) => {
+      const e = editor({ doc, picker, exportPdf: (node, title) => main.exportCanvas(node, { format: "pdf", title }), onDelete: () => setConfirming(true) });
+      setNow(e);
+      if (doc.id === made) setTimeout(e.focus, 0);
+      onCleanup(() => setNow((was) => (was === e ? null : was)));
+      return e.node;
+    };
+    const right = vstack(
+      { grow: 1 },
+      each(() => (loaded() && current()?.id === loaded()!.id ? [loaded()!] : []), (d) => d.id, (d) => one(untrack(d)), { grow: 1, hidden: () => current() === undefined }),
+      vstack(
+        { grow: 1, align: "center", justify: "center", gap: 12, hidden: () => current() !== undefined || !writings.ready() },
+        label({ text: "Write a letter, a report, or the next chapter.", color: "$muted" }),
+        button({ icon: "plus", label: "New Document", class: "primary", onClick: () => void create().catch(fail) }),
+      ),
+    );
+    const confirm = dialog(
+      { hidden: () => !confirming(), onCancel: () => setConfirming(false), gap: 14, padding: 20, w: 400 },
+      label({ text: () => `Delete “${titleOf(current()?.data ?? {})}”?`, size: 18, weight: "bold" }),
+      hstack(
+        { gap: 8, justify: "end" },
+        button({ label: "Cancel", onClick: () => setConfirming(false) }),
+        button({ label: "Delete", class: "danger", onClick: () => void remove().catch(fail) }),
+      ),
+    );
+    return vstack({ grow: 1 }, split({ ratio: LIST, grow: 1 }, list, right), confirm, picker.node);
+  },
+);
+
+opens.onOpen((doc, type) => {
+  if (type !== WRITING) return;
+  open(doc);
+  void main.raise();
+});

@@ -12,7 +12,7 @@ and dragging.
 
 <!-- Written by tools/widget-docs.ts from sdk/widget-examples/ and the SDK's types: edit those, then run make widget-docs. -->
 
-- **Text and controls**: [label](#label), [button](#button), [buttonGroup](#buttongroup), [checkbox](#checkbox), [toggle](#toggle), [slider](#slider), [select](#select), [menu](#menu), [textField](#textfield), [textArea](#textarea)
+- **Text and controls**: [label](#label), [button](#button), [buttonGroup](#buttongroup), [checkbox](#checkbox), [toggle](#toggle), [slider](#slider), [select](#select), [menu](#menu), [textField](#textfield), [textArea](#textarea), [richText](#richtext)
 - **Shapes and pictures**: [icon](#icon), [rect](#rect), [path](#path), [image](#image), [graph](#graph), [progressBar](#progressbar), [progress](#progress), [shader](#shader), [magnifier](#magnifier)
 - **Layout**: [vstack](#vstack), [hstack](#hstack), [pressable](#pressable), [grid](#grid), [toolbar](#toolbar), [split](#split), [scroll](#scroll), [details](#details), [group](#group), [canvas](#canvas), [dialog](#dialog)
 - **Lists**: [each](#each), [virtualList](#virtuallist), [table](#table), [treeTable](#treetable), [listStatus](#liststatus)
@@ -293,6 +293,43 @@ export default () =>
 | `onChange` | `(value: string) => void` | The text changed: each edit, with the whole text. |
 | `onSelect` | `(selection: [number, number]) => void` | Where the caret and selection are, `[anchor, caret]` (equal when nothing is selected), each time they move. Positions count characters (code points, as `Array.from(text)` does), as db's text does. |
 | `control` | `TextControl` | Moves this widget's selection and focus from code (see `textControl`). |
+
+### richText
+
+A document of styled paragraphs, lists and pictures, on pages with `pages`. The app keeps a copy, and hears each edit.
+
+![richText](widgets/richText.png)
+
+```ts
+import { richControl, richText, vstack } from "@idealos/sdk";
+
+export default () =>
+  vstack({ padding: 16 },
+    richText({
+      control: richControl(),
+      h: 190,
+      paragraphs: [
+        { runs: [{ text: "Garden plan", size: 24, weight: "bold", color: "#1f4e8c" }], after: 6 },
+        { runs: [{ text: "The plot gets " }, { text: "sun until four", weight: "bold" }, { text: ", and needs:" }], after: 6 },
+        { runs: [{ text: "tomatoes, " }, { text: "staked", italic: true }], indent: 28, marker: "\u2022" },
+        { runs: [{ text: "lavender", highlight: "#fff2a8" }, { text: " for the bees" }], indent: 28, marker: "\u2022" },
+      ],
+    }));
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `paragraphs` (required) | `readonly RichParagraph[]` | What it holds at first. Later changes go through `control`. |
+| `control` (required) | `RichControl` |  |
+| `pages` | `Prop<RichPages \| null>` | Its paper; without, it's one long page as wide as the area. |
+| `zoom` | `Prop<number>` | How large it's shown, 0.5 to 2 (1). |
+| `highlight` | `Prop<readonly (readonly [number, number])[]>` | Stretches of the text to point out, as `[from, to]` characters: what's found, say. |
+| `readOnly` | `Prop<boolean>` | It can be read, selected and copied but not typed in. |
+| `onEdit` | `(e: RichEdit) => void` | The user edited it. Make the same edit to the app's copy: see {@link RichEdit}. |
+| `onSelect` | `(selection: [number, number]) => void` | The selection moved, `[anchor, caret]`. After an edit, it comes after `onEdit`. |
+| `onParagraph` | `(e: ParagraphKey) => void` | A list's or an indent's key: see {@link ParagraphKey}. |
+| `onPages` | `(e: { page: number; pages: number }) => void` | The page the caret is on, from 1, and how many there are. |
+| `onLost` | `(rev: number) => void` | A change of the app's came too late to make: send the whole document again, as a change from this edit. |
 
 ## Shapes and pictures
 
@@ -664,9 +701,56 @@ export default () =>
 
 | prop | type | what it does |
 | --- | --- | --- |
-| `ratio` | `Prop<number>` | The first pane's share of the space, 0 to 1 (default 0.5). |
-| `vertical` | `Prop<boolean>` | Panes above and below each other rather than side by side. |
-| `onChange` | `(ratio: number) => void` | The user dragged the divider. |
+| `toString` (required) | `() => string` | Returns a string representation of a string. |
+| `charAt` (required) | `(pos: number) => string` | Returns the character at the specified index. |
+| `charCodeAt` (required) | `(index: number) => number` | Returns the Unicode value of the character at the specified location. |
+| `concat` (required) | `(...strings: string[]) => string` | Returns a string that contains the concatenation of two or more strings. |
+| `indexOf` (required) | `(searchString: string, position?: number \| undefined) => number` | Returns the position of the first occurrence of a substring. |
+| `lastIndexOf` (required) | `(searchString: string, position?: number \| undefined) => number` | Returns the last occurrence of a substring in the string. |
+| `localeCompare` (required) | `{ (that: string): number; (that: string, locales?: string \| string[] \| undefined, options?: CollatorOptions \| undefined): number; (that: string, locales?: LocalesArgument, options?: CollatorOptions \| undefined): number; }` | Determines whether two strings are equivalent in the current locale. Determines whether two strings are equivalent in the current or specified locale. |
+| `match` (required) | `{ (regexp: string \| RegExp): RegExpMatchArray \| null; (matcher: { [Symbol.match](string: string): RegExpMatchArray \| null; }): RegExpMatchArray \| null; }` | Matches a string with a regular expression, and returns an array containing the results of that search. Matches a string or an object that supports being matched against, and returns an array containing the results of that search, or null if no matches are found. |
+| `replace` (required) | `{ (searchValue: string \| RegExp, replaceValue: string): string; (searchValue: string \| RegExp, replacer: (substring: string, ...args: any[]) => string): string; (searchValue: { ...; }, replaceValue: string): string; (searchValue: { ...; }, replacer: (substring: string, ...args: any[]) => string): string; }` | Replaces text in a string, using a regular expression or search string. Passes a string and {@linkcode replaceValue} to the `[Symbol.replace]` method on {@linkcode searchValue}. This method is expected to implement its own replacement algorithm. Replaces text in a string, using an object that supports replacement within a string. |
+| `search` (required) | `{ (regexp: string \| RegExp): number; (searcher: { [Symbol.search](string: string): number; }): number; }` | Finds the first substring match in a regular expression search. |
+| `slice` (required) | `(start?: number \| undefined, end?: number \| undefined) => string` | Returns a section of a string. |
+| `split` (required) | `{ (separator: string \| RegExp, limit?: number \| undefined): string[]; (splitter: { [Symbol.split](string: string, limit?: number \| undefined): string[]; }, limit?: number \| undefined): string[]; }` | Split a string into substrings using the specified separator and return them as an array. |
+| `substring` (required) | `(start: number, end?: number \| undefined) => string` | Returns the substring at the specified location within a String object. |
+| `toLowerCase` (required) | `() => string` | Converts all the alphabetic characters in a string to lowercase. |
+| `toLocaleLowerCase` (required) | `{ (locales?: string \| string[] \| undefined): string; (locales?: LocalesArgument): string; }` | Converts all alphabetic characters to lowercase, taking into account the host environment's current locale. |
+| `toUpperCase` (required) | `() => string` | Converts all the alphabetic characters in a string to uppercase. |
+| `toLocaleUpperCase` (required) | `{ (locales?: string \| string[] \| undefined): string; (locales?: LocalesArgument): string; }` | Returns a string where all alphabetic characters have been converted to uppercase, taking into account the host environment's current locale. |
+| `trim` (required) | `() => string` | Removes the leading and trailing white space and line terminator characters from a string. |
+| `length` (required) | `number` | Returns the length of a String object. |
+| `substr` (required) | `(from: number, length?: number \| undefined) => string` | Gets a substring beginning at the specified location and having the specified length. |
+| `valueOf` (required) | `() => string` | Returns the primitive value of the specified object. |
+| `codePointAt` (required) | `(pos: number) => number \| undefined` | Returns a nonnegative integer Number less than 1114112 (0x110000) that is the code point value of the UTF-16 encoded code point starting at the string element at position pos in the String resulting from converting this object to a String. If there is no element at that position, the result is undefined. If a valid UTF-16 surrogate pair does not begin at pos, the result is the code unit at pos. |
+| `includes` (required) | `(searchString: string, position?: number \| undefined) => boolean` | Returns true if searchString appears as a substring of the result of converting this object to a String, at one or more positions that are greater than or equal to position; otherwise, returns false. |
+| `endsWith` (required) | `(searchString: string, endPosition?: number \| undefined) => boolean` | Returns true if the sequence of elements of searchString converted to a String is the same as the corresponding elements of this object (converted to a String) starting at endPosition – length(this). Otherwise returns false. |
+| `normalize` (required) | `{ (form: "NFC" \| "NFD" \| "NFKC" \| "NFKD"): string; (form?: string \| undefined): string; }` | Returns the String value result of normalizing the string into the normalization form named by form as specified in Unicode Standard Annex #15, Unicode Normalization Forms. |
+| `repeat` (required) | `(count: number) => string` | Returns a String value that is made from count copies appended together. If count is 0, the empty string is returned. |
+| `startsWith` (required) | `(searchString: string, position?: number \| undefined) => boolean` | Returns true if the sequence of elements of searchString converted to a String is the same as the corresponding elements of this object (converted to a String) starting at position. Otherwise returns false. |
+| `anchor` (required) | `(name: string) => string` | Returns an `<a>` HTML anchor element and sets the name attribute to the text value |
+| `big` (required) | `() => string` | Returns a `<big>` HTML element |
+| `blink` (required) | `() => string` | Returns a `<blink>` HTML element |
+| `bold` (required) | `() => string` | Returns a `<b>` HTML element |
+| `fixed` (required) | `() => string` | Returns a `<tt>` HTML element |
+| `fontcolor` (required) | `(color: string) => string` | Returns a `<font>` HTML element and sets the color attribute value |
+| `fontsize` (required) | `{ (size: number): string; (size: string): string; }` | Returns a `<font>` HTML element and sets the size attribute value |
+| `italics` (required) | `() => string` | Returns an `<i>` HTML element |
+| `link` (required) | `(url: string) => string` | Returns an `<a>` HTML element and sets the href attribute value |
+| `small` (required) | `() => string` | Returns a `<small>` HTML element |
+| `strike` (required) | `() => string` | Returns a `<strike>` HTML element |
+| `sub` (required) | `() => string` | Returns a `<sub>` HTML element |
+| `sup` (required) | `() => string` | Returns a `<sup>` HTML element |
+| `padStart` (required) | `(maxLength: number, fillString?: string \| undefined) => string` | Pads the current string with a given string (possibly repeated) so that the resulting string reaches a given length. The padding is applied from the start (left) of the current string. |
+| `padEnd` (required) | `(maxLength: number, fillString?: string \| undefined) => string` | Pads the current string with a given string (possibly repeated) so that the resulting string reaches a given length. The padding is applied from the end (right) of the current string. |
+| `trimEnd` (required) | `() => string` | Removes the trailing white space and line terminator characters from a string. |
+| `trimStart` (required) | `() => string` | Removes the leading white space and line terminator characters from a string. |
+| `trimLeft` (required) | `() => string` | Removes the leading white space and line terminator characters from a string. |
+| `trimRight` (required) | `() => string` | Removes the trailing white space and line terminator characters from a string. |
+| `matchAll` (required) | `(regexp: RegExp) => RegExpStringIterator<RegExpExecArray>` | Matches a string with a regular expression, and returns an iterable of matches containing the results of that search. |
+| `replaceAll` (required) | `{ (searchValue: string \| RegExp, replaceValue: string): string; (searchValue: string \| RegExp, replacer: (substring: string, ...args: any[]) => string): string; }` | Replace all instances of a substring in a string, using a regular expression or search string. |
+| `at` (required) | `(index: number) => string \| undefined` | Returns a new String consisting of the single UTF-16 code unit located at the specified index. |
+| `__@iterator@58` (required) | `() => StringIterator<string>` | Iterator |
 
 ### scroll
 
@@ -789,6 +873,7 @@ export default () => {
 | `pan` | `Prop<boolean>` | The hand tool: a drag anywhere on it moves the view, and nothing on it hears the press, or is selected by it with `edit`. Turned off mid-drag, the drag ends. For a key that pans while it's held, turn it on and off from an action's `hold`. |
 | `page` | `Prop<readonly [number, number] \| null>` | A page `[w, h]` in document units, shown scaled to fit and centred (a slide), clipped to it. A canvas with a page doesn't pan or zoom; `null` takes the page away. |
 | `onView` | `(view: CanvasView) => void` | The view moved: scrolled, pinched or Ctrl+scrolled. |
+| `control` | `Pick<TextControl, "focus">` | Focuses it from code: a {@link textControl}, of which it has only `focus`. |
 
 ### dialog
 
