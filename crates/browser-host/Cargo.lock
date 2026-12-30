@@ -481,6 +481,7 @@ dependencies = [
  "surfman",
  "tokio",
  "url",
+ "webfilter",
 ]
 
 [[package]]
@@ -7739,6 +7740,10 @@ dependencies = [
  "url",
  "warp",
 ]
+
+[[package]]
+name = "webfilter"
+version = "0.1.0"
 
 [[package]]
 name = "webpki-root-certs"

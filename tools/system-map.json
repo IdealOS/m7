@@ -64,6 +64,7 @@
     "v4l2": "library",
     "videod": "program",
     "weatherd": "program",
+    "webfilter": "library",
     "webimage": "library",
     "weblited": "program",
     "zimd": "program"

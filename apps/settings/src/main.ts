@@ -201,6 +201,7 @@ import {
 } from "./datetime.ts";
 import { chatSection } from "./chat-part.ts";
 import { computersPart } from "./computers-part.ts";
+import { BLOCK_ADS_KEY, blocksAds } from "./web.ts";
 import { LANGUAGE_KEY, languageFrom, languageLabel, languageOf, languageOptions, samples } from "./language.ts";
 import { codeWords, lastLine, backupPlaceLine, limitFrom, limitLabel, LIMITS, progressLine, kindSyncs, recoveryCodeText, SYNC_KINDS, syncChange, syncLine, typedBackProblem } from "./offsite.ts";
 import { chosenOutput, LEVELINGS, levelingFrom, levelingLabel, levelingOf, outputChoices } from "./sound.ts";
@@ -225,6 +226,7 @@ const SECTION_ICONS: Record<Section, string> = {
   "Date & Time": "clock",
   Language: "languages",
   Location: "map-pin",
+  Web: "globe",
   Mail: "mail",
   Chat: "messages-square",
   Storage: "hard-drive",
@@ -1428,6 +1430,24 @@ function languageSection(shown: () => boolean): UiNode {
   );
 }
 
+/** What the web browsers leave out of pages. */
+function webSection(shown: () => boolean): UiNode {
+  const settings = db.live({ type: "Setting", where: { key: BLOCK_ADS_KEY } });
+  const setting = () => settings()[0];
+  const { save, errorFor } = settingSaver(setting);
+  return vstack(
+    { gap: 10, hidden: () => !shown() },
+    heading("Web"),
+    toggle({
+      label: "Block adverts and trackers",
+      checked: () => blocksAds(setting()?.data.value),
+      onChange: (on) => void save(BLOCK_ADS_KEY, on),
+    }),
+    errorFor(BLOCK_ADS_KEY),
+    muted("Pages load faster and take less memory. If one doesn't work, turn this off and load the page again. It's for Web and Web Lite."),
+  );
+}
+
 /** Where the device is, for the weather, and the weather there now. */
 function locationSection(shown: () => boolean): UiNode {
   const settings = db.live({ type: "Setting", where: { key: { $in: [LOCATION_KEY, TIME_ZONE_KEY, FAHRENHEIT_KEY] } } });
@@ -2352,6 +2372,7 @@ const opened = await openWindow({ title: "Settings", width: 760, height: 600, me
     dateTimeSection(pane("Date & Time")),
     languageSection(pane("Language")),
     locationSection(pane("Location")),
+    webSection(pane("Web")),
     mailSection(pane("Mail")),
     chatSection(pane("Chat")),
     storageSection(pane("Storage")),

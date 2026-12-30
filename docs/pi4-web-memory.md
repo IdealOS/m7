@@ -2,7 +2,8 @@
 
 **Status:** measured on 2026-12-30 on the 2 GB Raspberry Pi 4, before any change to
 save memory. This is phase 0 of the low-memory browser plan: later phases are
-compared with these numbers.
+compared with these numbers. Blocking adverts and trackers came next, and has
+[a section of its own](#with-adverts-and-trackers-blocked); the rest is without it.
 
 ## In short
 
@@ -158,13 +159,40 @@ The plan's estimate for one page beside what was measured, settled, in MB:
 The estimate for the engine was less than half of what it takes, and the one for
 graphics a quarter or less. Those for the page itself hold on pages without adverts.
 
+## With adverts and trackers blocked
+
+Web and Web Lite don't fetch from a list of advert and tracker domains
+(`crates/webfilter`), unless Settings > Web says to. The same recordings, in MB,
+15 seconds after loading; both columns are from one build, minutes apart:
+
+| Page | With adverts | Blocked | Threads | Requests blocked |
+| --- | --: | --: | --: | --: |
+| arstechnica | 574 | 206 | 42 to 40 | 8 |
+| independent | 586 | 268 | 90 to 38 | 18 |
+| guardian (live) | 615 | 302 | 115 to 40 | 19 |
+| slate | 455 | 203 | 74 to 39 | 51 |
+| theverge | 521 | 434 | 59 to 41 | 25 |
+| cnn | 429 | 430 | 39 | 0 |
+
+- **17 of 20 pages hold 350 MB or less**, or 13 counting the GPU's memory, which
+  blocking hardly changes. The other three are The Verge, CNN and Google Docs.
+- **The three that passed the limit don't any more.** After 60 seconds Independent
+  held 267 MB, The Guardian 305 and The Verge 445: they had stopped growing.
+- The requests blocked are few because each one would have brought more.
+- **CNN saves nothing.** Its recording waits at a consent dialog, before any adverts:
+  what it holds is its own.
+- The other 14 pages had at most one request blocked, and hold what they did before.
+- One block broke a page: The Verge shows no articles without `cdn.concert.io`, so
+  that isn't on the list. Pages nobody has tried may have others.
+
+Web Lite wasn't measured again. It runs no scripts, so all it saves is the adverts'
+pictures and style sheets.
+
 ## What this means for the next phases
 
 In the order the numbers suggest:
 
-1. **Block adverts and trackers.** The pages that pass the limit are full of
-   them, and each frame costs a thread and a heap. How much blocking saves is
-   not measured yet.
+1. **Block adverts and trackers.** Done: see above.
 2. **Count the GPU's memory** in the budget and the exit, and find out why it's still
    held after a page closes.
 3. **Discard hidden pages** when memory is short. A second page cost 120 to 150 MB
@@ -195,6 +223,7 @@ repository. Things to know when comparing:
   OpenStreetMap 54 map tiles of 232. Those get a 404.
 - The recordings were made on the build VM on 2026-12-30, the same day as the runs.
 - `--report` makes a page grow while it is asked for, so the second run was without it.
+- The bench blocks adverts and trackers, as the web service does; `--adverts` loads them.
 - The bench stops a page at 750 MB, as the web service does, and is first in line if
   the kernel must stop something.
 
@@ -207,3 +236,4 @@ that long).
 | Date | Configuration | Within | Within, with the GPU | Exits |
 | --- | --- | --: | --: | --: |
 | 2026-12-30 | Servo 0.9.0's defaults (main at b6bd4025) | 13 | 9 | 3 |
+| 2026-12-30 | Adverts and trackers blocked | 17 | 13 | 0 of the 3 that did |

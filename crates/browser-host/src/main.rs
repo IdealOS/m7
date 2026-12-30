@@ -13,6 +13,7 @@ mod budget;
 // The GPU context pages draw into: surfman on the Mac, plain EGL and GLES on
 // Linux (see egl.rs for why).
 mod fill;
+mod filter;
 #[cfg(not(target_os = "linux"))]
 mod gl;
 #[cfg(target_os = "linux")]
@@ -28,6 +29,7 @@ mod share;
 mod shm;
 mod surface;
 
+use std::ops::ControlFlow;
 use std::os::fd::OwnedFd;
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, mpsc};
@@ -40,6 +42,8 @@ use serde_json::Value;
 
 /// A request for the Servo thread, from the bus thread.
 pub enum Cmd {
+    /// The setting for blocking adverts and trackers says this.
+    BlockAds(bool),
     /// Request `id` from `caller` (`app:ID`, or another sender), its `as` taken out.
     Request { id: u64, caller: String, method: String, params: Value },
     /// Request `id` was given up on (or its requester went away).
@@ -195,6 +199,7 @@ fn main() {
             match cmd {
                 Cmd::Request { id, caller, method, params } => host.request(id, &caller, &method, params),
                 Cmd::Cancel { id } => host.cancel(id),
+                Cmd::BlockAds(on) => host.block_ads(on),
                 Cmd::Answer { tag, result } => host.answer(tag, result),
                 Cmd::Closed => {
                     log::error!("browser-host: the bus closed the connection");
@@ -291,6 +296,19 @@ fn run_bus(
                     log::warn!("browser-host: couldn't answer: {e}");
                 }
             }
+        });
+        let (settings, tell, settings_waker) = (bus.clone(), cmds.clone(), waker.clone());
+        tokio::spawn(async move {
+            let query = serde_json::json!({"type": "Setting", "where": {"key": webfilter::SETTING}});
+            bus_client::live::follow(&settings, query, |docs| {
+                let off = bus_client::live::setting(docs, webfilter::SETTING) == Some(&Value::Bool(false));
+                if tell.send(Cmd::BlockAds(!off)).is_err() {
+                    return ControlFlow::Break(());
+                }
+                settings_waker.wake();
+                ControlFlow::Continue(())
+            })
+            .await;
         });
         while let Some(incoming) = requests.next().await {
             let cmd = match incoming {

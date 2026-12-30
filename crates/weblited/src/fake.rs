@@ -104,6 +104,13 @@ impl Fetch for Site {
             "/css/a.css" => (200, "text/css", &b"@import 'b.css' screen; @import url(/missing.css);"[..]),
             "/css/b.css" => (200, "text/css", &b"@import url(\"../deep.css\") layer(l);"[..]),
             "/deep.css" => (200, "text/css", &b"p { color: #ff0000 }"[..]),
+            // A page with an advert: its frame's style sheet and its picture.
+            "/adverts" => (
+                200,
+                "text/html",
+                &b"<link rel=stylesheet href=style.css><link rel=stylesheet href=https://cdn.taboola.com/a.css>\
+                   <p>Ferries</p><img src=lighthouse.png><img src=https://ad.doubleclick.net/buy.png>"[..],
+            ),
             "/log" => (200, "text/html", LOG.as_slice()),
             "/tides.zip" => (200, "application/zip", &b"PK"[..]),
             _ => (404, "text/html", &b"none"[..]),
