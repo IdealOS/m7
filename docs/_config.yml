@@ -40,6 +40,11 @@ defaults:
       title: "Home"
       nav_order: 1
   - scope:
+      path: "apps.md"
+    values:
+      title: "Apps"
+      nav_order: 1.5
+  - scope:
       path: "sdk/README.md"
     values:
       title: "App SDK"
