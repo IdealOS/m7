@@ -36,7 +36,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { qmp, screendump } from "./qmp.ts";
+import { qmp, screendump, suspended } from "./qmp.ts";
 import { runAsync } from "./run-async.ts";
 import { type Check, FIRST_FRAME, openedWindows, screenSize } from "./smoke-checks.ts";
 
@@ -158,6 +158,21 @@ async function freePort(): Promise<number> {
   return addr.port;
 }
 
+/** A firmware table with a lid that's always open, which QEMU has none of: with it, the
+ * PC counts as a laptop, whose Apps menu's Sleep is the machine's. In ASL:
+ *   Scope (\_SB) { Device (LID0) {
+ *     Name (_HID, EisaId ("PNP0C0D"))
+ *     Method (_LID) { Return (One) } } } */
+function openLid(path: string): void {
+  const name = (s: string) => [...Buffer.from(s, "latin1")];
+  // A package's length counts its own byte.
+  const sized = (op: number[], body: number[]) => [...op, body.length + 1, ...body];
+  const hid = [0x08, ...name("_HID"), 0x0c, 0x41, 0xd0, 0x0c, 0x0d];
+  const lid = sized([0x14], [...name("_LID"), 0, 0xa4, 0x01]);
+  const device = sized([0x5b, 0x82], [...name("LID0"), ...hid, ...lid]);
+  writeFileSync(path, Buffer.from(sized([0x10], [...name("\\_SB_"), ...device])));
+}
+
 const stick = join(work, "stick.img");
 copyFileSync(IMAGE, stick, constants.COPYFILE_FICLONE);
 // As a USB drive bigger than the image is: /data should grow to fill it.
@@ -169,6 +184,8 @@ otherSystem(other);
 const before = await sha256(inside);
 const vars = join(work, "vars.fd");
 copyFileSync(join(qemuShare, "edk2-i386-vars.fd"), vars);
+const lidTable = join(work, "lid.aml");
+openLid(lidTable);
 const port = await freePort();
 const monitor = join(work, "qmp");
 
@@ -187,6 +204,7 @@ const qemu = spawn(
     ...["-vga", "none", "-device", "VGA,edid=on,xres=1360,yres=768", "-display", "none"],
     ...["-device", "usb-kbd,bus=xhci.0", "-device", "usb-tablet,bus=xhci.0"],
     ...["-netdev", `user,id=net0,hostfwd=tcp:127.0.0.1:${port}-:22`, "-device", "e1000e,netdev=net0"],
+    ...["-acpitable", `sig=SSDT,rev=2,oem_id=MOXON,oem_table_id=LID,data=${lidTable}`],
     ...["-serial", `file:${SERIAL}`],
     ...["-qmp", `unix:${monitor},server=on,wait=off`],
   ],
@@ -304,6 +322,8 @@ async function run(): Promise<void> {
   check("Alt+Tab raises another", /wm: raised window \d+ from the keyboard/.test(log), "from the keyboard");
 
   await sleeps();
+  if (size) await sleepsUntilAlarm(size);
+  log = plain(await sessionLog());
 
   const gaveUp = log.split("\n").filter((l) => /not restarting it/.test(l));
   check("session gave up on no service", gaveUp.length === 0, gaveUp.join("; ") || "none");
@@ -315,8 +335,7 @@ async function run(): Promise<void> {
 }
 
 /** Sleep through session until the clock's alarm: it wakes, with /data and the programs as
- * they were, and doesn't go straight back to sleep. (QEMU has no lid, and no battery, so
- * the Apps menu's Sleep only turns the screen off here.) */
+ * they were, and doesn't go straight back to sleep. */
 async function sleeps(): Promise<void> {
   const running = "pidof session compositor busd dbd | tr ' ' '\\n' | sort -n | tr '\\n' ' '";
   const was = await guest(running);
@@ -330,6 +349,47 @@ async function sleeps(): Promise<void> {
   check("the same programs run", now === was && was !== "", now);
   const data = await guest("touch /data/awake && rm /data/awake && grep ' /data ' /proc/mounts");
   check("/data is still there to write to", /ext4 rw/.test(data), data || "no");
+}
+
+/** Choose Sleep in the Apps menu with an alarm set: the machine sleeps, and is awake
+ * again, its screen still dark, in time for the alarm to go off. */
+async function sleepsUntilAlarm(size: { w: number; h: number }): Promise<void> {
+  const lid = await guest("cat /proc/acpi/button/lid/*/state");
+  check("the lid is there, and open", /open/.test(lid), lid || "no lid");
+  // Awake again after the last sleep, it doesn't sleep at once.
+  await sleep(20_000);
+  const had = plain(await sessionLog()).length;
+  // 100 s from now: the machine is to wake 60 s before it.
+  const at = Number(await guest("date +%s")) * 1000 + 100_000;
+  const app = "org.idealos.clock";
+  await guest(`osctl bus call sched set '${JSON.stringify({ as: app, key: "smoke", at, note: null })}'`);
+  // Up from the menu's last item, past Restart.
+  for (const e of [key("esc"), pointer(24, 12, size), button(true), button(false)]) {
+    await qmp(monitor, [e]);
+    await sleep(500);
+  }
+  await sleep(3000);
+  for (const k of [...Array<string>(30).fill("down"), "up", "up"]) {
+    await qmp(monitor, [key(k)]);
+    await sleep(100);
+  }
+  await qmp(monitor, [key("ret")]);
+  const asleep = async () => String(await suspended(monitor));
+  const fell = await until(asleep, (s) => s === "true", 45_000);
+  check("the Apps menu's Sleep is the machine's", fell === "true", fell === "true" ? "asleep" : "still awake");
+  // 40 s of sleep, and some to spare. It says nothing while it sleeps.
+  const woke = await until(asleep, (s) => s === "false", 90_000);
+  check("it wakes by itself ahead of the alarm", woke === "false", woke === "false" ? "awake" : "still asleep");
+  if (woke !== "false") return qmp(monitor, [{ execute: "system_wakeup" }]);
+  const since = async () => plain(await sessionLog()).slice(had);
+  const log = await until(since, (s) => /awake for an alarm in \d+ s/.test(s), 60_000);
+  const awake = /awake for an alarm in \d+ s/.exec(log)?.[0];
+  check("and stays awake for it", awake !== undefined, awake ?? "no");
+  const left = () => guest("osctl bus call sched list '{\"all\": true}'");
+  const rung = await until(left, (s) => s.includes("wakeups") && !s.includes('"smoke"'), 120_000);
+  const late = Number(await guest("date +%s")) - at / 1000;
+  const rang = rung.includes("wakeups") && !rung.includes('"smoke"') && late >= 0 && late < 30;
+  check("the alarm goes off", rang, rang ? `${Math.round(late)} s after its time, at most` : rung || "no answer");
 }
 
 /** Restart with the other system first in the boot order: Moxon comes back each time

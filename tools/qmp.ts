@@ -9,8 +9,9 @@ interface QmpReply {
   event?: string;
 }
 
-/** Run QMP commands in order; resolves once every one has succeeded. */
-export function qmp(socketPath: string, commands: object[]): Promise<void> {
+/** Run QMP commands in order; resolves with the last one's answer once every one has
+ * succeeded. */
+function ask(socketPath: string, commands: object[]): Promise<unknown> {
   const queue = [{ execute: "qmp_capabilities" }, ...commands];
   return new Promise((done, fail) => {
     const sock = createConnection(socketPath);
@@ -35,13 +36,24 @@ export function qmp(socketPath: string, commands: object[]): Promise<void> {
             sock.write(JSON.stringify(queue[sent++]) + "\n");
           } else {
             sock.end();
-            done();
+            done(msg.return);
           }
         }
       }
     });
     sock.on("error", (e: Error) => fail(new Error(`qmp: ${e.message}`)));
   });
+}
+
+/** Run QMP commands in order; resolves once every one has succeeded. */
+export async function qmp(socketPath: string, commands: object[]): Promise<void> {
+  await ask(socketPath, commands);
+}
+
+/** Whether the guest is asleep (S3). */
+export async function suspended(socketPath: string): Promise<boolean> {
+  const status = (await ask(socketPath, [{ execute: "query-status" }])) as { status?: string };
+  return status.status === "suspended";
 }
 
 /** Save what the guest's display scanout shows to a PNG. */
