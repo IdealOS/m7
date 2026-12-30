@@ -50,7 +50,7 @@ test("what no version of Writer wrote is read with care", () => {
 test("two devices each move a different thing, and both stay", () => {
   const [a, b] = [on({ page: 0 }, { id: "x1" }), on({ page: 0 }, { id: "x2" })];
   const [mine, theirs] = [{ ...a, x: 500 }, { ...b, y: 700 }];
-  assert.deepEqual(mergedThings<Placed>([a, b], [mine, b], [a, theirs]), [mine, theirs]);
+  assert.deepEqual(mergedThings([a, b], [mine, b], [a, theirs]), [mine, theirs]);
   const data = merge(merge(saved([a, b]), placedPatch([a, b], [mine, b])), placedPatch([a, b], [a, theirs]));
   assert.deepEqual(readPlaced(data as Record<string, unknown>), [mine, theirs]);
 });
