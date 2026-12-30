@@ -135,6 +135,9 @@ button {
 .nav-leave {
   margin-top: 0;
 }
+.leave-problem p {
+  margin: 0 0 10px;
+}
 
 .main {
   flex: 1;

@@ -34,10 +34,13 @@ export function LeaveDialog({ backend, onClose }: Props) {
           you'll need a new invite code and your recovery code.
         </p>
         {problem !== null && (
-          <p className="field-problem" role="alert">
-            Couldn't leave: {problem} If you leave anyway, anything that's only on this {device} is lost, and the backup
-            server may still list it.
-          </p>
+          <div className="field-problem leave-problem" role="alert">
+            <p>{problem}</p>
+            <p>
+              If you leave anyway, anything that's only on this {device} is lost, and the backup server may still list
+              it.
+            </p>
+          </div>
         )}
         <div className="dialog-buttons">
           <Button onPress={onClose} isDisabled={busy}>
