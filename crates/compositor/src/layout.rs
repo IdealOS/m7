@@ -508,6 +508,11 @@ impl Layout {
         self.work.add(started.elapsed().saturating_sub(styles), nodes);
     }
 
+    /// The layout passes since [`Layout::take_work`] last took them.
+    pub fn work(&self) -> crate::stats::Work {
+        self.work
+    }
+
     /// The layout passes since this was last called (see [`crate::stats::Work`]).
     pub fn take_work(&mut self) -> crate::stats::Work {
         std::mem::take(&mut self.work)

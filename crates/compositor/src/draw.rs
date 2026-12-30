@@ -1391,7 +1391,8 @@ pub fn draw(
                 w: (rect.w - pad_l - pad_r).max(0.0),
                 h: (rect.h - 2.0 * margin).max(0.0),
             };
-            let inner_clip = clip.intersect(&inner);
+            // One as tall as its words is all shown, before its app has made it so.
+            let inner_clip = if flag(p, "fits") { clip } else { clip.intersect(&inner) };
             let value =
                 p.get("_value").or(p.get("value")).and_then(Value::as_str).unwrap_or_default().to_owned();
             // A password: one bullet per character (the desktop measures the same).

@@ -2361,6 +2361,17 @@ impl Desktop {
         }
     }
 
+    /// The styling and layout done since [`Desktop::take_phases`] last took them:
+    /// read before and after a call, the difference is the call's own.
+    pub fn call_parts(&self) -> crate::stats::CallParts {
+        let layout = self.layout.work();
+        crate::stats::CallParts {
+            styles: self.scene.style_work().time,
+            layout: layout.time,
+            nodes: layout.nodes,
+        }
+    }
+
     /// The CPU work of getting frames ready since this was last called: computing
     /// styles, laying out and building draw lists (for draw lists, `nodes` counts
     /// the items drawn again, not those kept from the frame before).

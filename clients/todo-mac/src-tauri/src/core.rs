@@ -24,7 +24,7 @@ use protocol::db::{Doc, MAX_QUERY_LIMIT, Query, SYNC_BATCH_BYTES, SyncImported};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::cache::FileCache;
+use crate::cache::{FileCache, NoFile};
 
 /// What the to-do lists are made of.
 pub const TODO_TYPES: [&str; 3] = ["Todo", "Project", "Area"];
@@ -303,6 +303,10 @@ impl Core {
             None => return Err("this device hasn't joined a vault".into()),
         };
         if !anyway {
+            if let Err(offsite::Error::Network(e)) = client.check() {
+                log::warn!("leaving the vault: {e}");
+                return Err(NoFile::Offline.to_string());
+            }
             self.round()?;
             let waiting = self.sending()?.files.iter().filter(|f| !f.uploaded && f.error.is_none()).count();
             if waiting > 0 {

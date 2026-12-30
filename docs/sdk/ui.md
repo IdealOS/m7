@@ -262,6 +262,10 @@ richText({
 - **Pinning one elsewhere**: each change in `onEdit`, and `onPlaces` for what's selected,
   says which page and paragraph it's by, and how far each is from where it's pinned now.
   Take that from its `y` as you change its pin, and it stays where it is.
+- **A text box** is a `group` that's an object and holds a `richText` with `fits`, as large
+  as it. A double click or Enter opens it to type in, Escape goes back to the object, and
+  the canvas's `onTyping` says which one is open. It never scrolls: `onTall` says how tall
+  its words are, for the app to make both that tall.
 - **`least`** in `pages` keeps pages the text doesn't reach.
 
 It has no tables, columns, footnotes or links yet, and pictures in the text sit in a

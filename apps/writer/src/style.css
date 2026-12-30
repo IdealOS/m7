@@ -13,6 +13,7 @@
 /* The paper's colours are the document's, whatever the desktop's theme. */
 .desk { background: #d9dce1; border-width: 0; border-radius: 0; padding: 0; color: #1f2328; caret-color: #1f2328; }
 @dark { .desk { background: #2a2d33; } }
+.boxed { background: transparent; border-width: 0; border-radius: 0; padding: 4px 10px; color: #1f2328; caret-color: #1f2328; }
 .err { color: var(--danger); }
 .danger { background: var(--danger); border-color: var(--danger); color: #ffffff; }
 .danger:hover { background: #c92a2a; border-color: #c92a2a; }

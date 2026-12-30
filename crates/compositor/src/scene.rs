@@ -3726,6 +3726,10 @@ impl Scene {
                 crate::html::draw(id, &node.props, laid, rect, clip, style, layer)
             } else {
                 let parts = self.parts(id, node);
+                // Words in what's exported are without what's selected or found in them.
+                let plain = (node.kind == NodeKind::TextArea && matches!(apart, Some(Apart::Canvas(_))))
+                    .then(|| unmarked(node));
+                let node = plain.as_ref().unwrap_or(node);
                 crate::draw::draw(id, node, rect, clip, style, parts.as_ref(), layer)
             }
             // A layer draws its rects and images, then its paths, then its text.
@@ -4643,6 +4647,17 @@ impl Drawing {
             }
         }
     }
+}
+
+/// Text area `node` without what marks its words on screen: the selection, the caret
+/// and what's pointed out.
+fn unmarked(node: &Node) -> Node {
+    let mut node = node.clone();
+    node.props.retain(|k, _| !matches!(k.as_str(), "_focus" | "_caret" | "_sel" | "_highlight" | "_marks"));
+    if let Some(d) = node.props.get_mut("_document").and_then(Value::as_object_mut) {
+        d.remove("sel");
+    }
+    node
 }
 
 /// [`Layer::zooming`] of what's drawn through a canvas with props `p`.

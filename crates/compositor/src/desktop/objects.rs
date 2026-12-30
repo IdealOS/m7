@@ -110,6 +110,9 @@ impl Desktop {
     }
 
     fn canvas_at(&self, root: NodeId, x: f32, y: f32, is: impl Fn(NodeId) -> bool) -> Option<NodeId> {
+        if self.on_typed_in(x, y) {
+            return None;
+        }
         'under: for (id, rect, clip, xf) in self.scene.paint_order_at(root, x, y).into_iter().rev() {
             let (px, py) = untransformed(&xf, x, y);
             if !rect.intersect(&clip).contains(px, py) {
@@ -175,6 +178,101 @@ impl Desktop {
                 found
             })
         })
+    }
+
+    /// The object text area `node` holds the words of, and the canvas being edited
+    /// that it's on.
+    pub(super) fn words_of(&self, node: NodeId) -> Option<(NodeId, String)> {
+        self.kind(node).filter(|k| *k == NodeKind::TextArea)?;
+        let mut found = None;
+        let mut at = self.scene.parent(node);
+        while let Some(n) = at {
+            if self.edits(n).is_some() {
+                return found.map(|name| (n, name));
+            }
+            if let Some(name) = self.prop(n, "object").and_then(Value::as_str) {
+                found = Some(name.to_owned());
+            }
+            at = self.scene.parent(n);
+        }
+        None
+    }
+
+    /// The text area with the words of `object`, if it holds any.
+    fn words_in(&self, object: NodeId) -> Option<NodeId> {
+        let mut nodes = vec![object];
+        while let Some(id) = nodes.pop() {
+            if self.kind(id) == Some(NodeKind::TextArea) {
+                return Some(id);
+            }
+            nodes.extend(self.scene.node(id)?.children.iter().rev());
+        }
+        None
+    }
+
+    /// Whether (`x`, `y`) is in the words of an object being typed in, for them to take
+    /// the press: not on a handle, nor on what's drawn over them.
+    fn on_typed_in(&self, x: f32, y: f32) -> bool {
+        let Some(node) = self.focus else { return false };
+        let Some((canvas, name)) = self.words_of(node) else { return false };
+        let Some(at) = self.scene.placed(node) else { return false };
+        let (px, py) = untransformed(&at.through(), x, y);
+        at.rect.contains(px, py)
+            && !self.on_handle(canvas, x, y)
+            && self.object_at(canvas, x, y).is_some_and(|(n, _)| n == name)
+    }
+
+    /// Type in the words of `object` on `canvas`: at (`x`, `y`), or after the last. False
+    /// if it has none.
+    fn open_words(&mut self, object: NodeId, at: Option<(f32, f32)>) -> bool {
+        let Some(node) = self.words_in(object) else { return false };
+        if let Some((x, y)) = at
+            && let Some(placed) = self.scene.placed(node)
+        {
+            let (px, py) = untransformed(&placed.through(), x, y);
+            self.press_text(node, placed.rect, px, py);
+            return true;
+        }
+        let end = self.text_value(node).chars().count();
+        self.set_focus(Some(node));
+        self.edit(node, |e| {
+            e.select_range(end, end);
+            None
+        });
+        true
+    }
+
+    /// The words of object `name` on `canvas` are typed in now, or none are. The app
+    /// hears, if that's news. (The keyboard may go to a toolbar meanwhile.)
+    pub(super) fn tell_typing(&mut self, canvas: NodeId, name: Option<&str>) {
+        let was = self.prop(canvas, "_typing").and_then(Value::as_str).map(str::to_owned);
+        if was.as_deref() != name {
+            // Those closed have nothing selected in them.
+            let closed = was.and_then(|w| self.scene.object_named(canvas, &w));
+            if let Some(words) = closed.and_then(|id| self.words_in(id)) {
+                self.edit(words, |e| {
+                    e.select_range(e.caret(), e.caret());
+                    None
+                });
+            }
+            self.set(canvas, json!({"_typing": name}));
+            self.event(canvas, "typing", json!({"object": name}));
+        }
+    }
+
+    /// Select the object `node` has the words of, as the focus goes to them.
+    pub(super) fn enter_words(&mut self, node: NodeId) {
+        let Some((canvas, name)) = self.words_of(node) else { return };
+        self.select_objects(canvas, vec![name.clone()]);
+        self.tell_typing(canvas, Some(&name));
+    }
+
+    /// Escape in the words of an object: the object is what's selected again. False if
+    /// `node` is none.
+    pub(super) fn leave_words(&mut self, node: NodeId) -> bool {
+        let Some((canvas, _)) = self.words_of(node) else { return false };
+        self.set_focus(Some(canvas));
+        true
     }
 
     /// From canvas `canvas`'s document to the screen.
@@ -245,6 +343,7 @@ impl Desktop {
         self.set(canvas, json!({"_selected": names}));
         self.apps.reported(canvas, json!(names));
         self.event(canvas, "objects", json!({"selected": names}));
+        self.tell_typing(canvas, None);
         self.tell_places(canvas);
     }
 
@@ -252,6 +351,7 @@ impl Desktop {
     pub(super) fn leave_things(&mut self, node: NodeId) {
         for c in self.canvases_on(node) {
             self.select_objects(c, Vec::new());
+            self.tell_typing(c, None);
         }
     }
 
@@ -325,6 +425,12 @@ impl Desktop {
             }
             return;
         };
+        if again.is_some_and(|(n, when)| n == node && when.elapsed() <= DOUBLE)
+            && self.words_in(node).is_some()
+        {
+            self.open_words(node, Some((x, y)));
+            return;
+        }
         if again.is_some_and(|(n, when)| n == node && when.elapsed() <= DOUBLE)
             && self.scene.shape_of(node).is_some()
         {
@@ -815,6 +921,35 @@ impl Desktop {
         }
     }
 
+    /// Scroll so that the caret of `node`, the words of an object on a document's pages,
+    /// can be seen: it's at `caret` (x, y and height) in them.
+    pub(super) fn show_words_caret(&mut self, node: NodeId, (x, y, h): (f32, f32, f32)) {
+        let Some((canvas, _)) = self.words_of(node) else { return };
+        let Some(area) = self.scene.on_document(canvas) else { return };
+        let (Some(at), Some(back)) =
+            (self.scene.placed(node), self.document(canvas).and_then(|d| d.inverse()))
+        else {
+            return;
+        };
+        let to = at.through().then(&back);
+        let ends = [y, y + h].map(|y| to.apply(at.rect.x + x, at.rect.y + y));
+        self.scroll_document_to(canvas, area, objects::bounds(ends));
+    }
+
+    /// Scroll text area `area` so that `b`, on its `canvas`, can be seen.
+    fn scroll_document_to(&mut self, canvas: NodeId, area: NodeId, b: Rect) {
+        let Some(at) = self.scene.placed(canvas) else { return };
+        let view = crate::canvas::view(&self.scene.node(canvas).expect("placed").props, at.rect.w, at.rect.h);
+        let (top, room) = (view.y, at.rect.h / view.zoom);
+        let by =
+            if b.y < top { b.y - top } else { (b.y + b.h - top - room).clamp(0.0, (b.y - top).max(0.0)) };
+        if by != 0.0 {
+            let now = self.prop(area, "_scroll").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+            self.set(area, json!({"_scroll": (now + by * view.zoom).max(0.0)}));
+            self.show_document(area);
+        }
+    }
+
     /// Pan canvas `canvas` so what's selected can be seen, if it can't.
     fn show_selection(&mut self, canvas: NodeId) {
         let Some(at) = self.scene.placed(canvas) else { return };
@@ -823,15 +958,7 @@ impl Desktop {
         let view = crate::canvas::view(&self.scene.node(canvas).expect("placed").props, at.rect.w, at.rect.h);
         if let Some(area) = self.scene.on_document(canvas) {
             // The document scrolls, and it with it.
-            let (top, room) = (view.y, at.rect.h / view.zoom);
-            let by =
-                if b.y < top { b.y - top } else { (b.y + b.h - top - room).clamp(0.0, (b.y - top).max(0.0)) };
-            if by != 0.0 {
-                let now = self.prop(area, "_scroll").and_then(Value::as_f64).unwrap_or(0.0) as f32;
-                self.set(area, json!({"_scroll": (now + by * view.zoom).max(0.0)}));
-                self.show_document(area);
-            }
-            return;
+            return self.scroll_document_to(canvas, area, b);
         }
         let (w, h) = (at.rect.w / view.zoom, at.rect.h / view.zoom);
         let to = |at: f32, size: f32, from: f32, room: f32| {
@@ -888,6 +1015,9 @@ impl Desktop {
             (Key::Enter, None) if !mods.alt => {
                 let one = self.scene.selected_objects(canvas);
                 let [(name, node)] = &one[..] else { return false };
+                if self.open_words(*node, None) {
+                    return true;
+                }
                 let shape = self.scene.shape_of(*node).is_some();
                 if shape {
                     self.show_points(canvas, Some(name.clone()));
