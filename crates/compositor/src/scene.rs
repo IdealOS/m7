@@ -87,7 +87,7 @@ pub struct Scene {
     /// value (null if it had none), kept here while the inspector's is shown.
     shadowed: HashMap<NodeId, Props>,
     /// Style computing since [`Scene::take_style_work`] last took it.
-    style_work: Cell<crate::stats::Work>,
+    style_work: Cell<crate::work::Work>,
     /// App windows and menus cast a soft shadow (the `display.window_shadows` setting).
     shadows: bool,
     /// How each animating window (or ghost) is: what it morphs toward
@@ -1562,7 +1562,7 @@ impl Scene {
             fade: Cell::new(None),
             anim: RefCell::new(Animator::default()),
             shadowed: HashMap::default(),
-            style_work: Cell::new(crate::stats::Work::default()),
+            style_work: Cell::new(crate::work::Work::default()),
             shadows: true,
             draw_cache: RefCell::new(DrawCache::default()),
             window_anims: HashMap::default(),
@@ -2474,13 +2474,13 @@ impl Scene {
         n
     }
 
-    /// The style computing done so far (see [`crate::stats::Work`]).
-    pub fn style_work(&self) -> crate::stats::Work {
+    /// The style computing done so far (see [`crate::work::Work`]).
+    pub fn style_work(&self) -> crate::work::Work {
         self.style_work.get()
     }
 
     /// The style computing done since this was last called, and start again.
-    pub fn take_style_work(&self) -> crate::stats::Work {
+    pub fn take_style_work(&self) -> crate::work::Work {
         self.style_work.take()
     }
 
