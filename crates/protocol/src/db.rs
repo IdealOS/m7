@@ -1147,17 +1147,22 @@ pub struct SyncOutgoing {
     pub records: Vec<SyncRecord>,
     /// Each record's document's version (hex), in the same order.
     pub versions: Vec<String>,
+    /// Where in the database's changes this looked from.
+    #[serde(default)]
+    pub from: Option<i64>,
     /// How far through the database's changes this looked.
     pub through: i64,
 }
 
-/// Params of `sync_sent`: the `versions` and `through` of a `sync_outgoing`, and
-/// its records' ids.
+/// Params of `sync_sent`: the `versions`, `from` and `through` of a `sync_outgoing`,
+/// and its records' ids.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SyncSentParams {
     pub ids: Vec<String>,
     pub versions: Vec<String>,
+    #[serde(default)]
+    pub from: Option<i64>,
     pub through: i64,
 }
 

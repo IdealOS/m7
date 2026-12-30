@@ -133,7 +133,7 @@ impl Replica for DbReplica {
 
     fn sent(&mut self, out: SyncOutgoing) -> Result<()> {
         let ids: Vec<&str> = out.records.iter().map(|r| r.id.as_str()).collect();
-        let params = json!({"ids": ids, "versions": out.versions, "through": out.through});
+        let params = json!({"ids": ids, "versions": out.versions, "from": out.from, "through": out.through});
         self.call::<Value>(wire::method::SYNC_SENT, params).map(|_| ())
     }
 

@@ -12527,6 +12527,15 @@
     "SyncOutgoing": {
       "description": "Result of `sync_outgoing`: synced documents changed since the last `sync_sent`,\nand what `sync_sent` needs back once they're on their way.",
       "properties": {
+        "from": {
+          "default": null,
+          "description": "Where in the database's changes this looked from.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "records": {
           "items": {
             "$ref": "#/$defs/SyncRecord"
@@ -12650,8 +12659,16 @@
       "type": "object"
     },
     "SyncSentParams": {
-      "description": "Params of `sync_sent`: the `versions` and `through` of a `sync_outgoing`, and\nits records' ids.",
+      "description": "Params of `sync_sent`: the `versions`, `from` and `through` of a `sync_outgoing`,\nand its records' ids.",
       "properties": {
+        "from": {
+          "default": null,
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "ids": {
           "items": {
             "type": "string"
