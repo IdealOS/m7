@@ -31,8 +31,8 @@ audio:             ## Run the audio service here, on a running `make bus` and `m
 bus-bench:         ## Round trip and throughput through a running `make bus`
 	cargo run --release -p osctl -- bus bench
 
-text-bench:        ## A long document in a text area: time per keystroke, caret move and scroll, at 2 KB to 200 KB (SYNTAX=markdown styles it)
-	cargo run --release -p compositor --bin text-bench -- $(if $(SYNTAX),--syntax $(SYNTAX))
+text-bench:        ## A long document in a text area: time per keystroke, caret move and scroll, at 2 KB to 200 KB (SYNTAX=markdown styles it; PAGES=1: a document on pages, with things its text goes round)
+	cargo run --release -p compositor --bin text-bench -- $(if $(SYNTAX),--syntax $(SYNTAX)) $(if $(PAGES),--pages)
 
 html-bench:        ## HTML email and help pages: ms to normalize, keep, parse, lay out and draw each corpus page and perf email (ARGS="--runs 9 --email digest --dir DIR")
 	cargo run --release -p compositor --bin html-bench -- $(ARGS)

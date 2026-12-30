@@ -19,7 +19,7 @@ import {
   replaced, reshaped, slice, startOf, titleOf, totalOf, touched, wordsIn,
 } from "./model.ts";
 import { picturePicker } from "./pictures.ts";
-import { anchors, boxable, boxesIn, dropped, kept, made, NEW, type NewShape, type Placed, pageAdded, pageRemoved, placedPicture, pagesFor, pinnedTo, roomFor, textBox, type Things, unflowed } from "./placed.ts";
+import { anchors, boxable, boxesIn, dropped, kept, made, NEW, type NewShape, type Placed, pageAdded, pageRemoved, placedPicture, pagesFor, pinnedTo, roomFor, textBox, type Things, unflowed, type Wrap } from "./placed.ts";
 import { store } from "./store.ts";
 import { FONTS, LINES, type Look, MARGINS, own, PAPERS, type Page, readPage, room, sheet, SIZES, STYLE_IDS, type StyleId, STYLES } from "./styles.ts";
 import { type Selection, type Words, words } from "./words.ts";
@@ -445,9 +445,9 @@ export function editor(o: EditorOptions): Editor {
     focusThings();
   };
   /** Put what's selected in front of the text, behind it, or with the text above and
-   * below it. */
-  const putBy = (how: "front" | "behind" | "apart") => {
-    adjust(({ behind: _, wrap: __, ...t }) => (how === "behind" ? { ...t, behind: true } : how === "apart" ? { ...t, wrap: "apart" } : t));
+   * below it, or all around. */
+  const putBy = (how: "front" | "behind" | Wrap) => {
+    adjust(({ behind: _, wrap: __, ...t }) => (how === "behind" ? { ...t, behind: true } : how === "front" ? t : { ...t, wrap: how }));
     focusThings();
   };
 
@@ -778,8 +778,9 @@ export function editor(o: EditorOptions): Editor {
   const ORDER: readonly { name: string; where: Where }[] = [
     { name: "Bring to Front", where: "front" }, { name: "Bring Forward", where: "forward" }, { name: "Send Backward", where: "backward" }, { name: "Send to Back", where: "back" },
   ];
-  const DEPTHS = ["In front of text", "Behind text", "Text above and below"];
-  const HOW = ["front", "behind", "apart"] as const;
+  const DEPTHS = ["In front of text", "Behind text", "Text above and below", "Text around"];
+  const HOW = ["front", "behind", "apart", "around"] as const;
+  const how = (t?: Placed) => HOW.indexOf(t?.wrap ?? (t?.behind ? "behind" : "front"));
   const STAYS = ["Moves with text", "Stays on page"];
   const drawnOnes = () => holding().some((t) => t.kind !== "image");
   /** The tools for what's selected on the page, in place of the text's. */
@@ -791,7 +792,7 @@ export function editor(o: EditorOptions): Editor {
       w: 84, hidden: () => !drawnOnes(), options: () => [...new Set([...WIDE, lineWide()])].sort((a, b) => a - b).map((n) => `${n} px`), value: () => `${lineWide()} px`,
       onChange: (n) => (wear({ strokeWidth: parseFloat(n) }), focusThings()),
     }),
-    select({ w: 170, hidden: bare, options: DEPTHS, value: () => DEPTHS[holding()[0]?.wrap ? 2 : holding()[0]?.behind ? 1 : 0]!, onChange: (n) => putBy(HOW[DEPTHS.indexOf(n)]!) }),
+    select({ w: 170, hidden: bare, options: DEPTHS, value: () => DEPTHS[how(holding()[0])]!, onChange: (n) => putBy(HOW[DEPTHS.indexOf(n)]!) }),
     select({ w: 150, hidden: bare, options: STAYS, value: () => STAYS["page" in (holding()[0]?.on ?? {}) ? 1 : 0]!, onChange: (n) => pinTo(n === STAYS[1]) }),
     menu({ label: "Arrange", options: ORDER.map((x) => x.name), onChoose: (n) => arrange(ORDER.find((x) => x.name === n)!.where) }),
     button({ label: "Put in Text", class: "flat", hidden: () => bare() || holding().length !== 1 || holding()[0]!.kind !== "image", onClick: intoText }),
