@@ -526,6 +526,11 @@ export type AskToPrintParams = {
   doc?: string | null;
   /** What to print that isn't a document with pages. */
   page?: PrintPage | null;
+  /**
+   * The sides of the paper it's meant for, as a folded card's are, for the dialog to
+   * start with. The user can still choose others.
+   */
+  sides?: PrintSides | null;
 };
 
 /** `ask`'s answer. */
@@ -1750,6 +1755,11 @@ export type ExportCanvasParams = {
    */
   canvases: number[];
   format: ExportFormat;
+  /**
+   * A PDF's sheets, if its pages aren't to be a page each: business cards beside each
+   * other, or a greeting card's sides, turned to be right when it's folded.
+   */
+  sheets?: ExportSheet[];
   /** What the file says it's called. */
   title?: string;
 };
@@ -1769,6 +1779,16 @@ export type ExportFormat =
   | "svg"
   /** A page for each canvas, a CSS pixel 1/96 inch. Text is text. */
   | "pdf";
+
+/** A sheet of paper with pages placed on it. Lengths are in CSS pixels, 96 to an inch. */
+export type ExportSheet = {
+  w: number;
+  h: number;
+  /** In the order they're drawn. */
+  places: PagePlace[];
+  /** Thin lines over them, each `[x1, y1, x2, y2]`: where to cut or fold. */
+  lines?: Array<number[]>;
+};
 
 /** One post as a timeline shows it. */
 export type FeedPost = {
@@ -3573,6 +3593,20 @@ export type PageLogins = {
 
 /** Params of `back`, `forward` and `reload`. */
 export type PageParams = { id: string };
+
+/** Where a page goes on a sheet, at its own size. A page can go in several places. */
+export type PagePlace = {
+  /**
+   * Which, from 0, of all the pages there'd be without sheets. One there isn't
+   * leaves its place blank.
+   */
+  page: number;
+  /** The left and top of the room it takes once turned. */
+  x: number;
+  y: number;
+  /** Quarter turns clockwise, 0 to 3. */
+  turn?: number;
+};
 
 /**
  * `count` pages in a row that are `width` by `height` points (1/72 inch), as

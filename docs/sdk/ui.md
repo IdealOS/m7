@@ -503,6 +503,10 @@ document (`permission_denied`) or its dialog is already showing
 (`limit_exceeded`). An app can't print without the dialog, or see what was chosen
 in it. The job goes on without the app.
 
+For a document made to be printed on both sides, `printing.print(id, { sides: "long" })`
+starts the dialog with that. `"long"` turns the paper over its long edge and `"short"`
+over its short one, which is right for a sideways page read like a book.
+
 `printing.status()` is a node with a row for each of the app's jobs: how far it
 has got, what's holding it up ("out of paper"), and a Cancel button. It takes no
 room while there are none. To show them your own way, `printing.watchJobs()` is a
@@ -539,7 +543,20 @@ const { blob, left_out } = await main.exportCanvas(slide, { format: "pdf", title
 await db.put("Document", { type: "application/pdf", title: "Slide", blob: { $blob: blob } });
 ```
 
-A list of canvases makes a PDF with a page each. Text in a PDF is text, to select and
+A list of canvases makes a PDF with a page each. To put several on one sheet of paper,
+such as business cards or the sides of a card that folds, give the `sheets` too:
+
+```ts
+const places = [0, 1, 2, 3, 4].flatMap((row) => [72, 408].map((x) => ({ page: 0, x, y: 48 + row * 192 })));
+await main.exportCanvas(card, { format: "pdf", sheets: [{ w: 816, h: 1056, places }] });
+```
+
+A place says which page goes there, counted from 0, and where its top left corner is,
+in pixels, 96 to an inch. A page keeps its own size. `turn` turns it clockwise by
+quarters, and `x` and `y` are then the corner of the room it takes. A sheet's `lines`,
+each `[x1, y1, x2, y2]`, are drawn thin over it, to show where to cut.
+
+Text in a PDF is text, to select and
 search; in an SVG it's its letters' outlines, so it looks right without the fonts.
 `left_out` says what isn't in the file: a video, a web page, a shader's effect.
 See-through parts, such as soft shadows and faded groups, come out a little stronger

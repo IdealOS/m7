@@ -149,6 +149,7 @@ struct Places {
 
 impl Dialog {
     pub fn new(what: AskPrintParams) -> Dialog {
+        let sides = what.sides.unwrap_or_default();
         Dialog {
             what,
             printers: Asked::Waiting,
@@ -158,7 +159,7 @@ impl Dialog {
             details: Asked::Waiting,
             copies: "1".into(),
             pages: String::new(),
-            sides: PrintSides::One,
+            sides,
             color: true,
             paper: None,
             focus: Control::Printer,
@@ -931,6 +932,7 @@ mod tests {
             pages,
             size: None,
             can_save: false,
+            sides: None,
         })
     }
 
@@ -1227,6 +1229,19 @@ mod tests {
             ..usual()
         };
         assert_eq!(press(&mut d, Control::Print), Act::Print(chosen));
+    }
+
+    #[test]
+    fn it_starts_with_the_sides_asked_for_if_the_printer_can() {
+        let start = |sides: Vec<PrintSides>| {
+            let what = dialog(Some(2)).what;
+            let mut d = Dialog::new(AskPrintParams { sides: Some(PrintSides::Short), ..what });
+            d.take_printers(Ok(PrintersResult { printers: vec![info("a", true)], missing_default: None }));
+            d.take_details("a", Ok(PrinterDetails { sides, ..details("a") }));
+            d.sides
+        };
+        assert_eq!(start(vec![PrintSides::One, PrintSides::Long, PrintSides::Short]), PrintSides::Short);
+        assert_eq!(start(vec![PrintSides::One]), PrintSides::One);
     }
 
     #[test]

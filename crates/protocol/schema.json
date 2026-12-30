@@ -566,6 +566,17 @@
             }
           ],
           "description": "What to print that isn't a document with pages."
+        },
+        "sides": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PrintSides"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The sides of the paper it's meant for, as a folded card's are, for the dialog to\nstart with. The user can still choose others."
         }
       },
       "type": "object"
@@ -3780,6 +3791,13 @@
         "format": {
           "$ref": "#/$defs/ExportFormat"
         },
+        "sheets": {
+          "description": "A PDF's sheets, if its pages aren't to be a page each: business cards beside each\nother, or a greeting card's sides, turned to be right when it's folded.",
+          "items": {
+            "$ref": "#/$defs/ExportSheet"
+          },
+          "type": "array"
+        },
         "title": {
           "description": "What the file says it's called.",
           "type": "string"
@@ -3838,6 +3856,45 @@
           "type": "string"
         }
       ]
+    },
+    "ExportSheet": {
+      "description": "A sheet of paper with pages placed on it. Lengths are in CSS pixels, 96 to an inch.",
+      "properties": {
+        "h": {
+          "format": "float",
+          "type": "number"
+        },
+        "lines": {
+          "description": "Thin lines over them, each `[x1, y1, x2, y2]`: where to cut or fold.",
+          "items": {
+            "items": {
+              "format": "float",
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "places": {
+          "description": "In the order they're drawn.",
+          "items": {
+            "$ref": "#/$defs/PagePlace"
+          },
+          "type": "array"
+        },
+        "w": {
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "w",
+        "h",
+        "places"
+      ],
+      "type": "object"
     },
     "FeedPost": {
       "description": "One post as a timeline shows it.",
@@ -8402,6 +8459,40 @@
       },
       "required": [
         "id"
+      ],
+      "type": "object"
+    },
+    "PagePlace": {
+      "description": "Where a page goes on a sheet, at its own size. A page can go in several places.",
+      "properties": {
+        "page": {
+          "description": "Which, from 0, of all the pages there'd be without sheets. One there isn't\nleaves its place blank.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "turn": {
+          "default": 0,
+          "description": "Quarter turns clockwise, 0 to 3.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "x": {
+          "description": "The left and top of the room it takes once turned.",
+          "format": "float",
+          "type": "number"
+        },
+        "y": {
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "page",
+        "x",
+        "y"
       ],
       "type": "object"
     },
