@@ -19,7 +19,7 @@ const BUFFER: (u32, u32) = (896, 640);
 /// in a grid 40 wide, 60 apart: rounded rects of a few colours, every seventh a
 /// label, and a path after them. Returns the window, the canvas and the first
 /// child.
-fn big_canvas(d: &mut Desktop) -> (u64, NodeId, NodeId) {
+pub(super) fn big_canvas(d: &mut Desktop) -> (u64, NodeId, NodeId) {
     let mut ops = vec![
         json!({"op": "create", "id": 2, "type": "canvas", "props": {
             "x": 0, "y": 0, "w": 600, "h": 400, "color": "#f8fafc",

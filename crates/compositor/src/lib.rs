@@ -72,6 +72,7 @@ pub mod paths;
 pub mod pictures;
 pub mod pie;
 pub mod plane_load;
+pub mod plane_plan;
 pub mod printing;
 pub mod prompt;
 pub mod render;

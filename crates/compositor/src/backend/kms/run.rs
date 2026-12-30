@@ -301,12 +301,6 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     // them off screen has happened (one on the video plane is read until then), as
     // (that flip's number, the frames).
     let held: Vec<(u64, Vec<crate::desktop::ReplacedFrame>)> = Vec::new();
-    // Snow on the background plane, as last drawn there: stepped on its own.
-    let plane_snow: Option<crate::bg_plane::PlaneBackground> = None;
-    // Why a big canvas last stayed on the GPU, logged when it changes.
-    let canvas_why: Option<&'static str> = None;
-    // Why the scroll view scrolled last did, likewise.
-    let scroll_why: Option<&'static str> = Some("nothing scrolled yet");
     // Whether scroll views may go on the canvas plane now.
     let scroll_plane = false;
     // Commits this second, those that drew a frame, and their costs' sum and
@@ -332,9 +326,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         pacer,
         busy,
         scroll_plane,
-        scroll_why,
-        canvas_why,
-        plane_snow,
+        planner: crate::plane_plan::Planner::default(),
         held,
         next_alias_report,
         drag,
@@ -389,9 +381,9 @@ struct FrameState {
     pacer: Pacer,
     busy: (u32, u32, f64, f64),
     scroll_plane: bool,
-    scroll_why: Option<&'static str>,
-    canvas_why: Option<&'static str>,
-    plane_snow: Option<crate::bg_plane::PlaneBackground>,
+    /// Which plane shows what, and what that remembers between frames (snow on the
+    /// background plane, as last drawn there: stepped on its own).
+    planner: crate::plane_plan::Planner,
     held: Vec<(u64, Vec<crate::desktop::ReplacedFrame>)>,
     next_alias_report: Instant,
     drag: Option<DragStats>,
@@ -426,31 +418,81 @@ struct FrameState {
     signals: Signals,
 }
 
-/// What a frame needs once its planes are planned: what's left to draw, what goes
-/// on planes of its own, and what planning cost, for the slow-frame line.
-struct Planned {
-    /// What's shown, less what the planes took.
-    list: DrawList,
-    /// A video on its own plane.
-    video: Option<crate::overlay::Placement>,
-    /// A window on its own plane, and whether it was drawn into the plane's buffer.
-    lifted: Option<(super::window_plane::WindowShow, bool)>,
-    window: Option<super::window_plane::WindowShow>,
-    /// A canvas or a scroll view on its own plane.
-    canvas: Option<super::canvas_plane::CanvasShow>,
-    /// Where the scroll view's plane covers the frame.
-    cover: Option<Rect>,
-    /// The scroll view lifted, to get more of it ready once the frame is queued.
-    scrolling: Option<crate::canvas_plane::Lift>,
-    started: Instant,
-    after_flip: bool,
-    listed: Duration,
-    work_listed: gpu_work::GpuWork,
-    canvas_started: Instant,
-    work_planes: gpu_work::GpuWork,
-    canvas_time: Duration,
-    work_canvas: gpu_work::GpuWork,
+/// The display and what frames are drawn into, as the plane planner asks of them.
+struct Kms<'a> {
+    display: &'a mut Display,
+    target: &'a mut Offscreen,
 }
+
+impl crate::plane_plan::Hardware for Kms<'_> {
+    type Window = super::window_plane::WindowShow;
+    type Canvas = super::canvas_plane::CanvasShow;
+    fn flip_pending(&self) -> bool {
+        self.display.flip_pending()
+    }
+    fn refresh_hz(&self) -> u32 {
+        self.display.refresh_hz()
+    }
+    fn set_full_screen(&mut self, on: bool, black: bool) {
+        self.display.set_full_screen(on, black)
+    }
+    fn video_fits(&mut self, video: &crate::overlay::Placement) -> bool {
+        self.display.video_fits(video)
+    }
+    fn video_fits_under(&mut self, video: &crate::overlay::Placement, area: crate::overlay::Area) -> bool {
+        self.display.video_fits_under(video, area)
+    }
+    fn make_room(&mut self, video: bool, over: Option<crate::overlay::Area>) {
+        self.display.make_room(video, over)
+    }
+    fn desktop_changes(&self) -> bool {
+        self.display.desktop_changes()
+    }
+    fn want_background_plane(&mut self, on: bool) {
+        self.display.want_background_plane(on)
+    }
+    fn prepare_background(&mut self, bg: Option<&crate::bg_plane::PlaneBackground>, scale: f32) -> bool {
+        self.display.prepare_background(self.target, bg, scale)
+    }
+    fn has_window_plane(&self) -> bool {
+        self.display.has_window_plane()
+    }
+    fn prepare_window(
+        &mut self,
+        lifted: &crate::overlay::Lifted,
+        scale: f32,
+    ) -> Result<(Self::Window, bool), String> {
+        self.display.prepare_window(self.target, lifted, scale)
+    }
+    fn window_fits(&mut self, show: &Self::Window) -> bool {
+        self.display.window_fits(show)
+    }
+    fn prepare_ahead(&mut self, lifted: &crate::overlay::Lifted, scale: f32) -> Result<bool, String> {
+        self.display.prepare_ahead(self.target, lifted, scale)
+    }
+    fn has_canvas_plane(&self) -> bool {
+        self.display.has_canvas_plane()
+    }
+    fn prepare_canvas(
+        &mut self,
+        lift: &crate::canvas_plane::Lift,
+        scale: f32,
+    ) -> Result<Option<(Self::Canvas, bool)>, String> {
+        self.display.prepare_canvas(self.target, lift, scale)
+    }
+    fn hold(&mut self, layers: Vec<crate::scene::Layer>) {
+        self.target.hold(layers)
+    }
+    fn transparent_backdrop(&self) -> bool {
+        self.target.transparent_backdrop()
+    }
+    fn set_transparent_backdrop(&mut self, on: bool) {
+        self.target.set_transparent_backdrop(on)
+    }
+}
+
+/// A planned frame, with this backend's planes.
+type Planned = crate::plane_plan::Planned<super::window_plane::WindowShow, super::canvas_plane::CanvasShow>;
 
 impl FrameState {
     /// Give the backlight and the gamma table what the settings ask for. Nothing is
@@ -744,191 +786,8 @@ impl FrameState {
     /// video, the background, a window, a canvas or scroll view): the first half
     /// of the draw stage. `planes` is whether anything may go on a plane.
     fn plan_frame(&mut self, planes: bool) -> Planned {
-        let (w, h) = self.size;
-        let started = Instant::now();
-        let after_flip = self.display.flip_pending();
-        let mut list = self.desktop.draw_list();
-        let listed = started.elapsed();
-        let work_listed = gpu_work::so_far();
-        // In full screen, a video with only black round it needs none of the desktop.
-        let full = self.desktop.is_full_screen();
-        let black = full && crate::overlay::only_black(&list, (w as f32, h as f32));
-        self.display.set_full_screen(full, black);
-        // A video nothing covers goes on its own plane and out of what's drawn.
-        // Not while sharing, which sends what's drawn: the plane isn't in it.
-        // In full screen it also may with its player's controls over it: the frame
-        // then has only them, and goes over it.
-        let on_plane = self.opts.video_plane && planes;
-        let under = if on_plane && full && !black {
-            crate::overlay::take_under(&mut list, 1.0, (w, h), |p, area| {
-                self.display.video_fits_under(p, area)
-            })
-        } else {
-            None
-        };
-        let (video, over) = match under {
-            Some((video, area)) => (Some(video), Some(area)),
-            None if on_plane => {
-                (crate::overlay::take(&mut list, 1.0, (w, h), |p| self.display.video_fits(p)), None)
-            }
-            None => (None, None),
-        };
-        // Where that leaves the display controller too much to show, the frame
-        // draws the background meanwhile.
-        self.display.make_room(video.is_some(), over);
-        if self.display.desktop_changes() {
-            self.damage.invalidate();
-        }
-        // The window being dragged, or one opening or closing, goes on a plane of
-        // its own while nothing covers it: drawn into the plane's buffer (once,
-        // unless it changes), and out of what's drawn. One the plane can't show is
-        // put back. Not with video on a plane (it may be in the window) or sharing.
-        // The background on a plane under the frame (#108), drawn into its own
-        // buffers at its own rate (snow too, at half size: #716) and left out
-        // of the frame.
-        self.display.want_background_plane(self.desktop.background_plane());
-        let photo = self.desktop.background_photo();
-        let plane_bg =
-            planes.then(|| crate::bg_plane::PlaneBackground::of(&list, (w, h), 1.0, photo)).flatten();
-        let elsewhere = self.display.prepare_background(&mut self.target, plane_bg.as_ref(), 1.0);
-        if elsewhere {
-            crate::bg_plane::leave_out(&mut list, photo);
-        }
-        // Snow on its plane is cheap enough to fall at its own rate, also while
-        // a window is moved, and steps without the scene (plane_snow below).
-        let on_plane = plane_bg.filter(|_| elsewhere);
-        // Its pictures stay uploaded while frames leave them out.
-        self.target.hold(on_plane.as_ref().map(|b| b.list().layers).unwrap_or_default());
-        self.desktop.set_background_on_plane(on_plane.as_ref().map(|b| b.scale(1.0)));
-        self.plane_snow = on_plane.filter(|b| b.particles.is_some());
-        // So is the black round a video under the frame.
-        let clear = elsewhere || over.is_some();
-        if clear != self.target.transparent_backdrop() {
-            self.target.set_transparent_backdrop(clear);
-            // Each buffer redrawn whole: one cleared to transparent shows black
-            // on the primary plane, one with the background hides the plane's.
-            self.damage.invalidate();
-            log::info!("kms: frames {} the background", if clear { "leave out" } else { "draw" });
-        }
-        let (dragged, may) = (self.desktop.wm.dragged(), |id| self.desktop.scene.animates_on_plane(id));
-        let window_plane =
-            self.opts.overlay_windows && video.is_none() && planes && self.display.has_window_plane();
-        let lifted = if window_plane {
-            crate::overlay::take_window(&mut list, dragged, may, 1.0).and_then(|lifted| {
-                let show = match self.display.prepare_window(&mut self.target, &lifted, 1.0) {
-                    Ok((show, drawn)) if self.display.window_fits(&show) => {
-                        return Some((show, drawn));
-                    }
-                    Ok(_) => None,
-                    Err(e) => {
-                        log::warn!("kms: {e}; the window is drawn on the GPU");
-                        None
-                    }
-                };
-                lifted.restore(&mut list);
-                show
-            })
-        } else {
-            None
-        };
-        // With the plane free, a window about to open is drawn into its buffer now,
-        // while it's invisible, and its animation goes on from there (#380). If
-        // the plane won't have it, it opens as it would have.
-        if lifted.is_none() && window_plane {
-            let about = |id| self.desktop.scene.about_to_open(id);
-            if let Some(ahead) = crate::overlay::take_ahead(&mut list, about, 1.0) {
-                match self.display.prepare_ahead(&mut self.target, &ahead, 1.0) {
-                    Ok(true) => {
-                        let refresh =
-                            Duration::from_secs_f64(1.0 / f64::from(self.display.refresh_hz().max(1)));
-                        self.desktop.scene.drawn_ahead(ahead.window, refresh, refresh);
-                    }
-                    Ok(false) => ahead.restore(&mut list),
-                    Err(e) => {
-                        log::warn!("kms: {e}; the window opens on the GPU");
-                        ahead.restore(&mut list);
-                    }
-                }
-            }
-        }
-        let window = lifted.map(|(show, _)| show);
-        // A canvas with many children nothing covers goes on a plane of its own:
-        // drawn into a buffer bigger than its view, panned by moving the plane's
-        // source and scaled up while a pinch zooms in, with only the strips
-        // coming into view and children that changed drawn. Zooming out, or
-        // one the plane can't show, is drawn on the GPU (#97). Not with video
-        // on a plane, or sharing.
-        let (canvas_started, work_planes) = (Instant::now(), gpu_work::so_far());
-        let free = video.is_none() && planes && self.display.has_canvas_plane();
-        // The scroll view scrolled last goes there instead, drawn as a picture
-        // taller than its view (#1240). It stays in the list: the plane covers
-        // it, so nothing under it is drawn until it goes.
-        let mut cover = None;
-        let mut scrolling = None;
-        let scrolled = self.desktop.scene.scrolled().filter(|_| free).and_then(|(node, scene_why)| {
-            let lift = crate::scroll_plane::lift(&list, node);
-            let why = lift.as_ref().err().map(|why| why.or(scene_why).unwrap_or("it isn't shown"));
-            if why != self.scroll_why {
-                match why {
-                    Some(why) => log::info!("kms: scrolling is drawn on the GPU: {why}"),
-                    None => log::info!("kms: scrolling moves a plane"),
-                }
-                self.scroll_why = why;
-            }
-            let lift = scrolling.insert(lift.ok()?);
-            match self.display.prepare_canvas(&mut self.target, lift, 1.0) {
-                Ok(Some((show, _))) => {
-                    cover = Some(lift.inner);
-                    Some(show)
-                }
-                Ok(None) => None,
-                Err(e) => {
-                    log::warn!("kms: {e}; scrolling is drawn on the GPU");
-                    None
-                }
-            }
-        });
-        let canvas = if scrolled.is_some() {
-            scrolled
-        } else if self.opts.canvas_plane && free {
-            let taken = crate::canvas_plane::take_or_why(&mut list, 1.0);
-            let why = taken.as_ref().err().copied().flatten();
-            if why != self.canvas_why {
-                if let Some(why) = why {
-                    log::info!("kms: a big canvas is drawn on the GPU: {why}");
-                }
-                self.canvas_why = why;
-            }
-            taken.ok().and_then(|lift| {
-                match self.display.prepare_canvas(&mut self.target, &lift, 1.0) {
-                    Ok(Some((show, _))) => return Some(show),
-                    Ok(None) => {}
-                    Err(e) => log::warn!("kms: {e}; the canvas is drawn on the GPU"),
-                }
-                lift.restore(&mut list);
-                None
-            })
-        } else {
-            None
-        };
-        let (canvas_time, work_canvas) = (canvas_started.elapsed(), gpu_work::so_far());
-        Planned {
-            list,
-            video,
-            lifted,
-            window,
-            canvas,
-            cover,
-            scrolling,
-            started,
-            after_flip,
-            listed,
-            work_listed,
-            canvas_started,
-            work_planes,
-            canvas_time,
-            work_canvas,
-        }
+        let mut hw = Kms { display: &mut self.display, target: &mut self.target };
+        self.planner.plan(&self.opts, planes, self.size, &mut self.desktop, &mut self.damage, &mut hw)
     }
 
     /// Draw what changed and send it to the screen: the frame loop's draw stage.
@@ -1145,14 +1004,14 @@ impl FrameState {
         // no draw list or frame. Should the plane go, the frame draws it again.
         if !self.dark
             && !self.desktop.scene.is_dirty()
-            && let Some(bg) = self.plane_snow.as_mut()
+            && let Some(bg) = self.planner.plane_snow.as_mut()
             && let Some(p) = self.desktop.plane_particles()
             && bg.particles != Some(p)
         {
             bg.particles = Some(p);
             self.display.want_background_plane(self.desktop.background_plane());
             if !self.display.prepare_background(&mut self.target, Some(bg), 1.0) {
-                self.plane_snow = None;
+                self.planner.plane_snow = None;
                 self.desktop.set_background_on_plane(None);
                 self.desktop.scene.mark_dirty();
             }

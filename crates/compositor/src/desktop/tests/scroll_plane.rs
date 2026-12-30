@@ -19,7 +19,7 @@ const BUFFER: (u32, u32) = (960, 1088);
 const VIEW: f32 = 640.0;
 
 /// A window of 940 by 700 holding `ops` (node 2 fills it), the pointer over it.
-fn big_window(d: &mut Desktop, ops: Value) -> (u64, NodeId) {
+pub(super) fn big_window(d: &mut Desktop, ops: Value) -> (u64, NodeId) {
     d.scene.set_scroll_plane(true);
     let out = d.call(request(7, "open_window", json!({"title": "T", "width": 940, "height": 700}), true));
     let [Out::Part { data, .. }] = &out[..] else { panic!("{out:?}") };
@@ -36,7 +36,7 @@ fn big_window(d: &mut Desktop, ops: Value) -> (u64, NodeId) {
 }
 
 /// A scroll view of `rows` rows, each a coloured tile, a label and a button.
-fn tiles(rows: u64) -> Value {
+pub(super) fn tiles(rows: u64) -> Value {
     let mut ops = vec![
         json!({"op": "create", "id": 2, "type": "scroll", "props": {"grow": 1, "gap": 8, "padding": 12}}),
         json!({"op": "create", "id": 3, "type": "vstack", "props": {"w": 940, "h": 700}}),
@@ -239,7 +239,7 @@ impl Screen {
     }
 }
 
-fn wheel(d: &mut Desktop, dy: f32) {
+pub(super) fn wheel(d: &mut Desktop, dy: f32) {
     d.input(Input::Scroll { dx: 0.0, dy });
 }
 
