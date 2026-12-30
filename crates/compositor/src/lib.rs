@@ -38,6 +38,7 @@ pub mod demo;
 pub mod desktop;
 pub mod disk_space;
 pub mod draw;
+pub mod effects;
 pub mod export;
 pub mod flow;
 pub mod follow;
