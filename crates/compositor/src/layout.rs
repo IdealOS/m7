@@ -1019,81 +1019,82 @@ fn build(
     if node.kind == NodeKind::Dialog && !root {
         return None;
     }
-    let mut style = style_for(node.kind, &node.props);
+    let (style, measured) = node_style(scene, id, root)?;
     let tid = if container_kind(node.kind) {
-        let mut children = Vec::new();
-        for (i, &c) in node.children.iter().enumerate() {
-            let Some(child) = build(scene, tree, c, ids, false) else { continue };
-            if node.kind == NodeKind::Split {
-                // The first pane takes `ratio` of the space; the second the rest.
-                let ratio = num(&node.props, "ratio", 0.5).clamp(0.05, 0.95);
-                let mut cs = tree.style(child).expect("built").clone();
-                if i == 0 {
-                    cs.flex_basis = Dimension::percent(ratio);
-                    cs.flex_grow = 0.0;
-                } else {
-                    cs.flex_basis = Dimension::length(0.0);
-                    cs.flex_grow = 1.0;
-                }
-                cs.flex_shrink = 1.0;
-                // A pane keeps to its share, and to the split's size the other
-                // way, even when what's in it is bigger: a wide heading runs off
-                // its edge, and a table or a long message in it scrolls, rather
-                // than the pane pushing the split (and the window) out.
-                cs.min_size.height = length(0.0);
-                cs.min_size.width = length(0.0);
-                tree.set_style(child, cs).expect("built");
-            } else if let Some(cross) = cross_axis(node.kind) {
-                let cp = &scene.node(c).expect("built").props;
-                let main = if cross == "w" { "h" } else { "w" };
-                // A child that grows along a stack takes the room it's given, not
-                // its content's size: what it holds scrolls (a scroll view in it)
-                // rather than pushing the stack, and everything beside it, out.
-                // In a flexbox an item's least size is its content's, unless set;
-                // a scroll view's content is the one place that size is wanted.
-                if node.kind != NodeKind::Scroll && num(cp, "grow", 0.0) > 0.0 && dim(cp.get(main)).is_none()
-                {
-                    let mut cs = tree.style(child).expect("built").clone();
-                    let least = if main == "h" { &mut cs.min_size.height } else { &mut cs.min_size.width };
-                    if *least == taffy::style_helpers::auto() {
-                        *least = length(0.0);
-                    }
-                    tree.set_style(child, cs).expect("built");
-                }
-                // "fill" across a stack (a column's width, a row's height) stretches
-                // the child across it, rather than growing it along the stack.
-                if matches!(dim(cp.get(cross)), Some(Dim::Fill))
-                    && !matches!(dim(cp.get(main)), Some(Dim::Fill))
-                {
-                    let mut cs = tree.style(child).expect("built").clone();
-                    cs.flex_grow = num(cp, "grow", 0.0);
-                    cs.flex_basis = Dimension::auto();
-                    cs.align_self = Some(AlignItems::STRETCH);
-                    tree.set_style(child, cs).expect("built");
-                }
-            }
-            children.push(child);
-        }
+        let children: Vec<taffy::NodeId> =
+            node.children.iter().filter_map(|&c| build(scene, tree, c, ids, false)).collect();
+        tree.new_with_children(style, &children).ok()?
+    } else if measured {
+        tree.new_leaf_with_context(style, Leaf(id)).ok()?
+    } else {
+        // Fully sized: nothing to measure.
+        tree.new_leaf(style).ok()?
+    };
+    ids.push((tid, id));
+    Some(tid)
+}
+
+/// Node `id`'s style in its tree, and whether it's a leaf to be measured: from
+/// its own kind and props, and (unless it's the tree's `root`) its parent's.
+fn node_style(scene: &Scene, id: NodeId, root: bool) -> Option<(Style, bool)> {
+    let node = scene.node(id)?;
+    let mut style = style_for(node.kind, &node.props);
+    let mut measured = false;
+    if container_kind(node.kind) {
         if node.kind == NodeKind::Scroll {
             // Content may be taller than the view; that's what scrolling is for.
             style.overflow = taffy::Point { x: taffy::Overflow::Hidden, y: taffy::Overflow::Hidden };
         }
-        tree.new_with_children(style, &children).ok()?
-    } else {
-        if dim(node.props.get("w")).is_some() && dim(node.props.get("h")).is_some() {
-            // Fully sized: nothing to measure.
-            tree.new_leaf(style).ok()?
-        } else {
-            if node.kind == NodeKind::Vlist && dim(node.props.get("h")).is_none() {
-                style.flex_grow = 1.0;
-                style.min_size.height = length(80.0);
-            }
-            style.flex_shrink = if matches!(node.kind, NodeKind::Label | NodeKind::Text) { 1.0 } else { 0.0 };
-            tree.new_leaf_with_context(style, Leaf(id)).ok()?
+    } else if dim(node.props.get("w")).is_none() || dim(node.props.get("h")).is_none() {
+        if node.kind == NodeKind::Vlist && dim(node.props.get("h")).is_none() {
+            style.flex_grow = 1.0;
+            style.min_size.height = length(80.0);
         }
-    };
-    ids.push((tid, id));
-    Some(tid)
+        style.flex_shrink = if matches!(node.kind, NodeKind::Label | NodeKind::Text) { 1.0 } else { 0.0 };
+        measured = true;
+    }
+    let parent = scene.parent(id).and_then(|p| scene.node(p)).filter(|p| !root && container_kind(p.kind));
+    let Some(parent) = parent else { return Some((style, measured)) };
+    if parent.kind == NodeKind::Split {
+        // The first pane takes `ratio` of the space; the second the rest.
+        let ratio = num(&parent.props, "ratio", 0.5).clamp(0.05, 0.95);
+        if parent.children.first() == Some(&id) {
+            style.flex_basis = Dimension::percent(ratio);
+            style.flex_grow = 0.0;
+        } else {
+            style.flex_basis = Dimension::length(0.0);
+            style.flex_grow = 1.0;
+        }
+        style.flex_shrink = 1.0;
+        // A pane keeps to its share, and to the split's size the other
+        // way, even when what's in it is bigger: a wide heading runs off
+        // its edge, and a table or a long message in it scrolls, rather
+        // than the pane pushing the split (and the window) out.
+        style.min_size.height = length(0.0);
+        style.min_size.width = length(0.0);
+    } else if let Some(cross) = cross_axis(parent.kind) {
+        let cp = &node.props;
+        let main = if cross == "w" { "h" } else { "w" };
+        // A child that grows along a stack takes the room it's given, not
+        // its content's size: what it holds scrolls (a scroll view in it)
+        // rather than pushing the stack, and everything beside it, out.
+        // In a flexbox an item's least size is its content's, unless set;
+        // a scroll view's content is the one place that size is wanted.
+        if parent.kind != NodeKind::Scroll && num(cp, "grow", 0.0) > 0.0 && dim(cp.get(main)).is_none() {
+            let least = if main == "h" { &mut style.min_size.height } else { &mut style.min_size.width };
+            if *least == taffy::style_helpers::auto() {
+                *least = length(0.0);
+            }
+        }
+        // "fill" across a stack (a column's width, a row's height) stretches
+        // the child across it, rather than growing it along the stack.
+        if matches!(dim(cp.get(cross)), Some(Dim::Fill)) && !matches!(dim(cp.get(main)), Some(Dim::Fill)) {
+            style.flex_grow = num(cp, "grow", 0.0);
+            style.flex_basis = Dimension::auto();
+            style.align_self = Some(AlignItems::STRETCH);
+        }
+    }
+    Some((style, measured))
 }
 
 /// The size prop across a stack's direction (`w` in a column, `h` in a row).
