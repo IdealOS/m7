@@ -10,8 +10,9 @@ export type Raw = (id: string) => Omit<ObjectChange, "object"> | undefined;
 
 const INK = "#1e1e1e";
 
-/** One shape. With `raw`, it's an object the user can edit. `more` is for its group. */
-export function shapeNode(s: () => Shape, raw?: Raw, more: GroupProps = {}): UiNode {
+/** One shape. With `raw`, it's an object the user can edit. `more` is for its group, and
+ * `over` goes in it, on top. */
+export function shapeNode(s: () => Shape, raw?: Raw, more: GroupProps = {}, ...over: UiNode[]): UiNode {
   const { id, kind } = untrack(s);
   const now = () => raw?.(id);
   return group(
@@ -28,6 +29,7 @@ export function shapeNode(s: () => Shape, raw?: Raw, more: GroupProps = {}): UiN
       opacity: () => s().opacity ?? 1,
     },
     ...inside(s, kind, now),
+    ...over,
   );
 }
 

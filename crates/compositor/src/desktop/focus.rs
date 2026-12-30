@@ -13,6 +13,10 @@ impl Desktop {
                 continue;
             }
             let Some(kind) = self.kind(id) else { continue };
+            // An object's words are the canvas's to open, not theirs to take a press.
+            if kind == NodeKind::TextArea && self.focus != Some(id) && self.words_of(id).is_some() {
+                continue;
+            }
             match kind {
                 NodeKind::Checkbox
                 | NodeKind::Toggle
@@ -198,7 +202,12 @@ impl Desktop {
             self.surface_input(n, protocol::surface::SurfaceInput::Focus { on: true });
             if matches!(self.kind(n), Some(NodeKind::TextField | NodeKind::TextArea)) {
                 self.leave_things(n);
+                self.enter_words(n);
                 self.edit(n, |_| None);
+            }
+            // Its own keys: nothing on it is typed in now.
+            if self.edits(n).is_some() {
+                self.tell_typing(n, None);
             }
         }
     }
@@ -211,6 +220,7 @@ impl Desktop {
             .map(|(id, ..)| id)
             .filter(|&id| {
                 self.apps.owns(id)
+                    && self.words_of(id).is_none()
                     && (self.selectable(id).is_some()
                         || self.scroll_keys(id)
                         || (self.apps.listens_for_key(id)

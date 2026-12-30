@@ -1,14 +1,18 @@
-// Things placed on a page rather than in the text: pictures and shapes, each kept from
+// Things placed on a page rather than in the text: pictures, shapes and boxes of text (a
+// rectangle with paragraphs of its own), each kept from
 // the paragraph it goes with or the page it stays on, behind the words or in front.
 // They're in the order they're drawn, and like paragraphs, never changed in place.
 
 import type { ObjectChange, Pin, PlaceOn } from "@idealos/sdk";
-import { changed, LEAST, newId, patched, readShape, round, type Shape } from "../../../sdk/src/shapes.ts";
-import { type Fields, type Paras, textOf } from "./model.ts";
+import { changed, LEAST, merged as mergedShapes, newId, patched, readShape, round, type Shape } from "../../../sdk/src/shapes.ts";
+import { asData, but, type Fields, merged, para as newPara, type Paras, patchFor, readWriting, textOf } from "./model.ts";
 
 export interface Placed extends Shape {
   readonly on: Pin;
   readonly behind?: boolean;
+  /** A text box's own: always one at least, and no pictures. Its box is as tall as they
+   * need, or as `h` if that's more. */
+  readonly paras?: Paras;
 }
 export type Things = readonly Placed[];
 
@@ -19,20 +23,31 @@ const LAST_PAGE = 999;
 export const NEW = ["Rectangle", "Ellipse", "Line", "Arrow"] as const;
 export type NewShape = (typeof NEW)[number];
 
-/** A new shape, in the middle of paper `across` wide, by paragraph `para`. */
-export function made(what: NewShape, para: string, across: number): Placed {
+/** A new shape, in the middle of paper `across` wide, `down` from what it's pinned to. */
+export function made(what: NewShape, on: Pin, across: number, down = 0): Placed {
   const look = { stroke: "#1a4f8b", strokeWidth: 2 };
   const line = what === "Line" || what === "Arrow";
   const [w, h] = line ? [200, LEAST] : [180, 110];
-  const at = { id: newId(), x: round((across - w) / 2), y: line ? 20 : 0, w, h, on: { para } };
+  const at = { id: newId(), x: round((across - w) / 2), y: down + (line ? 20 : 0), w, h, on };
   if (line) return { ...at, ...look, kind: "path", d: `M0 0L${w} 0`, fill: "none", ...(what === "Arrow" ? { arrow: "end" as const } : {}) };
   return { ...at, ...look, kind: what === "Rectangle" ? "rect" : "ellipse", fill: "#dbe9f6" };
 }
 
 /** A picture `w` by `h`, likewise. */
-export function placedPicture(blob: string, w: number, h: number, para: string, x: number): Placed {
-  return { id: newId(), kind: "image", x: round(x), y: 0, w: round(w), h: round(h), blob: { $blob: blob }, on: { para } };
+export function placedPicture(blob: string, w: number, h: number, on: Pin, x: number, down = 0): Placed {
+  return { id: newId(), kind: "image", x: round(x), y: down, w: round(w), h: round(h), blob: { $blob: blob }, on };
 }
+
+/** An empty text box, likewise. */
+export function textBox(on: Pin, across: number, down = 0): Placed {
+  const w = 220;
+  return { id: newId(), kind: "rect", x: round((across - w) / 2), y: down, w, h: 36, fill: "#ffffff", stroke: "#7a8594", strokeWidth: 1, on, paras: [newPara()] };
+}
+
+/** `bits` as a text box can have them: it has no pictures, and no pages to break. */
+export const boxable = (bits: Paras): Paras => bits.filter((p) => !p.picture).map((p) => (p.break ? but(p, ["break"]) : p));
+/** The text boxes among `things`. */
+export const boxesIn = (things: Things): readonly (Placed & { readonly paras: Paras })[] => things.filter((t): t is Placed & { readonly paras: Paras } => t.paras !== undefined);
 
 /** `t` pinned to where it could be, `on`, without moving: to a page if `page`, else to
  * the paragraph it's by. */
@@ -90,10 +105,14 @@ export const pagesFor = (things: Things): number => things.reduce((n, t) => ("pa
 function readOne(id: string, v: unknown): Placed | null {
   const s = readShape(id, v);
   if (!s || !KINDS.includes(s.kind)) return null;
-  const { on, behind } = v as Fields;
+  const { on, behind, blocks, order } = v as Fields;
   const to = (typeof on === "object" && on !== null ? on : {}) as Fields;
   const page = typeof to.page === "number" && Number.isFinite(to.page) ? Math.max(0, Math.min(LAST_PAGE, Math.round(to.page))) : 0;
-  return { ...s, on: typeof to.para === "string" ? { para: to.para } : { page }, ...(behind === true ? { behind } : {}) };
+  return { ...s, on: typeof to.para === "string" ? { para: to.para } : { page }, ...(behind === true ? { behind } : {}), ...(s.kind === "rect" && blocks !== undefined ? { paras: readBox({ blocks, order }) } : {}) };
+}
+function readBox(data: Fields): Paras {
+  const paras = boxable(readWriting(data));
+  return paras.length > 0 ? paras : [newPara({ id: "first" })];
 }
 /** A Writing document's placed things, `{placed: {id: thing}, stack: [id]}`, the bottom one
  * first. One the stack doesn't list is on top. */
@@ -103,8 +122,45 @@ export function readPlaced(data: Fields): Things {
   const ids = [...new Set([...listed, ...Object.keys(all).sort()])];
   return ids.map((id) => (Object.hasOwn(all, id) ? readOne(id, all[id]) : null)).filter((t) => t !== null);
 }
+const bare = (t: Placed): Placed => {
+  if (!t.paras) return t;
+  const { paras: _, ...rest } = t;
+  return rest;
+};
+/** Where a thing is: all said together, as each is from the others. */
+const WHERE = ["on", "x", "y"];
+
+/** `mine`, edited here from `base`, with what `theirs`, edited elsewhere from it, changed
+ * too. Of one both changed, each has its own part: where it is, say, or what's in it. */
+export function mergedThings(base: Things, mine: Things, theirs: Things): Things {
+  const by = (list: Things) => new Map(list.map((t) => [t.id, t]));
+  const [b, t] = [by(base), by(theirs)];
+  return (mergedShapes(base, mine, theirs) as Things).map((m) => {
+    const [was, other] = [b.get(m.id), t.get(m.id)];
+    if (!was || !other || m === other || was === other || was === m) return m;
+    const [x, y, z] = [was, m, other] as unknown as [Fields, Fields, Fields];
+    const same = (k: string) => JSON.stringify(x[k]) === JSON.stringify(y[k]);
+    const stays = WHERE.every(same);
+    const out: Fields = {};
+    for (const k of new Set([...Object.keys(y), ...Object.keys(z)])) {
+      const v = (WHERE.includes(k) ? stays : same(k)) ? z[k] : y[k];
+      if (v !== undefined) out[k] = v;
+    }
+    if (was.paras && m.paras && other.paras) out.paras = merged(was.paras, m.paras, other.paras);
+    return out as unknown as Placed;
+  });
+}
+
 /** The merge patch that makes `was` be `now`. Null if nothing differs. */
 export function placedPatch(was: Things, now: Things): Fields | null {
-  const { things: placed, order: stack } = patched(was, now);
+  const { things: all, order: stack } = patched(was.map(bare), now.map(bare));
+  // A box's paragraphs are kept as the document's are, so edits of two both stay.
+  const before = new Map(was.map((t) => [t.id, t]));
+  const words = boxesIn(now).flatMap((t) => {
+    const old = before.get(t.id)?.paras;
+    const patch = old === t.paras ? null : old ? patchFor(old, t.paras) : asData(t.paras);
+    return patch ? [[t.id, { ...(all?.[t.id] as Fields | undefined), ...patch }] as const] : [];
+  });
+  const placed = all || words.length > 0 ? { ...all, ...Object.fromEntries(words) } : undefined;
   return placed || stack ? { ...(placed ? { placed } : {}), ...(stack ? { stack } : {}) } : null;
 }

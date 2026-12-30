@@ -153,11 +153,13 @@ const HANDLERS: Record<string, string> = {
   onParagraph: "paragraph",
   onPages: "pages",
   onPlaces: "places",
+  onTyping: "typing",
+  onTall: "tall",
   onLost: "lost",
 };
 
 /** Handler props that hear one field of their event's value. */
-const FIELD: Record<string, string> = { onObjects: "selected", onPoints: "object" };
+const FIELD: Record<string, string> = { onObjects: "selected", onPoints: "object", onTyping: "object" };
 
 /** SDK prop names the compositor spells differently. */
 const RENAMED: Record<string, string> = {
@@ -1287,6 +1289,11 @@ export interface RichTextProps extends Common {
   zoom?: Prop<number>;
   /** Stretches of the text to point out, as `[from, to]` characters: what's found, say. */
   highlight?: Prop<readonly (readonly [number, number])[]>;
+  /** Never scroll: show all of it, and say by `onTall` how tall to make it. For words in an
+   * object on a canvas, which a double click or Enter opens to type in and Escape closes. */
+  fits?: Prop<boolean>;
+  /** With `fits`: how tall it has to be for its words, in px. */
+  onTall?: (h: number) => void;
   /** It can be read, selected and copied but not typed in. */
   readOnly?: Prop<boolean>;
   /** The user edited it. Make the same edit to the app's copy: see {@link RichEdit}. */
@@ -2516,6 +2523,9 @@ export interface CanvasProps extends Common {
   onEdit?: (e: CanvasEditEvent) => void;
   /** On a {@link richText}'s pages: where each object selected could be pinned, by name. */
   onPlaces?: (places: Readonly<Record<string, PlaceOn>>) => void;
+  /** The words of object `name`, a {@link richText} in it, were opened to type in, or
+   * closed (null). They're still open while a toolbar is used. */
+  onTyping?: (name: string | null) => void;
   /** The user opened object `name`'s path to edit its points, or closed it (null). */
   onPoints?: (name: string | null) => void;
   /**

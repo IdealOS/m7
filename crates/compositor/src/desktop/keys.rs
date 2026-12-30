@@ -118,6 +118,8 @@ impl Desktop {
             // Escape types nothing either: a cell being edited can go back to what it
             // was. (A search field was cleared before this, and a dialog cancelled.)
             Some(NodeKind::TextField) if key == Key::Escape => false,
+            // Words on a canvas: the object they're in is what's selected again.
+            Some(NodeKind::TextArea) if key == Key::Escape && self.leave_words(node) => true,
             Some(NodeKind::TextField | NodeKind::TextArea) => {
                 self.text_key(node, key, typing);
                 true
