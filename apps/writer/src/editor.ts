@@ -19,7 +19,7 @@ import {
   replaced, reshaped, slice, startOf, titleOf, totalOf, touched, wordsIn,
 } from "./model.ts";
 import { picturePicker } from "./pictures.ts";
-import { anchors, boxable, boxesIn, dropped, kept, made, NEW, type NewShape, type Placed, placedPicture, pagesFor, pinnedTo, textBox, type Things } from "./placed.ts";
+import { anchors, boxable, boxesIn, dropped, kept, made, NEW, type NewShape, type Placed, pageAdded, pageRemoved, placedPicture, pagesFor, pinnedTo, roomFor, textBox, type Things, unflowed } from "./placed.ts";
 import { store } from "./store.ts";
 import { FONTS, LINES, type Look, MARGINS, own, PAPERS, type Page, readPage, room, sheet, SIZES, STYLE_IDS, type StyleId, STYLES } from "./styles.ts";
 import { type Selection, type Words, words } from "./words.ts";
@@ -59,6 +59,8 @@ let clipThings: { text: string; things: Things } | null = null;
 const NAMES: Partial<Record<Shape["kind"], string>> = { rect: "Rectangle", ellipse: "Ellipse", path: "Line", image: "Picture" };
 /** How far a copy is from what it's of. */
 const APART = 16;
+/** About how tall a new thing is. */
+const NEW_TALL = 110;
 const WIDE = [0.5, 1, 2, 3, 4, 6, 8, 12];
 
 export function editor(o: EditorOptions): Editor {
@@ -68,14 +70,19 @@ export function editor(o: EditorOptions): Editor {
   const s = store(o.doc, setProblem);
   const [typing, setTyping] = signal<Look | null>(null);
   const [zoom, setZoom] = signal(1);
-  const [at, setAt] = signal({ page: 1, pages: 1 });
+  const [at, setAt] = signal<{ page: number; pages: number; y?: number }>({ page: 1, pages: 1 });
   const [busy, setBusy] = signal(false);
   const paras = memo(() => s.now().paras);
   const placed = memo(() => s.now().placed);
   /** The text box being typed in, if one is: the tools for text are for its words then. */
   const box = memo(() => boxesIn(placed()).find((t) => t.id === s.now().box?.id));
+  /** Whether there's no text on its pages, only what's placed there. */
+  const bare = memo(() => s.now().sheets !== undefined);
+  const nothing: Paras = [para()];
+  /** The paragraphs that show on its pages. */
+  const flowing = memo((): Paras => (bare() ? nothing : paras()));
   /** The paragraphs typed in: the page's, or that box's. */
-  const typed = memo((): Paras => box()?.paras ?? paras());
+  const typed = memo((): Paras => box()?.paras ?? flowing());
   const page = memo(() => readPage(s.doc()?.data.page), (a, b) => JSON.stringify(a) === JSON.stringify(b));
   const title = () => titleOf(s.doc()?.data ?? {});
   const fail = (e: Error) => setProblem(e.message);
@@ -94,7 +101,7 @@ export function editor(o: EditorOptions): Editor {
 
   const main = words({
     paras: () => untrack(paras),
-    drawn: () => untrack(() => drawn(paras(), room(page()), anchors(placed()))),
+    drawn: () => untrack(() => drawn(flowing(), room(page()), anchors(placed()))),
     selection: () => untrack(s.now).selection,
     onEdit: (now, to, run) => {
       setTyping(null);
@@ -102,7 +109,7 @@ export function editor(o: EditorOptions): Editor {
     },
   });
   effect(() => {
-    paras();
+    flowing();
     placed();
     page();
     untrack(main.sync);
@@ -130,6 +137,7 @@ export function editor(o: EditorOptions): Editor {
   const change = (now: Paras, to?: Selection, run?: string) => {
     const [on, at] = [current(), untrack(s.now)];
     const id = untrack(box)?.id;
+    if (id === undefined && untrack(bare)) return;
     const next = to ?? (id === undefined ? at.selection : at.box!.selection);
     on.want(next);
     if (id === undefined) s.edit({ paras: now, placed: kept(untrack(placed), untrack(paras), now), selection: next }, run);
@@ -232,6 +240,7 @@ export function editor(o: EditorOptions): Editor {
   };
   const pageBreak = then(() => {
     if (untrack(box)) return;
+    if (untrack(bare)) return addPage();
     const now = untrack(paras);
     const [from, to] = range();
     const [i, off] = place(now, from);
@@ -257,7 +266,7 @@ export function editor(o: EditorOptions): Editor {
   });
   const pick = (page: boolean) => {
     // A text box has no pictures in it.
-    onPage = page || untrack(box) !== undefined;
+    onPage = page || untrack(box) !== undefined || untrack(bare);
     pictures.show();
   };
   const resize = (percent: number) => {
@@ -276,12 +285,15 @@ export function editor(o: EditorOptions): Editor {
   };
   const paste = (e: PasteEvent) => {
     if (pasteThings(e.text)) return;
-    const inside = untrack(box) !== undefined;
+    const inside = untrack(box) !== undefined || untrack(bare);
     if (e.image) return (inside ? placePicture : insertPicture)(e.image.blob, e.image.width, e.image.height);
     const styled = clip && e.text === clip.text ? clip.paras : e.html ? fromHtml(e.html) : [];
     const bits = styled.length > 0 ? styled : plain(e.text);
     if (!inside) return put(bits);
-    if (boxable(bits).length > 0) put(boxable(bits));
+    if (boxable(bits).length === 0) return;
+    // With nowhere to put it, it's in a box of its own.
+    if (!untrack(box)) insertBox();
+    put(boxable(bits));
   };
 
   // --- On the page ----------------------------------------------------------------------
@@ -309,7 +321,7 @@ export function editor(o: EditorOptions): Editor {
   const shown = (t: Placed): Placed => (t.paras && (tall().get(t.id) ?? 0) > t.h ? { ...t, h: tall().get(t.id)! } : t);
   /** `t` as an edit on the page left it. */
   const letGo = (t: Placed, c: ObjectChange): Placed => {
-    const now = dropped(untrack(() => shown(t)), c, untrack(paras));
+    const now = dropped(untrack(() => shown(t)), c, untrack(bare) ? [] : untrack(paras));
     return c.scale_x === undefined && c.scale_y === undefined ? { ...now, h: t.h } : now;
   };
   const add = (things: Things) => {
@@ -349,10 +361,17 @@ export function editor(o: EditorOptions): Editor {
   };
 
   const across = () => sheet(untrack(page)).w;
-  /** Where a new thing goes: by the caret, or a little down the text box that's in. */
+  /** Where a new thing goes: by the caret, or a little down the text box that's in. On
+   * pages with no text, where they're looked at. */
   const byCaret = (): [Pin, number] => {
     const t = untrack(box);
     if (t) return [t.on, t.y + APART];
+    if (untrack(bare)) {
+      // In view: a little above the middle of it.
+      const { h, margins } = sheet(untrack(page));
+      const { page: n, y = 0 } = untrack(at);
+      return [{ page: n - 1 }, Math.max(margins[0], Math.min(h - margins[2] - NEW_TALL, y - NEW_TALL / 2))];
+    }
     const now = untrack(paras);
     return [{ para: now[place(now, untrack(s.now).selection[0])[0]]!.id }, 0];
   };
@@ -425,9 +444,37 @@ export function editor(o: EditorOptions): Editor {
     putThings([true, false].flatMap((behind) => restacked(untrack(placed).filter(isIn(behind)), ids, where)));
     focusThings();
   };
-  const putBehind = (behind: boolean) => {
-    adjust(({ behind: _, ...t }) => (behind ? { ...t, behind } : t));
+  /** Put what's selected in front of the text, behind it, or with the text above and
+   * below it. */
+  const putBy = (how: "front" | "behind" | "apart") => {
+    adjust(({ behind: _, wrap: __, ...t }) => (how === "behind" ? { ...t, behind: true } : how === "apart" ? { ...t, wrap: "apart" } : t));
     focusThings();
+  };
+
+  /** Where the paragraphs are that things go with. */
+  let parasAt: Readonly<Record<string, { page: number; y: number }>> = {};
+  /** Have only what's placed on the pages, or text on them again. */
+  const setBare = (on: boolean) => {
+    if (on === untrack(bare)) return;
+    const now = untrack(placed);
+    const things = on ? unflowed(now, parasAt) : now;
+    s.edit({ placed: things, sheets: on ? pagesFor(things) : undefined, box: undefined });
+    main.sync();
+  };
+  /** With no text, its pages are put in and taken out by hand: after the one looked at,
+   * and that one with what's on it. */
+  const addPage = () => {
+    const { sheets } = untrack(s.now);
+    if (sheets === undefined) return;
+    s.edit({ placed: pageAdded(untrack(placed), untrack(at).page - 1), sheets: sheets + 1 });
+    tell(`Page ${untrack(at).page + 1} is new.`);
+  };
+  const removePage = () => {
+    const { sheets } = untrack(s.now);
+    if (sheets === undefined || sheets < 2) return;
+    s.edit({ placed: pageRemoved(untrack(placed), untrack(at).page - 1), sheets: sheets - 1, box: undefined });
+    setChosen([]);
+    main.control.focus();
   };
   const pinTo = (toPage: boolean) => {
     const now = untrack(paras);
@@ -463,7 +510,10 @@ export function editor(o: EditorOptions): Editor {
     if (!clipThings || text !== clipThings.text) return false;
     const ids = new Set(untrack(paras).map((p) => p.id));
     // Each paste is a step on from the last. In other writing, they go with the caret.
-    const things = clipThings.things.map((t) => (!("para" in t.on) || ids.has(t.on.para) ? another(t) : { ...another(t), on: byCaret()[0] }));
+    const things = clipThings.things.map((t) => {
+      const there = "para" in t.on ? !untrack(bare) && ids.has(t.on.para) : !untrack(bare) || t.on.page < untrack(at).pages;
+      return there ? another(t) : { ...another(t), on: byCaret()[0] };
+    });
     clipThings = { text, things };
     add(things.map((t) => copied(t) as Placed));
     return true;
@@ -545,7 +595,7 @@ export function editor(o: EditorOptions): Editor {
   const places = memo((): readonly { box?: string; at: Selection }[] => {
     if (!finding()) return [];
     const inThem = boxesIn(placed()).flatMap((t) => found(t.paras, query()).map((at) => ({ box: t.id, at })));
-    return [...found(paras(), query()).map((at) => ({ at })), ...inThem];
+    return [...found(flowing(), query()).map((at) => ({ at })), ...inThem];
   });
   const nth = memo(() => {
     const [from, to] = selection();
@@ -580,7 +630,7 @@ export function editor(o: EditorOptions): Editor {
         return mine.length > 0 ? replaced(was, mine, text) : was;
       };
       if (every) {
-        const now = swapped(untrack(paras));
+        const now = untrack(bare) ? untrack(paras) : swapped(untrack(paras));
         const things = kept(untrack(placed), untrack(paras), now);
         s.edit({ paras: now, placed: things.map((t) => (t.paras ? { ...t, paras: swapped(t.paras, t.id) } : t)) });
         main.sync();
@@ -651,7 +701,8 @@ export function editor(o: EditorOptions): Editor {
     { id: "writer.to-front", label: "Bring to Front", enabled: holding().length > 0, run: () => arrange("front") },
     { id: "writer.to-back", label: "Send to Back", enabled: holding().length > 0, run: () => arrange("back") },
     { id: "writer.delete", label: "Delete Object", enabled: holding().length > 0, run: removeThings },
-    { id: "writer.page-break", label: "Insert Page Break", run: pageBreak },
+    { id: "writer.page-break", label: bare() ? "Add Page" : "Insert Page Break", run: pageBreak },
+    { id: "writer.remove-page", label: "Remove Page", enabled: (s.now().sheets ?? 1) > 1, run: removePage },
     { id: "writer.page-setup", label: "Page Setup…", run: () => setSetup(true) },
     { id: "writer.export-pdf", label: "Export as PDF", enabled: !busy(), run: exportPdf },
   ];
@@ -672,19 +723,20 @@ export function editor(o: EditorOptions): Editor {
     flat("trash-2", o.onDelete),
   );
   const INSERT = ["Picture…", "Picture on Page…", "Text Box", ...NEW, "Page Break"];
+  const INSERT_BARE = ["Picture…", "Text Box", ...NEW, "Page"];
   const insert = () =>
     menu({
-      label: "Insert", options: INSERT,
+      label: "Insert", options: () => (bare() ? INSERT_BARE : INSERT),
       onChoose: (what) => {
         const shape = NEW.find((x) => x === what);
         if (shape) insertShape(shape);
         else if (what === "Text Box") insertBox();
-        else if (what === "Page Break") pageBreak();
+        else if (what === "Page Break" || what === "Page") pageBreak();
         else pick(what === INSERT[1]);
       },
     });
   const bar = hstack(
-    { gap: 2, padding: [6, 10], align: "center", class: "bar tools", wrap: true, hidden: () => holding().length > 0 && !box() },
+    { gap: 2, padding: [6, 10], align: "center", class: "bar tools", wrap: true, hidden: () => (holding().length > 0 || bare()) && !box() },
     select({ w: 108, options: STYLE_IDS.map((x) => STYLES[x].name), value: () => STYLES[here().style].name, onChange: (n) => style(named(STYLES, n))() }),
     // A picture has a width where text has a font and size.
     select({
@@ -715,11 +767,19 @@ export function editor(o: EditorOptions): Editor {
     button({ label: "Place on Page", class: "flat", hidden: () => !here().picture, onClick: free }),
     insert(),
   );
+  /** The tools for pages with no text, with nothing on them selected. */
+  const pageBar = hstack(
+    { gap: 6, padding: [6, 10], align: "center", class: "bar tools", wrap: true, hidden: () => !bare() || box() !== undefined || holding().length > 0 },
+    insert(),
+    button({ icon: "file-plus", label: "Add Page", class: "flat", onClick: addPage }),
+    button({ icon: "file-minus", label: "Remove Page", class: "flat", hidden: () => (s.now().sheets ?? 1) < 2, onClick: removePage }),
+  );
   const COLOURS = ["Colour…", "None"];
   const ORDER: readonly { name: string; where: Where }[] = [
     { name: "Bring to Front", where: "front" }, { name: "Bring Forward", where: "forward" }, { name: "Send Backward", where: "backward" }, { name: "Send to Back", where: "back" },
   ];
-  const DEPTHS = ["In front of text", "Behind text"];
+  const DEPTHS = ["In front of text", "Behind text", "Text above and below"];
+  const HOW = ["front", "behind", "apart"] as const;
   const STAYS = ["Moves with text", "Stays on page"];
   const drawnOnes = () => holding().some((t) => t.kind !== "image");
   /** The tools for what's selected on the page, in place of the text's. */
@@ -731,10 +791,10 @@ export function editor(o: EditorOptions): Editor {
       w: 84, hidden: () => !drawnOnes(), options: () => [...new Set([...WIDE, lineWide()])].sort((a, b) => a - b).map((n) => `${n} px`), value: () => `${lineWide()} px`,
       onChange: (n) => (wear({ strokeWidth: parseFloat(n) }), focusThings()),
     }),
-    select({ w: 150, options: DEPTHS, value: () => DEPTHS[holding()[0]?.behind ? 1 : 0]!, onChange: (n) => putBehind(n === DEPTHS[1]) }),
-    select({ w: 150, options: STAYS, value: () => STAYS["page" in (holding()[0]?.on ?? {}) ? 1 : 0]!, onChange: (n) => pinTo(n === STAYS[1]) }),
+    select({ w: 170, hidden: bare, options: DEPTHS, value: () => DEPTHS[holding()[0]?.wrap ? 2 : holding()[0]?.behind ? 1 : 0]!, onChange: (n) => putBy(HOW[DEPTHS.indexOf(n)]!) }),
+    select({ w: 150, hidden: bare, options: STAYS, value: () => STAYS["page" in (holding()[0]?.on ?? {}) ? 1 : 0]!, onChange: (n) => pinTo(n === STAYS[1]) }),
     menu({ label: "Arrange", options: ORDER.map((x) => x.name), onChoose: (n) => arrange(ORDER.find((x) => x.name === n)!.where) }),
-    button({ label: "Put in Text", class: "flat", hidden: () => holding().length !== 1 || holding()[0]!.kind !== "image", onClick: intoText }),
+    button({ label: "Put in Text", class: "flat", hidden: () => bare() || holding().length !== 1 || holding()[0]!.kind !== "image", onClick: intoText }),
     flat("copy", duplicate),
     flat("trash-2", removeThings),
     insert(),
@@ -773,7 +833,11 @@ export function editor(o: EditorOptions): Editor {
   const text = richText({
     ...main.props, onSelect, onParagraph, zoom,
     onPages: setAt,
-    pages: () => ({ ...sheet(page()), least: pagesFor(placed()) }),
+    pages: () => ({ ...sheet(page()), least: Math.max(s.now().sheets ?? 1, pagesFor(placed())), bare: bare() }),
+    avoid: () => (bare() ? [] : placed().filter((t) => t.wrap).map((t) => roomFor(shown(t)))),
+    onParas: (at) => {
+      parasAt = at;
+    },
     things: { behind: thingsOn(layersOf[0]!, 0), front: thingsOn(layersOf[1]!, 1) },
     highlight: () => places().flatMap((p) => (p.box === undefined ? [p.at] : [])),
     grow: 1,
@@ -783,7 +847,7 @@ export function editor(o: EditorOptions): Editor {
 
   const counted = memo(() => {
     const [from, to] = selection();
-    const all = countText(wordsIn(paras()) + boxesIn(placed()).reduce((n, t) => n + wordsIn(t.paras), 0), "word", "words");
+    const all = countText(wordsIn(flowing()) + boxesIn(placed()).reduce((n, t) => n + wordsIn(t.paras), 0), "word", "words");
     return from < to ? `${countText(wordsIn(slice(typed(), from, to)), "word", "words")} of ${all}` : all;
   });
   const status = hstack(
@@ -807,9 +871,11 @@ export function editor(o: EditorOptions): Editor {
     line("Turned", select({ grow: 1, options: TURNS, value: () => TURNS[page().landscape ? 1 : 0]!, onChange: (n) => setPage({ landscape: n === TURNS[1] }) })),
     line("Margins", select({ grow: 1, options: names(MARGINS), value: () => MARGINS[page().margins].name, onChange: (n) => setPage({ margins: named(MARGINS, n) }) })),
     checkbox({ label: "Number the pages", checked: () => page().numbers, onChange: (numbers) => setPage({ numbers }) }),
+    checkbox({ label: "No flowing text, only what you place", checked: bare, onChange: setBare }),
+    label({ text: "The text is kept. It shows again when you turn this off.", class: "hint", hidden: () => !bare() || wordsIn(paras()) === 0 }),
     hstack({ justify: "end" }, button({ label: "Done", class: "primary", onClick: () => setSetup(false) })),
   );
 
-  const node = vstack({ grow: 1, h: "fill" }, top, bar, thingBar, findBar, printing.status(), text, status, setupDialog, pictures.node);
+  const node = vstack({ grow: 1, h: "fill" }, top, bar, thingBar, pageBar, findBar, printing.status(), text, status, setupDialog, pictures.node);
   return { node, actions, unsaved: s.unsaved, flush: s.flush, focus: back };
 }

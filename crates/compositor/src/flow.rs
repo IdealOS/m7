@@ -17,6 +17,7 @@
 //! under it. It works at the document's own size, in px from the text's top left,
 //! and what it answers is at the zoom it's shown at.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
@@ -40,6 +41,9 @@ const SHAPED: usize = 160;
 /// may ask for ([`crate::theme::size`]).
 const SIZES: (f32, f32) = (8.0, 100.0);
 const ZOOMS: (f32, f32) = (0.5, 2.0);
+/// How many names there are for what's drawn of a paragraph: its pieces, its marker and
+/// a page's number.
+const SLOTS: u64 = 64;
 /// The gap between a list's marker and its text.
 const MARKER_GAP: f32 = 8.0;
 /// Between pages, and round them.
@@ -504,6 +508,8 @@ pub struct Paper {
     pub numbers: bool,
     /// How many pages there are at least, whatever the text needs.
     pub least: usize,
+    /// It's for the things placed on it alone: no text is typed on it.
+    pub bare: bool,
 }
 
 impl Paper {
@@ -519,6 +525,7 @@ impl Paper {
             margins: [side(0, h), side(1, w), side(2, h), side(3, w)],
             numbers: v.get("numbers").and_then(Value::as_bool) == Some(true),
             least: v.get("least").and_then(Value::as_u64).unwrap_or(1).clamp(1, MOST_LEAST) as usize,
+            bare: v.get("bare").and_then(Value::as_bool) == Some(true),
         })
     }
 
@@ -547,6 +554,46 @@ struct Placed {
     y: f32,
 }
 
+/// What a thing on the pages is placed from: the top of a page, or of a paragraph.
+#[derive(Debug, Clone, PartialEq)]
+enum On {
+    Page(usize),
+    Para(Arc<str>),
+}
+
+/// Room on the pages that no text goes in: from `y` down from `on`, `h` tall.
+#[derive(Debug, Clone, PartialEq)]
+struct Avoid {
+    /// The object it's for.
+    name: Option<Arc<str>>,
+    on: On,
+    y: f32,
+    h: f32,
+}
+
+impl Avoid {
+    fn of(v: &Value) -> Option<Avoid> {
+        let n = |k: &str| v.get(k).and_then(Value::as_f64).map(|v| (v as f32).clamp(-20_000.0, 20_000.0));
+        let word = |v: Option<&Value>| v.and_then(Value::as_str).map(Arc::from);
+        let on = v.get("on")?;
+        let on = match word(on.get("para")) {
+            Some(name) => On::Para(name),
+            None => On::Page(on.get("page")?.as_u64()?.min(MOST_LEAST) as usize),
+        };
+        Some(Avoid { name: word(v.get("object")), on, y: n("y")?, h: n("h").filter(|h| *h > 0.0)? })
+    }
+}
+
+/// Where the rows go: see [`Flow::settle`].
+#[derive(Debug, Default)]
+struct Laid {
+    placed: Vec<Placed>,
+    firsts: Vec<usize>,
+    tops: Vec<f32>,
+    pages: usize,
+    height: f32,
+}
+
 /// A page to export: its size, where its text's top left is, and what's on it.
 pub type Page = ((f32, f32), (f32, f32), Frame);
 
@@ -568,6 +615,12 @@ pub struct Flow {
     placed: Vec<Placed>,
     /// Where each paragraph's first row is in `placed`.
     firsts: Vec<usize>,
+    /// Where each paragraph would start if what goes with it took no room.
+    tops: Vec<f32>,
+    /// What its text makes room for.
+    avoid: Vec<Avoid>,
+    /// `tops` without the thing named, as last asked for.
+    without: RefCell<Option<(String, Vec<f32>)>>,
     pages: usize,
     /// Its height, at the document's size.
     height: f32,
@@ -586,6 +639,9 @@ impl Default for Flow {
             shaped: Vec::new(),
             placed: Vec::new(),
             firsts: Vec::new(),
+            tops: Vec::new(),
+            avoid: Vec::new(),
+            without: RefCell::default(),
             pages: 1,
             height: 0.0,
             stale: true,
@@ -611,6 +667,17 @@ impl Flow {
             }
         }
         (self.paper, self.zoom) = (paper, zoom);
+    }
+
+    /// Its text goes above and below each of `list`: `{object, on: {page} or {para}, y, h}`,
+    /// `y` down from what it's on.
+    pub fn set_avoid(&mut self, list: Option<&Value>) {
+        let list = list.and_then(Value::as_array).into_iter().flatten().filter_map(Avoid::of);
+        let avoid: Vec<Avoid> = list.collect();
+        if self.avoid != avoid {
+            self.avoid = avoid;
+            self.stale = true;
+        }
     }
 
     fn forget(&mut self) {
@@ -736,9 +803,46 @@ impl Flow {
             let live: std::collections::HashSet<u32> = self.rich.paras.iter().map(|p| p.id).collect();
             self.rows.retain(|id, _| live.contains(id));
         }
+        let laid = self.settle(&all, None);
+        self.without.take();
+        self.pages = laid.pages.max(self.paper.map_or(1, |p| p.least));
+        self.height = match self.paper {
+            Some(p) => GAP + self.pages as f32 * (p.h + GAP),
+            None => laid.height,
+        };
+        (self.placed, self.firsts, self.tops) = (laid.placed, laid.firsts, laid.tops);
+    }
+
+    /// Where every row goes, `all` being each paragraph's. Rows go under what they're to
+    /// avoid, but for the thing named `without`.
+    ///
+    /// What stays on a page is known before any row is placed. What goes with a paragraph
+    /// is known as that one is reached, and only rows from there on make room for it: it's
+    /// measured from where the paragraph would start without it, so the two don't push
+    /// each other about.
+    fn settle(&self, all: &[Arc<[Row]>], without: Option<&str>) -> Laid {
         let room = self.paper.map_or(f32::MAX, |p| p.room().1);
-        self.placed.clear();
-        self.firsts.clear();
+        let mut laid = Laid::default();
+        // What's on each page, from where its text starts: top and bottom.
+        let mut bands: HashMap<usize, Vec<(f32, f32)>> = HashMap::new();
+        let mut with: HashMap<&str, Vec<&Avoid>> = HashMap::new();
+        for a in self.avoid.iter().filter(|a| without.is_none() || a.name.as_deref() != without) {
+            match &a.on {
+                On::Page(page) => {
+                    let top = a.y - self.paper.map_or(0.0, |p| p.margins[0]);
+                    bands.entry(*page).or_default().push((top, top + a.h));
+                }
+                On::Para(name) => with.entry(name).or_default().push(a),
+            }
+        }
+        // The first place from `y` down for a row `h` tall.
+        let clear = |bands: &HashMap<usize, Vec<(f32, f32)>>, page: usize, mut y: f32, h: f32| {
+            let Some(on) = bands.get(&page) else { return y };
+            while let Some(b) = on.iter().find(|b| y + 0.01 < b.1 && y + h > b.0 + 0.01) {
+                y = b.1;
+            }
+            y
+        };
         // The page, and how far down its text.
         let (mut page, mut y, mut gap) = (0_usize, 0.0_f32, 0.0_f32);
         for (i, rows) in all.iter().enumerate() {
@@ -751,7 +855,7 @@ impl Flow {
             }
             let tall: f32 = rows.iter().map(|r| r.h).sum();
             // What has to be on this page with it: enough of the next.
-            let with = match all.get(i + 1) {
+            let next = match all.get(i + 1) {
                 Some(next) if s.keep => {
                     let least = if next.len() <= 3 { next.len() } else { 2 };
                     s.after.max(self.rich.paras[i + 1].shape.before)
@@ -759,19 +863,45 @@ impl Flow {
                 }
                 _ => 0.0,
             };
-            if y > 0.0 && s.keep && y + tall + with > room && tall + with <= room {
+            if y > 0.0 && s.keep && y + tall + next > room && tall + next <= room {
                 (page, y) = (page + 1, 0.0);
             }
-            self.firsts.push(self.placed.len());
+            let first = rows.first().map_or(0.0, |r| r.h);
+            y = clear(&bands, page, y, first);
+            let mine = s.name.as_deref().and_then(|n| with.get(n)).map_or(&[][..], |w| w);
+            // It starts where enough of its rows fit, and what goes with it too: if there's
+            // no room left on this page, both are on the next.
+            let start = if rows.len() <= 3 { rows } else { &rows[..2] };
+            let used = |bands: &HashMap<usize, Vec<_>>, page, y: f32| y > 0.0 || bands.contains_key(&page);
+            let fits = |bands: &HashMap<usize, Vec<(f32, f32)>>, page, y: f32| {
+                let end = start.iter().fold(y, |y, r| clear(bands, page, y, r.h) + r.h);
+                let off = |a: &&Avoid| y > 0.0 && y + a.y + a.h > room && a.y + a.h <= room;
+                end <= room + 0.01 && !mine.iter().any(off)
+            };
+            while used(&bands, page, y) && !fits(&bands, page, y) {
+                page += 1;
+                y = clear(&bands, page, 0.0, first);
+            }
+            laid.tops.push(self.page_top(page) + y);
+            if !mine.is_empty() {
+                let these = mine.iter().map(|a| (y + a.y, y + a.y + a.h));
+                bands.entry(page).or_default().extend(these);
+            }
+            laid.firsts.push(laid.placed.len());
             let mut k = 0;
             while k < rows.len() {
                 // As many as fit, two or more on either side of the break.
-                let (mut fit, mut down) = (0, y);
-                while k + fit < rows.len() && down + rows[k + fit].h <= room + 0.01 {
-                    down += rows[k + fit].h;
-                    fit += 1;
+                let (mut at, mut down) = (Vec::new(), y);
+                for r in &rows[k..] {
+                    let to = clear(&bands, page, down, r.h);
+                    if to + r.h > room + 0.01 {
+                        break;
+                    }
+                    at.push(to);
+                    down = to + r.h;
                 }
                 let left = rows.len() - k;
+                let mut fit = at.len();
                 if fit < left {
                     if left - fit < 2 {
                         fit = left.saturating_sub(2);
@@ -779,15 +909,16 @@ impl Flow {
                     if k == 0 && fit < 2 {
                         fit = 0;
                     }
-                    if y == 0.0 {
+                    if y == 0.0 && fit == 0 && !bands.contains_key(&page) {
                         // A page to itself holds at least a row, however tall.
-                        fit = fit.max(1);
+                        fit = 1;
+                        at = vec![y];
                     }
                 }
                 let top = self.page_top(page);
-                for (row, r) in rows.iter().enumerate().skip(k).take(fit) {
-                    self.placed.push(Placed { para: i, row, y: top + y });
-                    y += r.h;
+                for (row, (r, to)) in rows[k..].iter().zip(&at).take(fit).enumerate() {
+                    laid.placed.push(Placed { para: i, row: k + row, y: top + to });
+                    y = to + r.h;
                 }
                 k += fit;
                 if k < rows.len() {
@@ -796,16 +927,39 @@ impl Flow {
             }
             gap = s.after;
         }
-        self.pages = (page + 1).max(self.paper.map_or(1, |p| p.least));
-        self.height = match self.paper {
-            Some(p) => GAP + self.pages as f32 * (p.h + GAP),
-            None => y + gap,
-        };
+        (laid.pages, laid.height) = (page + 1, y + gap);
+        laid
+    }
+
+    /// Where paragraph `i` would start were there no thing named `without` on the pages.
+    fn top_without(&self, without: &str, i: usize) -> f32 {
+        if !self.avoid.iter().any(|a| a.name.as_deref() == Some(without)) {
+            return self.para_top(i);
+        }
+        let mut kept = self.without.borrow_mut();
+        if kept.as_ref().is_none_or(|k| k.0 != without) {
+            let all: Option<Vec<_>> = self.rich.paras.iter().map(|p| self.rows.get(&p.id).cloned()).collect();
+            let Some(all) = all else { return self.para_top(i) };
+            *kept = Some((without.to_owned(), self.settle(&all, Some(without)).tops));
+        }
+        kept.as_ref().and_then(|k| k.1.get(i)).copied().unwrap_or(0.0)
     }
 
     /// The top of page `page`'s text.
     fn page_top(&self, page: usize) -> f32 {
         self.paper.map_or(0.0, |p| GAP + page as f32 * (p.h + GAP) + p.margins[0])
+    }
+
+    /// The page `y` down, as shown, from 0, and how far down the paper that is.
+    pub fn page_down(&self, y: f32) -> (usize, f32) {
+        let y = y / self.zoom;
+        let page = self.page_at(y).min(self.pages.saturating_sub(1));
+        let (top, tall) = self.sheet(page).map_or((0.0, 0.0), |s| (s.0.y, s.0.h));
+        (page, (y - top).clamp(0.0, tall))
+    }
+
+    pub fn is_bare(&self) -> bool {
+        self.paper.is_some_and(|p| p.bare)
     }
 
     /// The page the row holding character `at` is on, from 0.
@@ -989,6 +1143,14 @@ impl Flow {
         out
     }
 
+    /// How many pieces placed row `i`'s paragraph is in above it: across pages, or over
+    /// and under a thing, it's drawn once for each.
+    fn pieces_above(&self, i: usize) -> u64 {
+        let first = self.firsts[self.placed[i].para];
+        let parts = |k: &usize| self.placed[*k].y - (self.placed[k - 1].y + self.row(k - 1).h) > 0.5;
+        (first + 1..i + 1).filter(parts).count() as u64
+    }
+
     /// The rectangles over characters `a..b`, as shown.
     pub fn selection(&mut self, fonts: &mut FontSystem, a: usize, b: usize) -> Vec<Rect> {
         let all = 0..self.placed.len();
@@ -1029,7 +1191,7 @@ impl Flow {
                     let size = 12.0_f32;
                     let at = y + p.h - (p.margins[2] + size * 1.3) / 2.0;
                     texts.push(json!({
-                        "slot": 8 + page * 8 + 7, "x": x * z, "y": at * z, "w": p.w * z,
+                        "slot": page as u64 * SLOTS + SLOTS - 1, "x": x * z, "y": at * z, "w": p.w * z,
                         "top": at * z, "bottom": (at + size * 1.3) * z, "size": size * z,
                         "text": (page + 1).to_string(), "align": "center",
                     }));
@@ -1066,7 +1228,7 @@ impl Flow {
                 // Level with the text of its row, whose tallest may be another.
                 let y = p.y + (row.h - size * 1.3 * para.shape.line) / 2.0;
                 let mut said = json!({
-                    "slot": para.id as u64 * 8 + 6, "x": (x - 200.0 - MARKER_GAP) * z, "y": y * z, "w": 200.0 * z,
+                    "slot": para.id as u64 * SLOTS + SLOTS - 2, "x": (x - 200.0 - MARKER_GAP) * z, "y": y * z, "w": 200.0 * z,
                     "top": p.y * z, "bottom": (p.y + row.h) * z, "size": size * z,
                     "text": para.shape.marker, "align": "right", "line": para.shape.line,
                 });
@@ -1085,9 +1247,8 @@ impl Flow {
                 }));
             } else if !para.text.is_empty() {
                 let above: f32 = self.rows[&para.id][..p.row].iter().map(|r| r.h).sum();
-                // Which rows of it these are: a paragraph across pages is drawn twice.
                 texts.push(json!({
-                    "slot": para.id as u64 * 8 + (p.row > 0) as u64 * (1 + (self.page_at(p.y) % 5) as u64),
+                    "slot": para.id as u64 * SLOTS + self.pieces_above(i) % (SLOTS - 2),
                     "x": x * z, "y": (p.y - above) * z, "w": wrap * z,
                     "top": p.y * z, "bottom": bottom * z, "size": self.font.size * z,
                     "text": para.text, "align": align_name(para.shape.align),
@@ -1158,22 +1319,38 @@ impl Flow {
         self.sheet(page.min(self.pages.saturating_sub(1))).map_or(0.0, |s| s.0.y)
     }
 
-    pub fn para_top(&self, i: usize) -> f32 {
-        self.firsts.get(i).and_then(|&k| self.placed.get(k)).map_or(0.0, |p| p.y)
+    /// Where paragraph `i` starts, or would if what goes with it took no room.
+    fn para_top(&self, i: usize) -> f32 {
+        self.tops.get(i).copied().unwrap_or(0.0)
     }
 
-    /// What a thing whose top is at `top` and middle at `middle` would go with: the page
+    /// Where the paragraph named is: its page, and how far down that it starts.
+    pub fn whereabouts(&self, name: &str) -> Option<(usize, f32)> {
+        let i = self.rich.paras.iter().position(|p| p.shape.name.as_deref() == Some(name))?;
+        let y = self.para_top(i);
+        let page = self.page_at(y);
+        Some((page, y - self.sheet(page)?.0.y))
+    }
+
+    /// What `thing`, whose top is at `top` and middle at `middle`, would go with: the page
     /// its middle is on, and the paragraph that starts last above it there, or first on
-    /// the page.
-    pub fn near(&self, top: f32, middle: f32) -> (usize, usize) {
+    /// the page, with where that starts. The text is as it would be without `thing`, so
+    /// that put there it's where it was.
+    pub fn near(&self, thing: &str, top: f32, middle: f32) -> (usize, usize, f32) {
         let page = self.page_at(middle).min(self.pages.saturating_sub(1));
-        let on = |i: &usize| self.page_at(self.para_top(*i)) == page;
+        let starts = |i: usize| self.top_without(thing, i);
+        let on = |i: &usize| self.page_at(starts(*i)) == page;
         // They're in order, so the ones that start above are the first of them.
-        let above = self.firsts.partition_point(|&k| self.placed.get(k).is_some_and(|p| p.y <= top));
+        let (mut above, mut end) = (0, self.tops.len());
+        while above < end {
+            let half = (above + end) / 2;
+            if starts(half) <= top { above = half + 1 } else { end = half }
+        }
         let last = above.checked_sub(1).filter(on);
-        let first = Some(above).filter(|&i| i < self.firsts.len()).filter(on);
+        let first = Some(above).filter(|&i| i < self.tops.len()).filter(on);
         // On a page no paragraph starts on, the one that's gone on onto it.
-        (page, last.or(first).unwrap_or(above.saturating_sub(1)))
+        let para = last.or(first).unwrap_or(above.saturating_sub(1));
+        (page, para, starts(para))
     }
 
     /// Whether there are words, or a picture, at (`x`, `y`), from the paper's left.
@@ -1265,7 +1442,8 @@ fn run_values(p: &Para, zoom: f32, base: f32) -> Vec<Value> {
 mod tests {
     use super::*;
 
-    const PAPER: Paper = Paper { w: 400.0, h: 300.0, margins: [50.0; 4], numbers: false, least: 1 };
+    const PAPER: Paper =
+        Paper { w: 400.0, h: 300.0, margins: [50.0; 4], numbers: false, least: 1, bare: false };
 
     fn rich(paras: Value) -> Rich {
         let mut r = Rich::default();
@@ -1291,6 +1469,53 @@ mod tests {
 
     fn looks(r: &Rich) -> Vec<Vec<(usize, Option<u16>)>> {
         r.paras.iter().map(|p| p.runs.iter().map(|(n, l)| (*n, l.weight)).collect()).collect()
+    }
+
+    /// Where each row starts, from its page's text top, with the page.
+    fn starts(f: &Flow) -> Vec<(usize, usize, f32)> {
+        f.placed.iter().map(|p| (p.para, f.page_at(p.y), p.y - f.page_top(f.page_at(p.y)))).collect()
+    }
+
+    fn avoiding(f: &mut Flow, fonts: &mut FontSystem, list: Value) {
+        f.set_avoid(Some(&list));
+        f.lay_out(fonts, &Font { size: 16.0, ..Font::default() }, 600.0);
+    }
+
+    fn named(name: &str, text: &str) -> Value {
+        json!({"name": name, "runs": [{"text": text, "size": 16}]})
+    }
+
+    #[test]
+    fn text_goes_above_and_below_a_thing_on_a_page() {
+        let (mut f, mut fonts) = flow(json!([p("one"), p("two"), p("three")]), Some(PAPER));
+        let h = f.row(0).h;
+        // From half way down the second row, less the margin, 60 tall.
+        avoiding(&mut f, &mut fonts, json!([{"on": {"page": 0}, "y": 50.0 + h * 1.5, "h": 60}]));
+        let got: Vec<f32> = starts(&f).iter().map(|s| s.2).collect();
+        assert_eq!(got, [0.0, h * 1.5 + 60.0, h * 2.5 + 60.0]);
+        // One that fills a page leaves it to the thing.
+        avoiding(&mut f, &mut fonts, json!([{"on": {"page": 0}, "y": 0, "h": 300}]));
+        assert!(starts(&f).iter().all(|s| s.1 == 1), "{:?}", starts(&f));
+        avoiding(&mut f, &mut fonts, json!([]));
+        assert_eq!(starts(&f)[2], (2, 0, h * 2.0));
+    }
+
+    #[test]
+    fn a_thing_that_goes_with_a_paragraph_is_where_that_would_start() {
+        let (mut f, mut fonts) = flow(json!([p("one"), named("b", "two"), p("three")]), Some(PAPER));
+        let h = f.row(0).h;
+        let (top, pin) = (f.page_top(0), json!({"para": "b"}));
+        avoiding(&mut f, &mut fonts, json!([{"object": "x", "on": pin, "y": 0, "h": 50}]));
+        assert_eq!(f.anchor(&pin), top + h, "it doesn't follow what it pushes down");
+        assert_eq!(starts(&f)[1].2, h + 50.0);
+        // Taken down to under "three", it goes with that, which will have moved up.
+        let (page, para, starts_at) = f.near("x", top + h * 3.0 + 50.0, top + h * 3.0 + 75.0);
+        assert_eq!((page, para, starts_at), (0, 2, top + h * 2.0));
+        // With no room left for it, both go to the next page.
+        let (mut f, mut fonts) = flow(json!([p("one"), p("two"), named("b", "three")]), Some(PAPER));
+        avoiding(&mut f, &mut fonts, json!([{"object": "x", "on": pin, "y": 0, "h": 165}]));
+        assert_eq!((f.anchor(&pin), starts(&f)[2]), (f.page_top(1), (2, 1, 165.0)));
+        assert_eq!(f.whereabouts("b"), Some((1, 50.0)));
     }
 
     #[test]

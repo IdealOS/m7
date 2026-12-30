@@ -23,7 +23,7 @@ impl Desktop {
     /// Whether text widget `node` only shows its text (`readOnly`): it's selected,
     /// copied and scrolled as any other, and nothing typed changes it.
     pub(super) fn read_only(&self, node: NodeId) -> bool {
-        self.prop(node, "readOnly").and_then(Value::as_bool) == Some(true)
+        self.prop(node, "readOnly").and_then(Value::as_bool) == Some(true) || self.is_bare(node)
     }
 
     /// Change text widget `node` with `f`. A change updates the shown text, tells
@@ -250,6 +250,9 @@ impl Desktop {
         if self.apps.listens_for_select(node) && self.selects_told.get(&node) != Some(&told) {
             self.selects_told.insert(node, told);
             self.event(node, "select", json!([told.0, told.1]));
+        }
+        if self.is_bare(node) {
+            return self.show_document(node);
         }
         let Some(rect) = self.scene.layout_rect(node).or_else(|| self.scene.local_rect(node)) else { return };
         let multiline = self.kind(node) == Some(NodeKind::TextArea);

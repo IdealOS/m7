@@ -4,7 +4,7 @@ import { restacked } from "../../../sdk/src/shapes.ts";
 import { edited, joined, start, undo } from "../src/history.ts";
 import { changeTo, drawn } from "../src/mirror.ts";
 import { edit, lookFor, para, type Para, type Paras, PLAIN } from "../src/model.ts";
-import { anchors, boxable, dropped, kept, made, mergedThings, pagesFor, pinnedTo, type Placed, placedPatch, placedPicture, readPlaced, textBox, type Things } from "../src/placed.ts";
+import { anchors, boxable, dropped, kept, made, mergedThings, pageAdded, pageRemoved, pagesFor, pinnedTo, type Placed, placedPatch, placedPicture, readPlaced, readSheets, roomFor, textBox, type Things, unflowed } from "../src/placed.ts";
 
 const p = (id: string, text: string): Para => para({ id, runs: text ? [{ text, look: PLAIN }] : [] });
 const DOC: Paras = [p("a", "One"), p("b", "Two"), p("c", "Three")];
@@ -152,4 +152,36 @@ test("undo goes back to the box that was typed in", () => {
   h = undo(h);
   assert.deepEqual([h.now.box, h.now.paras], [at(2), DOC]);
   assert.deepEqual(undo(h).now.placed, [box]);
+});
+
+test("the text leaves room for the upright box round a thing, and a little over", () => {
+  const t = on({ page: 0 }, { x: 0, y: 100, w: 200, h: 100, stroke: "none", wrap: "apart" });
+  assert.deepEqual(roomFor(t), { object: t.id, on: { page: 0 }, y: 92, h: 116 });
+  const turned = roomFor({ ...t, rotate: 90 });
+  assert.deepEqual([Math.round(turned.y), Math.round(turned.h)], [42, 216]);
+  assert.deepEqual(readPlaced(saved([t])), [t]);
+});
+
+test("without flowing text everything stays where it is, on its page", () => {
+  const things = [on({ para: "a" }, { id: "t1", y: 5, wrap: "apart" }), on({ page: 2 }, { id: "t2", behind: true, y: 7 })];
+  const now = unflowed(things, { a: { page: 1, y: 100 } });
+  assert.deepEqual(now.map((t) => [t.id, t.y, t.on, t.behind, t.wrap]), [["t2", 7, { page: 2 }, undefined, undefined], ["t1", 105, { page: 1 }, undefined, "apart"]]);
+  assert.equal(pagesFor(now), 3);
+});
+
+test("pages are put in and taken out with what's on them", () => {
+  const things = [0, 1, 2].map((page) => on({ page }, { id: `t${page}` }));
+  const where = (list: Things) => list.map((t) => [t.id, "page" in t.on ? t.on.page : -1]);
+  assert.deepEqual(where(pageAdded(things, 0)), [["t0", 0], ["t1", 2], ["t2", 3]]);
+  assert.deepEqual(where(pageRemoved(things, 1)), [["t0", 0], ["t2", 1]]);
+});
+
+test("having no flowing text can be undone, and is merged", () => {
+  const base = { paras: DOC, placed: [], sheets: undefined };
+  let h = start(DOC);
+  h = edited(h, { ...h.now, sheets: 2 });
+  assert.equal(undo(h).now.sheets, undefined);
+  assert.equal(joined(h, base, { ...base, paras: typed(DOC, 0, "x") }).now.sheets, 2);
+  assert.equal(joined(start(DOC), base, { ...base, sheets: 3 }).now.sheets, 3);
+  assert.deepEqual([undefined, null, "2", 0, 2.4].map(readSheets), [undefined, undefined, undefined, 1, 2]);
 });

@@ -1083,7 +1083,7 @@ pub struct Desktop {
     selects_told: HashMap<NodeId, (usize, usize)>,
     /// The page the caret was on, and how many there were, as each document's app was
     /// last told.
-    pages_told: HashMap<NodeId, (usize, usize)>,
+    pages_told: HashMap<NodeId, (usize, usize, Option<usize>)>,
     drag: Option<Drag>,
     settling: Option<Settling>,
     /// Canvases being exported, waiting for their pictures.

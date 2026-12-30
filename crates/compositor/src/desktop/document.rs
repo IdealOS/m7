@@ -9,6 +9,8 @@ use crate::scene::Layer;
 
 /// Rows drawn past what's in view, so a scroll has them already.
 const MARGIN: f32 = 60.0;
+/// How closely where pages with no text are looked at is told, in px.
+const LOOKED: f32 = 40.0;
 
 /// The pictures in what shows of a document (a text area's `_document`).
 pub(super) fn pictures(shown: Option<&Value>) -> impl Iterator<Item = &str> {
@@ -27,6 +29,11 @@ impl Desktop {
     /// scrolls, and its app hears how tall that is.
     pub(super) fn fits(&self, node: NodeId) -> bool {
         self.prop(node, "fits") == Some(&Value::Bool(true)) && self.layout.flow(node).is_some()
+    }
+
+    /// Whether `node` holds pages with no text on them, only what's placed there.
+    pub(super) fn is_bare(&self, node: NodeId) -> bool {
+        self.layout.flow(node).is_some_and(|f| f.is_bare())
     }
 
     /// Whether `node` holds a document that can be typed in.
@@ -203,6 +210,7 @@ impl Desktop {
         let (font, width) = (self.font_of(node), self.document_width(node));
         let p = &self.scene.node(node).expect("exists").props;
         let paper = p.get("pages").and_then(Paper::of);
+        let avoid = p.get("avoid").cloned();
         let zoom = num(p, "zoom", 1.0);
         let scrolled = num(p, "_scroll", 0.0);
         let (caret, selected) = self.edits.get(&node).map_or((0, None), |e| (e.caret(), e.selection()));
@@ -210,6 +218,7 @@ impl Desktop {
         let flow = self.layout.flow_mut(node).expect("checked");
         let before = flow.zoom();
         flow.set_paper(paper, zoom);
+        flow.set_avoid(avoid.as_ref());
         let grown = flow.zoom() / before;
         let Some((fonts, flow)) = self.layout.laid_flow(node, &font, width) else { return };
         let tall = objects::round(flow.height() + 2.0 * crate::draw::AREA_TOP);
@@ -222,7 +231,15 @@ impl Desktop {
         let most = (flow.height() + 12.0 - rect.h).max(0.0);
         let scroll = (scrolled * grown).clamp(0.0, most);
         let mut shown = flow.frame(fonts, scroll - MARGIN, scroll + rect.h + MARGIN, selected, &|_| false).0;
-        let told = (flow.page_of(caret), flow.pages());
+        // With no text there's no caret: the page looked at, and about where on it, so that
+        // scrolling isn't told all the time.
+        let (page, down) = if flow.is_bare() {
+            let (page, y) = flow.page_down(scroll + rect.h / 2.0);
+            (page, Some((y / LOOKED).round() as usize * LOOKED as usize))
+        } else {
+            (flow.page_of(caret), None)
+        };
+        let told = (page, flow.pages(), down);
         if grown != 1.0 && self.focus == Some(node) {
             let (x, y, h) = flow.caret(fonts, caret);
             self.set(node, json!({"_caret": [x, y, h]}));
@@ -245,7 +262,11 @@ impl Desktop {
             self.event(node, "tall", json!(tall));
         }
         if self.pages_told.insert(node, told) != Some(told) {
-            self.event(node, "pages", json!({"page": told.0 + 1, "pages": told.1}));
+            let mut pages = json!({"page": told.0 + 1, "pages": told.1});
+            if let Some(y) = told.2 {
+                pages["y"] = json!(y);
+            }
+            self.event(node, "pages", pages);
         }
     }
 
@@ -269,9 +290,15 @@ impl Desktop {
             zoom,
         };
         let mut moved = Vec::new();
+        let mut paras = serde_json::Map::new();
         for &c in &canvases {
             for &pin in &self.scene.node(c).expect("in the scene").children {
                 if let Some(to) = self.prop(pin, "anchor") {
+                    if let Some(name) = to.get("para").and_then(Value::as_str)
+                        && let Some((page, y)) = flow.whereabouts(name)
+                    {
+                        paras.insert(name.to_owned(), json!({"page": page, "y": objects::round(y)}));
+                    }
                     moved.push((pin, to.clone(), json!({"x": 0.0, "y": flow.anchor(to)})));
                 }
             }
@@ -296,6 +323,11 @@ impl Desktop {
         for c in canvases {
             self.tell_places(c);
         }
+        let paras = Value::Object(paras);
+        if self.prop(node, "_paras").unwrap_or(&json!({})) != &paras {
+            self.set(node, json!({"_paras": paras}));
+            self.event(node, "paras", paras);
+        }
     }
 
     /// Where `object`, on `canvas`, could be pinned: the page it's on (from 0) and the
@@ -307,11 +339,12 @@ impl Desktop {
         // What it's in isn't scaled or turned, so its rect is the pages' but for the
         // canvas's corner.
         let corner = self.scene.placed(canvas)?.rect.y;
-        let (page, para) = flow.near(top - corner, middle - corner);
+        let name = self.prop(object, "object").and_then(Value::as_str).unwrap_or_default();
+        let (page, para, starts) = flow.near(name, top - corner, middle - corner);
         let pin = at.corner.1 - corner;
         Some(json!({
             "page": page, "page_y": objects::round(flow.anchor(&json!({"page": page})) - pin),
-            "para": para, "para_y": objects::round(flow.para_top(para) - pin),
+            "para": para, "para_y": objects::round(starts - pin),
         }))
     }
 

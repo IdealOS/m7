@@ -256,7 +256,11 @@ richText({
 
 - **Where they are**: `x` is from the paper's left edge, and `y` from the top of a page
   (`{ page: 0 }`) or of the paragraph with that `name` (`{ para: "p2" }`), which it then
-  moves with. The text doesn't run around them.
+  moves with.
+- **Making room for them**: the text runs straight on past a thing unless `avoid` says to
+  stop above it and go on below: `[{ object: "note", on: { para: "p2" }, y: 0, h: 80 }]`.
+  A thing that goes with a paragraph is where that would start if it took no room, so it
+  doesn't push itself down.
 - **Editing** is a canvas's: `onEdit`, `onObjects` and the rest. They scroll and zoom with
   the pages, and snap to the paper, its margins and each other.
 - **Pinning one elsewhere**: each change in `onEdit`, and `onPlaces` for what's selected,
@@ -267,6 +271,9 @@ richText({
   the canvas's `onTyping` says which one is open. It never scrolls: `onTall` says how tall
   its words are, for the app to make both that tall.
 - **`least`** in `pages` keeps pages the text doesn't reach.
+- **`bare`** in `pages` is for cards and posters: there's no text to type, only what's
+  placed. `onPages` then says which page is looked at, and `onParas` where the paragraphs
+  things were pinned to are, to pin them to their pages instead.
 
 It has no tables, columns, footnotes or links yet, and pictures in the text sit in a
 paragraph of their own. Every paragraph is measured when a document opens, so a very long one opens slowly.
