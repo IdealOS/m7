@@ -935,4 +935,5 @@ Copyright 2026 Josh Marinacci. Licensed under the [Apache License, Version 2.0](
 
 Some files keep their own licenses: `crates/browser-host/src/gl.rs` is adapted from Servo
 and stays under MPL-2.0, and the code in `third_party/` and the bundled fonts carry their
-license files beside them.
+license files beside them. The globe background's maps (`apps/settings/assets/globe-*.jpg`)
+are NASA Earth Observatory's, free to reuse with that credit.

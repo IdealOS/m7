@@ -24,24 +24,23 @@ export function takesGrain(b: Background): boolean {
 }
 
 /**
- * The setting that says which blobs hold the globe's two whole-world maps, the
- * day side and the night lights: `{"day": {"$blob": hash}, "night": {"$blob": hash}}`.
- * tools/install-globe-imagery stores them and sets it; without it there's no globe.
+ * The globe's two whole-world maps, the day side and the night lights: files in
+ * assets/, NASA Earth Observatory's Blue Marble: Next Generation (January 2004, with
+ * topography and bathymetry, scaled to 4096x2048, the most the compositor shows) and
+ * Black Marble 2016.
  */
-export const GLOBE_MAPS_KEY = "desktop.globe_maps";
+export const GLOBE_DAY = "globe-day.jpg";
+export const GLOBE_NIGHT = "globe-night.jpg";
 
-/** The globe's maps. */
+/** The globe's maps, by hash. */
 export interface GlobeMaps {
   day: string;
   night: string;
 }
 
-/** The maps a `desktop.globe_maps` setting document holds, or undefined if it holds none. */
-export function globeMapsOf(doc: { data: { value?: unknown } } | undefined): GlobeMaps | undefined {
-  const v = doc?.data.value;
-  if (typeof v !== "object" || v === null) return undefined;
-  const { day, night } = v as Record<string, unknown>;
-  const maps = { day: pictureOf(day), night: pictureOf(night) };
+/** The maps a saved globe names, or undefined unless it names both. */
+function mapsOf(v: Record<string, unknown>): GlobeMaps | undefined {
+  const maps = { day: pictureOf(v.day), night: pictureOf(v.night) };
   return maps.day && maps.night ? { day: maps.day, night: maps.night } : undefined;
 }
 
@@ -215,7 +214,7 @@ export function backgroundOf(doc: { data: { value?: unknown } } | undefined): Ba
       return { kind: "photo", blob, fit: oneOf(o.fit, FITS, "cover"), fill };
     }
     case "globe": {
-      const maps = globeMapsOf({ data: { value: o } });
+      const maps = mapsOf(o);
       if (!maps) return THEME;
       // A place it's seen from (without one, the time zone says) is kept.
       const { lat, lon } = o;

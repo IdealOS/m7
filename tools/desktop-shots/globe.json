@@ -1,0 +1,8 @@
+{
+  "size": [1600, 1000],
+  "theme": "dark",
+  "focus": -1,
+  "windows": [
+    {"app": "settings", "x": 40, "y": 60, "w": 620, "h": 620, "steps": ["Desktop", "Theme", "Globe"]}
+  ]
+}
