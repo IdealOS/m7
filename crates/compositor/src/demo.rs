@@ -10,8 +10,7 @@ use crate::wm::TITLE_BAR_HEIGHT;
 pub const DESKTOP: NodeId = 1;
 pub const TOP_BAR: NodeId = 2;
 pub const HUD: NodeId = 3;
-/// A photo background, over the desktop's rect (see [`crate::background`]).
-pub const DESKTOP_PHOTO: NodeId = 4;
+pub use crate::scene::DESKTOP_PHOTO;
 const WINDOW_BASE: NodeId = 1000;
 
 /// The colour a frame is cleared to before anything draws. The desktop itself is

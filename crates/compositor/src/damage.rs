@@ -191,7 +191,7 @@ fn layers_diff(old: &DrawList, new: &DrawList, close: bool) -> Option<Vec<Rect>>
     // (the globe's shader node, which changes as the Earth turns).
     let background = |key: &(NodeId, u32), n: usize| {
         backdrop
-            .is_some_and(|(_, k)| (n == 0 && k == *key) || (n == 1 && key.0 == crate::demo::DESKTOP_PHOTO))
+            .is_some_and(|(_, k)| (n == 0 && k == *key) || (n == 1 && key.0 == crate::scene::DESKTOP_PHOTO))
     };
     for (key, &n) in &now {
         match was.get(key) {
