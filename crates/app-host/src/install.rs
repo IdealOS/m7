@@ -20,7 +20,7 @@ use bus_client::{CallError, Client};
 use protocol::db::{self, Doc, DocsResult};
 use protocol::keymap::Bindings;
 use protocol::perm::{self, Grant, GrantsResult, Rule};
-use protocol::session;
+use protocol::{renamed, session};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -474,6 +474,27 @@ pub async fn installed(bus: &Client) -> Result<Vec<Doc>, CallError> {
     let found = bus.request(db::SERVICE, db::method::QUERY, json!({"type": "App", "limit": 1000})).await?;
     let docs: DocsResult = serde_json::from_value(found).map_err(|e| local(e.to_string()))?;
     Ok(docs.docs)
+}
+
+/// Take away the system's own apps under the ids they had before they were renamed
+/// (#1596), each once it's installed under its new one, or the Apps menu would have it
+/// twice. Only the `App` documents go, with the code only they used: the grants and
+/// style edits stay for the system before this one, which installs its own apps again.
+/// Returns the ids that went.
+///
+/// An app the system didn't come with stays, whatever it calls itself.
+pub async fn remove_renamed(bus: &Client) -> Result<Vec<String>, CallError> {
+    let all = installed(bus).await?;
+    let id = |d: &Doc| d.data.get("id").and_then(Value::as_str).unwrap_or_default().to_owned();
+    let system = |d: &&Doc| d.data.get("system").and_then(Value::as_bool) == Some(true);
+    let ours: Vec<String> = all.iter().filter(system).map(id).collect();
+    let old =
+        all.iter().filter(system).filter(|d| renamed::app(&id(d)).is_some_and(|new| ours.contains(&new)));
+    let (docs, ids): (Vec<String>, Vec<String>) = old.map(|d| (d.id.clone(), id(d))).unzip();
+    if !docs.is_empty() {
+        bus.request(db::SERVICE, db::method::ERASE, json!({"ids": docs})).await?;
+    }
+    Ok(ids)
 }
 
 /// Installed app `id`'s code, to run.

@@ -5,10 +5,11 @@
 //! old, so a crash leaves one or the other), since there are few wakeups and
 //! they change rarely: an alarm set, a timer started.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Path, PathBuf};
 
+use protocol::renamed;
 use protocol::sched::{KEEP_DUE_MS, MAX_KEY, MAX_NOTE, MAX_WAKEUPS, Wakeup};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -64,6 +65,10 @@ struct Due {
 struct Saved {
     #[serde(default)]
     apps: BTreeMap<String, AppWakeups>,
+    /// The apps whose wakeups were copied to a new id, by their old one (see
+    /// [`Store::rename_apps`]).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    renamed: BTreeSet<String>,
 }
 
 /// Every app's wakeups, and where they're kept (none in tests).
@@ -71,6 +76,8 @@ struct Saved {
 pub struct Store {
     saved: Saved,
     file: Option<PathBuf>,
+    /// The wakeups kept under the system apps' old ids, which never come due here.
+    old: BTreeMap<String, AppWakeups>,
 }
 
 impl Store {
@@ -92,7 +99,26 @@ impl Store {
                 Saved::default()
             }
         };
-        Store { saved, file: Some(file.to_owned()) }
+        Store { saved, file: Some(file.to_owned()), old: BTreeMap::new() }
+    }
+
+    /// Copy the wakeups the system's own apps set under their old ids to their new ones
+    /// (#1596), once each, unless the new one has some. The old ones are only kept in
+    /// the file, for the system before this one: if an update goes back to it, an alarm
+    /// still rings.
+    pub fn rename_apps(&mut self) {
+        let old: Vec<(String, String)> =
+            renamed::apps().filter(|(old, _)| self.saved.apps.contains_key(old)).collect();
+        for (old, new) in &old {
+            let wakeups = self.saved.apps.remove(old).expect("just found");
+            if self.saved.renamed.insert(old.clone()) {
+                self.saved.apps.entry(new.clone()).or_insert_with(|| wakeups.clone());
+            }
+            self.old.insert(old.clone(), wakeups);
+        }
+        if !old.is_empty() {
+            self.save();
+        }
     }
 
     /// No wakeups, kept nowhere.
@@ -103,7 +129,9 @@ impl Store {
     fn save(&self) {
         let Some(file) = &self.file else { return };
         let tmp = file.with_extension("tmp");
-        let bytes = serde_json::to_vec_pretty(&self.saved).expect("serializes");
+        let mut all = self.saved.clone();
+        all.apps.extend(self.old.clone());
+        let bytes = serde_json::to_vec_pretty(&all).expect("serializes");
         let written = std::fs::write(&tmp, bytes).and_then(|()| std::fs::rename(&tmp, file));
         if let Err(e) = written {
             log::error!("schedd: can't save wakeups to {}: {e}", file.display());
@@ -318,6 +346,36 @@ mod tests {
         s.set("a", "z", 300, Value::Null).unwrap();
         assert_eq!(s.come_due(300), ["a"]);
         assert!(s.come_due(300 + KEEP_DUE_MS).is_empty(), "never collected");
+    }
+
+    #[test]
+    fn a_renamed_apps_wakeups_come_due_once_and_stay_for_going_back() {
+        let dir = std::env::temp_dir().join(format!("schedd-renamed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("wakeups.json");
+        let (old, new) = ("org.idealos.clock", "org.moxon-os.clock");
+        let mut before = Store::load(&file);
+        before.set(old, "alarm:1", 100, json!({"n": 1})).unwrap();
+        before.set("org.idealos.mine", "x", 500, Value::Null).unwrap();
+
+        let start = || {
+            let mut s = Store::load(&file);
+            s.rename_apps();
+            s
+        };
+        let mut s = start();
+        assert_eq!(s.list(Some(new)), before.list(Some(old)));
+        assert!(s.list(Some(old)).is_empty());
+        assert_eq!(s.come_due(100), [new], "not the old one too");
+        assert_eq!(s.take_due(new).len(), 1);
+
+        let mut again = start();
+        assert!(again.come_due(200).is_empty(), "it rang; it isn't copied again");
+        assert_eq!(again.list(None).len(), 1, "another's, which wasn't renamed");
+        // The system before this one reads the file as it is.
+        assert_eq!(Store::load(&file).list(Some(old)), before.list(Some(old)));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

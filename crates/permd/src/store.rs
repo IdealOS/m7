@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use protocol::perm::{AuditAction, AuditEntry, Grant, GrantsResult, Rule};
-use protocol::session;
+use protocol::{renamed, session};
 use rusqlite::{Connection, OptionalExtension, params};
 
 const SCHEMA: &str = "
@@ -170,6 +170,44 @@ impl Store {
         Ok(made)
     }
 
+    /// Copy the grants the system's own apps hold under their old ids to their new
+    /// ones (#1596), as they were granted. The old ones stay, for the system before
+    /// this one. Each app's are copied once, which the audit log says: one revoked
+    /// since then doesn't come back. Returns how many were copied.
+    pub fn rename_apps(&mut self) -> Result<usize> {
+        let tx = self.conn.transaction()?;
+        let now = now_ms();
+        let mut copied = 0;
+        for (old, new) in renamed::apps() {
+            let done: bool = tx.query_row(
+                "SELECT EXISTS (SELECT 1 FROM audit WHERE app = ?1 AND by = ?2)",
+                [new.as_str(), renamed::ORIGIN],
+                |r| r.get(0),
+            )?;
+            if done {
+                continue;
+            }
+            let held: Vec<(String, i64, String)> = tx
+                .prepare_cached("SELECT rule, granted, by FROM grants WHERE app = ?1 ORDER BY id")?
+                .query_map([old], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .collect::<Result<_>>()?;
+            for (rule, granted, by) in held {
+                // A rule may name an app too: its settings, by their keys.
+                let mut json = serde_json::to_value(parse_rule(&rule)?).expect("rules serialize");
+                renamed::strings(&mut json);
+                let rule = rule_json(&parse_rule(&json.to_string())?);
+                copied += tx.execute(
+                    "INSERT INTO grants (app, rule, granted, by) SELECT ?1, ?2, ?3, ?4
+                     WHERE NOT EXISTS (SELECT 1 FROM grants WHERE app = ?1 AND rule = ?2)",
+                    params![new, rule, granted, by],
+                )?;
+                audit(&tx, now, &new, AuditAction::Grant, &rule, renamed::ORIGIN)?;
+            }
+        }
+        tx.commit()?;
+        Ok(copied)
+    }
+
     /// Remove the grants with ids `ids` and, if given, every grant of `app`.
     /// Returns how many went.
     pub fn revoke(&mut self, ids: &[i64], app: Option<&str>, by: &str) -> Result<u64> {
@@ -309,6 +347,40 @@ mod tests {
         assert_eq!(s.version().unwrap(), v, "the same rules again change nothing");
         s.replace("org.x.a", &[], "conn 4").unwrap();
         assert_eq!(held(&s, "org.x.a"), [opened, asked]);
+    }
+
+    #[test]
+    fn a_renamed_app_keeps_what_it_was_allowed_and_a_stranger_gets_nothing() {
+        let mut s = Store::open_in_memory().unwrap();
+        let setting = |key: &str| -> Rule {
+            serde_json::from_value(serde_json::json!(
+                {"type": "Setting", "access": ["read"], "filter": {"key": {"$in": [key]}}}
+            ))
+            .unwrap()
+        };
+        let asked = Rule::data("Contact", &[Access::Read]);
+        s.grant("org.idealos.mail", &[Rule::capability("network")], "conn 1").unwrap();
+        s.grant("org.idealos.mail", std::slice::from_ref(&asked), "user").unwrap();
+        s.grant("org.idealos.videos", &[setting("org.idealos.videos.library")], "user").unwrap();
+        s.grant("org.idealos.mine", std::slice::from_ref(&asked), "user").unwrap();
+        s.conn.execute("UPDATE grants SET granted = id", []).unwrap();
+        let before = s.all().unwrap().grants;
+
+        assert_eq!(s.rename_apps().unwrap(), 3);
+        let mail = s.of("org.moxon-os.mail").unwrap().grants;
+        let kept: Vec<_> = mail.iter().map(|g| (&g.rule, g.granted, g.by.as_str())).collect();
+        assert_eq!(kept, [(&Rule::capability("network"), 1, "conn 1"), (&asked, 2, "user")]);
+        assert_eq!(
+            s.of("org.moxon-os.videos").unwrap().grants[0].rule,
+            setting("org.moxon-os.videos.library")
+        );
+        assert!(s.of("org.moxon-os.mine").unwrap().grants.is_empty(), "never the system's own");
+        assert_eq!(s.all().unwrap().grants[..before.len()], before, "the old ones stay");
+
+        s.revoke(&[mail[1].id], None, "settings").unwrap();
+        let v = s.version().unwrap();
+        assert_eq!(s.rename_apps().unwrap(), 0, "what was revoked doesn't come back");
+        assert_eq!(s.version().unwrap(), v);
     }
 
     #[test]
