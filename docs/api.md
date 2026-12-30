@@ -1840,7 +1840,12 @@ own, sent with `open_window`. Layout stays in props.
   document), and `display.sleep_after_minutes` (how many
   minutes without keyboard or pointer input before the display sleeps by itself,
   as the compositor's `sleep` does; `0` for never, 10 without the document; never
-  while the screen is shared), and `display.night_shift` (warmer colours in the
+  while the screen is shared), and `power.sleep_after_minutes` (how many minutes
+  without input before a laptop running on its battery sleeps, the whole machine; `0`
+  for never, 15 without the document; put off while music or a video plays, during a
+  backup or an import, while the screen is shared or the machine controlled from
+  another, and while someone is logged in over SSH; it wakes for schedd's next wakeup),
+  and `display.night_shift` (warmer colours in the
   evening: `{"schedule": "off" | "sunset" | "times" | "always", "kelvin": 4000,
   "from": 1320, "to": 420}`, `kelvin` from 2700, the warmest, to 6000, and `from`
   and `to` in minutes after midnight, for `times`; `sunset` goes by

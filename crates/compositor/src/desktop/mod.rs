@@ -284,6 +284,11 @@ pub enum Call {
     SleepAfter {
         after: Option<Duration>,
     },
+    /// The `power.sleep_after_minutes` setting changed: how long without input before a
+    /// laptop on battery sleeps, `None` for never (see [`crate::idle`]).
+    IdleSleep {
+        after: Option<Duration>,
+    },
     /// The `display.night_shift` setting changed (see [`crate::night`]).
     NightShift {
         setting: crate::night::Setting,
@@ -663,6 +668,8 @@ enum Pending {
     Suspend,
     /// The battery, read to see whether it's running out.
     Battery,
+    /// Whether a service has something on that an idle laptop should stay awake for.
+    Idle(crate::idle::Question),
 }
 
 /// A bound text field following its document (see `Desktop::follows`).
@@ -1177,6 +1184,10 @@ pub struct Desktop {
     lid: Option<crate::lid::Lid>,
     /// Watches for the battery running out.
     low_battery: crate::low_battery::Guard,
+    /// Sleeping by itself on battery.
+    idle: crate::idle::Idle,
+    /// When videod last drew a frame of a video.
+    video_at: Option<Instant>,
     /// Decoded images by blob hash; `None` while one is loading or if it failed.
     images: HashMap<String, Cached>,
     /// Pictures drawn all in one colour (a page's mask icons), by their
@@ -1462,6 +1473,8 @@ impl Desktop {
             restarts: false,
             lid: None,
             low_battery: Default::default(),
+            idle: Default::default(),
+            video_at: None,
             images: HashMap::new(),
             tinted: HashMap::new(),
             shader_epoch: Instant::now(),
@@ -2366,6 +2379,7 @@ impl Desktop {
             (Pending::Suspend, result) => {
                 self.suspended(result, crate::lid::closed(std::path::Path::new("/")), Instant::now());
             }
+            (Pending::Idle(question), result) => self.idle_answered(question, result.ok(), Instant::now()),
             (Pending::Battery, result) => {
                 let status = result
                     .ok()

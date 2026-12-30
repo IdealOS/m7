@@ -148,6 +148,15 @@ impl Desktop {
                 log::info!("desktop: apps have {} ms to close a window", grace.as_millis());
                 self.close_grace = grace;
             }
+            Call::IdleSleep { after } => {
+                match after {
+                    Some(a) => {
+                        log::info!("desktop: on battery, sleeps after {} idle minutes", a.as_secs() / 60)
+                    }
+                    None => log::info!("desktop: on battery, never sleeps by itself"),
+                }
+                self.idle.set_after(after, Instant::now());
+            }
             Call::SleepAfter { after } => {
                 match after {
                     Some(a) => log::info!("desktop: sleeps after {} minutes without input", a.as_secs() / 60),
@@ -210,7 +219,11 @@ impl Desktop {
             }
             Call::Doc { node, event } => self.doc_changed(node, event),
             Call::Audio(status) => {
+                let playing = self.playing();
                 self.audio = status;
+                if playing && !self.playing() {
+                    self.idle.restart(Instant::now());
+                }
                 shell::set_media(&mut self.scene, media::shown(self.audio.as_deref()).as_ref());
             }
             Call::BackupProblem(problem) => {
@@ -229,6 +242,7 @@ impl Desktop {
                 if self.restarts {
                     self.low_battery.read_by(Instant::now());
                 }
+                self.idle.set_on_battery(shown.is_some_and(|b| !b.plugged_in), Instant::now());
                 if let Some(lid) = &mut self.lid {
                     // Without a battery, it runs from the wall.
                     lid.set_plugged_in(shown.is_none_or(|b| b.plugged_in), Instant::now());
@@ -651,6 +665,7 @@ impl Desktop {
                     }),
                     brightness: self.panel.brightness,
                     gamma: self.panel.has_gamma,
+                    sleeps: self.lid.is_some(),
                 };
                 self.outbox
                     .push(Out::Respond { id, result: Ok(serde_json::to_value(info).expect("serializes")) });

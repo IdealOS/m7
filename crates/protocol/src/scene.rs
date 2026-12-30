@@ -1419,6 +1419,10 @@ pub struct ScreenInfo {
     /// The display has a gamma table for the `display.gamma` setting to change.
     #[serde(default)]
     pub gamma: bool,
+    /// The whole machine can sleep, as a laptop does, so the
+    /// `power.sleep_after_minutes` setting has something to change.
+    #[serde(default)]
+    pub sleeps: bool,
 }
 
 /// A monitor, as its EDID describes it.

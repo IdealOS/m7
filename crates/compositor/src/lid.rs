@@ -102,6 +102,11 @@ impl Lid {
         }
     }
 
+    /// Whether the machine is going to sleep, or asleep, already.
+    pub fn is_busy(&self) -> bool {
+        self.asked || self.due.is_some()
+    }
+
     /// When [`Lid::ask`] is next worth calling.
     pub fn due(&self) -> Option<Instant> {
         self.due

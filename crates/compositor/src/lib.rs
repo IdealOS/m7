@@ -48,6 +48,7 @@ pub mod gpu_work;
 pub mod groups;
 pub mod headless;
 pub mod html;
+pub mod idle;
 pub mod image;
 pub mod injected;
 pub mod input;

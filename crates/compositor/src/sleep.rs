@@ -34,10 +34,15 @@ pub const DEFAULT_AFTER: Duration = Duration::from_secs(10 * 60);
 /// for never. Without the setting, or with a value that isn't a count of minutes,
 /// [`DEFAULT_AFTER`]. `None` is never.
 pub fn after_from(value: Option<&Value>) -> Option<Duration> {
+    minutes(value, DEFAULT_AFTER)
+}
+
+/// A setting's whole number of minutes, `0` (`None`) for never; `default` for anything else.
+pub fn minutes(value: Option<&Value>, default: Duration) -> Option<Duration> {
     match value.and_then(Value::as_u64) {
         Some(0) => None,
         Some(minutes) => Some(Duration::from_secs(minutes.saturating_mul(60))),
-        None => Some(DEFAULT_AFTER),
+        None => Some(default),
     }
 }
 
@@ -83,6 +88,11 @@ impl Sleep {
             return None;
         }
         self.after.map(|a| self.touched + a)
+    }
+
+    /// When it last had input, or started counting again.
+    pub fn touched(&self) -> Instant {
+        self.touched
     }
 
     pub fn is_asleep(&self) -> bool {

@@ -4504,6 +4504,11 @@ export type ScreenInfo = {
   monitor?: MonitorInfo | null;
   /** Screen pixels per logical pixel: 2 on a Retina display. */
   scale?: number;
+  /**
+   * The whole machine can sleep, as a laptop does, so the
+   * `power.sleep_after_minutes` setting has something to change.
+   */
+  sleeps?: boolean;
 };
 
 /**

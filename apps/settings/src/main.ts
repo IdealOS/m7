@@ -125,7 +125,10 @@ import {
   TEXT_WEIGHT_KEY,
   textWeightLabel,
   textWeightOf,
+  DEFAULT_IDLE_SLEEP_MINUTES,
+  IDLE_SLEEP_KEY,
   SLEEP_AFTER_KEY,
+  sleepOptions,
   SLEEP_CHOICES,
   sleepFrom,
   sleepLabel,
@@ -712,6 +715,7 @@ const DIRECT_RESIZE_KEY = "display.buffered_direct_resize";
 
 function displaySection(shown: () => boolean): UiNode {
   const [screen, setScreen] = signal<ScreenInfo | null>(null);
+  const idleMinutes = () => sleepMinutes(setting(IDLE_SLEEP_KEY)?.data.value, DEFAULT_IDLE_SLEEP_MINUTES);
   const load = () => request<ScreenInfo>("compositor", "screen", null).then(setScreen, () => {});
   whenShown(shown, load);
   // The appearance settings, followed live (the compositor follows the same documents).
@@ -727,6 +731,7 @@ function displaySection(shown: () => boolean): UiNode {
           TEXT_WEIGHT_KEY,
           FONT_WEIGHT_KEY,
           CANDY_CANE_KEY,
+          IDLE_SLEEP_KEY,
           SLEEP_AFTER_KEY,
           NIGHT_KEY,
           BRIGHTNESS_KEY,
@@ -845,11 +850,7 @@ function displaySection(shown: () => boolean): UiNode {
       { gap: 10, align: "center", padding: [8, 0, 0, 0] },
       label({ text: "Sleep after", w: 90 }),
       select({
-        options: () => {
-          const now = sleepMinutes(setting(SLEEP_AFTER_KEY)?.data.value);
-          const labels = SLEEP_CHOICES.map(([, l]) => l);
-          return sleepFrom(sleepLabel(now)) === undefined ? [sleepLabel(now), ...labels] : labels;
-        },
+        options: () => sleepOptions(sleepMinutes(setting(SLEEP_AFTER_KEY)?.data.value)),
         value: () => sleepLabel(sleepMinutes(setting(SLEEP_AFTER_KEY)?.data.value)),
         onChange: (v) => {
           const m = sleepFrom(v);
@@ -859,6 +860,24 @@ function displaySection(shown: () => boolean): UiNode {
     ),
     errorFor(SLEEP_AFTER_KEY),
     muted("The screen turns off when the keyboard and mouse haven't been touched for this long, and comes back at the next key or mouse move. It stays on while it's being shared."),
+    // Only a laptop has more than its screen to put to sleep.
+    vstack(
+      { gap: 10, hidden: () => !screen()?.sleeps },
+      hstack(
+        { gap: 10, align: "center", padding: [8, 0, 0, 0] },
+        label({ text: "On battery, sleep the computer after", w: 250 }),
+        select({
+          options: () => sleepOptions(idleMinutes()),
+          value: () => sleepLabel(idleMinutes()),
+          onChange: (v) => {
+            const m = sleepFrom(v);
+            if (m !== undefined) void save(IDLE_SLEEP_KEY, m);
+          },
+        }),
+      ),
+      errorFor(IDLE_SLEEP_KEY),
+      muted("When nobody has touched it for this long, so the battery isn't used up. It stays awake while music or a video plays, during a backup or an import, and while the screen is shared or someone is logged in from another computer. Alarms still go off."),
+    ),
     toggle({ label: "Buffered windows", checked: buffered, onChange: (on) => void save(BUFFERED_KEY, on) }),
     errorFor(BUFFERED_KEY),
     muted("Each window is drawn into a buffer of its own and the screen put together from them, so moving a window doesn't draw it again. Uses more graphics memory."),

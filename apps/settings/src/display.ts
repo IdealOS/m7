@@ -71,6 +71,13 @@ export const SLEEP_AFTER_KEY = "display.sleep_after_minutes";
 /** The compositor's time without the setting (`sleep::DEFAULT_AFTER`). */
 export const DEFAULT_SLEEP_MINUTES = 10;
 
+/** How long without input before a laptop on battery sleeps, the whole of it, in the same
+ * way; `DEFAULT_IDLE_SLEEP_MINUTES` without it. */
+export const IDLE_SLEEP_KEY = "power.sleep_after_minutes";
+
+/** The compositor's time without that setting (`idle::DEFAULT_AFTER`). */
+export const DEFAULT_IDLE_SLEEP_MINUTES = 15;
+
 /** The times offered, in minutes, and how each reads. */
 export const SLEEP_CHOICES: readonly (readonly [number, string])[] = [
   [1, "1 minute"],
@@ -88,13 +95,20 @@ export const SLEEP_CHOICES: readonly (readonly [number, string])[] = [
  * number of minutes, `0` for never, and anything else (no document included) the
  * default.
  */
-export function sleepMinutes(value: unknown): number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : DEFAULT_SLEEP_MINUTES;
+export function sleepMinutes(value: unknown, unset = DEFAULT_SLEEP_MINUTES): number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : unset;
 }
 
 /** How `minutes` reads in the menu; a time set some other way is offered as it is. */
 export function sleepLabel(minutes: number): string {
   return SLEEP_CHOICES.find(([m]) => m === minutes)?.[1] ?? `${minutes} minutes`;
+}
+
+/** The menu's labels, with `minutes` first if it isn't among the times offered. */
+export function sleepOptions(minutes: number): string[] {
+  const labels = SLEEP_CHOICES.map(([, l]) => l);
+  const now = sleepLabel(minutes);
+  return labels.includes(now) ? labels : [now, ...labels];
 }
 
 /** The minutes a menu label stands for, if it's one of `SLEEP_CHOICES`. */

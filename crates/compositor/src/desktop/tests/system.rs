@@ -12,7 +12,7 @@ fn apps_can_ask_about_the_screen() {
             id: 1,
             result: Ok(json!({
                 "width": 1280, "height": 800, "workspaces": 4, "workspace": 1, "scale": 1.0,
-                "gamma": false, "frames": {"fps": 0, "avg_ms": 0.0, "max_ms": 0.0}
+                "gamma": false, "sleeps": false, "frames": {"fps": 0, "avg_ms": 0.0, "max_ms": 0.0}
             }))
         }]
     );
@@ -585,6 +585,119 @@ fn a_closed_lid_does_nothing_on_an_external_screen_until_unplugged() {
     assert!(suspends_within(&mut d, 60, Some(true)).is_empty());
     d.call(battery(false));
     assert_eq!(suspends_within(&mut d, 3, Some(true)).len(), 1);
+}
+
+/// A laptop on battery that sleeps after 15 minutes alone, and what it asks the services
+/// `mins` from now: tokens, by service.
+fn left_alone(d: &mut Desktop, mins: u64, logged_in: bool) -> Vec<(String, u64)> {
+    d.tick_idle(Instant::now() + Duration::from_secs(mins * 60), || logged_in);
+    let asked = d.take_outs().into_iter().filter_map(|o| match o {
+        Out::Request { token, to, .. } if token != 0 => Some((to, token)),
+        _ => None,
+    });
+    asked.collect()
+}
+
+fn on_battery() -> Desktop {
+    let mut d = desk();
+    d.set_suspends(false);
+    d.call(Call::Battery(Some(crate::battery::Shown {
+        percent: 50,
+        icon: "battery-medium",
+        class: "battery",
+        plugged_in: false,
+    })));
+    d.call(Call::SleepAfter { after: None });
+    d.take_outs();
+    d
+}
+
+#[test]
+fn a_laptop_left_alone_on_battery_sleeps_though_its_screen_never_does() {
+    let mut d = on_battery();
+    assert!(left_alone(&mut d, 14, false).is_empty());
+    // Before it's due, it wasn't time; the answers are judged by the clock.
+    d.call(Call::IdleSleep { after: Some(Duration::ZERO) });
+    let asked = left_alone(&mut d, 1, false);
+    let to: Vec<&str> = asked.iter().map(|(to, _)| to.as_str()).collect();
+    assert_eq!(to, ["backup", "import", "sched"]);
+    assert!(left_alone(&mut d, 2, false).is_empty(), "asked once");
+    for (_, token) in asked {
+        assert!(!d.asleep());
+        d.call(Call::Reply { token, result: Ok(json!({})) });
+    }
+    assert!(d.asleep(), "the screen goes dark first");
+    let [(token, false)] = suspends_within(&mut d, 2, Some(false))[..] else { panic!() };
+    d.call(Call::Reply { token, result: Ok(json!({"secs": 60})) });
+    assert!(!d.asleep(), "a key woke it");
+}
+
+#[test]
+fn a_laptop_asleep_by_itself_is_awake_for_an_alarm_but_not_with_its_lid_closed() {
+    for shut in [false, true] {
+        let mut d = on_battery();
+        d.call(Call::IdleSleep { after: Some(Duration::ZERO) });
+        let at = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_millis() as i64;
+        for (to, token) in left_alone(&mut d, 1, false) {
+            let says = if to == "sched" { json!({"wakeups": [{"at": at + 600_000}]}) } else { json!({}) };
+            d.call(Call::Reply { token, result: Ok(says) });
+        }
+        if shut {
+            d.lid_moved(true);
+        }
+        let now = Instant::now();
+        for tenth in 0..50 {
+            d.tick_lid(now + Duration::from_millis(tenth * 100), |_| Some(shut));
+        }
+        let asked = d.take_outs().into_iter().find_map(|o| match o {
+            Out::Request { method, params, .. } if method == "suspend" => params["wake_after"].as_u64(),
+            _ => None,
+        });
+        let secs = asked.expect("a time to wake at");
+        assert_eq!(secs, if shut { 3600 } else { secs.clamp(530, 540) }, "a minute ahead");
+        d.suspended(Ok(json!({"secs": secs, "timed": true})), Some(shut), now);
+        // The clock hasn't moved here, so the alarm is still ten minutes off: it sleeps on.
+        assert!(d.asleep());
+        assert_eq!(suspends_within(&mut d, 10, Some(shut)).len(), 1);
+    }
+}
+
+#[test]
+fn what_a_laptop_is_doing_keeps_it_awake() {
+    use protocol::audio::PlayState;
+    let audio = |state| {
+        let status = json!({"state": state, "queue": [], "position": 0.0, "at": 0, "volume": 1.0,
+            "shuffle": false, "repeat": "off"});
+        Call::Audio(Some(serde_json::from_value(status).expect("a status")))
+    };
+    let mut d = on_battery();
+    assert!(left_alone(&mut d, 20, true).is_empty(), "someone's logged in");
+    assert_eq!(left_alone(&mut d, 22, false).len(), 3, "until they've gone");
+
+    let mut d = on_battery();
+    d.call(audio(json!(PlayState::Playing)));
+    assert!(left_alone(&mut d, 20, false).is_empty());
+    d.call(audio(json!(PlayState::Paused)));
+    assert!(left_alone(&mut d, 14, false).is_empty(), "counted from when it stopped");
+    assert_eq!(left_alone(&mut d, 16, false).len(), 3);
+
+    let mut d = on_battery();
+    d.share_available(5900);
+    d.call(share_call(1, Some(Sender::Conn(9)), "share_start", false));
+    assert!(left_alone(&mut d, 20, false).is_empty());
+}
+
+#[test]
+fn only_a_laptop_on_battery_sleeps_by_itself() {
+    let mut d = desk();
+    d.set_suspends(false);
+    assert!(left_alone(&mut d, 600, false).is_empty(), "plugged in");
+    let mut d = on_battery();
+    d.call(Call::IdleSleep { after: None });
+    assert!(left_alone(&mut d, 600, false).is_empty(), "never");
+    let mut d = on_battery();
+    d.lid = None;
+    assert!(left_alone(&mut d, 600, false).is_empty(), "it can't sleep");
 }
 
 /// A battery at `percent`, running down or charging.

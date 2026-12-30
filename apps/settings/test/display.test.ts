@@ -28,8 +28,11 @@ import {
   MINIMIZE_EFFECT_KEY,
   minimizeEffect,
   shadowsOn,
+  DEFAULT_IDLE_SLEEP_MINUTES,
+  IDLE_SLEEP_KEY,
   SLEEP_AFTER_KEY,
   SLEEP_CHOICES,
+  sleepOptions,
   sleepFrom,
   sleepLabel,
   sleepMinutes,
@@ -100,6 +103,18 @@ test("the display sleeps after ten minutes until a setting says otherwise", () =
   for (const v of ["5", -1, 2.5, null, true]) assert.equal(sleepMinutes(v), 10, String(v));
 });
 
+test("a laptop on battery sleeps after fifteen minutes until a setting says otherwise", () => {
+  assert.equal(IDLE_SLEEP_KEY, "power.sleep_after_minutes");
+  assert.equal(sleepMinutes(undefined, DEFAULT_IDLE_SLEEP_MINUTES), 15);
+  assert.equal(sleepMinutes(0, DEFAULT_IDLE_SLEEP_MINUTES), 0, "never");
+});
+
+test("a time set some other way is offered too", () => {
+  assert.deepEqual(sleepOptions(15), SLEEP_CHOICES.map(([, l]) => l));
+  assert.equal(sleepOptions(45)[0], "45 minutes");
+  assert.equal(sleepOptions(45).length, SLEEP_CHOICES.length + 1);
+});
+
 test("each time offered reads as a label and back", () => {
   for (const [m, label] of SLEEP_CHOICES) {
     assert.equal(sleepLabel(m), label);
@@ -114,7 +129,7 @@ test("Settings may write the Display section's keys (its manifest grants them)",
   const { readFile } = await import("node:fs/promises");
   const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
   const grant = JSON.stringify(manifest);
-  for (const key of [WINDOW_SHADOWS_KEY, CANDY_CANE_KEY, PIE_MENU_KEY, SLEEP_AFTER_KEY, COLOR_CORRECTION_KEY, TEXT_WEIGHT_KEY, FONT_WEIGHT_KEY, BRIGHTNESS_KEY, GAMMA_KEY]) {
+  for (const key of [WINDOW_SHADOWS_KEY, CANDY_CANE_KEY, PIE_MENU_KEY, SLEEP_AFTER_KEY, IDLE_SLEEP_KEY, COLOR_CORRECTION_KEY, TEXT_WEIGHT_KEY, FONT_WEIGHT_KEY, BRIGHTNESS_KEY, GAMMA_KEY]) {
     assert.ok(grant.includes(JSON.stringify(key)), `${key} isn't in package.json's Setting permission`);
   }
 });
