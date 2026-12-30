@@ -55,6 +55,7 @@ pub mod key_repeat;
 pub mod layout;
 pub mod lens;
 pub mod lid;
+pub mod low_battery;
 pub mod media;
 pub mod memory;
 pub mod monitor;

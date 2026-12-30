@@ -586,3 +586,124 @@ fn a_closed_lid_does_nothing_on_an_external_screen_until_unplugged() {
     d.call(battery(false));
     assert_eq!(suspends_within(&mut d, 3, Some(true)).len(), 1);
 }
+
+/// A battery at `percent`, running down or charging.
+fn a_battery(percent: u8, plugged_in: bool) -> protocol::sysmon::Battery {
+    use protocol::sysmon::BatteryState::{Charging, Discharging};
+    protocol::sysmon::Battery {
+        percent,
+        state: if plugged_in { Charging } else { Discharging },
+        plugged_in,
+        secs_left: None,
+        watts: None,
+        health: None,
+        cycles: None,
+    }
+}
+
+/// Follow `d`'s own clock for `secs` from `from`, its battery at `battery` whenever it
+/// asks. Returns the methods it asked session for, and when it's done.
+fn live(
+    d: &mut Desktop,
+    from: Instant,
+    secs: u64,
+    battery: Option<protocol::sysmon::Battery>,
+) -> (Vec<String>, Instant) {
+    let mut asked = Vec::new();
+    for s in 0..secs {
+        let now = from + Duration::from_secs(s);
+        d.tick_battery(now);
+        d.tick_lid(now, |_| None);
+        for out in d.take_outs() {
+            match out {
+                Out::Request { to, method, .. } if to == "sysmon" && method == "battery" => {
+                    d.battery_read(battery.as_ref(), now);
+                }
+                Out::Request { to, method, .. } if to == "session" => asked.push(method),
+                _ => {}
+            }
+        }
+    }
+    asked.extend(d.take_outs().into_iter().filter_map(|o| match o {
+        Out::Request { to, method, .. } if to == "session" => Some(method),
+        _ => None,
+    }));
+    (asked, from + Duration::from_secs(secs))
+}
+
+/// A laptop whose battery came down to 5%, its warning read.
+fn a_low_laptop() -> Desktop {
+    let mut d = desk();
+    d.set_restarts(true);
+    d.set_suspends(false);
+    for p in (5..=30).rev() {
+        d.battery_read(Some(&a_battery(p, false)), Instant::now());
+    }
+    assert!(matches!(d.prompts.front(), Some(Ask::LowBattery { percent: 10 })));
+    d.answer_prompt(prompt::Choice::Allow);
+    assert!(d.prompts.is_empty());
+    d
+}
+
+#[test]
+fn a_battery_running_out_shuts_the_device_down_after_a_countdown() {
+    let mut d = a_low_laptop();
+    d.call(Call::Battery(Some(crate::battery::shown(&a_battery(4, false)))));
+    let (asked, now) = live(&mut d, Instant::now(), 60, Some(a_battery(4, false)));
+    assert!(asked.is_empty(), "{asked:?}");
+    assert!(matches!(d.prompts.front(), Some(Ask::EmptyBattery)));
+    // Putting the note away doesn't stop it, nor does closing the lid put it to sleep.
+    d.answer_prompt(prompt::Choice::Allow);
+    d.lid_moved(true);
+    let (asked, _) = live(&mut d, now, 30, Some(a_battery(4, false)));
+    assert_eq!(asked[..1], ["shutdown"], "{asked:?}");
+}
+
+#[test]
+fn the_charger_stops_the_countdown_and_takes_its_note_away() {
+    let mut d = a_low_laptop();
+    d.call(Call::Battery(Some(crate::battery::shown(&a_battery(4, false)))));
+    let (_, now) = live(&mut d, Instant::now(), 40, Some(a_battery(4, false)));
+    assert!(matches!(d.prompts.front(), Some(Ask::EmptyBattery)));
+    d.call(Call::Battery(Some(crate::battery::shown(&a_battery(4, true)))));
+    let (asked, _) = live(&mut d, now, 200, Some(a_battery(4, true)));
+    assert!(asked.is_empty(), "{asked:?}");
+    assert!(d.prompts.is_empty());
+}
+
+#[test]
+fn asleep_it_looks_at_the_battery_each_hour_and_sleeps_on() {
+    let mut d = a_low_laptop();
+    d.call(Call::Battery(Some(crate::battery::shown(&a_battery(5, false)))));
+    d.take_outs();
+    d.low_battery.reading();
+    d.lid_moved(true);
+    let mut t = Instant::now();
+    let woke = |d: &mut Desktop, t| {
+        d.suspended(Ok(json!({"secs": 3600, "timed": true})), None, t);
+        assert!(d.asleep(), "the screen stays dark");
+    };
+    let (asked, now) = live(&mut d, t, 5, Some(a_battery(5, false)));
+    assert_eq!(asked, ["suspend"]);
+    t = now;
+    woke(&mut d, t);
+    let (asked, now) = live(&mut d, t, 9, Some(a_battery(5, false)));
+    assert_eq!(asked, ["suspend"], "still enough");
+    t = now;
+    woke(&mut d, t);
+    let (asked, _) = live(&mut d, t, 85, Some(a_battery(3, false)));
+    assert_eq!(asked, ["shutdown"], "not left to run flat");
+}
+
+#[test]
+fn a_look_at_the_battery_ends_the_sleep_if_someone_is_there() {
+    let mut d = a_low_laptop();
+    d.sleep_machine();
+    let (asked, t) = live(&mut d, Instant::now(), 3, None);
+    assert_eq!(asked, ["suspend"]);
+    d.suspended(Ok(json!({"secs": 3600, "timed": true})), None, t);
+    d.wake();
+    let (asked, _) = live(&mut d, t, 60, Some(a_battery(5, false)));
+    assert!(asked.is_empty(), "{asked:?}");
+    assert!(!d.asleep());
+}

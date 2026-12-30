@@ -5,9 +5,14 @@ use std::fs;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use protocol::session::{SuspendParams, Suspended};
+
 /// How long after waking it won't sleep again, so requests that piled up can't put it
 /// straight back.
 const AWAKE: Duration = Duration::from_secs(5);
+
+/// How much shorter than asked a sleep the alarm ended may be, in seconds.
+const ALARM_SLACK: u64 = 10;
 
 /// Sleeps the machine.
 pub struct Suspend {
@@ -20,10 +25,11 @@ impl Suspend {
     }
 
     /// Sleep until something wakes the machine, and return how long it slept. With the
-    /// lid `closed`, nothing on USB or the network wakes it: a mouse may be knocked in a
+    /// lid closed, nothing on USB or the network wakes it: a mouse may be knocked in a
     /// bag. What's in memory for the disks is written first, as the battery may run out
     /// before it wakes. `root` is `/`, but for tests.
-    pub fn sleep(&mut self, root: &Path, closed: bool) -> Result<Duration, String> {
+    pub fn sleep(&mut self, root: &Path, params: &SuspendParams) -> Result<Suspended, String> {
+        let closed = params.lid_closed;
         if self.woke.is_some_and(|t| t.elapsed() < AWAKE) {
             return Err("it woke only just now".into());
         }
@@ -35,6 +41,11 @@ impl Suspend {
         };
         if !offers("state", "mem") || !offers("mem_sleep", "deep") {
             return Err("this device can't sleep".into());
+        }
+        if let Some(secs) = params.wake_after
+            && let Err(e) = set_alarm(sys, Some(secs))
+        {
+            say!("cannot set the clock's alarm, so nothing looks at the battery meanwhile: {e}");
         }
         let quiet = if closed { quieten(sys) } else { Vec::new() };
         say!("going to sleep{}", if closed { ", its lid closed" } else { "" });
@@ -54,10 +65,16 @@ impl Suspend {
                 say!("{} no longer wakes the device: {e}", file.display());
             }
         }
+        if params.wake_after.is_some() {
+            // Gone off, or not wanted any more.
+            let _ = set_alarm(sys, None);
+        }
         self.woke = Some(Instant::now());
         result?;
         say!("awake again after {:.0} s asleep", asleep.as_secs_f64());
-        Ok(asleep)
+        // The clock's alarm counts whole seconds, and going to sleep takes a few.
+        let timed = params.wake_after.is_some_and(|s| asleep.as_secs() + ALARM_SLACK >= s);
+        Ok(Suspended { secs: asleep.as_secs(), timed })
     }
 }
 
@@ -71,6 +88,14 @@ fn quieten(sys: &Path) -> Vec<std::path::PathBuf> {
         .filter(|f| fs::read_to_string(f).is_ok_and(|s| s.trim() == "enabled"))
         .filter(|f| fs::write(f, "disabled").is_ok())
         .collect()
+}
+
+/// Have the clock wake the machine in `secs` seconds, or not at all. It takes no new
+/// alarm while one is set.
+fn set_alarm(sys: &Path, secs: Option<u64>) -> std::io::Result<()> {
+    let alarm = sys.join("class/rtc/rtc0/wakealarm");
+    fs::write(&alarm, "0")?;
+    secs.map_or(Ok(()), |s| fs::write(&alarm, format!("+{s}")))
 }
 
 /// Whether there's a lid that says it's open.
@@ -103,6 +128,8 @@ fn slept() -> Duration {
 mod tests {
     use super::*;
 
+    const SHUT: SuspendParams = SuspendParams { lid_closed: true, wake_after: None };
+
     /// The files of a laptop with a USB mouse that wakes it, and a camera that can't.
     fn laptop(name: &str) -> std::path::PathBuf {
         let root = std::env::temp_dir().join(format!("suspend-{name}-{}", std::process::id()));
@@ -127,13 +154,13 @@ mod tests {
         let root = laptop("again");
         let sys = root.join("sys");
         let mut s = Suspend::new();
-        s.sleep(&root, true).unwrap();
+        s.sleep(&root, &SHUT).unwrap();
         assert_eq!(fs::read_to_string(sys.join("power/state")).unwrap(), "mem");
         let wakeup =
             |d: &str| fs::read_to_string(sys.join(format!("bus/usb/devices/{d}/power/wakeup"))).unwrap();
         assert_eq!(wakeup("1-1"), "enabled", "it wakes it again next time");
         assert_eq!((wakeup("1-7").trim(), wakeup("1-8").trim()), ("disabled", ""), "the rest as they were");
-        assert!(s.sleep(&root, true).unwrap_err().contains("only just"));
+        assert!(s.sleep(&root, &SHUT).unwrap_err().contains("only just"));
         fs::remove_dir_all(&root).unwrap();
     }
 
@@ -153,7 +180,10 @@ mod tests {
         let root = laptop("pi");
         let sys = root.join("sys");
         fs::write(sys.join("power/mem_sleep"), "[s2idle]\n").unwrap();
-        assert_eq!(Suspend::new().sleep(&root, false).unwrap_err(), "this device can't sleep");
+        assert_eq!(
+            Suspend::new().sleep(&root, &SuspendParams::default()).unwrap_err(),
+            "this device can't sleep"
+        );
         assert_eq!(fs::read_to_string(sys.join("power/state")).unwrap(), "freeze mem disk\n", "untouched");
         fs::remove_dir_all(&root).unwrap();
     }
@@ -164,11 +194,32 @@ mod tests {
         let lid = root.join("proc/acpi/button/lid/LID0/state");
         fs::create_dir_all(lid.parent().unwrap()).unwrap();
         fs::write(&lid, "state:      open\n").unwrap();
-        assert_eq!(Suspend::new().sleep(&root, true).unwrap_err(), "the lid was opened again");
+        assert_eq!(Suspend::new().sleep(&root, &SHUT).unwrap_err(), "the lid was opened again");
         // Chosen in the Apps menu, it's open, of course.
-        Suspend::new().sleep(&root, false).unwrap();
+        Suspend::new().sleep(&root, &SuspendParams::default()).unwrap();
         fs::write(&lid, "state:      closed\n").unwrap();
-        Suspend::new().sleep(&root, true).unwrap();
+        Suspend::new().sleep(&root, &SHUT).unwrap();
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn the_alarm_is_set_and_cleared_only_when_asked_for() {
+        let root = laptop("alarm");
+        let alarm = root.join("sys/class/rtc/rtc0/wakealarm");
+        fs::create_dir_all(alarm.parent().unwrap()).unwrap();
+        fs::write(&alarm, "1798570000").unwrap();
+        let slept = Suspend::new().sleep(&root, &SHUT).unwrap();
+        assert!(!slept.timed);
+        assert_eq!(fs::read_to_string(&alarm).unwrap(), "1798570000", "someone else's stays");
+        set_alarm(&root.join("sys"), Some(3600)).unwrap();
+        assert_eq!(fs::read_to_string(&alarm).unwrap(), "+3600");
+        let hour = SuspendParams { wake_after: Some(3600), ..SHUT };
+        let slept = Suspend::new().sleep(&root, &hour).unwrap();
+        assert!(!slept.timed, "woken before the hour was up");
+        assert_eq!(fs::read_to_string(&alarm).unwrap(), "0");
+        // Without a clock it sleeps all the same.
+        fs::remove_dir_all(root.join("sys/class/rtc")).unwrap();
+        Suspend::new().sleep(&root, &hour).unwrap();
         fs::remove_dir_all(&root).unwrap();
     }
 }

@@ -81,8 +81,7 @@ use std::process::{Child, Command};
 use protocol::bus::{BusError, Sender, code};
 use protocol::perm::capability;
 use protocol::session::{
-    AppParams, AppsResult, InfoResult, LanguageParams, SuspendParams, Suspended, TimeZoneParams,
-    WindowLayout, method,
+    AppParams, AppsResult, InfoResult, LanguageParams, SuspendParams, TimeZoneParams, WindowLayout, method,
 };
 use serde_json::{Value, json};
 use std::collections::VecDeque;
@@ -233,7 +232,7 @@ enum Action {
     Restart,
     /// Put the device to sleep, with a laptop's lid closed or not, and answer when it's
     /// awake again (`suspend`).
-    Suspend { lid_closed: bool },
+    Suspend(SuspendParams),
 }
 
 /// What follows once everything has stopped, on a device.
@@ -400,10 +399,10 @@ fn apply_request(
         method::RESTART => (Ok(Value::Null), Action::Restart),
         method::SUSPEND => {
             let params = if params.is_null() { json!({}) } else { params };
-            let Ok(SuspendParams { lid_closed }) = serde_json::from_value(params) else {
+            let Ok(params) = serde_json::from_value::<SuspendParams>(params) else {
                 return refuse(code::BAD_REQUEST, "suspend takes {\"lid_closed\": <true or false>}".into());
             };
-            (Ok(Value::Null), Action::Suspend { lid_closed })
+            (Ok(Value::Null), Action::Suspend(params))
         }
         method::TIME_ZONE => {
             let Ok(TimeZoneParams { zone }) = serde_json::from_value::<TimeZoneParams>(params) else {
@@ -1247,10 +1246,10 @@ fn main() {
                     Action::Restart => ending = Some(Ending::Restart),
                     _ => {}
                 }
-                if let Action::Suspend { lid_closed } = action {
+                if let Action::Suspend(params) = &action {
                     // Nothing else is done meanwhile: everything is asleep.
-                    answer = match suspend.sleep(std::path::Path::new("/"), lid_closed) {
-                        Ok(slept) => Ok(json!(Suspended { secs: slept.as_secs() })),
+                    answer = match suspend.sleep(std::path::Path::new("/"), params) {
+                        Ok(slept) => Ok(json!(slept)),
                         Err(message) => Err(BusError { code: "unavailable".into(), message }),
                     };
                 }
@@ -1735,10 +1734,10 @@ mod tests {
         let (r, a) = apply_request(&mut services, app.as_ref(), "suspend", Value::Null, &host, now);
         assert_eq!((r.unwrap_err().code.as_str(), a), (code::PERMISSION_DENIED, Action::None));
         let (_, a) = apply_request(&mut services, tool().as_ref(), "suspend", Value::Null, &host, now);
-        assert_eq!(a, Action::Suspend { lid_closed: false });
+        assert_eq!(a, Action::Suspend(SuspendParams::default()));
         let lid = serde_json::json!({"lid_closed": true});
         let (_, a) = apply_request(&mut services, compositor.as_ref(), "suspend", lid, &host, now);
-        assert_eq!(a, Action::Suspend { lid_closed: true });
+        assert_eq!(a, Action::Suspend(SuspendParams { lid_closed: true, wake_after: None }));
         assert!(services.is_empty());
         // Anyone that reaches session may ask what it's running.
         let (r, _) = apply_request(&mut services, app.as_ref(), "info", Value::Null, &host, now);

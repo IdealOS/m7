@@ -381,6 +381,10 @@ enum Ask {
     Restart,
     /// The Apps menu's Shut Down: shut the system down?
     ShutDown,
+    /// A note that the battery is low.
+    LowBattery { percent: u8 },
+    /// A note that it's nearly empty, and the device about to shut down.
+    EmptyBattery,
     /// An app menu's About: the app's name, id and version (`None` when it's
     /// not installed, so there's none to tell).
     About { name: String, app: Option<String>, version: Option<String> },
@@ -473,9 +477,13 @@ impl Ask {
     fn given_up(&self) -> Option<u64> {
         match self {
             Ask::Perm { id, .. } | Ask::Computer { id, .. } | Ask::Print { id, .. } => Some(*id),
-            Ask::Viewer { .. } | Ask::Restart | Ask::ShutDown | Ask::About { .. } | Ask::Passphrase(_) => {
-                None
-            }
+            Ask::Viewer { .. }
+            | Ask::Restart
+            | Ask::ShutDown
+            | Ask::About { .. }
+            | Ask::Passphrase(_)
+            | Ask::LowBattery { .. }
+            | Ask::EmptyBattery => None,
         }
     }
 }
@@ -652,6 +660,8 @@ enum Pending {
     Speech,
     /// session putting the machine to sleep; it answers once that's awake again.
     Suspend,
+    /// The battery, read to see whether it's running out.
+    Battery,
 }
 
 /// A bound text field following its document (see `Desktop::follows`).
@@ -1161,6 +1171,8 @@ pub struct Desktop {
     /// The lid and sleep of a machine that can suspend; elsewhere Sleep only turns the
     /// display off.
     lid: Option<crate::lid::Lid>,
+    /// Watches for the battery running out.
+    low_battery: crate::low_battery::Guard,
     /// Decoded images by blob hash; `None` while one is loading or if it failed.
     images: HashMap<String, Cached>,
     /// Pictures drawn all in one colour (a page's mask icons), by their
@@ -1444,6 +1456,7 @@ impl Desktop {
             captures: false,
             restarts: false,
             lid: None,
+            low_battery: Default::default(),
             images: HashMap::new(),
             tinted: HashMap::new(),
             shader_epoch: Instant::now(),
@@ -2338,10 +2351,13 @@ impl Desktop {
         };
         match (pending, result) {
             (Pending::Suspend, result) => {
-                if let Err(e) = &result {
-                    log::warn!("desktop: didn't sleep: {}", e.message);
-                }
-                self.resumed(crate::lid::closed(std::path::Path::new("/")));
+                self.suspended(result, crate::lid::closed(std::path::Path::new("/")), Instant::now());
+            }
+            (Pending::Battery, result) => {
+                let status = result
+                    .ok()
+                    .and_then(|v| serde_json::from_value::<protocol::sysmon::BatteryStatus>(v).ok());
+                self.battery_read(status.and_then(|s| s.battery).as_ref(), Instant::now());
             }
             (Pending::Bind(node), Ok(doc)) => {
                 if self.scene.node(node).is_none() {

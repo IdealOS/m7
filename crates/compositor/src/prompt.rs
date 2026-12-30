@@ -216,6 +216,37 @@ impl Text {
         }
     }
 
+    /// The battery is low, at `percent`. Only an OK button.
+    pub fn low_battery(percent: u8) -> Text {
+        Text {
+            title: "The battery is low".into(),
+            who: format!("{percent}% left"),
+            asks: vec!["Plug in the charger soon.".into()],
+            note: Some(format!("At {}% the device shuts itself down.", crate::low_battery::CRITICAL)),
+            fields: Vec::new(),
+            status: None,
+            allow: "OK",
+            deny: "",
+            other: None,
+        }
+    }
+
+    /// The battery is nearly empty, and the device about to shut down. OK only puts
+    /// this away.
+    pub fn empty_battery() -> Text {
+        Text {
+            title: "Shutting down in a minute".into(),
+            who: "The battery is nearly empty".into(),
+            asks: vec!["Plug in the charger now to keep going.".into()],
+            note: Some("Every app quits first, as when you shut down yourself.".into()),
+            fields: Vec::new(),
+            status: None,
+            allow: "OK",
+            deny: "",
+            other: None,
+        }
+    }
+
     /// An app menu's About: the app's name, its id and its version (from its
     /// package.json, as installed). Only an OK button.
     pub fn about(name: &str, app: Option<&str>, version: Option<&str>) -> Text {
