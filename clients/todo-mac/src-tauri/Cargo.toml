@@ -68,13 +68,16 @@ features = ["bundled"]
 [target.'cfg(target_os = "macos")'.dependencies.plist]
 version = "1"
 
-# Showing a file from the library.
+# Showing a file from the library, and picking ones to send.
 [target.'cfg(target_os = "ios")'.dependencies]
+block2 = "0.6"
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSObject", "NSString", "NSURL"] }
-objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIDocumentInteractionController", "UIResponder", "UIViewController"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSArray", "NSError", "NSItemProvider", "NSObject", "NSProgress", "NSString", "NSURL"] }
+objc2-photos-ui = { version = "0.3", default-features = false, features = ["std", "PHPicker"] }
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-uniform-type-identifiers", "UIDocumentInteractionController", "UIDocumentPickerViewController", "UIResponder", "UIViewController"] }
+objc2-uniform-type-identifiers = { version = "0.3", default-features = false, features = ["std", "UTType"] }
 
-# Picking files to send, which an iPhone doesn't do yet.
+# Picking files to send.
 [target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
 tauri-plugin-dialog = "2"
 
