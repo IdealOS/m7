@@ -8,8 +8,8 @@ message bus that brokers permissions, a CRDT document database, and TypeScript a
 Targets: Raspberry Pi 4 (the baseline is the 2 GB model with a 16 GB SD card) and an
 aarch64 QEMU VM on Apple Silicon.
 
-Moxon was called IdealOS until December 2026. Commands, packages, folders and app ids
-still use `idealos` for now; [#1602](https://github.com/moxonhq/moxon-os/issues/1602) tracks changing them.
+Moxon was called IdealOS until December 2026. System folders and app ids still use
+`idealos` for now; [#1602](https://github.com/moxonhq/moxon-os/issues/1602) tracks changing them.
 
 - [docs/feature-list.md](docs/feature-list.md): vision, decisions, architecture, risks
 - [docs/implementation-plan.md](docs/implementation-plan.md): milestones M0–M14

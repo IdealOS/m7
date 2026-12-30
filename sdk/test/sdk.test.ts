@@ -1707,6 +1707,24 @@ test("asset() gives the hash build-app built in for a file of assets/, and refus
   }
 });
 
+test("on a system from before SDK 0.2, app-host is found by its old names", async () => {
+  const { asset } = await import("../src/assets.ts");
+  const { appId } = await import("../src/bus.ts");
+  const g = globalThis as { __moxon?: unknown; __idealos?: unknown; __IDEALOS_ASSETS__?: Record<string, string> };
+  const now = g.__moxon;
+  delete g.__moxon;
+  g.__idealos = { app: "org.example.old" };
+  g.__IDEALOS_ASSETS__ = { "back.png": "ab12" };
+  try {
+    assert.equal(appId(), "org.example.old");
+    assert.equal(asset("back.png"), "ab12");
+  } finally {
+    delete g.__idealos;
+    delete g.__IDEALOS_ASSETS__;
+    if (now !== undefined) g.__moxon = now;
+  }
+});
+
 test("links on help pages go to the other pages, ignoring case, ./ and #fragments", () => {
   const pages = ["compose.html", "index.html", "Search.html"];
   assert.equal(helpTarget("compose.html", pages), "compose.html");

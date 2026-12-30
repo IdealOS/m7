@@ -64,7 +64,8 @@ export interface Manifest {
 
 /** The manifest from a package.json's text, checked. */
 export function manifest(packageJson: string): Manifest {
-  const pkg = JSON.parse(packageJson) as { version?: string; moxon?: Partial<Manifest> };
+  const pkg = JSON.parse(packageJson) as { version?: string; moxon?: Partial<Manifest>; idealos?: unknown };
+  if (!pkg.moxon && pkg.idealos) throw new Error('package.json\'s "idealos" section is called "moxon" since SDK 0.2: rename it');
   const app = pkg.moxon;
   if (!app || typeof app.id !== "string" || typeof app.name !== "string") {
     throw new Error('package.json needs "moxon": {"id": "org.example.app", "name": "App"}');
@@ -162,6 +163,8 @@ export function helpAssets(dir: string): { name: string; path: string; hash: str
 
 /** The bare specifier apps import the SDK by, and app-host's import map's only one. */
 export const SDK = "moxonkit";
+/** Its name before SDK 0.2. */
+const OLD_SDK = "@idealos/sdk";
 
 /** What `dist/sources.json` holds (crates/app-host/src/modules.rs reads it). */
 export interface Sources {
@@ -221,6 +224,7 @@ export function gather(entry: string, sdk: string, assetHashes: Record<string, s
         todo.push(to);
       }
       else if (specifier === SDK) todo.push(resolve(sdk));
+      else if (specifier === OLD_SDK) throw new Error(`${file}: imports ${OLD_SDK}, which is called ${SDK} since SDK 0.2`);
       else throw new Error(`${file}: imports ${JSON.stringify(specifier)}: only relative paths and ${SDK} can be imported`);
     }
   }

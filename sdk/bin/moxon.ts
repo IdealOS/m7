@@ -172,7 +172,8 @@ function run(cmd: string, args: string[], cwd: string) {
 }
 
 function osctl(): string {
-  return process.env.MOXON_OSCTL ?? "osctl";
+  // IDEALOS_OSCTL is its name before SDK 0.2.
+  return process.env.MOXON_OSCTL ?? process.env.IDEALOS_OSCTL ?? "osctl";
 }
 
 /** The newest change to the files a build reads. */

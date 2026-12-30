@@ -11,8 +11,8 @@ releases](https://github.com/moxonhq/moxon-os/releases?q=sdk-v) (releases tagged
 `sdk-v`), then:
 
 ```sh
-tar -xzf moxonkit-0.1.1.tar.gz
-cd moxonkit-0.1.1
+tar -xzf moxonkit-0.2.0.tar.gz
+cd moxonkit-0.2.0
 ./moxon help
 ```
 
@@ -153,3 +153,17 @@ Things to try next:
   org.example.hello` (add `--socket` on a Mac; over ssh on a device). An
   exception in your code stops the app, and its message is there. See
   [debugging.md](debugging.md).
+
+## An app made with SDK 0.1
+
+Until 0.2 the SDK was called `@idealos/sdk`. An app that's already installed goes on
+working. To build it again:
+
+1. In its source and its tests, import from `"moxonkit"` and not `"@idealos/sdk"`.
+2. In `package.json`, rename the `"idealos"` section to `"moxon"`.
+3. In `tsconfig.json`, rename `"@idealos/sdk"` in `paths` to `"moxonkit"`, and point
+   its paths at the new SDK's folder.
+4. An app in WebAssembly imports `moxon:app` where it said `idealos:app`: build it
+   against the new `sdk/wit/app.wit`.
+
+The command is `moxon` where it was `idealos`.

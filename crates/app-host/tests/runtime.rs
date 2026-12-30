@@ -251,6 +251,22 @@ __moxon.exit(0);
     assert_eq!(run_sources(&bus, app).await, Exit::Code(0));
 }
 
+/// An app installed before SDK 0.2 carries that SDK, which has the old names in it.
+#[tokio::test]
+async fn an_app_packed_with_the_old_names_still_runs() {
+    let bus = Bus::start("old-names");
+    let app = json!({
+        "entry": "apps/x/src/main.ts",
+        "imports": {"@idealos/sdk": "sdk/src/index.ts"},
+        "assets": {"back.png": "ab12"},
+        "files": {
+            "apps/x/src/main.ts": "import { asset, exit } from '@idealos/sdk';\nexit(asset('back.png') === 'ab12' ? 0 : 1);\n",
+            "sdk/src/index.ts": "export const asset = (n: string): string => __IDEALOS_ASSETS__[n];\nexport const exit = (n: number): void => __idealos.exit(n);\n",
+        },
+    });
+    assert_eq!(run_sources(&bus, app).await, Exit::Code(0));
+}
+
 #[tokio::test]
 async fn sources_that_wont_load_say_which_file_and_why() {
     let bus = Bus::start("bad-sources");
@@ -269,8 +285,12 @@ async fn sources_that_wont_load_say_which_file_and_why() {
 
 /// Runs the WebAssembly app in tests/guest as test `name`.
 async fn run_wasm(bus: &Bus, name: &str) -> Exit {
-    let guest = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/guest.wasm");
-    let program = Program::read(std::path::Path::new(guest)).unwrap();
+    run_guest(bus, "guest.wasm", name).await
+}
+
+async fn run_guest(bus: &Bus, file: &str, name: &str) -> Exit {
+    let guest = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join(file);
+    let program = Program::read(&guest).unwrap();
     let client = bus.client().await;
     let local = tokio::task::LocalSet::new();
     let running = local.run_until(runtime::run_program(client, program, Some(name)));
@@ -283,6 +303,15 @@ async fn a_webassembly_app_has_timers_requests_and_streams() {
     service(&bus).await;
     assert_eq!(run_wasm(&bus, "bus").await, Exit::Code(7));
     assert_eq!(run_wasm(&bus, "idle").await, Exit::Idle);
+}
+
+/// guest-idealos.wasm is the same guest built before SDK 0.2, against `idealos:app`.
+#[tokio::test]
+async fn a_webassembly_app_built_with_the_old_name_still_runs() {
+    let bus = Bus::start("wasm-old");
+    service(&bus).await;
+    assert_eq!(run_guest(&bus, "guest-idealos.wasm", "bus").await, Exit::Code(7));
+    assert_eq!(run_guest(&bus, "guest-idealos.wasm", "jobs").await, Exit::Code(0));
 }
 
 #[tokio::test]

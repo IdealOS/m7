@@ -7,8 +7,8 @@ The SDK is everything you need to write one: the `moxonkit` library, a
 command line that makes, checks, builds and installs apps, templates and
 example apps, and this guide.
 
-Moxon was called IdealOS until December 2026. Commands, packages, folders and app ids
-still use `idealos` for now; [#1602](https://github.com/moxonhq/moxon-os/issues/1602) tracks changing them.
+Moxon was called IdealOS until December 2026. System folders and app ids still use
+`idealos` for now; [#1602](https://github.com/moxonhq/moxon-os/issues/1602) tracks changing them.
 
 ## What's in the download
 
@@ -16,7 +16,7 @@ Download it from the [SDK releases](https://github.com/moxonhq/moxon-os/releases
 on GitHub, or build it from the repository with `make sdk-pack`.
 
 ```
-moxonkit-0.1.1/
+moxonkit-0.2.0/
   moxon                the command line (see cli.md)
   README.md            this page
   docs/                the guide, and the full API reference (api.md)

@@ -82,7 +82,9 @@ impl JsEngine {
                     for (name, hash) in &a.assets {
                         assets.set(name.as_str(), hash.as_str()).map_err(js)?;
                     }
-                    ctx.globals().set("__MOXON_ASSETS__", assets).map_err(js)?;
+                    // The second is its name in an app packed with an SDK before 0.2.
+                    ctx.globals().set("__MOXON_ASSETS__", assets.clone()).map_err(js)?;
+                    ctx.globals().set("__IDEALOS_ASSETS__", assets).map_err(js)?;
                     match a.load(&a.entry) {
                         Ok(source) => Module::declare(ctx.clone(), a.entry.as_str(), source)
                             .and_then(|m| m.eval().map(|(_, p)| p)),

@@ -70,6 +70,7 @@ test("widgets pass through, each with an id and a name, ids different", () => {
 
 test("bad manifests are refused", () => {
   assert.throws(() => manifest("{}"), /moxon/);
+  assert.throws(() => manifest(JSON.stringify({ idealos: { id: "a.b", name: "N" } })), /called "moxon" since SDK 0\.2/);
   assert.throws(() => manifest(JSON.stringify({ moxon: { id: "notes", name: "N" } })), /reverse-DNS/);
   assert.throws(() => manifest(JSON.stringify({ moxon: { id: "a.b c", name: "N" } })), /reverse-DNS/);
 });
@@ -126,6 +127,8 @@ test("an app's sources are its entry and every file it imports, named from the f
     }
     write("apps/x/src/main.ts", 'import pad from "left-pad";\n');
     assert.throws(() => gather(join(repo, "apps/x/src/main.ts"), join(repo, "sdk/src/index.ts")), /only relative paths and moxonkit/);
+    write("apps/x/src/main.ts", 'import { label } from "@idealos/sdk";\n');
+    assert.throws(() => gather(join(repo, "apps/x/src/main.ts"), join(repo, "sdk/src/index.ts")), /called moxonkit since SDK 0\.2/);
     write("apps/x/src/main.ts", 'import { v } from "./view";\n');
     assert.throws(() => gather(join(repo, "apps/x/src/main.ts"), join(repo, "sdk/src/index.ts")), /can't import a file like this/);
   } finally {

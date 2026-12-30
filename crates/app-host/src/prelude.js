@@ -195,4 +195,7 @@
       host.exit(code ?? 0);
     },
   };
+  // What it was called until SDK 0.2. An installed app carries the SDK it was
+  // built with, so one from before then looks here.
+  globalThis.__idealos = globalThis.__moxon;
 })();

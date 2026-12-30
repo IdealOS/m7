@@ -31,13 +31,20 @@ export interface Host {
   app?: string;
 }
 
+/** What app-host gives apps. It was `__idealos` before SDK 0.2, and still is on a
+ * system that hasn't been updated since. */
+export function appHost(): Host | undefined {
+  const g = globalThis as { __moxon?: Host; __idealos?: Host };
+  return g.__moxon ?? g.__idealos;
+}
+
 /** This app's id, if app-host said. */
 export function appId(): string | undefined {
-  return (globalThis as { __moxon?: Host }).__moxon?.app;
+  return appHost()?.app;
 }
 
 function host(): Host {
-  const h = (globalThis as { __moxon?: Host }).__moxon;
+  const h = appHost();
   if (!h) throw new Error("moxonkit runs inside app-host (no __moxon here)");
   return h;
 }
