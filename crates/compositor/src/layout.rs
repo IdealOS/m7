@@ -136,6 +136,34 @@ pub struct Layout {
     pub leaf_sizes: usize,
     /// Times the scene was searched for its layout roots, for tests.
     pub root_searches: usize,
+    /// How the trees laid out since [`Layout::take_paths`] were come by.
+    paths: Paths,
+}
+
+/// How layout came by the trees it laid out: the cheaper the better. For the
+/// log, to see which path an app's updates take on a device (#1566).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Paths {
+    /// Layout passes.
+    pub passes: u32,
+    /// Of them, passes that searched the scene for its layout roots.
+    pub searches: u32,
+    /// Trees kept and styled again in place: nothing built.
+    pub in_place: u32,
+    /// Trees built from the scene and found the same shape as the kept one.
+    pub compared: u32,
+    /// Trees built from the scene and laid out whole.
+    pub built: u32,
+}
+
+impl Paths {
+    /// e.g. `254 passes, 60 root searches; trees: 120 in place, 60 compared, 74 built`
+    pub fn summary(&self) -> String {
+        format!(
+            "{} passes, {} root searches; trees: {} in place, {} compared, {} built",
+            self.passes, self.searches, self.in_place, self.compared, self.built
+        )
+    }
 }
 
 /// The scene's layout roots: all of them, and split into those laid out first
@@ -449,6 +477,7 @@ impl Layout {
             keep_trees: true,
             leaf_sizes: 0,
             root_searches: 0,
+            paths: Paths::default(),
         }
     }
 
@@ -483,6 +512,7 @@ impl Layout {
         let styles_before = scene.style_work().time;
         self.html_time = std::time::Duration::ZERO;
         let computed = self.compute(scene);
+        self.paths.passes += 1;
         let nodes = computed.rects.len();
         if !computed.html.is_empty() {
             self.html_work.add(std::mem::take(&mut self.html_time), computed.html.len());
@@ -506,6 +536,11 @@ impl Layout {
         }
         let styles = scene.style_work().time.saturating_sub(styles_before);
         self.work.add(started.elapsed().saturating_sub(styles), nodes);
+    }
+
+    /// How trees were come by since this was last called.
+    pub fn take_paths(&mut self) -> Paths {
+        std::mem::take(&mut self.paths)
     }
 
     /// The layout passes since [`Layout::take_work`] last took them.
@@ -539,6 +574,7 @@ impl Layout {
             }
             _ => {
                 self.root_searches += 1;
+                self.paths.searches += 1;
                 Roots::find(scene)
             }
         };
@@ -618,7 +654,10 @@ impl Layout {
         let mut kept = if keep { self.kept.remove(&root) } else { None };
         let patched = same_shape && kept.as_mut().is_some_and(|k| restyle(scene, k, changed));
         let (mut tree, top, ids) = match kept.take_if(|_| patched) {
-            Some(k) => (k.tree, k.top, k.ids),
+            Some(k) => {
+                self.paths.in_place += 1;
+                (k.tree, k.top, k.ids)
+            }
             None => {
                 let mut tree: TaffyTree<Leaf> = TaffyTree::new();
                 let mut ids: Vec<(taffy::NodeId, NodeId)> = Vec::new();
@@ -691,9 +730,13 @@ impl Layout {
                 Some(k) => {
                     #[cfg(test)]
                     self.same_as_fresh(scene, (&k.tree, k.top, &k.ids), (tree, top), &ids);
+                    self.paths.compared += 1;
                     (k.tree, k.top, k.ids)
                 }
-                None => (tree, top, ids),
+                None => {
+                    self.paths.built += u32::from(area.is_none());
+                    (tree, top, ids)
+                }
             }
         };
         if !self.lay_out_tree(scene, &mut tree, top) {
@@ -2272,6 +2315,11 @@ mod tests {
         assert_eq!(scene.layout_rect(3), None);
         assert_eq!(searched(&mut scene, json!([{"op": "insert", "parent": 1, "child": 3, "index": 1}])), 1);
         assert_eq!(searched(&mut scene, json!([{"op": "destroy", "id": 2}])), 1);
+        // And how each tree was come by, for the log.
+        assert_eq!(
+            layout.take_paths().summary(),
+            "7 passes, 5 root searches; trees: 2 in place, 1 compared, 3 built"
+        );
     }
 
     /// A new long page's first layout goes only down to a screenful below its

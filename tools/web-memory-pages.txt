@@ -1,0 +1,29 @@
+# The pages browser memory is measured on (docs/pi4-web-memory.md), for
+# tools/pi-servo-bench --pages: KIND NAME ADDRESS [BENCH_ARGS...]
+# "article" is the page the bench writes on the device itself.
+
+static article article
+static gnu https://www.gnu.org/philosophy/free-sw.html
+static danluu https://danluu.com/
+static cnn-lite https://lite.cnn.com/
+static rfc9110 https://www.rfc-editor.org/rfc/rfc9110.html
+
+ads arstechnica https://arstechnica.com/
+ads theverge https://www.theverge.com/
+ads cnn https://www.cnn.com/
+ads independent https://www.independent.co.uk/
+ads slate https://slate.com/
+
+app todomvc https://todomvc.com/examples/react/dist/
+app excalidraw https://excalidraw.com/
+app openstreetmap https://www.openstreetmap.org/#map=12/45.5231/-122.6765
+app desmos https://www.desmos.com/calculator
+app jspaint https://jspaint.app/
+
+must wikipedia https://en.wikipedia.org/w/index.php?title=Raspberry_Pi&oldid=1392521656
+# The Guardian lets Servo in but refuses the recording proxy, so it can only be measured live.
+must guardian https://www.theguardian.com/international
+must github https://github.com/servo/servo
+must duckduckgo https://duckduckgo.com/?q=raspberry+pi+4
+# Google's own public sample. Docs needs Servo's experimental web features.
+must google-docs https://docs.google.com/document/d/195j9eDD3ccgjQRttHhJPymLJUCOUjs-jmwTrekvdjFE/edit --experimental

@@ -662,6 +662,10 @@ impl FrameState {
             });
             if let Some(line) = self.calls.line(Instant::now()) {
                 log::info!("kms: {line}");
+                log::info!(
+                    "kms: layout since the last such line: {}",
+                    self.desktop.take_layout_paths().summary()
+                );
             }
             self.reader.with(|d| {
                 d.set_caps_lock_control(self.desktop.caps_lock_control());
