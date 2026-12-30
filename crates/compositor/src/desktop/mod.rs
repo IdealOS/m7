@@ -352,6 +352,30 @@ pub enum Call {
     Battery(Option<crate::battery::Shown>),
 }
 
+impl Call {
+    /// What kind of call this is, for a log line: a request's method
+    /// (`commit`), or else the variant's name (`Theme`, `Grants`).
+    pub fn name(&self) -> String {
+        use std::fmt::Write;
+        /// Keeps the first word written to it: a derived `Debug` writes the
+        /// variant's name first, and stops at this writer's first error.
+        struct Word(String);
+        impl Write for Word {
+            fn write_str(&mut self, s: &str) -> std::fmt::Result {
+                let end = s.find(|c: char| !c.is_alphanumeric()).unwrap_or(s.len());
+                self.0.push_str(&s[..end]);
+                if end < s.len() { Err(std::fmt::Error) } else { Ok(()) }
+            }
+        }
+        if let Call::Request { method, .. } = self {
+            return method.clone();
+        }
+        let mut word = Word(String::new());
+        let _ = write!(word, "{self:?}");
+        word.0
+    }
+}
+
 /// An open `inspect_highlight` request: its bus id, and the node it boxes.
 #[derive(Debug, Clone, Copy)]
 struct Highlight {
