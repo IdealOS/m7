@@ -50,7 +50,7 @@ pub fn newest(client: &Client, device: &str) -> Result<Option<String>> {
     Ok(names.filter_map(|n| Some((taken(&n)?, n))).max().map(|(_, n)| n))
 }
 
-/// Rebuild backup `name` in `dir`, which mustn't exist: `idealos.db`, `blobs/`, and
+/// Rebuild backup `name` in `dir`, which mustn't exist: the database, `blobs/`, and
 /// [`PASSWORDS`] if it has them.
 /// Left half done if it fails, for the caller to delete.
 pub fn restore(
@@ -102,7 +102,7 @@ pub fn restore(
     };
     std::fs::create_dir_all(&pieces.dir).map_err(|e| io(&pieces.dir, e))?;
     let local = |e: db::Error| Error::Local(format!("rebuilding the database: {e}"));
-    let mut store = db::Store::open(&dir.join("idealos.db")).map_err(local)?;
+    let mut store = db::Store::open(&db::file_in(dir).map_err(|e| io(dir, e))?).map_err(local)?;
     let files = db::Blobs::new(dir.join("blobs")).map_err(local)?;
     let mut done = 0;
     progress(0, total);

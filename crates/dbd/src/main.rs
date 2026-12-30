@@ -2,6 +2,7 @@
 //!
 //! The database is `/data/db/idealos.db` on the device, and otherwise
 //! `$XDG_DATA_HOME/idealos/idealos.db` (or `~/.local/share/idealos/idealos.db`).
+//! One called `moxon.db` is used where that's what is there (see `db::file_in`).
 //! `IDEALOS_DB` overrides that, and `--db` overrides both. Restore points and
 //! blobs go in `points/` and `blobs/` beside the database; `--blobs` moves the blobs,
 //! and `--no-restore-points` takes none (those already taken stay until deleted).
@@ -20,8 +21,10 @@ const SPEC: Spec =
 fn main() {
     service::init_logging();
     let args = Args::from_env(&SPEC);
-    let db =
-        args.path_or_env("--db", "IDEALOS_DB").unwrap_or_else(|| paths::data("db/idealos.db", "idealos.db"));
+    let db = args.path_or_env("--db", "IDEALOS_DB").unwrap_or_else(|| {
+        let dir = paths::data("db", "");
+        db::file_in(&dir).unwrap_or_else(|e| args.fail(&format!("which database? {e}")))
+    });
     let beside = dbd::Config::beside(&db);
     let config = dbd::Config {
         points: beside.points.filter(|_| !args.flag("--no-restore-points")),

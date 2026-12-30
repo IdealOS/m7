@@ -45,7 +45,7 @@ fn main() {
     let voices = args
         .next()
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(std::env::var("HOME").unwrap()).join(".local/share/idealos/voices"));
+        .unwrap_or_else(|| bus_client::paths::home_data().expect("a HOME").join("voices"));
     let voice = args.next().unwrap_or_else(|| "piper-lessac-medium".into());
     let scratch = std::env::temp_dir().join(format!("stream-bench-{}", std::process::id()));
     // SAFETY: geteuid(2) takes nothing and can't fail.

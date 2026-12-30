@@ -18,6 +18,7 @@
 #        tools/install-ocr-models --local
 set -eu
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
+. "$REPO/tools/_data.sh"
 USAGE="usage: tools/install-ocr-models HOST [PORT] | --local"
 HOST="${1:?$USAGE}"
 PORT="${2:-22}"
@@ -52,7 +53,7 @@ fetch text-detection.onnx "$DETECTION_SHA"
 fetch text-recognition.onnx "$RECOGNITION_SHA"
 
 if [ "$HOST" = --local ]; then
-	DEST="${XDG_DATA_HOME:-$HOME/.local/share}/idealos/models/ocrs"
+	DEST="$(data_dir)/models/ocrs"
 	mkdir -p "$DEST"
 	cp "$CACHE/text-detection.onnx" "$CACHE/text-recognition.onnx" "$DEST/"
 	echo "OCR models in $DEST"
