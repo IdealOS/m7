@@ -1,5 +1,5 @@
 #!/bin/sh
-# Spike M: how much memory is free on the Pi under a normal IdealOS session, and how
+# Spike M: how much memory is free on the Pi under a normal Moxon session, and how
 # fast and how big small language models run there, for the PDF indexer
 # (docs/pdf-indexer-plan.md). Each model runs in llama-bench (tools/build-llama-bench)
 # on a ~1,000-token prompt, the size of one summary chunk, then writes 100 tokens,

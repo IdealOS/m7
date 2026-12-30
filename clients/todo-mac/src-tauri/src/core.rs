@@ -1,7 +1,7 @@
 //! The app's state and what its commands do, apart from Tauri so it can be tested
 //! against a real backup server.
 //!
-//! The to-dos and notes live in an IdealOS database ([`db::Store`], SQLite and
+//! The to-dos and notes live in a Moxon database ([`db::Store`], SQLite and
 //! Loro), the same code the device runs, in the app's data folder. It syncs
 //! documents of [`TYPES`] with the vault's other devices through the backup server,
 //! with backupd's own round ([`sync_once`]): this app is one more device in the
@@ -24,7 +24,7 @@ use protocol::db::{Doc, MAX_QUERY_LIMIT, Query, SYNC_BATCH_BYTES, SyncImported};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::cache::FileCache;
+use crate::cache::{FileCache, NoFile};
 
 /// What the to-do lists are made of.
 pub const TODO_TYPES: [&str; 3] = ["Todo", "Project", "Area"];
@@ -37,17 +37,10 @@ pub const NOTE_TEXTS: [&str; 2] = ["title", "body"];
 /// A note's fields that [`Core::update`] sets.
 pub const NOTE_FIELDS: [&str; 2] = ["tags", "format"];
 /// The document types this app shows and syncs.
-#[cfg(not(target_os = "ios"))]
 pub const TYPES: &[&str] = &[
     "Todo", "Project", "Area", NOTE, "Document", "Image", "Album", "Video", "Sound", "Track", "Playlist",
     SENT_FILE,
 ];
-/// The iPhone doesn't send files yet.
-#[cfg(target_os = "ios")]
-pub const TYPES: &[&str] =
-    &["Todo", "Project", "Area", NOTE, "Document", "Image", "Album", "Video", "Sound", "Track", "Playlist"];
-/// Whether this build sends files to the device ([`crate::send`]).
-pub const SENDS_FILES: bool = cfg!(not(target_os = "ios"));
 /// The change set origin of edits made here.
 pub const ORIGIN: &str = "todo-mac";
 
@@ -55,6 +48,8 @@ pub const ORIGIN: &str = "todo-mac";
 pub trait Secrets: Send + Sync {
     fn load(&self, name: &str) -> Result<Option<String>, String>;
     fn save(&self, name: &str, value: &str) -> Result<(), String>;
+    /// Forget it, if there is one.
+    fn delete(&self, name: &str) -> Result<(), String>;
 }
 
 /// The vault's keys.
@@ -82,6 +77,13 @@ impl Secrets for Keychain {
         security_framework::passwords::set_generic_password(KEYCHAIN_SERVICE, name, value.as_bytes())
             .map_err(|e| format!("the Keychain: {e}"))
     }
+
+    fn delete(&self, name: &str) -> Result<(), String> {
+        match security_framework::passwords::delete_generic_password(KEYCHAIN_SERVICE, name) {
+            Err(e) if e.code() != NOT_FOUND => Err(format!("the Keychain: {e}")),
+            _ => Ok(()),
+        }
+    }
 }
 
 /// Secrets in memory, for tests and for trying the app on a throwaway database.
@@ -95,6 +97,11 @@ impl Secrets for MemorySecrets {
 
     fn save(&self, name: &str, value: &str) -> Result<(), String> {
         self.0.lock().expect("secrets lock").insert(name.to_owned(), value.to_owned());
+        Ok(())
+    }
+
+    fn delete(&self, name: &str) -> Result<(), String> {
+        self.0.lock().expect("secrets lock").remove(name);
         Ok(())
     }
 }
@@ -204,11 +211,11 @@ impl Core {
         allow_http: bool,
     ) -> Result<Core, String> {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        let mut store = Store::open(&dir.join("todo.db")).map_err(|e| e.to_string())?;
-        let have = store.sync_types().map_err(|e| e.to_string())?;
-        if TYPES.iter().any(|t| !have.iter().any(|h| h == t)) {
-            store.set_sync_types(TYPES).map_err(|e| e.to_string())?;
+        if dir.join(LEAVING).exists() {
+            // It was stopped partway through leaving the vault.
+            erase(dir, &*secrets)?;
         }
+        let store = open_store(dir)?;
         let keys = match secrets.load(VAULT_SECRET)? {
             Some(s) => Some(
                 serde_json::from_str::<Value>(&s)
@@ -223,9 +230,14 @@ impl Core {
             server: keys.as_ref().map(|k| k.server.clone()),
             ..Status::default()
         };
+        let files = FileCache::open(cache, cache_bytes)?;
+        if keys.is_none() {
+            // A download that was going on as the app left the vault may have finished.
+            files.clear()?;
+        }
         Ok(Core {
             store: Mutex::new(store),
-            files: FileCache::open(cache, cache_bytes)?,
+            files,
             dir: dir.to_owned(),
             secrets,
             keys: Mutex::new(keys),
@@ -276,6 +288,56 @@ impl Core {
         *self.keys.lock().expect("keys lock") = Some(keys);
         let mut status = self.status.lock().expect("status lock");
         (status.joined, status.server, status.error) = (true, Some(server), None);
+        Ok(status.clone())
+    }
+
+    /// Leave the vault, and delete everything here that came from it or was going to it:
+    /// the vault's other devices keep theirs. What they don't have yet is sent first, and
+    /// the server is told to take this device's key no more, so a backup of this device
+    /// can't get back in. If either can't be done, it hasn't left, unless `anyway`.
+    pub fn leave(&self, anyway: bool) -> Result<Status, String> {
+        // Held throughout: a round would put the vault's documents back.
+        let _syncing = self.syncing.lock().expect("syncing lock");
+        let client = match self.keys.lock().expect("keys lock").as_ref() {
+            Some(k) => k.client(0),
+            None => return Err("this device hasn't joined a vault".into()),
+        };
+        if !anyway {
+            if let Err(offsite::Error::Network(e)) = client.check() {
+                log::warn!("leaving the vault: {e}");
+                return Err(NoFile::Offline.to_string());
+            }
+            self.round()?;
+            let waiting = self.sending()?.files.iter().filter(|f| !f.uploaded && f.error.is_none()).count();
+            if waiting > 0 {
+                let files = if waiting == 1 { "1 file is".into() } else { format!("{waiting} files are") };
+                return Err(format!("{files} still uploading."));
+            }
+        }
+        match client.leave() {
+            // Refused: the server's owner had revoked the key already.
+            Ok(()) | Err(offsite::Error::Refused(_)) => {}
+            Err(e) if anyway => log::warn!("leaving the vault: {e}"),
+            Err(e) => return Err(e.to_string()),
+        }
+
+        let marker = self.dir.join(LEAVING);
+        std::fs::write(&marker, b"").map_err(|e| format!("{}: {e}", marker.display()))?;
+        *self.keys.lock().expect("keys lock") = None;
+        {
+            let _outbox = self.outbox.lock().expect("outbox lock");
+            let mut store = self.store.lock().expect("store lock");
+            // Closed before its files go: closing deletes its log by name, which would be
+            // the new database's.
+            *store = Store::open_in_memory().map_err(|e| e.to_string())?;
+            erase(&self.dir, &*self.secrets)?;
+            *store = open_store(&self.dir)?;
+        }
+        self.files.clear()?;
+        *self.upload_problem.lock().expect("problem lock") = None;
+        self.clear_refused();
+        let mut status = self.status.lock().expect("status lock");
+        *status = Status::default();
         Ok(status.clone())
     }
 
@@ -390,6 +452,11 @@ impl Core {
     /// sent. Not joined: nothing. A round already running: an error.
     pub fn sync(&self) -> Result<LastSync, String> {
         let Ok(_held) = self.syncing.try_lock() else { return Err("sync is running already".into()) };
+        self.round()
+    }
+
+    /// [`Core::sync`], with `syncing` held.
+    fn round(&self) -> Result<LastSync, String> {
         let (client, keys) = {
             let keys = self.keys.lock().expect("keys lock");
             let Some(k) = keys.as_ref() else { return Err("join a vault first".into()) };
@@ -432,6 +499,37 @@ impl Core {
         }
         result
     }
+}
+
+/// In the app's folder while it's leaving the vault, so that it finishes if it's stopped.
+const LEAVING: &str = "leaving";
+
+/// Open (or make) the database in `dir`, syncing [`TYPES`].
+fn open_store(dir: &Path) -> Result<Store, String> {
+    let mut store = Store::open(&dir.join("todo.db")).map_err(|e| e.to_string())?;
+    let have = store.sync_types().map_err(|e| e.to_string())?;
+    if TYPES.iter().any(|t| !have.iter().any(|h| h == t)) {
+        store.set_sync_types(TYPES).map_err(|e| e.to_string())?;
+    }
+    Ok(store)
+}
+
+/// Delete the vault's keys and what's kept of it in `dir`, then [`LEAVING`].
+fn erase(dir: &Path, secrets: &dyn Secrets) -> Result<(), String> {
+    secrets.delete(VAULT_SECRET)?;
+    let io = |e: std::io::Error| format!("{}: {e}", dir.display());
+    for entry in std::fs::read_dir(dir).map_err(io)? {
+        let entry = entry.map_err(io)?;
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name == "outbox" {
+            std::fs::remove_dir_all(entry.path()).map_err(io)?;
+        // With SQLite's files beside them.
+        } else if name == "sync.json" || name.starts_with("todo.db") || name.starts_with("files.db") {
+            std::fs::remove_file(entry.path()).map_err(io)?;
+        }
+    }
+    std::fs::remove_file(dir.join(LEAVING)).map_err(io)
 }
 
 /// The store, locked for each step of a round rather than the whole of it, so the

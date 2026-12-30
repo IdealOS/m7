@@ -4,8 +4,8 @@ import { test } from "node:test";
 
 import { importSvg, parsePath, pathBox } from "../../../sdk/src/svg.ts";
 import { pen, pencil } from "../src/curve.ts";
-import { edited, joined, redo, restacked, start, undo } from "../src/history.ts";
-import { fitText, grouped, pathShape, type Point, type Shape } from "../src/shapes.ts";
+import { edited, joined, redo, start, undo } from "../src/history.ts";
+import { fitText, grouped, pathShape, type Point, restacked, type Shape } from "../src/shapes.ts";
 import { fromSvg, isSvg, toSvg } from "../src/svg.ts";
 import { drawn, FIRST_LOOK, fitView, gridLines, penned, snapped, toDrawing, zoomed } from "../src/tools.ts";
 

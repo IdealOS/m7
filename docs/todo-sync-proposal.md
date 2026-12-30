@@ -1,4 +1,4 @@
-# Syncing Todo between IdealOS and the Mac
+# Syncing Todo between Moxon and the Mac
 
 A proposal to decide from. No code yet. It is the first slice of the sync half
 of epic [#142](https://github.com/moxonhq/moxon-os/issues/142) (design in Spike K,
@@ -6,9 +6,9 @@ of epic [#142](https://github.com/moxonhq/moxon-os/issues/142) (design in Spike 
 
 ## Decided so far
 
-- **IdealOS syncs with IdealOS** through its own Loro documents, not through
+- **Moxon syncs with Moxon** through its own Loro documents, not through
   Apple Reminders, CalDAV or files (compared below).
-- **The Mac runs only a Todo app**, written in React, not the IdealOS desktop.
+- **The Mac runs only a Todo app**, written in React, not the Moxon desktop.
 - **The sync server is on the Linode**, beside the backup server
   (backup.josh.earth), which now has the disk space for it.
 
@@ -34,7 +34,7 @@ of epic [#142](https://github.com/moxonhq/moxon-os/issues/142) (design in Spike 
 ```text
 Pi: dbd <-> syncd ──┐                        ┌── React Todo (Mac): Loro in IndexedDB
                     ├─HTTPS─ Linode: backup-server + sync logs ─HTTPS─┤
-(later: other IdealOS devices)               └── (later: other clients)
+(later: other Moxon devices)               └── (later: other clients)
 ```
 
 - **The server is a mailbox, not a database.** For each synced document it
@@ -60,15 +60,15 @@ Pi: dbd <-> syncd ──┐                        ┌── React Todo (Mac): L
   can wrap it later if it should be a real app.
 
   *As built (`clients/todo-mac`):* a Tauri app instead, so the Mac runs
-  IdealOS's own Rust for everything but the window: `db::Store` for the
+  Moxon's own Rust for everything but the window: `db::Store` for the
   documents, backupd's `sync_once` for the round and `backup-crypto` for the
   keys, which sit in the Keychain. That drops `loro-crdt`, the browser crypto
   library and IndexedDB, and the two sides can't drift apart. The window
   imports `apps/todo/src/todo.ts` from the repo, which covers step 4 for now.
 - **One Todo model.** The list rules, days and ordering in
   `apps/todo/src/todo.ts` have no widgets in them. They move to a shared
-  package that both the IdealOS app and the React app import, so "Today" means
-  the same thing on both. Widgets stay apart: the IdealOS app keeps the SDK,
+  package that both the Moxon app and the React app import, so "Today" means
+  the same thing on both. Widgets stay apart: the Moxon app keeps the SDK,
   the Mac app uses React with React Aria and Lucide icons.
 - **Joining.** A new device is enrolled in the vault with an invite code (as
   backups do today), and gets the sync key from a device that has it: a short
@@ -87,7 +87,7 @@ Pi: dbd <-> syncd ──┐                        ┌── React Todo (Mac): L
 
 ## Why not the alternatives
 
-| | IdealOS sync (this) | Apple Reminders bridge | CalDAV server | Shared files |
+| | Moxon sync (this) | Apple Reminders bridge | CalDAV server | Shared files |
 |---|---|---|---|---|
 | What survives | Everything | No tags, checklists or sections: EventKit doesn't expose them | No tags or subtasks in Reminders | What the format holds |
 | Conflicts | Merged per field | Last writer wins, against a store with no history | Refused writes, merged by hand | Whole-file copies |
@@ -108,7 +108,7 @@ These line up with epic #142's sync steps; each needs its own go-ahead.
    version, import as a change set, tombstones, per-device versions. Property
    tests: two stores edited at random, swapped, must end equal.
 3. **Server logs and `syncd`** (#150): the update-log endpoints in
-   backup-server on the Linode, and syncd on the Pi. Done when two IdealOS
+   backup-server on the Linode, and syncd on the Pi. Done when two Moxon
    databases (the Pi and the Mac's `make mac` one, for testing) sync to-dos
    through the server, edits made offline included.
 4. **The shared Todo model**: move the logic out of `apps/todo` into a package

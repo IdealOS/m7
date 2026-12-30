@@ -228,7 +228,7 @@ fn shared_from(doc: &LoroDoc, key: &str, s: &str) -> LoroResult<LoroText> {
 }
 
 /// The change that types `s` into the text for field `key` of an empty document. It
-/// must stay the same in every version of Ideal OS.
+/// must stay the same in every version of Moxon.
 pub(crate) fn first_text(key: &str, s: &str) -> LoroResult<Vec<u8>> {
     let doc = LoroDoc::new();
     let mut hash = Sha256::default();

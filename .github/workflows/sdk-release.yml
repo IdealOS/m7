@@ -51,4 +51,4 @@ jobs:
         run: |
           gh release create "sdk-v$VERSION" "target/sdk/idealos-sdk-$VERSION.tar.gz" \
             --target "$GITHUB_SHA" --prerelease --generate-notes \
-            --title "Ideal OS SDK $VERSION"
+            --title "Moxon SDK $VERSION"

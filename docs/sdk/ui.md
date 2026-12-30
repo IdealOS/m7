@@ -237,8 +237,39 @@ control.change({ rev, at: 0, remove: 1, insert: [{ align: "center", runs }] });
 - **A PDF**: the window's `exportCanvas` takes a `richText`, and writes a page for each.
 - Paper is white and its text dark in both themes. The document's colours are its own.
 
-It has no tables, columns, footnotes or links yet, and pictures sit in a paragraph of their
-own. Every paragraph is measured when a document opens, so a very long one opens slowly.
+**Things placed on the pages** are pictures and shapes that aren't in the text. Give
+`things` two canvases with `edit`, one behind the words and one in front, whose children
+are `pinned`:
+
+```ts
+richText({
+  control, paragraphs, pages,
+  things: {
+    behind: canvas({ edit: true }),
+    front: canvas(
+      { edit: true, onEdit },
+      pinned({ para: "p2" }, rect({ object: "note", x: 96, y: 0, w: 120, h: 80, color: "#fff3a3" })),
+    ),
+  },
+});
+```
+
+- **Where they are**: `x` is from the paper's left edge, and `y` from the top of a page
+  (`{ page: 0 }`) or of the paragraph with that `name` (`{ para: "p2" }`), which it then
+  moves with. The text doesn't run around them.
+- **Editing** is a canvas's: `onEdit`, `onObjects` and the rest. They scroll and zoom with
+  the pages, and snap to the paper, its margins and each other.
+- **Pinning one elsewhere**: each change in `onEdit`, and `onPlaces` for what's selected,
+  says which page and paragraph it's by, and how far each is from where it's pinned now.
+  Take that from its `y` as you change its pin, and it stays where it is.
+- **A text box** is a `group` that's an object and holds a `richText` with `fits`, as large
+  as it. A double click or Enter opens it to type in, Escape goes back to the object, and
+  the canvas's `onTyping` says which one is open. It never scrolls: `onTall` says how tall
+  its words are, for the app to make both that tall.
+- **`least`** in `pages` keeps pages the text doesn't reach.
+
+It has no tables, columns, footnotes or links yet, and pictures in the text sit in a
+paragraph of their own. Every paragraph is measured when a document opens, so a very long one opens slowly.
 
 ### Text you edit from code
 

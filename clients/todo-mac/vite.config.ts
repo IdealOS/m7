@@ -4,7 +4,7 @@ import { defineConfig } from "vitest/config";
 
 const repo = fileURLToPath(new URL("../..", import.meta.url));
 
-// The to-do rules come from the IdealOS Todo app (apps/todo/src/todo.ts), so both
+// The to-do rules come from the Moxon Todo app (apps/todo/src/todo.ts), so both
 // file a to-do the same way: Vite serves them from the repo, outside this folder.
 export default defineConfig({
   plugins: [react()],

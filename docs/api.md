@@ -1,6 +1,6 @@
 # API reference
 
-Everything in IdealOS talks over one message bus. This page lists what each
+Everything in Moxon talks over one message bus. This page lists what each
 service on it offers, how apps build their windows, how style sheets work, and
 the TypeScript SDK apps are written with. The Rust types in `crates/protocol`
 are the source of truth: `make protocol` generates `sdk/src/protocol.ts` and
@@ -600,7 +600,7 @@ it's removed here, and when `messages` is turned off.
 
 `modeld` runs on-device models: in the background it reads scanned PDFs (OCR),
 and it answers people's questions with a small language model (Qwen3.5-0.8B,
-fine-tuned for IdealOS's tasks; epic #1020). Apps need `service:model`.
+fine-tuned for Moxon's tasks; epic #1020). Apps need `service:model`.
 
 | method | params | result |
 | --- | --- | --- |
@@ -663,13 +663,13 @@ Document's `summary`; Mail's Summarize shows it above the message, unsaved.
 ### install_model
 
 `requestWithProgress("model", "install_model", null, onProgress)` fetches the
-language model IdealOS uses (`idealos-0.8b-v2-q4_0.gguf`, about 500 MB, from the
+language model Moxon uses (`idealos-0.8b-v2-q4_0.gguf`, about 500 MB, from the
 `llm-idealos-0.8b-v2` release of moxonhq/moxon-os) into the models directory's `llm`,
 sending progress as it comes. It's checked against its SHA-256 and size before
 it's renamed into place, so a cut-off download never looks like a model, and
 cancelling stops it. `chat_status` says what it would fetch (`download: {file,
 size, installed}`) and whether it's `installing`. Ask shows an Install button
-when no model is there, and Update when an earlier IdealOS model is: installing
+when no model is there, and Update when an earlier Moxon model is: installing
 removes earlier `idealos-*.gguf` models, but not other models put there by hand.
 
 ## speech: text to speech and speech to text
@@ -712,7 +712,7 @@ whose request ends with `stopped`.
 The voices are neural models run on the CPU. `heart` is built into speechd, so
 it's always installed: Heart v4 (US English, 24 kHz, 1.3 MB with all it needs),
 about 30x faster than it's spoken on a Pi 4. Its WebAssembly runs in Wasmtime, and
-its scripts, which turn text into sounds, in QuickJS (`third_party/heart/M7.md`).
+its scripts, which turn text into sounds, in QuickJS (`third_party/heart/MOXON.md`).
 The others are run by the sherpa-onnx runtime (1.13.8, the last with a phonemizer
 built in). speechd speaks with its engine, itself run again as `speechd --engine`,
 which loads Heart or opens sherpa-onnx's C library, and keeps one voice loaded: the first utterance waits for that, later ones don't. It's let go
@@ -804,7 +804,7 @@ Settings keeps where the device is in the `location.place` setting, a place as
 session lives in secretsd under sociald's name; apps never see a token or a
 password, and name an account by its id, `bluesky:DID`. An account connects
 with its handle and password, on the device, no browser needed: sociald signs
-in, has Bluesky make an app password named "IdealOS" and the date
+in, has Bluesky make an app password named "Moxon" and the date
 (`com.atproto.server.createAppPassword`), signs in with that, ends the first
 session, and keeps only the app password's session. The password is never
 kept. An app password given instead is used as it is. Apps need `service:social`.
@@ -818,7 +818,7 @@ kept. An app password given instead is used as it is. Apps need `service:social`
 | `timeline` | `{account, cursor?, limit?}` | `{posts, cursor?}`: the Following timeline, newest first, 30 a page (at most 100); each post `{uri, url, author, text, date, replies, reposts, likes, reposted_by?, reply_to?, images, link?, quote?}` |
 
 A post is plain text of at most 300 graphemes; links (`https://…`), mentions
-(`@alice.bsky.social`, looked up) and tags (`#idealos`) in it are made live.
+(`@alice.bsky.social`, looked up) and tags (`#moxon`) in it are made live.
 Pictures come as their alt text only, for now; nothing is kept between
 pages. An expired session is refreshed once; if Bluesky refuses that too, the account
 stays listed with `signed_out` until it's connected again. `sociald --fake`

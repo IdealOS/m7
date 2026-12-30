@@ -6,12 +6,13 @@ import type { Todo, View } from "../../../apps/todo/src/todo.ts";
 import { SENT_FILE } from "./backend.ts";
 import type { Backend } from "./backend.ts";
 import { Detail } from "./Detail.tsx";
-import { usePhone, useStillPage } from "./device.ts";
+import { deviceName, usePhone, useStillPage } from "./device.ts";
 import { useControl } from "./control.ts";
 import { Devices } from "./Devices.tsx";
 import { errorText, useSyncStatus, useTodos, useTypes } from "./hooks.ts";
 import { JoinDialog } from "./Join.tsx";
 import { NOTE } from "../../../apps/notes/src/notes.ts";
+import { LeaveDialog } from "./Leave.tsx";
 import { LIBRARY_TYPES } from "./library.ts";
 import type { Section } from "./library.ts";
 import { Library } from "./Library.tsx";
@@ -64,6 +65,9 @@ export function App({ backend, now = Date.now }: Props) {
   const [selected, setSelected] = useState<string | null>(null);
   const [entry, setEntry] = useState("");
   const [joining, setJoining] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  // A Mac also shares its input and messages with the vault's devices, which leaving doesn't end yet.
+  const canLeave = sync?.joined === true && deviceName() !== "Mac";
   // A phone shows one screen at a time: the lists, a list, or a to-do over its list.
   const phone = usePhone();
   useStillPage(phone);
@@ -79,8 +83,12 @@ export function App({ backend, now = Date.now }: Props) {
     (place.at === "messages" && !hasMessages)
       ? { at: "todos" }
       : place;
-  const canSend = !phone && types.includes(SENT_FILE);
-  const sending = useSending(backend, () => setPlace({ at: "send" }));
+  const canSend = types.includes(SENT_FILE);
+  const showSend = () => {
+    setBrowsing(false);
+    setPlace({ at: "send" });
+  };
+  const sending = useSending(backend, showSend);
   const inTodos = shown.at === "todos";
   const today = useToday(now);
   const title = viewTitle(view, s.projects, s.areas);
@@ -160,16 +168,13 @@ export function App({ backend, now = Date.now }: Props) {
           onMessages={hasMessages ? () => setPlace({ at: "messages" }) : undefined}
           section={shown.at === "query" ? "query" : shown.at === "library" ? shown.section : null}
           onSection={hasLibrary ? showSection : undefined}
-          sending={
-            canSend
-              ? { open: () => setPlace({ at: "send" }), current: shown.at === "send", count: sending.waiting }
-              : undefined
-          }
+          sending={canSend ? { open: showSend, current: shown.at === "send", count: sending.waiting } : undefined}
           todos={s.todos}
           projects={s.projects}
           areas={s.areas}
           today={today}
           onNewProject={() => void newProject()}
+          onLeave={canLeave ? () => setLeaving(true) : undefined}
         />
       )}
       {shown.at === "notes" && !(phone && browsing) && (
@@ -209,15 +214,15 @@ export function App({ backend, now = Date.now }: Props) {
           {syncBar}
         </MessageSharing>
       )}
-      {shown.at === "send" && (
-        <SendFiles sending={sending} joined={sync?.joined ?? true}>
+      {shown.at === "send" && !(phone && browsing) && (
+        <SendFiles sending={sending} joined={sync?.joined ?? true} onLists={onLists}>
           {syncBar}
         </SendFiles>
       )}
       {canSend && sending.over && (
         <div className="drop-here">
           <p>
-            <Send size={28} aria-hidden /> Drop to send to your Ideal OS device
+            <Send size={28} aria-hidden /> Drop to send to your Moxon device
           </p>
         </div>
       )}
@@ -289,6 +294,7 @@ export function App({ backend, now = Date.now }: Props) {
         />
       )}
       <JoinDialog backend={backend} isOpen={joining} onClose={() => setJoining(false)} />
+      {leaving && <LeaveDialog backend={backend} onClose={() => setLeaving(false)} />}
     </div>
   );
 }

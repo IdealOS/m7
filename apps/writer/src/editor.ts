@@ -2,23 +2,27 @@
 //
 // The text area does the typing and the laying out, and tells of each edit; the
 // paragraphs here (model.ts) take the same edit, and what's changed here is told back
-// (mirror.ts). So typing never waits for the app, and there's one way to change
+// (words.ts). So typing never waits for the app, and there's one way to change
 // anything: make new paragraphs, and `edit`.
 
 import {
-  button, checkbox, db, dialog, effect, hstack, label, memo, menu, onCleanup, printing, richControl, richText, select, signal, textControl, textField, untrack, vstack,
-  type AppAction, type ColorPicker, type Doc, type ParagraphKey, type PasteEvent, type RichEdit, setClipboard, type UiNode,
+  button, canvasEach, type CanvasEditEvent, checkbox, db, dialog, effect, hstack, label, memo, menu, onCleanup, type Pin, pinned, type PlaceOn, printing, richText, select, signal, textControl, textField, untrack, vstack,
+  type AppAction, type ColorPicker, type Doc, type ObjectChange, type ParagraphKey, type PasteEvent, setClipboard, type UiNode,
 } from "@idealos/sdk";
 import { countText } from "../../../sdk/src/count.ts";
+import { copied, moved, restacked, type Shape, styled, type Where } from "../../../sdk/src/shapes.ts";
+import { type Raw, shapeNode } from "../../../sdk/src/shapenode.ts";
 import { fromHtml, toHtml, toText } from "./html.ts";
-import { changeTo, drawn, drawnLook, heardLook, markers, ownOf, told } from "./mirror.ts";
+import { drawn, drawnLook, markers } from "./mirror.ts";
 import {
-  type Align, atLevel, but, chars, crossed, dressed, edit, found, inStyle, lengthOf, type ListKind, listTyped, lookFor, lookOver, type Para, para, type Paras, pasted, PICTURE, place, plain, PLAIN,
-  replaced, reshaped, type Shift, slice, splice, startOf, titleOf, totalOf, touched, wordsIn,
+  type Align, atLevel, but, chars, dressed, edit, found, inStyle, lengthOf, type ListKind, lookFor, lookOver, type Para, para, type Paras, pasted, PICTURE, place, plain, PLAIN,
+  replaced, reshaped, slice, startOf, titleOf, totalOf, touched, wordsIn,
 } from "./model.ts";
 import { picturePicker } from "./pictures.ts";
+import { anchors, boxable, boxesIn, dropped, kept, made, NEW, type NewShape, type Placed, placedPicture, pagesFor, pinnedTo, textBox, type Things } from "./placed.ts";
 import { store } from "./store.ts";
 import { FONTS, LINES, type Look, MARGINS, own, PAPERS, type Page, readPage, room, sheet, SIZES, STYLE_IDS, type StyleId, STYLES } from "./styles.ts";
+import { type Selection, type Words, words } from "./words.ts";
 
 const ZOOMS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2];
 const HIGHLIGHT = "#fff3a3";
@@ -50,6 +54,12 @@ export interface EditorOptions {
 
 /** What was last copied here, which the clipboard has only as HTML. */
 let clip: { text: string; paras: Paras } | null = null;
+/** The same, of things on a page. */
+let clipThings: { text: string; things: Things } | null = null;
+const NAMES: Partial<Record<Shape["kind"], string>> = { rect: "Rectangle", ellipse: "Ellipse", path: "Line", image: "Picture" };
+/** How far a copy is from what it's of. */
+const APART = 16;
+const WIDE = [0.5, 1, 2, 3, 4, 6, 8, 12];
 
 export function editor(o: EditorOptions): Editor {
   const { id } = o.doc;
@@ -60,8 +70,12 @@ export function editor(o: EditorOptions): Editor {
   const [zoom, setZoom] = signal(1);
   const [at, setAt] = signal({ page: 1, pages: 1 });
   const [busy, setBusy] = signal(false);
-  const control = richControl();
   const paras = memo(() => s.now().paras);
+  const placed = memo(() => s.now().placed);
+  /** The text box being typed in, if one is: the tools for text are for its words then. */
+  const box = memo(() => boxesIn(placed()).find((t) => t.id === s.now().box?.id));
+  /** The paragraphs typed in: the page's, or that box's. */
+  const typed = memo((): Paras => box()?.paras ?? paras());
   const page = memo(() => readPage(s.doc()?.data.page), (a, b) => JSON.stringify(a) === JSON.stringify(b));
   const title = () => titleOf(s.doc()?.data ?? {});
   const fail = (e: Error) => setProblem(e.message);
@@ -78,83 +92,83 @@ export function editor(o: EditorOptions): Editor {
 
   // --- Keeping the text area the same ------------------------------------------------
 
-  let mirror = drawn(untrack(paras), room(untrack(page)));
-  /** The last edit it told of. */
-  let rev = 0;
-  /** How many changes it's been sent, and those it hadn't made at that edit: what they did
-   * to the text. */
-  let sent = 0;
-  let unseen: { n: number; shift: Shift }[] = [];
-  /** What to select once it has the next change. */
-  let wanted: readonly [number, number] | null = null;
-  const sync = () => {
-    const want = drawn(untrack(paras), room(untrack(page)));
-    const change = changeTo(mirror, want);
-    mirror = want;
-    const to = wanted;
-    wanted = null;
-    if (change) {
-      control.change({ rev, ...change.change, ...(to ? { select: to } : {}) });
-      sent++;
-      if (change.shift) unseen.push({ n: sent, shift: change.shift });
-    } else if (to) control.select(...to);
-  };
+  const main = words({
+    paras: () => untrack(paras),
+    drawn: () => untrack(() => drawn(paras(), room(page()), anchors(placed()))),
+    selection: () => untrack(s.now).selection,
+    onEdit: (now, to, run) => {
+      setTyping(null);
+      s.edit({ paras: now, placed: kept(untrack(placed), untrack(paras), now), selection: to, box: undefined }, run);
+    },
+  });
   effect(() => {
     paras();
+    placed();
     page();
-    untrack(sync);
+    untrack(main.sync);
   });
+  /** Each text box's. */
+  const boxes = new Map<string, Words>();
+  /** What was selected in each, the last time it was typed in. */
+  const left = new Map<string, Selection>();
+  const inBox = (id: string): Paras | undefined => untrack(placed).find((t) => t.id === id)?.paras;
+  const putInBox = (id: string, now: Paras, to: Selection, run?: string) => {
+    left.set(id, to);
+    s.edit({ placed: untrack(placed).map((t) => (t.id === id ? { ...t, paras: now } : t)), box: { id, selection: to } }, run && `${run} ${id}`);
+  };
+  const current = () => boxes.get(untrack(box)?.id ?? "") ?? main;
+  /** Go on typing where that was. */
+  const back = () => current().control.focus();
 
   const selection = (): [number, number] => {
-    const [a, c] = s.now().selection;
+    const [a, c] = (box() && s.now().box?.selection) ?? s.now().selection;
     return a < c ? [a, c] : [c, a];
   };
   const range = () => untrack(selection);
-  /** One edit made here, and what's selected after it (the same, unless said). */
-  const change = (now: Paras, to: readonly [number, number] = untrack(s.now).selection, run?: string) => {
-    wanted = to;
-    s.edit(now, to, run);
-    sync();
+  /** One edit made here to what's typed in, and what's selected after it (the same,
+   * unless said). */
+  const change = (now: Paras, to?: Selection, run?: string) => {
+    const [on, at] = [current(), untrack(s.now)];
+    const id = untrack(box)?.id;
+    const next = to ?? (id === undefined ? at.selection : at.box!.selection);
+    on.want(next);
+    if (id === undefined) s.edit({ paras: now, placed: kept(untrack(placed), untrack(paras), now), selection: next }, run);
+    else putInBox(id, now, next, run);
+    on.sync();
   };
   const step = (go: () => void) => {
+    const on = !untrack(box) && untrack(holding).length > 0;
     go();
-    wanted = untrack(s.now).selection;
-    sync();
-    control.focus();
+    const now = untrack(box);
+    if (now) {
+      setChosen([now.id]);
+      return typeIn(now.id, untrack(s.now).box!.selection);
+    }
+    // What's selected on the page stays so, if it's still there.
+    if (on && untrack(holding).length > 0) return main.sync();
+    main.want(untrack(s.now).selection);
+    main.sync();
+    main.control.focus();
+  };
+  /** Type in text box `id`, with `to` selected. */
+  const typeIn = (id: string, to: Selection) => {
+    const on = boxes.get(id);
+    if (!on) return;
+    left.set(id, to);
+    s.select({ box: { id, selection: to } });
+    on.want(to);
+    on.sync();
+    on.control.focus();
   };
 
-  const onEdit = (heard: RichEdit) => {
-    rev = heard.rev;
-    const look = heardLook(heard.look);
-    // It's where it would be had the text area made the changes on their way to it.
-    let e = heard;
-    unseen = unseen.filter((u) => u.n > heard.seen).map((u) => {
-      const [now, shift] = crossed(e, u.shift);
-      e = now;
-      return { n: u.n, shift };
-    });
-    mirror = splice(mirror, e, look);
-    const was = untrack(paras);
-    const caret = e.at + chars(e.insert);
-    const now = edit(was, e, ownOf(look));
-    setTyping(null);
-    if (now === was) wanted = [caret, caret];
-    s.edit(now, [caret, caret], e.insert === "\n" ? undefined : e.insert ? "type" : "delete");
-    sync();
-    const list = e.insert === " " ? listTyped(now, caret) : null;
-    if (list) {
-      const start = startOf(list, place(now, caret)[0]);
-      change(list, [start, start]);
-    }
-  };
-  const onSelect = (to: readonly [number, number]) => {
+  const onSelect = (to: Selection) => {
     const [a, c] = untrack(s.now).selection;
     if (a === to[0] && c === to[1]) return;
     setTyping(null);
-    s.select(to);
+    s.select({ selection: to });
   };
   const onParagraph = ({ key, at }: ParagraphKey) => {
-    const now = untrack(paras);
+    const now = untrack(typed);
     if (key === "indent" || key === "outdent") return indent(key === "indent" ? 1 : -1);
     change(reshaped(now, at, at, (p) => {
       if (key === "enter") return p.level ? atLevel(p, -1) : but(p, ["list"]);
@@ -162,43 +176,36 @@ export function editor(o: EditorOptions): Editor {
       return p.level ? atLevel(p, -1) : but(p, ["break"]);
     }));
   };
-  const onLost = (since: number) => {
-    rev = since;
-    mirror = drawn(untrack(paras), room(untrack(page)));
-    sent++;
-    unseen = [];
-    control.change({ rev, at: 0, remove: Number.MAX_SAFE_INTEGER, insert: mirror.map(told), select: untrack(s.now).selection });
-  };
 
   // --- Looks and paragraphs -----------------------------------------------------------
 
   /** The paragraph the selection starts in, and how the text in it looks. */
-  const here = memo((): Para => paras()[place(paras(), selection()[0])[0]]!);
+  const here = memo((): Para => typed()[place(typed(), selection()[0])[0]]!);
   const look = memo((): Look => {
     const [from, to] = selection();
     const next = typing();
-    return next && from === to ? { ...STYLES[here().style].look, ...next } : lookOver(paras(), from, to);
+    return next && from === to ? { ...STYLES[here().style].look, ...next } : lookOver(typed(), from, to);
   });
   const dress = (to: Partial<Look>, run?: string) => {
     const [from, end] = range();
-    const now = untrack(paras);
+    const now = untrack(typed);
     const p = untrack(here);
     if (from < end || lengthOf(p) === 0) return change(dressed(now, from, end, to), undefined, run && `${run} ${from} ${end}`);
     const next = own(p.style, { ...(untrack(typing) ?? lookFor(now, from)), ...to });
     setTyping(next);
-    control.typeAs(drawnLook(p.style, next));
+    current().control.typeAs(drawnLook(p.style, next));
   };
   /** Do it, and go on typing. */
   const then = (go: () => void) => () => {
     go();
-    control.focus();
+    back();
   };
   const toggle = (k: "bold" | "italic" | "underline" | "strike") => then(() => dress({ [k]: untrack(look)[k] !== true }));
-  const shape = (to: (p: Para) => Para) => change(reshaped(untrack(paras), ...range(), to));
+  const shape = (to: (p: Para) => Para) => change(reshaped(untrack(typed), ...range(), to));
   const style = (id: StyleId) => then(() => shape((p) => (p.picture ? p : inStyle(p, id))));
   const align = (to: Align) => then(() => shape((p) => (to === "left" ? but(p, ["align"]) : { ...p, align: to })));
   const list = (kind: ListKind) => then(() => {
-    const now = untrack(paras);
+    const now = untrack(typed);
     const [i, j] = touched(now, ...range());
     const all = now.slice(i, j + 1).every((p) => p.list === kind || p.picture);
     shape((p) => (p.picture ? p : all ? but(p, ["list"]) : { ...p, list: kind }));
@@ -220,10 +227,11 @@ export function editor(o: EditorOptions): Editor {
   // --- Putting things in ----------------------------------------------------------------
 
   const put = (bits: Paras) => {
-    const [now, caret] = pasted(untrack(paras), ...range(), bits);
+    const [now, caret] = pasted(untrack(typed), ...range(), bits);
     change(now, [caret, caret]);
   };
   const pageBreak = then(() => {
+    if (untrack(box)) return;
     const now = untrack(paras);
     const [from, to] = range();
     const [i, off] = place(now, from);
@@ -241,7 +249,17 @@ export function editor(o: EditorOptions): Editor {
     const now = untrack(paras);
     if (now.at(-1)?.picture) change([...now, para()], [totalOf(now) + 1, totalOf(now) + 1], "picture");
   };
-  const pictures = picturePicker({ onPick: (p) => then(() => insertPicture(p.blob, p.w, p.h))(), fail });
+  /** Whether the picture being picked goes on the page, not in the text. */
+  let onPage = false;
+  const pictures = picturePicker({
+    onPick: (p) => (onPage ? placePicture(p.blob, p.w, p.h) : then(() => insertPicture(p.blob, p.w, p.h))()),
+    fail,
+  });
+  const pick = (page: boolean) => {
+    // A text box has no pictures in it.
+    onPage = page || untrack(box) !== undefined;
+    pictures.show();
+  };
   const resize = (percent: number) => {
     const w = (room(untrack(page)).w * percent) / 100;
     shape((p) => (p.picture ? { ...p, picture: { ...p.picture, w, h: (p.picture.h * w) / p.picture.w } } : p));
@@ -250,17 +268,272 @@ export function editor(o: EditorOptions): Editor {
   const copy = () => {
     const [from, to] = range();
     if (from === to) return;
-    const bits = slice(untrack(paras), from, to);
+    const bits = slice(untrack(typed), from, to);
     const text = toText(bits, bits.length > 1 ? markers(bits) : [""]);
     clip = { text, paras: bits };
+    clipThings = null;
     void setClipboard({ text, html: toHtml(bits) }).catch(fail);
   };
   const paste = (e: PasteEvent) => {
-    if (e.image) return insertPicture(e.image.blob, e.image.width, e.image.height);
-    if (clip && e.text === clip.text) return put(clip.paras);
-    const styled = e.html ? fromHtml(e.html) : [];
-    put(styled.length > 0 ? styled : plain(e.text));
+    if (pasteThings(e.text)) return;
+    const inside = untrack(box) !== undefined;
+    if (e.image) return (inside ? placePicture : insertPicture)(e.image.blob, e.image.width, e.image.height);
+    const styled = clip && e.text === clip.text ? clip.paras : e.html ? fromHtml(e.html) : [];
+    const bits = styled.length > 0 ? styled : plain(e.text);
+    if (!inside) return put(bits);
+    if (boxable(bits).length > 0) put(boxable(bits));
   };
+
+  // --- On the page ----------------------------------------------------------------------
+
+  const [chosen, setChosen] = signal<readonly string[]>([]);
+  /** What's selected on the page, the lowest first. */
+  const holding = memo((): Things => placed().filter((t) => chosen().includes(t.id)));
+  const layersOf = [true, false].map((behind) => ({ behind, keys: textControl(), places: {} as Readonly<Record<string, PlaceOn>> }));
+  const isIn = (behind: boolean) => (t: Placed) => (t.behind === true) === behind;
+  /** Where `t`, selected, could be pinned. */
+  const placeOf = (t: Placed): PlaceOn | undefined => layersOf.find((l) => isIn(l.behind)(t))!.places[t.id];
+  const focusThings = () => {
+    const top = untrack(holding).at(-1);
+    if (top) layersOf.find((l) => isIn(l.behind)(top))!.keys.focus();
+    else main.control.focus();
+  };
+
+  const putThings = (now: Things, run?: string) => {
+    s.edit({ placed: now }, run);
+    main.sync();
+  };
+  /** How tall each text box's words are. */
+  const [tall, setTall] = signal<ReadonlyMap<string, number>>(new Map());
+  /** `t` as it's shown: a text box is as tall as its words. */
+  const shown = (t: Placed): Placed => (t.paras && (tall().get(t.id) ?? 0) > t.h ? { ...t, h: tall().get(t.id)! } : t);
+  /** `t` as an edit on the page left it. */
+  const letGo = (t: Placed, c: ObjectChange): Placed => {
+    const now = dropped(untrack(() => shown(t)), c, untrack(paras));
+    return c.scale_x === undefined && c.scale_y === undefined ? { ...now, h: t.h } : now;
+  };
+  const add = (things: Things) => {
+    putThings([...untrack(placed), ...things]);
+    setChosen(things.map((t) => t.id));
+    focusThings();
+  };
+  /** What's selected, each as `to` makes it. */
+  const adjust = (to: (t: Placed) => Placed, run?: string) => {
+    const ids = untrack(holding).map((t) => t.id);
+    if (ids.length === 0) return;
+    putThings(untrack(placed).map((t) => (ids.includes(t.id) ? to(t) : t)), run && `${run} ${ids.join()}`);
+  };
+
+  // The canvas scales a shape by a transform, and shows its own until the app's props say
+  // the same. So they do, for one commit, and in the next it's worked in (as in Draw).
+  const [raw, setRaw] = signal<ReadonlyMap<string, ReturnType<Raw>> | null>(null);
+  let working: (() => void) | null = null;
+  const settle = () => {
+    const work = working;
+    working = null;
+    work?.();
+  };
+  onCleanup(settle);
+  const onThings = (e: CanvasEditEvent) => {
+    settle();
+    const by = new Map(e.changes.map((c) => [c.object, c]));
+    if (e.duplicate) return add(untrack(placed).flatMap((t) => (by.has(t.id) ? [copied(letGo(t, by.get(t.id)!)) as Placed] : [])));
+    const work = () => {
+      setRaw(null);
+      putThings(untrack(placed).map((t) => (by.has(t.id) ? letGo(t, by.get(t.id)!) : t)));
+    };
+    if (e.by !== "scale" && e.by !== "points") return work();
+    setRaw(by);
+    working = work;
+    setTimeout(settle, 0);
+  };
+
+  const across = () => sheet(untrack(page)).w;
+  /** Where a new thing goes: by the caret, or a little down the text box that's in. */
+  const byCaret = (): [Pin, number] => {
+    const t = untrack(box);
+    if (t) return [t.on, t.y + APART];
+    const now = untrack(paras);
+    return [{ para: now[place(now, untrack(s.now).selection[0])[0]]!.id }, 0];
+  };
+  const insertShape = (what: NewShape) => {
+    const [on, down] = byCaret();
+    add([made(what, on, across(), down)]);
+  };
+  const insertBox = () => {
+    const [on, down] = byCaret();
+    const t = textBox(on, across(), down);
+    add([t]);
+    typeIn(t.id, [0, 0]);
+  };
+  /** A picture as large as it is, but no more than half the text's width. */
+  const placePicture = (blob: string, width: number, height: number) => {
+    const { w, h } = room(untrack(page));
+    const k = Math.min(1, w / 2 / Math.max(1, width), h / 2 / Math.max(1, height));
+    const [on, down] = byCaret();
+    add([placedPicture(blob, Math.max(1, width * k), Math.max(1, height * k), on, (across() - width * k) / 2, down)]);
+  };
+  /** The picture the caret is by, out of the text and onto the page. */
+  const free = () => {
+    const now = untrack(paras);
+    const i = place(now, range()[0])[0];
+    const p = now[i];
+    if (!p?.picture) return;
+    const { margins } = sheet(untrack(page));
+    const { w: most } = room(untrack(page));
+    const k = Math.min(1, most / p.picture.w);
+    const [w, h] = [p.picture.w * k, p.picture.h * k];
+    const rest = now.length > 1 ? now.toSpliced(i, 1) : [para()];
+    const by = rest[i] ?? rest.at(-1)!;
+    const spare = p.align === "center" ? (most - w) / 2 : p.align === "right" ? most - w : 0;
+    const t = placedPicture(p.picture.blob, w, h, { para: by.id }, margins[3] + spare);
+    const at = startOf(rest, rest.indexOf(by));
+    s.edit({ paras: rest, placed: [...kept(untrack(placed), now, rest), t], selection: [at, at] });
+    main.sync();
+    setChosen([t.id]);
+    focusThings();
+  };
+  /** And back: the picture selected, in a paragraph of its own by where it was. */
+  const intoText = () => {
+    const [t, more] = untrack(holding);
+    if (!t?.blob || more) return;
+    const now = untrack(paras);
+    const by = "para" in t.on ? t.on.para : undefined;
+    const i = Math.max(0, by === undefined ? Math.min(now.length - 1, placeOf(t)?.para ?? 0) : now.findIndex((p) => p.id === by));
+    const next = now.toSpliced(i, 0, para({ picture: { blob: t.blob.$blob, w: t.w, h: t.h }, runs: [{ text: PICTURE, look: PLAIN }], align: "center" }));
+    const at = startOf(next, i);
+    main.want([at, at + 1]);
+    s.edit({ paras: next, placed: untrack(placed).filter((x) => x !== t), selection: [at, at + 1] });
+    main.sync();
+    setChosen([]);
+    main.control.focus();
+  };
+
+  const removeThings = () => {
+    const gone = untrack(holding);
+    if (gone.length === 0) return;
+    putThings(untrack(placed).filter((t) => !gone.includes(t)));
+    setChosen([]);
+    s.select({ box: undefined });
+    main.control.focus();
+  };
+  const another = (t: Placed): Placed => moved(copied(t), APART, APART) as Placed;
+  const duplicate = () => untrack(holding).length > 0 && add(untrack(holding).map(another));
+  const arrange = (where: Where) => {
+    const ids = untrack(holding).map((t) => t.id);
+    // Those behind the words and those in front have an order of their own.
+    putThings([true, false].flatMap((behind) => restacked(untrack(placed).filter(isIn(behind)), ids, where)));
+    focusThings();
+  };
+  const putBehind = (behind: boolean) => {
+    adjust(({ behind: _, ...t }) => (behind ? { ...t, behind } : t));
+    focusThings();
+  };
+  const pinTo = (toPage: boolean) => {
+    const now = untrack(paras);
+    adjust((t) => {
+      const on = placeOf(t);
+      return on && "page" in t.on !== toPage ? pinnedTo(t, on, now, toPage) : t;
+    });
+    focusThings();
+  };
+  const wear = (look: Partial<Shape>, run?: string) => adjust((t) => styled(t, look) as Placed, run);
+  const ink = (key: "fill" | "stroke") => {
+    const now = untrack(holding).find((t) => t.kind !== "image")?.[key];
+    o.picker.open(now?.startsWith("#") ? now : "#1a4f8b", (c) => wear(key === "stroke" ? { stroke: c, strokeWidth: untrack(holding)[0]?.strokeWidth ?? 2 } : { fill: c }, key));
+  };
+  /** Select the thing after the one selected, or the first. */
+  const nextThing = () => {
+    const all = untrack(placed);
+    if (all.length === 0) return;
+    const last = untrack(holding).at(-1);
+    setChosen([all[last ? (all.indexOf(last) + 1) % all.length : 0]!.id]);
+    focusThings();
+  };
+
+  const copyThings = () => {
+    const things = untrack(holding);
+    if (things.length === 0) return;
+    const text = things.map((t) => (t.paras ? toText(t.paras, markers(t.paras)) : NAMES[t.kind])).join(", ");
+    clipThings = { text, things };
+    clip = null;
+    void setClipboard({ text }).catch(fail);
+  };
+  function pasteThings(text: string): boolean {
+    if (!clipThings || text !== clipThings.text) return false;
+    const ids = new Set(untrack(paras).map((p) => p.id));
+    // Each paste is a step on from the last. In other writing, they go with the caret.
+    const things = clipThings.things.map((t) => (!("para" in t.on) || ids.has(t.on.para) ? another(t) : { ...another(t), on: byCaret()[0] }));
+    clipThings = { text, things };
+    add(things.map((t) => copied(t) as Placed));
+    return true;
+  }
+
+  /** Text box `t`'s words. */
+  const wordsOf = (t: () => Placed): UiNode => {
+    const { id, paras: first } = untrack(t);
+    const now = () => inBox(id) ?? first!;
+    const on = words({
+      paras: now,
+      drawn: () => drawn(now(), untrack(() => ({ w: t().w, h: sheet(page()).h }))),
+      selection: () => left.get(id) ?? [0, 0],
+      onEdit: (paras, to, run) => {
+        setTyping(null);
+        putInBox(id, paras, to, run);
+      },
+    });
+    boxes.set(id, on);
+    // Put behind the text or in front, it's made anew before this one goes.
+    onCleanup(() => {
+      if (boxes.get(id) === on) boxes.delete(id);
+    });
+    effect(() => {
+      t();
+      untrack(on.sync);
+    });
+    return richText({
+      ...on.props, x: 0, y: 0, w: () => t().w, h: () => shown(t()).h, fits: true, class: "boxed", onParagraph,
+      highlight: () => places().flatMap((p) => (p.box === id ? [p.at] : [])),
+      onTall: (h) => setTall((all) => new Map(all).set(id, h)),
+      onSelect: (to) => {
+        const [a, c] = left.get(id) ?? [];
+        if (a !== to[0] || c !== to[1]) setTyping(null);
+        left.set(id, to);
+        if (untrack(s.now).box?.id === id) s.select({ box: { id, selection: to } });
+      },
+      ...clipboard,
+    });
+  };
+
+  const thingsOn = ({ behind, keys }: (typeof layersOf)[number], n: number) =>
+    canvasEach(
+      () => placed().filter(isIn(behind)),
+      (t) => t.id,
+      (t) => pinned(() => t().on, shapeNode(() => shown(t()), (id) => raw()?.get(id), { keep_shape: untrack(t).kind === "image" }, ...(untrack(t).paras ? [wordsOf(t)] : []))),
+      {
+        edit: true,
+        control: keys,
+        selected: () => holding().filter(isIn(behind)).map((t) => t.id),
+        onObjects: (names) => setChosen([...untrack(holding).filter((t) => !isIn(behind)(t)).map((t) => t.id), ...names]),
+        onTyping: (id) => s.select({ box: id === null ? undefined : { id, selection: left.get(id) ?? [0, 0] } }),
+        onPlaces: (places) => {
+          layersOf[n]!.places = places;
+        },
+        onEdit: onThings,
+        onCopy: copyThings,
+        onCut: () => {
+          copyThings();
+          removeThings();
+        },
+        onPaste: (e) => {
+          if (!pasteThings(e.text) && e.image) placePicture(e.image.blob, e.image.width, e.image.height);
+        },
+        onKey: (e) => {
+          if (e.key === "Delete" || e.key === "Backspace") removeThings();
+        },
+        contextMenu: () => [{ action: "writer.duplicate" }, { action: "writer.to-front" }, { action: "writer.to-back" }, { action: "writer.delete" }],
+      },
+    );
 
   // --- Finding --------------------------------------------------------------------------
 
@@ -268,35 +541,60 @@ export function editor(o: EditorOptions): Editor {
   const [query, setQuery] = signal("");
   const [instead, setInstead] = signal("");
   const field = textControl();
-  const places = memo(() => (finding() ? found(paras(), query()) : []));
+  /** The places found: in the page's text, and then in each text box. */
+  const places = memo((): readonly { box?: string; at: Selection }[] => {
+    if (!finding()) return [];
+    const inThem = boxesIn(placed()).flatMap((t) => found(t.paras, query()).map((at) => ({ box: t.id, at })));
+    return [...found(paras(), query()).map((at) => ({ at })), ...inThem];
+  });
   const nth = memo(() => {
     const [from, to] = selection();
-    return places().findIndex(([a, b]) => a === from && b === to);
+    return places().findIndex((p) => p.box === box()?.id && p.at[0] === from && p.at[1] === to);
   });
   const go = (by: 1 | -1, focus = true) => {
     const all = untrack(places);
     if (all.length === 0) return;
     const [from, to] = range();
-    const next = by > 0 ? all.find(([a]) => a >= (from === to ? from : from + 1)) : all.findLast(([, b]) => b <= from);
-    const [a, b] = next ?? (by > 0 ? all[0]! : all.at(-1)!);
-    control.select(a, b);
-    s.select([a, b]);
-    if (focus) control.focus();
+    const order = [undefined, ...boxesIn(untrack(placed)).map((t) => t.id)];
+    const [at, rank] = [order.indexOf(untrack(box)?.id), (p: { box?: string }) => order.indexOf(p.box)];
+    const next = by > 0
+      ? all.find((p) => rank(p) > at || (rank(p) === at && p.at[0] >= (from === to ? from : from + 1)))
+      : all.findLast((p) => rank(p) < at || (rank(p) === at && p.at[1] <= from));
+    const p = next ?? (by > 0 ? all[0]! : all.at(-1)!);
+    if (p.box === undefined) s.select({ selection: p.at, box: undefined });
+    else {
+      left.set(p.box, p.at);
+      s.select({ box: { id: p.box, selection: p.at } });
+    }
+    setChosen(p.box === undefined ? [] : [p.box]);
+    current().control.select(...p.at);
+    if (focus) back();
   };
   const swap = (every: boolean) => {
     const all = untrack(places);
     const these = every ? all : all.slice(untrack(nth)).slice(0, untrack(nth) < 0 ? 0 : 1);
     if (these.length > 0) {
-      const [a] = these[0]!;
-      const end = a + chars(untrack(instead));
-      change(replaced(untrack(paras), these, untrack(instead)), every ? [a, a] : [end, end]);
-      if (every) tell(`Replaced ${countText(these.length, "place", "places")}.`);
+      const text = untrack(instead);
+      const swapped = (was: Paras, id?: string) => {
+        const mine = these.filter((p) => p.box === id).map((p) => p.at);
+        return mine.length > 0 ? replaced(was, mine, text) : was;
+      };
+      if (every) {
+        const now = swapped(untrack(paras));
+        const things = kept(untrack(placed), untrack(paras), now);
+        s.edit({ paras: now, placed: things.map((t) => (t.paras ? { ...t, paras: swapped(t.paras, t.id) } : t)) });
+        main.sync();
+        tell(`Replaced ${countText(these.length, "place", "places")}.`);
+      } else {
+        const end = these[0]!.at[0] + chars(text);
+        change(swapped(untrack(typed), untrack(box)?.id), [end, end]);
+      }
     }
     if (!every) go(1, false);
   };
   const closeFind = () => {
     setFinding(false);
-    control.focus();
+    back();
   };
 
   // --- PDF and print ----------------------------------------------------------------------
@@ -344,7 +642,15 @@ export function editor(o: EditorOptions): Editor {
     ...STYLE_IDS.map((x) => ({ id: `writer.${x}`, label: `${STYLES[x].name} Style`, run: style(x) })),
     { id: "writer.bullet", label: "Bulleted List", run: list("bullet") },
     { id: "writer.number", label: "Numbered List", run: list("number") },
-    { id: "writer.picture", label: "Insert Picture…", run: pictures.show },
+    { id: "writer.picture", label: "Insert Picture…", run: () => pick(false) },
+    { id: "writer.placed-picture", label: "Insert Picture on Page…", run: () => pick(true) },
+    { id: "writer.text-box", label: "Insert Text Box", run: insertBox },
+    ...NEW.map((what) => ({ id: `writer.${what.toLowerCase()}`, label: `Insert ${what}`, run: () => insertShape(what) })),
+    { id: "writer.next-object", label: "Select Next Object", enabled: placed().length > 0, run: nextThing },
+    { id: "writer.duplicate", label: "Duplicate Object", enabled: holding().length > 0, run: duplicate },
+    { id: "writer.to-front", label: "Bring to Front", enabled: holding().length > 0, run: () => arrange("front") },
+    { id: "writer.to-back", label: "Send to Back", enabled: holding().length > 0, run: () => arrange("back") },
+    { id: "writer.delete", label: "Delete Object", enabled: holding().length > 0, run: removeThings },
     { id: "writer.page-break", label: "Insert Page Break", run: pageBreak },
     { id: "writer.page-setup", label: "Page Setup…", run: () => setSetup(true) },
     { id: "writer.export-pdf", label: "Export as PDF", enabled: !busy(), run: exportPdf },
@@ -365,13 +671,24 @@ export function editor(o: EditorOptions): Editor {
     flat("printer", print),
     flat("trash-2", o.onDelete),
   );
-  const INSERT = ["Picture…", "Page Break"];
+  const INSERT = ["Picture…", "Picture on Page…", "Text Box", ...NEW, "Page Break"];
+  const insert = () =>
+    menu({
+      label: "Insert", options: INSERT,
+      onChoose: (what) => {
+        const shape = NEW.find((x) => x === what);
+        if (shape) insertShape(shape);
+        else if (what === "Text Box") insertBox();
+        else if (what === "Page Break") pageBreak();
+        else pick(what === INSERT[1]);
+      },
+    });
   const bar = hstack(
-    { gap: 2, padding: [6, 10], align: "center", class: "bar tools", wrap: true },
+    { gap: 2, padding: [6, 10], align: "center", class: "bar tools", wrap: true, hidden: () => holding().length > 0 && !box() },
     select({ w: 108, options: STYLE_IDS.map((x) => STYLES[x].name), value: () => STYLES[here().style].name, onChange: (n) => style(named(STYLES, n))() }),
     // A picture has a width where text has a font and size.
     select({
-      w: 228, hidden: () => !here().picture, options: () => [...new Set([...WIDTHS, share()])].sort((a, b) => a - b).map((n) => `${n}% wide`), value: () => `${share()}% wide`,
+      w: 116, hidden: () => !here().picture, options: () => [...new Set([...WIDTHS, share()])].sort((a, b) => a - b).map((n) => `${n}% wide`), value: () => `${share()}% wide`,
       onChange: (n) => then(() => resize(parseInt(n, 10)))(),
     }),
     select({ w: 164, hidden: () => here().picture !== undefined, options: () => [...new Set([...FONTS.map((f) => f.name), fontName(look().font)])], value: () => fontName(look().font), onChange: (n) => then(() => dress({ font: FONTS.find((f) => f.name === n)?.family ?? n }))() }),
@@ -395,8 +712,36 @@ export function editor(o: EditorOptions): Editor {
       w: 68, icon: "list-chevrons-up-down", options: () => [...new Set([...LINES, here().line ?? STYLES[here().style].line])].sort((a, b) => a - b).map(String), value: () => String(here().line ?? STYLES[here().style].line),
       onChange: (n) => then(() => shape((p) => (Number(n) === STYLES[p.style].line ? but(p, ["line"]) : { ...p, line: Number(n) })))(),
     }),
-    menu({ label: "Insert", options: INSERT, onChoose: (what) => (what === INSERT[0] ? pictures.show() : pageBreak()) }),
+    button({ label: "Place on Page", class: "flat", hidden: () => !here().picture, onClick: free }),
+    insert(),
   );
+  const COLOURS = ["Colour…", "None"];
+  const ORDER: readonly { name: string; where: Where }[] = [
+    { name: "Bring to Front", where: "front" }, { name: "Bring Forward", where: "forward" }, { name: "Send Backward", where: "backward" }, { name: "Send to Back", where: "back" },
+  ];
+  const DEPTHS = ["In front of text", "Behind text"];
+  const STAYS = ["Moves with text", "Stays on page"];
+  const drawnOnes = () => holding().some((t) => t.kind !== "image");
+  /** The tools for what's selected on the page, in place of the text's. */
+  const thingBar = hstack(
+    { gap: 6, padding: [6, 10], align: "center", class: "bar tools", wrap: true, hidden: () => holding().length === 0 || box() !== undefined },
+    menu({ label: "Fill", options: COLOURS, hidden: () => !holding().some((t) => t.kind === "rect" || t.kind === "ellipse"), onChoose: (c) => (c === COLOURS[0] ? ink("fill") : (wear({ fill: "none" }), focusThings())) }),
+    menu({ label: "Line", options: COLOURS, hidden: () => !drawnOnes(), onChoose: (c) => (c === COLOURS[0] ? ink("stroke") : (wear({ stroke: "none" }), focusThings())) }),
+    select({
+      w: 84, hidden: () => !drawnOnes(), options: () => [...new Set([...WIDE, lineWide()])].sort((a, b) => a - b).map((n) => `${n} px`), value: () => `${lineWide()} px`,
+      onChange: (n) => (wear({ strokeWidth: parseFloat(n) }), focusThings()),
+    }),
+    select({ w: 150, options: DEPTHS, value: () => DEPTHS[holding()[0]?.behind ? 1 : 0]!, onChange: (n) => putBehind(n === DEPTHS[1]) }),
+    select({ w: 150, options: STAYS, value: () => STAYS["page" in (holding()[0]?.on ?? {}) ? 1 : 0]!, onChange: (n) => pinTo(n === STAYS[1]) }),
+    menu({ label: "Arrange", options: ORDER.map((x) => x.name), onChoose: (n) => arrange(ORDER.find((x) => x.name === n)!.where) }),
+    button({ label: "Put in Text", class: "flat", hidden: () => holding().length !== 1 || holding()[0]!.kind !== "image", onClick: intoText }),
+    flat("copy", duplicate),
+    flat("trash-2", removeThings),
+    insert(),
+  );
+  function lineWide(): number {
+    return holding().find((t) => t.kind !== "image")?.strokeWidth ?? 1;
+  }
   /** How much of the text's width the picture here is, in percent. */
   function share(): number {
     return Math.round((Math.min(here().picture?.w ?? 0, room(page()).w) / room(page()).w) * 100);
@@ -415,14 +760,7 @@ export function editor(o: EditorOptions): Editor {
     flat("x", closeFind),
   );
 
-  const text = richText({
-    paragraphs: mirror.map(told),
-    control, onEdit, onSelect, onParagraph, onLost, zoom,
-    onPages: setAt,
-    pages: () => sheet(page()),
-    highlight: places,
-    grow: 1,
-    class: "desk",
+  const clipboard = {
     onCopy: copy,
     onCut: () => {
       const [from, to] = range();
@@ -431,17 +769,27 @@ export function editor(o: EditorOptions): Editor {
       put([]);
     },
     onPaste: paste,
+  };
+  const text = richText({
+    ...main.props, onSelect, onParagraph, zoom,
+    onPages: setAt,
+    pages: () => ({ ...sheet(page()), least: pagesFor(placed()) }),
+    things: { behind: thingsOn(layersOf[0]!, 0), front: thingsOn(layersOf[1]!, 1) },
+    highlight: () => places().flatMap((p) => (p.box === undefined ? [p.at] : [])),
+    grow: 1,
+    class: "desk",
+    ...clipboard,
   });
 
-  const words = memo(() => {
+  const counted = memo(() => {
     const [from, to] = selection();
-    const all = countText(wordsIn(paras()), "word", "words");
-    return from < to ? `${countText(wordsIn(slice(paras(), from, to)), "word", "words")} of ${all}` : all;
+    const all = countText(wordsIn(paras()) + boxesIn(placed()).reduce((n, t) => n + wordsIn(t.paras), 0), "word", "words");
+    return from < to ? `${countText(wordsIn(slice(typed(), from, to)), "word", "words")} of ${all}` : all;
   });
   const status = hstack(
     { padding: [4, 12], gap: 12, align: "center", class: "bar status" },
     label({ text: () => `Page ${at().page} of ${at().pages}`, class: "hint" }),
-    label({ text: words, class: "hint" }),
+    label({ text: counted, class: "hint" }),
     label({ text: () => problem() || (busy() ? "Making the PDF…" : message()), class: () => (problem() ? "err" : "hint"), truncate: true, grow: 1 }),
     button({ label: "Dismiss", hidden: () => problem() === "", onClick: () => setProblem("") }),
     flat("zoom-out", () => zoomBy(-1)),
@@ -462,6 +810,6 @@ export function editor(o: EditorOptions): Editor {
     hstack({ justify: "end" }, button({ label: "Done", class: "primary", onClick: () => setSetup(false) })),
   );
 
-  const node = vstack({ grow: 1, h: "fill" }, top, bar, findBar, printing.status(), text, status, setupDialog, pictures.node);
-  return { node, actions, unsaved: s.unsaved, flush: s.flush, focus: () => control.focus() };
+  const node = vstack({ grow: 1, h: "fill" }, top, bar, thingBar, findBar, printing.status(), text, status, setupDialog, pictures.node);
+  return { node, actions, unsaved: s.unsaved, flush: s.flush, focus: back };
 }

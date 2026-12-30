@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Ideal OS Companion",
+  "productName": "Moxon Companion",
   "version": "0.1.0",
   "identifier": "org.idealos.todo",
   "build": {
@@ -11,7 +11,7 @@
   },
   "app": {
     "windows": [
-      { "label": "main", "title": "Ideal OS Companion", "width": 980, "height": 660, "minWidth": 640, "minHeight": 420 }
+      { "label": "main", "title": "Moxon Companion", "width": 980, "height": 660, "minWidth": 640, "minHeight": 420 }
     ],
     "security": {
       "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: library:"
@@ -23,7 +23,7 @@
     "category": "Productivity",
     "fileAssociations": [
       {
-        "name": "Files to send to your Ideal OS device",
+        "name": "Files to send to your Moxon device",
         "ext": [
           "txt",
           "text",
@@ -67,7 +67,7 @@
         "rank": "None"
       },
       {
-        "name": "Other files to send to your Ideal OS device",
+        "name": "Other files to send to your Moxon device",
         "ext": ["opml", "alac"],
         "role": "Viewer",
         "rank": "None"

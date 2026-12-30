@@ -1,4 +1,4 @@
-//! The app's core against a real backup server: it joins the vault an IdealOS
+//! The app's core against a real backup server: it joins the vault a Moxon
 //! device set up, and to-dos and notes go both ways, as they do between the Pi and this Mac.
 
 mod common;

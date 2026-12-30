@@ -214,7 +214,7 @@ impl ApplicationHandler<Wake> for App {
             return;
         }
         let attrs = Window::default_attributes()
-            .with_title("idealos — compositor (hosted)")
+            .with_title("Moxon — compositor (hosted)")
             .with_inner_size(LogicalSize::new(self.opts.width as f64, self.opts.height as f64));
         let window = Arc::new(event_loop.create_window(attrs).expect("create window"));
         let gpu = pollster::block_on(init_gpu(window, event_loop));

@@ -9,7 +9,7 @@
           }
         },
         "type": "application/pdf",
-        "title": "Ideal OS Quick Start",
+        "title": "Moxon Quick Start",
         "pages": 3,
         "outline": [
           {
@@ -28,7 +28,7 @@
             "page": 3
           }
         ],
-        "author": "The Ideal OS team",
+        "author": "The Moxon team",
         "summary": "A short tour: what to try first, the apps that come with it, and where this demo comes from.",
         "tags": [
           "guide",
@@ -83,7 +83,7 @@
     }
   ],
   "steps": [
-    "Ideal OS Quick Start",
+    "Moxon Quick Start",
     {
       "key": "enter"
     },

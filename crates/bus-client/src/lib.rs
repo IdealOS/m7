@@ -1,4 +1,4 @@
-//! Async client for the idealos message bus.
+//! Async client for the Moxon message bus.
 //!
 //! ```no_run
 //! # async fn demo() -> Result<(), Box<dyn std::error::Error>> {

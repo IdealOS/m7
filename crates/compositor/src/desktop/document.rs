@@ -4,6 +4,8 @@
 use super::*;
 use crate::export::{Sheet, Sizes};
 use crate::flow::{Look, Paper};
+use crate::objects;
+use crate::scene::Layer;
 
 /// Rows drawn past what's in view, so a scroll has them already.
 const MARGIN: f32 = 60.0;
@@ -19,6 +21,12 @@ impl Desktop {
     /// that holds a document.
     pub(super) fn app_edits(&self, node: NodeId, cmd: EditCmd) -> bool {
         self.layout.flow(node).is_some() && !matches!(cmd, EditCmd::SelectAll | EditCmd::Speak)
+    }
+
+    /// Whether text area `node` is to be as tall as its document (`fits`): it never
+    /// scrolls, and its app hears how tall that is.
+    pub(super) fn fits(&self, node: NodeId) -> bool {
+        self.prop(node, "fits") == Some(&Value::Bool(true)) && self.layout.flow(node).is_some()
     }
 
     /// Whether `node` holds a document that can be typed in.
@@ -188,7 +196,10 @@ impl Desktop {
         if self.layout.flow(node).is_none() {
             return;
         }
-        let Some(rect) = self.scene.layout_rect(node).or_else(|| self.scene.local_rect(node)) else { return };
+        let Some(mut rect) = self.scene.layout_rect(node).or_else(|| self.scene.local_rect(node)) else {
+            return;
+        };
+        let fits = self.fits(node);
         let (font, width) = (self.font_of(node), self.document_width(node));
         let p = &self.scene.node(node).expect("exists").props;
         let paper = p.get("pages").and_then(Paper::of);
@@ -201,6 +212,11 @@ impl Desktop {
         flow.set_paper(paper, zoom);
         let grown = flow.zoom() / before;
         let Some((fonts, flow)) = self.layout.laid_flow(node, &font, width) else { return };
+        let tall = objects::round(flow.height() + 2.0 * crate::draw::AREA_TOP);
+        if fits {
+            // All of it shows, before its app has made it as tall.
+            rect.h = tall as f32;
+        }
         // What was at the top stays there as it's zoomed, and there's always some
         // of it in view.
         let most = (flow.height() + 12.0 - rect.h).max(0.0);
@@ -223,9 +239,111 @@ impl Desktop {
         if self.prop(node, "_document") != Some(&shown) {
             self.set(node, json!({"_document": shown}));
         }
+        self.place_things(node);
+        if fits && self.prop(node, "_tall") != Some(&json!(tall)) {
+            self.set(node, json!({"_tall": tall}));
+            self.event(node, "tall", json!(tall));
+        }
         if self.pages_told.insert(node, told) != Some(told) {
             self.event(node, "pages", json!({"page": told.0 + 1, "pages": told.1}));
         }
+    }
+
+    /// The canvases of things on `node`'s pages: those behind its words, then in front.
+    pub(super) fn canvases_on(&self, node: NodeId) -> Vec<NodeId> {
+        let children = self.scene.node(node).map(|n| n.children.clone()).unwrap_or_default();
+        children.into_iter().filter(|&c| self.scene.on_document(c) == Some(node)).collect()
+    }
+
+    /// Put the things on `node`'s pages where the document is now: the canvases they're
+    /// on look where it does, and each `anchor` is at its page or paragraph.
+    pub(super) fn place_things(&mut self, node: NodeId) {
+        let canvases = self.canvases_on(node);
+        let Some(flow) = self.layout.flow(node).filter(|_| !canvases.is_empty()) else { return };
+        let zoom = flow.zoom();
+        let scroll = self.prop(node, "_scroll").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+        let left = self.text_pad(node).0;
+        let view = crate::canvas::View {
+            x: -(left / zoom + flow.paper_left()),
+            y: (scroll - crate::draw::AREA_TOP) / zoom,
+            zoom,
+        };
+        let mut moved = Vec::new();
+        for &c in &canvases {
+            for &pin in &self.scene.node(c).expect("in the scene").children {
+                if let Some(to) = self.prop(pin, "anchor") {
+                    moved.push((pin, to.clone(), json!({"x": 0.0, "y": flow.anchor(to)})));
+                }
+            }
+        }
+        let view = view.to_value();
+        for &c in &canvases {
+            if self.prop(c, "_view") != Some(&view) {
+                self.set(c, json!({"_view": view}));
+            }
+        }
+        for (pin, to, at) in moved {
+            // Given another, what's in it was told where it is from there: what was
+            // shown since a drag, from the old one, is done with.
+            if self.prop(pin, "_anchored").is_some_and(|was| *was != to) {
+                let held = self.scene.node(pin).map(|n| n.children.clone()).unwrap_or_default();
+                self.put_down(held);
+            }
+            if self.prop(pin, "_anchored") != Some(&to) || self.prop(pin, "y") != Some(&at["y"]) {
+                self.set(pin, json!({"_anchored": to, "x": at["x"], "y": at["y"]}));
+            }
+        }
+        for c in canvases {
+            self.tell_places(c);
+        }
+    }
+
+    /// Where `object`, on `canvas`, could be pinned: the page it's on (from 0) and the
+    /// paragraph it's by, each with how far down it starts from where it's pinned now.
+    pub(super) fn place_on(&self, canvas: NodeId, object: NodeId) -> Option<Value> {
+        let flow = self.layout.flow(self.scene.on_document(canvas)?)?;
+        let (pose, at) = self.scene.pose(object)?;
+        let (top, middle) = (pose.rect.y, pose.centre().1);
+        // What it's in isn't scaled or turned, so its rect is the pages' but for the
+        // canvas's corner.
+        let corner = self.scene.placed(canvas)?.rect.y;
+        let (page, para) = flow.near(top - corner, middle - corner);
+        let pin = at.corner.1 - corner;
+        Some(json!({
+            "page": page, "page_y": objects::round(flow.anchor(&json!({"page": page})) - pin),
+            "para": para, "para_y": objects::round(flow.para_top(para) - pin),
+        }))
+    }
+
+    /// Tell `canvas`'s app where what's selected on it could be pinned, if that's news.
+    pub(super) fn tell_places(&mut self, canvas: NodeId) {
+        let places: serde_json::Map<String, Value> = (self.scene.selected_objects(canvas).into_iter())
+            .filter_map(|(name, node)| Some((name, self.place_on(canvas, node)?)))
+            .collect();
+        let places = Value::Object(places);
+        if self.prop(canvas, "_places").unwrap_or(&json!({})) != &places {
+            self.set(canvas, json!({"_places": places}));
+            self.event(canvas, "places", places);
+        }
+    }
+
+    /// Whether a press at (`x`, `y`) is for what's on `canvas`, of things on a
+    /// document's pages, and not for what's under it: on a handle or an object, but
+    /// one behind the words only where there are none, or if it's selected.
+    pub(super) fn takes_press(&self, canvas: NodeId, x: f32, y: f32) -> bool {
+        let Some(area) = self.scene.on_document(canvas) else { return true };
+        if self.on_handle(canvas, x, y) {
+            return true;
+        }
+        let Some((name, _)) = self.object_at(canvas, x, y) else { return false };
+        let behind = self.canvases_on(area).last() != Some(&canvas);
+        if !behind || self.scene.selected_objects(canvas).iter().any(|(n, _)| *n == name) {
+            return true;
+        }
+        let at = self.scene.placed(canvas);
+        let doc = at.map(|at| objects::document(&self.scene.node(canvas).expect("placed").props, &at));
+        let to = doc.and_then(|d| d.inverse()).map(|i| i.apply(x, y));
+        !to.is_some_and(|(x, y)| self.layout.flow(area).is_some_and(|f| f.covers(x, y)))
     }
 
     /// `node`'s document as pages to export, with the pictures of `sizes`.
@@ -234,14 +352,28 @@ impl Desktop {
         let style = self.scene.style(node);
         let props = self.scene.node(node).map(|n| n.props.clone()).unwrap_or_default();
         let ready = |blob: &str| sizes.contains_key(blob);
+        // What's behind the words, and in front of them.
+        let mut things: Vec<Vec<Layer>> = Vec::new();
+        for canvas in self.canvases_on(node) {
+            let mut layers = self.scene.canvas_layers(canvas, sizes);
+            layers.retain(|l| l.items() > 0);
+            things.push(layers);
+        }
+        let front = if things.len() > 1 { things.pop() } else { None }.unwrap_or_default();
+        let behind: Vec<Layer> = things.into_iter().flatten().collect();
         let (fonts, flow) = self.layout.laid_flow(node, &font, width).ok_or("not a document")?;
         (0..flow.pages())
             .map(|i| {
                 let ((w, h), (x, y), frame) =
                     flow.page(fonts, i, &ready).ok_or("the document has no pages")?;
-                let page = Rect { x: 0.0, y: 0.0, w, h };
-                let layer = crate::draw::document_page(node, &frame.0, (-x, -y), page, &style, &props);
-                Ok(Sheet { layers: vec![layer], page: Some(page), back: None })
+                // Where it is among the pages, as things are placed on them.
+                let page = Rect { x: 0.0, y, w, h };
+                let words = crate::draw::document_page(node, &frame.0, (-x, 0.0), page, &style, &props);
+                let mut layers = vec![crate::draw::blank_page(node, page)];
+                layers.extend(behind.iter().cloned());
+                layers.push(words);
+                layers.extend(front.iter().cloned());
+                Ok(Sheet { layers, page: Some(page), back: None })
             })
             .collect()
     }

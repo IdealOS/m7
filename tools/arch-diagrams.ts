@@ -111,7 +111,7 @@ export function overviewSvg(): string {
     lines.forEach((l, i) => s.text(x + w / 2, top + 30 + i * 21, l, { size: 14.5, fill: C.muted, anchor: "middle" }));
   };
 
-  s.text(40, 54, "IdealOS — architecture overview", { size: 28, weight: 700 });
+  s.text(40, 54, "Moxon — architecture overview", { size: 28, weight: 700 });
 
   const SX = 40; // the supervisor's column
   const SW = 210;
@@ -193,7 +193,7 @@ export function detailSvg(asOf: string): string {
   };
   const note = (x: number, y: number, t: string) => s.text(x, y, t, { size: 12.5, fill: C.muted });
 
-  s.text(24, 46, "IdealOS — high-level architecture", { size: 28, weight: 700 });
+  s.text(24, 46, "Moxon — high-level architecture", { size: 28, weight: 700 });
   s.text(X1, 46, `as of ${asOf}`, { size: 13, fill: C.muted, anchor: "end", font: MONO });
 
   // ---- Apps ----

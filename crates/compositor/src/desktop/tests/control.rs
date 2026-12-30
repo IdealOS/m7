@@ -242,3 +242,12 @@ fn the_pointer_is_gone_once_its_computer_has_it_back() {
     state(&send(&mut d, 8, there));
     assert_eq!(d.cursor_shape(), Shape::Arrow);
 }
+
+#[test]
+fn a_call_is_named_by_its_method_or_its_kind() {
+    assert_eq!(request(1, "commit", json!({}), false).name(), "commit");
+    assert_eq!(Call::Cancel { id: 1 }.name(), "Cancel");
+    assert_eq!(Call::Theme { dark: true }.name(), "Theme");
+    assert_eq!(Call::BackupProblem(true).name(), "BackupProblem");
+    assert_eq!(Call::Audio(None).name(), "Audio");
+}

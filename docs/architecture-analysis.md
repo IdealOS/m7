@@ -1,4 +1,4 @@
-# IdealOS architecture analysis
+# Moxon architecture analysis
 
 Snapshot of 2026-12-26, written 2026-12-25 from the code at main 9d63856 and measurements on the Pi 4. The live, commentable version is at
 <https://claude.ai/artifact/AfHS4tXa6Q6WtNrbiukeHC>. The plan drawn from it is [simplification-plan.md](simplification-plan.md).
@@ -6,7 +6,7 @@ Nothing here has been done; it is a list of findings and suggestions.
 
 ## Summary
 
-IdealOS is well built where it has had attention: the renderer, the hardware planes, the database’s query path and the app sandbox. The largest gains now are outside those. The Pi runs slower than it can, on a slower disk than it could have, with a file system set up by accident, and the services behind the bus are all root. Frame stability needs two things the system does not yet have: a priority for the compositor, and a limit on how much work apps can hand its frame thread.
+Moxon is well built where it has had attention: the renderer, the hardware planes, the database’s query path and the app sandbox. The largest gains now are outside those. The Pi runs slower than it can, on a slower disk than it could have, with a file system set up by accident, and the services behind the bus are all root. Frame stability needs two things the system does not yet have: a priority for the compositor, and a limit on how much work apps can hand its frame thread.
 
 This is based on the code at main 9d63856 and on measurements taken on the Pi on 2026-12-25. Three facts from the Pi shaped much of it: the board has 2 GB of memory, not 8; `/data` is 94% full with 1 KB file system blocks; and the CPU spends 46% of its time at 600 MHz.
 

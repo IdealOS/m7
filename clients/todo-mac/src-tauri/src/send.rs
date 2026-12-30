@@ -1,4 +1,5 @@
-//! Files sent to the device: dropped on the window or the Dock icon, or picked.
+//! Files sent to the device: dropped on the window or the Dock icon, picked, or shared with
+//! the app on an iPhone.
 //!
 //! A file is copied into the outbox, a folder of blobs beside the database, and a
 //! `SentFile` document says it's on its way. Sync brings the document to the device, and
@@ -56,9 +57,10 @@ fn text<'a>(doc: &'a Doc, field: &str) -> Option<&'a str> {
 }
 
 impl Core {
-    /// Send the files at `paths`. [`Outbox::refused`] says why any couldn't be.
-    pub fn send_files(&self, paths: &[PathBuf]) {
-        self.refused.lock().expect("refused lock").clear();
+    /// Send the files at `paths`. [`Outbox::refused`] says why any couldn't be, after
+    /// `refused`, those there was no file for.
+    pub fn send_files(&self, paths: &[PathBuf], refused: Vec<String>) {
+        *self.refused.lock().expect("refused lock") = refused;
         for path in paths {
             if let Err(why) = self.send_file(path) {
                 self.refused.lock().expect("refused lock").push(why);
@@ -94,7 +96,7 @@ impl Core {
             .outgoing_files()?
             .write(&mut file, most)
             .map_err(|e| format!("Couldn't copy {name}: {e}"))?;
-        let data = json!({"name": name, "blob": {"$blob": hash}, "size": size, "from": this_mac()});
+        let data = json!({"name": name, "blob": {"$blob": hash}, "size": size, "from": this_device()});
         let mut store = self.store.lock().expect("store lock");
         store
             .add_blob(&hash, size)
@@ -186,8 +188,16 @@ impl Core {
     }
 }
 
+/// What this iPhone is called, for the documents its files become: iOS keeps the name its
+/// user gave it to itself.
+#[cfg(target_os = "ios")]
+pub fn this_device() -> String {
+    "iPhone".into()
+}
+
 /// What this Mac is called, for the documents its files become.
-pub fn this_mac() -> String {
+#[cfg(not(target_os = "ios"))]
+pub fn this_device() -> String {
     let name = std::process::Command::new("/usr/sbin/scutil").args(["--get", "ComputerName"]).output();
     let name = name.ok().filter(|o| o.status.success()).and_then(|o| String::from_utf8(o.stdout).ok());
     let name = name.map(|n| n.trim().chars().take(100).collect::<String>()).filter(|n| !n.is_empty());

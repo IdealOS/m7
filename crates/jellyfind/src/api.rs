@@ -17,7 +17,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 /// The client and version jellyfind says it is.
-pub const CLIENT: &str = "IdealOS";
+pub const CLIENT: &str = "Moxon";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// The most an answer may be: JSON pages and posters.
@@ -313,7 +313,7 @@ impl Http {
                 .timeout_global(Some(Duration::from_secs(60)))
                 .timeout_connect(Some(Duration::from_secs(10)))
                 .http_status_as_error(false)
-                .user_agent(format!("idealos-jellyfind/{VERSION}"))
+                .user_agent(format!("moxon-jellyfind/{VERSION}"))
                 .build(),
         );
         Http { agent }
@@ -781,7 +781,7 @@ mod tests {
         assert_eq!(
             authorization("d1", Some("t1")),
             format!(
-                "MediaBrowser Client=\"IdealOS\", Device=\"IdealOS\", DeviceId=\"d1\", Version=\"{VERSION}\", Token=\"t1\""
+                "MediaBrowser Client=\"Moxon\", Device=\"Moxon\", DeviceId=\"d1\", Version=\"{VERSION}\", Token=\"t1\""
             )
         );
         assert!(!authorization("d1", None).contains("Token"));

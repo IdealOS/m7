@@ -10,6 +10,7 @@ import {
   Inbox,
   Layers,
   LibraryBig,
+  LogOut,
   MessagesSquare,
   MonitorSmartphone,
   Music,
@@ -67,12 +68,14 @@ interface Props {
   areas: Area[];
   today: Day;
   onNewProject(): void;
+  /** Asks about leaving the vault, where the app can. */
+  onLeave?: () => void;
 }
 
 /** The built-in lists, the notes and the library, then the open projects, by area, and the devices. */
 export function Sidebar(props: Props) {
   const { view, onView, notes, onNotes, section, onSection, devices, onDevices, messages, onMessages, sending } = props;
-  const { todos, projects, areas, today, onNewProject } = props;
+  const { todos, projects, areas, today, onNewProject, onLeave } = props;
   const n = counts(todos, today);
   const count = (k: ListKind) => (k === "inbox" ? n.inbox : k === "today" ? n.today : 0);
   const open = byOrder(projects.filter((p) => p.completed === null));
@@ -129,6 +132,11 @@ export function Sidebar(props: Props) {
       <Button className="nav-add" onPress={onNewProject}>
         <Plus size={16} aria-hidden /> New Project
       </Button>
+      {onLeave && (
+        <Button className="nav-add nav-leave" onPress={onLeave}>
+          <LogOut size={16} aria-hidden /> Leave Your Vault…
+        </Button>
+      )}
     </nav>
   );
 }

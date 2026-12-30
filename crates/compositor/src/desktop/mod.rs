@@ -361,6 +361,30 @@ pub enum Call {
     Battery(Option<crate::battery::Shown>),
 }
 
+impl Call {
+    /// What kind of call this is, for a log line: a request's method
+    /// (`commit`), or else the variant's name (`Theme`, `Grants`).
+    pub fn name(&self) -> String {
+        use std::fmt::Write;
+        /// Keeps the first word written to it: a derived `Debug` writes the
+        /// variant's name first, and stops at this writer's first error.
+        struct Word(String);
+        impl Write for Word {
+            fn write_str(&mut self, s: &str) -> std::fmt::Result {
+                let end = s.find(|c: char| !c.is_alphanumeric()).unwrap_or(s.len());
+                self.0.push_str(&s[..end]);
+                if end < s.len() { Err(std::fmt::Error) } else { Ok(()) }
+            }
+        }
+        if let Call::Request { method, .. } = self {
+            return method.clone();
+        }
+        let mut word = Word(String::new());
+        let _ = write!(word, "{self:?}");
+        word.0
+    }
+}
+
 /// An open `inspect_highlight` request: its bus id, and the node it boxes.
 #[derive(Debug, Clone, Copy)]
 struct Highlight {
@@ -1969,6 +1993,7 @@ impl Desktop {
         // marks again (`marks`, character ranges, become `_marks`, rects).
         let touched_areas: Vec<NodeId> =
             touched.iter().copied().filter(|&id| self.kind(id) == Some(NodeKind::TextArea)).collect();
+        let touched_canvases = touched.clone();
         let areas: HashSet<NodeId> = (touched.into_iter().chain(self.scene.last_laid().iter().copied()))
             .filter(|&id| {
                 self.kind(id) == Some(NodeKind::TextArea)
@@ -1980,10 +2005,17 @@ impl Desktop {
         for area in areas {
             self.show_marks(area);
         }
-        // Those that hold a document show the part of it that's in view.
+        // Those that hold a document show the part of it that's in view, and so do
+        // those whose pages have a thing put on them, or pinned elsewhere.
+        let on_pages: Vec<NodeId> = (touched_canvases.iter())
+            .filter_map(|&id| {
+                self.scene.on_document(id).or_else(|| self.scene.on_document(self.scene.parent(id)?))
+            })
+            .collect();
         let documents: HashSet<NodeId> = (touched_areas.iter().chain(self.scene.last_laid()))
             .copied()
             .filter(|&id| self.layout.flow(id).is_some())
+            .chain(on_pages)
             .collect();
         for area in documents {
             self.show_document(area);
@@ -2339,6 +2371,17 @@ impl Desktop {
                 zooming: 0,
             };
             list.layers.insert(first, layer);
+        }
+    }
+
+    /// The styling and layout done since [`Desktop::take_phases`] last took them:
+    /// read before and after a call, the difference is the call's own.
+    pub fn call_parts(&self) -> crate::stats::CallParts {
+        let layout = self.layout.work();
+        crate::stats::CallParts {
+            styles: self.scene.style_work().time,
+            layout: layout.time,
+            nodes: layout.nodes,
         }
     }
 

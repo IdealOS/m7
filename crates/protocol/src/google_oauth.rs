@@ -174,7 +174,7 @@ pub fn refresh_token(status: u16, body: &str) -> Result<String, String> {
 pub fn answer_page(text: &str) -> String {
     format!(
         "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n\
-         <!doctype html><title>idealos</title><p style=\"font: 16px sans-serif\">{text}</p>"
+         <!doctype html><title>Moxon</title><p style=\"font: 16px sans-serif\">{text}</p>"
     )
 }
 

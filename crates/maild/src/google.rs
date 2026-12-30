@@ -113,7 +113,7 @@ impl Google {
         let agent = ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(60)))
             .http_status_as_error(false)
-            .user_agent("idealos-maild")
+            .user_agent("moxon-maild")
             .build()
             .into();
         Google {

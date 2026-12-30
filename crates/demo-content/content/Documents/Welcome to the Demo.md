@@ -25,7 +25,7 @@ can try every app without setting anything up or importing anything.
 ## Where it came from
 
 Every file in the demo library was made by the `demo-content` program in the
-Ideal OS repository: the songs are synthesized, the photos are painted from
+Moxon repository: the songs are synthesized, the photos are painted from
 noise, and the documents were written for the demo. None of it is anyone's
 real data, and all of it is dedicated to the public domain under
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The feeds are

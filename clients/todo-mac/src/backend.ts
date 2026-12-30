@@ -222,11 +222,14 @@ export interface Outbox {
   problem?: string;
 }
 
+/** Where to pick files from. Only an iPhone keeps its photos apart. */
+export type PickFrom = "photos" | "files";
+
 /** Files are over the window, went away again, or were added (dropped or picked). */
 export type Dragged = "over" | "gone" | "added";
 
 export interface Backend {
-  /** The document types it syncs. An iPhone has no notes yet. */
+  /** The document types it syncs. */
   types(): Promise<string[]>;
   /** Every to-do, project and area. */
   docs(): Promise<Doc[]>;
@@ -239,6 +242,9 @@ export interface Backend {
   remove(id: string): Promise<void>;
   status(): Promise<SyncStatus>;
   join(p: JoinParams): Promise<SyncStatus>;
+  /** Leave the vault, deleting everything here. Fails if changes here can't be sent first, or the
+   * server can't be told, unless `anyway`. The window starts afresh. */
+  leave(anyway: boolean): Promise<void>;
   syncNow(): Promise<void>;
   /** The library's documents of `kind`, a page at a time; `within` an album or playlist, only what's in it. */
   library(kind: Kind, within?: string, next?: Next): Promise<Page>;
@@ -256,8 +262,9 @@ export interface Backend {
   openFile(id: string, inFinder: boolean): Promise<void>;
   onFileProgress(f: (p: FileProgress) => void): () => void;
   sending(): Promise<Outbox>;
-  /** Ask which files to send, and send them. */
-  pickFiles(): Promise<void>;
+  /** Ask which files to send, and send them. Done once there's nothing left to fetch: on an iPhone,
+   * photos may come from iCloud first. */
+  pickFiles(from: PickFrom): Promise<void>;
   /** Stop sending a file, or put away one the device couldn't import. */
   stopSending(id: string): Promise<void>;
   clearRefused(): Promise<void>;
@@ -308,6 +315,10 @@ export async function tauriBackend(): Promise<Backend> {
     },
     status: () => invoke<SyncStatus>("status"),
     join: (p) => invoke<SyncStatus>("join", { ...p }),
+    leave: async (anyway) => {
+      await invoke("leave", { anyway });
+      window.location.reload();
+    },
     syncNow: async () => {
       await invoke("sync_now");
     },
@@ -325,8 +336,8 @@ export async function tauriBackend(): Promise<Backend> {
     },
     onFileProgress: (f) => subscribe<FileProgress>("file-progress", f),
     sending: () => invoke<Outbox>("sending"),
-    pickFiles: async () => {
-      await invoke("pick_files");
+    pickFiles: async (from) => {
+      await invoke("pick_files", { from });
     },
     stopSending: async (id) => {
       await invoke("stop_sending", { id });
@@ -564,6 +575,12 @@ export function memoryBackend(
       status = { joined: true, server: p.server, busy: false };
       for (const f of statusListeners) f(status);
       return status;
+    },
+    leave: async () => {
+      docs.clear();
+      status = { joined: false, busy: false };
+      for (const f of statusListeners) f(status);
+      for (const f of listeners) f();
     },
     syncNow: async () => {},
     onDocsChanged: (f) => {

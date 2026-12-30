@@ -64,7 +64,7 @@ impl Client {
         let agent = ureq::Agent::config_builder()
             .timeout_global(Some(TIMEOUT))
             .http_status_as_error(false)
-            .user_agent("idealos-backupd")
+            .user_agent("moxon-backupd")
             .build()
             .into();
         Client { base: base.trim_end_matches('/').to_owned(), key, agent, limit }
@@ -92,6 +92,15 @@ impl Client {
         match status {
             201 => Ok(()),
             _ => Err(refused(status, &answer, "enrolling")),
+        }
+    }
+
+    /// Leave the vault: the server takes this key no more.
+    pub fn leave(&self) -> Result<()> {
+        let (status, answer) = self.send("POST", "/v1/leave", Some(b""))?;
+        match status {
+            200 => Ok(()),
+            _ => Err(refused(status, &answer, "leaving the vault")),
         }
     }
 

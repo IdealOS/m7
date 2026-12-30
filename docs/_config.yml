@@ -5,19 +5,19 @@
 # listed there (an unlisted page still builds, titled by its first heading, and
 # sorts after the listed ones). Links between .md pages keep working.
 # architecture.html and metrics/ are served unchanged.
-title: IdealOS
+title: Moxon
 description: A desktop OS for the Raspberry Pi built around one database and one message bus.
 remote_theme: just-the-docs/just-the-docs@v0.11.1
 plugins:
   - jekyll-remote-theme
 
-color_scheme: idealos
+color_scheme: moxon
 search_enabled: true
 heading_anchors: true
 back_to_top: true
 back_to_top_text: "Back to top"
 aux_links:
-  "IdealOS on GitHub": https://github.com/moxonhq/moxon-os
+  "Moxon on GitHub": https://github.com/moxonhq/moxon-os
 nav_external_links:
   - title: Architecture map
     url: https://moxonhq.github.io/moxon-os/architecture.html
@@ -71,7 +71,7 @@ defaults:
   - scope:
       path: "sdk/javascript.md"
     values:
-      title: "JavaScript in IdealOS"
+      title: "JavaScript in Moxon"
       parent: "App SDK"
       nav_order: 4
   - scope:

@@ -82,9 +82,9 @@ impl BackupSet {
         std::fs::create_dir_all(root.join("blobs")).map_err(|e| io(&root, e))?;
         let readme = root.join("README.txt");
         if !readme.exists() {
-            let text = "idealos backups. Each folder named in hex is one device's: its \
+            let text = "Moxon backups. Each folder named in hex is one device's: its \
                         documents, newest last. blobs/ holds the files they refer to, named by \
-                        their SHA-256. Restore from Settings > Backup on any idealos device.\n";
+                        their SHA-256. Restore from Settings > Backup on any Moxon device.\n";
             std::fs::write(&readme, text).map_err(|e| io(&readme, e))?;
         }
         Ok(BackupSet { root })

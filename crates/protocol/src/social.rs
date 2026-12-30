@@ -98,7 +98,7 @@ pub struct ConnectBlueskyParams {
     pub handle: String,
     /// The account's password, or an app password (`abcd-efgh-ijkl-mnop`).
     /// Never kept. For the account's own password, sociald has Bluesky make
-    /// an app password for IdealOS, signs in with that, and keeps only that
+    /// an app password for Moxon, signs in with that, and keeps only that
     /// session; the first one is ended.
     #[serde(alias = "app_password")]
     pub password: String,
@@ -129,7 +129,7 @@ pub struct AccountParams {
 }
 
 /// `post`'s params: plain text, posted as it is. Links (`https://…`),
-/// mentions (`@alice.bsky.social`) and tags (`#idealos`) in it are found and
+/// mentions (`@alice.bsky.social`) and tags (`#moxon`) in it are found and
 /// made live; a mention of a handle that doesn't exist stays plain text.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

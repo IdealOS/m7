@@ -34,7 +34,7 @@ use tokio::sync::Semaphore;
 use worker::{Answer, Job, MAX_IMPORTS, MAX_SHEET_BYTES, MAX_SHEETS_BYTES};
 
 /// What `User-Agent` says.
-const USER_AGENT: &str = "IdealOS-WebLite/0.1";
+const USER_AGENT: &str = "Moxon-WebLite/0.1";
 const ACCEPT_PAGE: &str = "text/html, application/xhtml+xml, text/plain;q=0.8, */*;q=0.1";
 /// What's asked for as a picture: what webimage takes, or an SVG to draw.
 const ACCEPT_PICTURE: &str = "image/png, image/jpeg;q=0.9, image/svg+xml;q=0.8";

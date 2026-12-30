@@ -239,7 +239,7 @@ impl TextRenderer {
                     &mut metadata_to_depth,
                     &mut rasterize_custom_glyph,
                 )? {
-                    // m7: the text area's paint.
+                    // moxon: the text area's paint.
                     self.glyph_vertices.push(GlyphToRender {
                         paint: text_area.paint,
                         ..glyph_to_render
@@ -310,7 +310,7 @@ impl TextRenderer {
                         &mut metadata_to_depth,
                         &mut rasterize_custom_glyph,
                     )? {
-                        // m7: the text area's paint.
+                        // moxon: the text area's paint.
                         self.glyph_vertices.push(GlyphToRender {
                             paint: text_area.paint,
                             ..glyph_to_render
@@ -368,7 +368,7 @@ impl TextRenderer {
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &atlas.bind_group, &[]);
         pass.set_bind_group(1, &viewport.bind_group, &[]);
-        // m7: the paints, for a cache made with one.
+        // moxon: the paints, for a cache made with one.
         if let Some(paint) = &viewport.paint {
             pass.set_bind_group(2, paint, &[]);
         }
@@ -518,7 +518,7 @@ where
                 let atlas_min = allocation.rectangle.min;
 
                 // Into the atlas's pixels on the CPU: the end of `prepare` uploads
-                // every glyph it added in one write (m7: one write per glyph cost
+                // every glyph it added in one write (moxon: one write per glyph cost
                 // ~300 µs on the Pi's GPU, rasterizing it ~60).
                 inner.put(
                     atlas_min.x as u32,

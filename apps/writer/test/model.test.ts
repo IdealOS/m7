@@ -169,12 +169,12 @@ test("it's kept as it was, and edits on two devices both stay", () => {
 test("undo goes back a run at a time, with the caret", () => {
   const a = [p("")];
   let h = start(a);
-  const step = (text: string, at: number) => (h = edited(h, { paras: [{ ...a[0]!, runs: [{ text, look: PLAIN }] }], selection: [at, at] }, "type", at));
+  const step = (text: string, at: number) => (h = edited(h, { paras: [{ ...a[0]!, runs: [{ text, look: PLAIN }] }], placed: [], selection: [at, at] }, "type", at));
   step("h", 1);
   step("hi", 2);
-  h = selected(h, [2, 2]);
+  h = selected(h, { selection: [2, 2] });
   assert.equal(h.past.length, 1, "one run");
-  h = selected(h, [0, 0]);
+  h = selected(h, { selection: [0, 0] });
   step("yhi", 1);
   assert.equal(h.past.length, 2);
   h = undo(h);

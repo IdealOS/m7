@@ -25,5 +25,5 @@ test("what's left out and what was done are said", () => {
 });
 
 test("an export is named by when it was made", () => {
-  assert.equal(exportName(new Date(2026, 0, 2, 3, 4, 5)), "IdealOS Passwords 2026-01-02 030405.csv");
+  assert.equal(exportName(new Date(2026, 0, 2, 3, 4, 5)), "Moxon Passwords 2026-01-02 030405.csv");
 });

@@ -194,7 +194,7 @@ await openWindow({ title: "Social", width: 980, height: 660, style }, () => {
     { hidden: () => !connecting(), onCancel: closeConnect, gap: 10, padding: 20, w: 420 },
     label({ text: "Connect Bluesky", size: 18, weight: "bold" }),
     label({
-      text: "Type your Bluesky handle and password. IdealOS has Bluesky make an app password just for it, and keeps only that: your password isn’t stored.",
+      text: "Type your Bluesky handle and password. Moxon has Bluesky make an app password just for it, and keeps only that: your password isn’t stored.",
       color: "$muted",
     }),
     textField({ placeholder: "Handle, such as alice.bsky.social", value: handle, onChange: setHandle }),

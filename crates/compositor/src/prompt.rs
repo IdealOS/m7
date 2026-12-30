@@ -194,7 +194,7 @@ impl Text {
     }
 
     /// The Apps menu's Shut Down, making sure. `powers_off`: the device turns
-    /// itself off after (a Raspberry Pi), rather than only idealos stopping (on a Mac).
+    /// itself off after (a Raspberry Pi), rather than only Moxon stopping (on a Mac).
     pub fn shut_down(powers_off: bool) -> Text {
         Text {
             title: "Shut down?".into(),
@@ -204,7 +204,7 @@ impl Text {
                 if powers_off {
                     "•  then the device turns off".into()
                 } else {
-                    "•  then idealos closes".into()
+                    "•  then Moxon closes".into()
                 },
             ],
             note: powers_off.then(|| "To start it again, unplug its power and plug it back in.".into()),

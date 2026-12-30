@@ -1,4 +1,4 @@
-// The web host: IdealOS apps in a web browser, with stand-in services and test
+// The web host: Moxon apps in a web browser, with stand-in services and test
 // data, for working on an app's UI without a device or the hosted desktop.
 //
 //   node tools/web-host/serve.ts [--port 8710]      (make web)

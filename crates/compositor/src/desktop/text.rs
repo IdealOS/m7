@@ -220,10 +220,14 @@ impl Desktop {
             return;
         }
         match asked {
-            Asked::Select(anchor, caret) => self.edit(node, |e| {
-                e.select_range(anchor, caret);
-                None
-            }),
+            Asked::Select(anchor, caret) => {
+                self.leave_things(node);
+                self.enter_words(node);
+                self.edit(node, |e| {
+                    e.select_range(anchor, caret);
+                    None
+                });
+            }
             Asked::Undoable(sets) => self.histories.entry(node).or_default().add(sets),
             Asked::Find { .. } | Asked::Rich(_) | Asked::Typing(_) => {}
             Asked::Focus => {
@@ -282,7 +286,7 @@ impl Desktop {
             } else {
                 scrolled
             };
-            changes["_scroll"] = json!(to.max(0.0));
+            changes["_scroll"] = json!(if self.fits(node) { 0.0 } else { to.max(0.0) });
         } else {
             let scrolled = num(&self.scene.node(node).expect("exists").props, "_scroll_x", 0.0);
             let to = if cx < scrolled {
@@ -302,6 +306,7 @@ impl Desktop {
             self.show_document(node);
             self.show_gutter(node);
             self.show_brackets(node);
+            self.show_words_caret(node, (cx + pad_l, cy + crate::draw::AREA_TOP, ch));
         }
     }
 
