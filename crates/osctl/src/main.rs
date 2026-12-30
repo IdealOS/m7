@@ -1,4 +1,4 @@
-//! `osctl`: command-line tool for a running idealos system.
+//! `osctl`: command-line tool for a running Moxon system.
 //!
 //! ```text
 //! osctl [--socket PATH] GROUP COMMAND ARGUMENTS...
@@ -89,7 +89,7 @@ fn main() {
             std::process::exit(2);
         }
     };
-    // Signing in to print the result needs no bus (a computer without idealos).
+    // Signing in to print the result needs no bus (a computer without Moxon).
     if let commands::Command::Mail(m) = &command
         && m.offline()
     {

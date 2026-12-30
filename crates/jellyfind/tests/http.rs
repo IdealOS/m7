@@ -105,7 +105,7 @@ fn it_signs_in_and_reads_a_library() {
 
     let heard = heard.lock().unwrap();
     let (_, _, auth, body) = &heard[1];
-    assert!(auth.starts_with("MediaBrowser Client=\"IdealOS\""), "{auth}");
+    assert!(auth.starts_with("MediaBrowser Client=\"Moxon\""), "{auth}");
     assert!(auth.contains("DeviceId=\"dev\"") && !auth.contains("Token"), "{auth}");
     assert_eq!(body, r#"{"Pw":"secret pw","Username":"josh"}"#);
     let (_, path, auth, _) = &heard[2];

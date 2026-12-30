@@ -185,15 +185,15 @@ pub fn is_app_password(password: &str) -> bool {
     groups.len() == 4 && groups.iter().all(|g| g.len() == 4 && g.chars().all(|c| c.is_ascii_alphanumeric()))
 }
 
-/// The name IdealOS's app passwords get, with when it was made (`stamp`, an
+/// The name Moxon's app passwords get, with when it was made (`stamp`, an
 /// RFC 3339 time) so each is new and you can tell them apart in Bluesky's list.
 pub fn app_password_name(stamp: &str) -> String {
-    format!("IdealOS {}", stamp.get(..16).unwrap_or(stamp).replace('T', " "))
+    format!("Moxon {}", stamp.get(..16).unwrap_or(stamp).replace('T', " "))
 }
 
 /// Connect an account: sign in with `password`, and if that's the account's
 /// own password rather than an app password, have Bluesky make an app
-/// password for IdealOS, sign in with that instead, and end the first session.
+/// password for Moxon, sign in with that instead, and end the first session.
 /// The session to keep, which never has more than an app password's rights.
 pub fn connect(
     http: &dyn Http,
@@ -451,7 +451,7 @@ pub(crate) mod tests {
             (
                 "com.atproto.server.createAppPassword",
                 200,
-                json!({"name": "IdealOS", "password": "wxyz-wxyz-wxyz-wxyz"}),
+                json!({"name": "Moxon", "password": "wxyz-wxyz-wxyz-wxyz"}),
             ),
             ("com.atproto.server.deleteSession", 200, json!({})),
         ]);
@@ -477,7 +477,7 @@ pub(crate) mod tests {
             ]
         );
         assert_eq!(json_of(&asked[0])["authFactorToken"], "ABC12");
-        assert_eq!(*json_of(&asked[1]), json!({"name": "IdealOS 2026-12-11 17:50", "privileged": false}));
+        assert_eq!(*json_of(&asked[1]), json!({"name": "Moxon 2026-12-11 17:50", "privileged": false}));
         assert_eq!(asked[1].bearer.as_deref(), Some("full"));
         assert_eq!(json_of(&asked[2])["password"], "wxyz-wxyz-wxyz-wxyz");
         assert_eq!(json_of(&asked[2])["identifier"], "did:plc:alice");

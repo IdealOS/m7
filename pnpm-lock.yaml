@@ -8,7 +8,25 @@ importers:
 
   .: {}
 
+  apps/ask:
+    devDependencies:
+      typescript:
+        specifier: ~5.9.0
+        version: 5.9.3
+
+  apps/assistant:
+    devDependencies:
+      typescript:
+        specifier: ~5.9.0
+        version: 5.9.3
+
   apps/browser:
+    devDependencies:
+      typescript:
+        specifier: ~5.9.0
+        version: 5.9.3
+
+  apps/calendar:
     devDependencies:
       typescript:
         specifier: ~5.9.0
@@ -20,7 +38,19 @@ importers:
         specifier: ~5.9.0
         version: 5.9.3
 
+  apps/chat:
+    devDependencies:
+      typescript:
+        specifier: ~5.9.0
+        version: 5.9.3
+
   apps/clipboard:
+    devDependencies:
+      typescript:
+        specifier: ~5.9.0
+        version: 5.9.3
+
+  apps/clock:
     devDependencies:
       typescript:
         specifier: ~5.9.0
@@ -62,6 +92,12 @@ importers:
         specifier: ~5.9.0
         version: 5.9.3
 
+  apps/history:
+    devDependencies:
+      typescript:
+        specifier: ~5.9.0
+        version: 5.9.3
+
   apps/inspector:
     devDependencies:
       typescript:
@@ -87,6 +123,12 @@ importers:
         version: 5.9.3
 
   apps/mandelbrot: {}
+
+  apps/mines:
+    devDependencies:
+      typescript:
+        specifier: ~5.9.0
+        version: 5.9.3
 
   apps/monitor:
     devDependencies:
@@ -136,7 +178,19 @@ importers:
         specifier: ~5.9.0
         version: 5.9.3
 
+  apps/social:
+    devDependencies:
+      typescript:
+        specifier: ~5.9.0
+        version: 5.9.3
+
   apps/styles:
+    devDependencies:
+      typescript:
+        specifier: ~5.9.0
+        version: 5.9.3
+
+  apps/synth-lab:
     devDependencies:
       typescript:
         specifier: ~5.9.0
@@ -172,19 +226,43 @@ importers:
         specifier: ~5.9.0
         version: 5.9.3
 
+  apps/voice-lab:
+    devDependencies:
+      typescript:
+        specifier: ~5.9.0
+        version: 5.9.3
+
   apps/web:
     devDependencies:
       typescript:
         specifier: ~5.9.0
         version: 5.9.3
 
-  fixtures/apps/counter:
+  apps/web-lite:
+    devDependencies:
+      typescript:
+        specifier: ~5.9.0
+        version: 5.9.3
+
+  apps/widgets:
+    devDependencies:
+      typescript:
+        specifier: ~5.9.0
+        version: 5.9.3
+
+  apps/wiki:
     devDependencies:
       typescript:
         specifier: ~5.9.0
         version: 5.9.3
 
   apps/writer:
+    devDependencies:
+      typescript:
+        specifier: ~5.9.0
+        version: 5.9.3
+
+  fixtures/apps/counter:
     devDependencies:
       typescript:
         specifier: ~5.9.0

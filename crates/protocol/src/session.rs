@@ -40,7 +40,7 @@
 //!
 //! `shutdown` stops every app and service and ends session. On a device, where
 //! init started session, it then turns the device off; anywhere else (a Mac,
-//! where `tools/hosted-session` started it) only idealos stops. `restart` does the
+//! where `tools/hosted-session` started it) only Moxon stops. `restart` does the
 //! same, and then restarts the device. Only system services (the compositor's Apps
 //! menu) and tools may ask for either.
 //!
@@ -136,7 +136,7 @@ pub struct Suspended {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct InfoResult {
-    /// idealos's version.
+    /// Moxon's version.
     pub version: String,
     pub hostname: String,
     /// The kernel's name and release, such as `Linux 6.12.58`.
@@ -212,7 +212,7 @@ pub const BINARIES: [&str; 42] = [
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BuildStamp {
-    /// idealos's version, such as `0.1.0`.
+    /// Moxon's version, such as `0.1.0`.
     pub version: String,
     /// The git branch, such as `main` (empty if it wasn't known).
     pub branch: String,

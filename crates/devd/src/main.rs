@@ -19,7 +19,7 @@ fn main() {
         args.fail("which repository? (--repo)");
     };
     if !repo.join("tools/ui-save.ts").is_file() {
-        eprintln!("devd: {} has no tools/ui-save.ts; --repo is the idealos repository", repo.display());
+        eprintln!("devd: {} has no tools/ui-save.ts; --repo is the Moxon repository", repo.display());
         std::process::exit(2);
     }
     service::run("devd", async move {

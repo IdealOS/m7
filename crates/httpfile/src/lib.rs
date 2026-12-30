@@ -148,7 +148,7 @@ fn agent(config: &Config, connect: Duration) -> ureq::Agent {
             .timeout_connect(Some(connect))
             .timeout_recv_response(Some(config.connect))
             .http_status_as_error(false)
-            .user_agent("idealos-httpfile")
+            .user_agent("moxon-httpfile")
             .build(),
     )
 }

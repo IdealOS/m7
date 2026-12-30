@@ -64,7 +64,7 @@ impl Client {
         let agent = ureq::Agent::config_builder()
             .timeout_global(Some(TIMEOUT))
             .http_status_as_error(false)
-            .user_agent("idealos-backupd")
+            .user_agent("moxon-backupd")
             .build()
             .into();
         Client { base: base.trim_end_matches('/').to_owned(), key, agent, limit }

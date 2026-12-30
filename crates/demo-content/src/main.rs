@@ -52,9 +52,9 @@ const MARKDOWN: &[(&str, &str)] = &[
     ("Projects/Garden Shed Plan.md", include_str!("../content/Documents/Projects/Garden Shed Plan.md")),
 ];
 
-const LICENSE: &str = "# The Ideal OS demo library
+const LICENSE: &str = "# The Moxon demo library
 
-Every file here was made by the `demo-content` program in the Ideal OS
+Every file here was made by the `demo-content` program in the Moxon
 repository (crates/demo-content): the songs in Music are synthesized and
 encoded by it, the pictures in Photos are painted by it from noise, the PDFs in
 Documents are written by it, and the Markdown documents were written for it.
@@ -65,7 +65,7 @@ feeds.txt only names RSS feeds for the demo to subscribe to. Their stories are
 fetched from their publishers when the demo runs, and belong to them: they are
 not part of this library, and CC0 doesn't cover them.
 
-To the extent possible under law, the Ideal OS authors have waived all
+To the extent possible under law, the Moxon authors have waived all
 copyright and related or neighboring rights to this library, under CC0 1.0
 Universal: https://creativecommons.org/publicdomain/zero/1.0/
 ";

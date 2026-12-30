@@ -191,9 +191,9 @@ mod tests {
     #[test]
     fn tags_are_words_not_numbers() {
         assert_eq!(
-            covered("#IdealOS rocks, #rust_lang! #1 issue a#b ＃全角"),
+            covered("#Moxon rocks, #rust_lang! #1 issue a#b ＃全角"),
             vec![
-                ("#IdealOS", Kind::Tag("IdealOS".into())),
+                ("#Moxon", Kind::Tag("Moxon".into())),
                 ("#rust_lang", Kind::Tag("rust_lang".into())),
                 ("＃全角", Kind::Tag("全角".into())),
             ]
