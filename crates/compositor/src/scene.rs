@@ -1451,7 +1451,7 @@ pub struct ImageItem {
     pub turn: u8,
     /// Or a shader node's effect, rendered for the node first (see
     /// [`crate::shader`]); `blob` then only names its texture.
-    pub shader: Option<std::sync::Arc<crate::shader::ShaderSpec>>,
+    pub shader: Option<std::sync::Arc<crate::effects::ShaderSpec>>,
     /// Or a group with effects, drawn into a texture first (see
     /// [`crate::groups`]); `blob` then only names it.
     pub group: Option<Arc<crate::groups::Group>>,

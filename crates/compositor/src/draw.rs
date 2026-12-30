@@ -1649,10 +1649,10 @@ pub fn draw(
             // the pictures, the time and the pointer (Desktop::draw_list). An
             // effect it doesn't know draws nothing.
             if let (Some(code), Some(source)) = (
-                p.get("effect").and_then(Value::as_str).and_then(crate::shader::effect),
+                p.get("effect").and_then(Value::as_str).and_then(crate::effects::effect),
                 p.get("blob").and_then(Value::as_str),
             ) {
-                let spec = crate::shader::ShaderSpec {
+                let spec = crate::effects::ShaderSpec {
                     node: id,
                     code,
                     params: p.get("params").cloned().unwrap_or(Value::Null),
