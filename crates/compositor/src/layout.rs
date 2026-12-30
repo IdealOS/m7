@@ -654,11 +654,11 @@ impl Layout {
         let keep = self.keep_trees && area.is_none();
         let mut kept = if keep { self.kept.remove(&root) } else { None };
         let patched = match (marks, kept.as_mut()) {
-            (Some(m), Some(k)) => (!m.roots || patch(scene, k, root, m)) && restyle(scene, k, changed),
+            (Some(m), Some(k)) => (!m.shape || patch(scene, k, root, m)) && restyle(scene, k, changed),
             _ => false,
         };
         // A tree half changed is no tree to compare with.
-        if !patched && marks.is_some_and(|m| m.roots) {
+        if !patched && marks.is_some_and(|m| m.shape) {
             kept = None;
         }
         let (mut tree, top, ids) = match kept.take_if(|_| patched) {
@@ -2427,10 +2427,16 @@ mod tests {
             }
             scene
         };
+        // As an app's list does it: every row put in again, in the new order.
+        let mut order: Vec<u64> = (0..100).map(|i| 10 + i * 3).collect();
+        order.swap(0, 50);
+        order.swap(1, 99);
+        let reorder: Vec<Value> = (order.iter().enumerate())
+            .map(|(i, row)| json!({"op": "insert", "parent": 2, "child": row, "index": i}))
+            .collect();
         let changes = [
-            // The 51st row goes first, and the 2nd goes last.
-            json!([{"op": "insert", "parent": 2, "child": 160, "index": 0},
-                   {"op": "insert", "parent": 2, "child": 13, "index": 99}]),
+            // The 51st row changes places with the first, and the 2nd with the last.
+            Value::Array(reorder),
             // A new row, in the middle.
             json!([{"op": "create", "id": 900, "type": "hstack", "props": {}},
                    {"op": "create", "id": 901, "type": "label", "props": {"text": "A new row"}},
@@ -2482,6 +2488,9 @@ mod tests {
         // And the changes did what they say.
         let y = |pass: usize, id: usize| kept_rects[pass][id - 1].expect("laid out").y;
         assert!(y(0, 160) < y(0, 10) && y(0, 13) > y(0, 307), "put in another order");
+        assert_eq!(kept[0], 0, "rows in another order are the same rows: nothing to measure");
+        // The first pass, and each change but the new order, which makes no node a root or not one.
+        assert_eq!(paths.searches, 7);
         assert!(kept_rects[2][69].is_none() && kept_rects[3][99].is_none() && kept_rects[4][99].is_some());
         assert_eq!(kept_rects[6][52].map(|r| (r.w, r.h)), Some((90.0, 30.0)));
     }

@@ -300,6 +300,9 @@ pub struct LayoutMarks {
     /// A node was made, moved or destroyed, or shown or hidden: which nodes are
     /// layout roots may have changed. Otherwise they're the last pass's.
     pub roots: bool,
+    /// A node was made, moved (if only among its parent's children), destroyed,
+    /// shown or hidden: some tree isn't the shape it was. Set whenever `roots` is.
+    pub shape: bool,
     /// Nodes made: one made again under an id that was in use is another node,
     /// though nothing else says so.
     pub made: HashSet<NodeId>,
@@ -3062,6 +3065,7 @@ impl Scene {
             self.note_blend(id);
             self.layout_marks.deep.insert(id);
             self.layout_marks.roots |= gone.contains_key("hidden");
+            self.layout_marks.shape |= self.layout_marks.roots;
             self.touch(id);
             let restyled = self.restyled_by(id, gone.keys());
             self.style_marks.get_mut().nodes.extend(restyled);
@@ -3284,21 +3288,37 @@ impl Scene {
             SceneOp::Set { id, props } => {
                 marks.deep.insert(*id);
                 marks.roots |= props.contains_key("hidden");
+                marks.shape |= marks.roots;
             }
-            SceneOp::Insert { parent, child, .. } => {
-                marks.roots = true;
-                marks.shallow.insert(*parent);
-                marks.deep.insert(*child);
-                // It leaves where it was.
-                marks.shallow.extend(parent_of(child));
+            SceneOp::Insert { parent, child, index } => {
+                let children = self.nodes.get(parent).map(|p| &p.children);
+                match children.filter(|_| parent_of(child) == Some(*parent)) {
+                    // Put where it is already: apps put every row of a list in
+                    // again, in order, when any of them moved.
+                    Some(c) if c.get((*index).min(c.len() - 1)) == Some(child) => {}
+                    // Moved among its parent's children: the parent's tree is
+                    // another shape, but nothing in the child is any different,
+                    // and the same nodes are layout roots.
+                    Some(_) => {
+                        marks.shape = true;
+                        marks.shallow.insert(*parent);
+                    }
+                    None => {
+                        (marks.roots, marks.shape) = (true, true);
+                        marks.shallow.insert(*parent);
+                        marks.deep.insert(*child);
+                        // It leaves where it was.
+                        marks.shallow.extend(parent_of(child));
+                    }
+                }
             }
             SceneOp::Remove { parent, .. } => {
-                marks.roots = true;
+                (marks.roots, marks.shape) = (true, true);
                 marks.shallow.insert(*parent);
             }
             // Destroyed, or created again (which destroys the old one first).
             SceneOp::Destroy { id } | SceneOp::Create { id, .. } => {
-                marks.roots = true;
+                (marks.roots, marks.shape) = (true, true);
                 if matches!(op, SceneOp::Create { .. }) {
                     marks.made.insert(*id);
                 }
