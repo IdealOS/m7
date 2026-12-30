@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { LoginSummary, SavedLogin } from "@idealos/sdk";
+import type { LoginSummary, SavedLogin } from "moxonkit";
 import {
   badge,
   draftOf,

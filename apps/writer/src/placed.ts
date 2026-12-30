@@ -3,7 +3,7 @@
 // the paragraph it goes with or the page it stays on, behind the words or in front.
 // They're in the order they're drawn, and like paragraphs, never changed in place.
 
-import type { Avoid, ObjectChange, Pin, PlaceOn } from "@idealos/sdk";
+import type { Avoid, ObjectChange, Pin, PlaceOn } from "moxonkit";
 import { changed, LEAST, merged as mergedShapes, newId, patched, readShape, round, type Shape } from "../../../sdk/src/shapes.ts";
 import { asData, but, type Fields, merged, para as newPara, type Paras, patchFor, readWriting, textOf } from "./model.ts";
 

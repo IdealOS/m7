@@ -6,7 +6,7 @@
 // them, and shown in UTC too, so the day chosen is the day shown wherever the
 // clock is.
 
-import type { BackfillParams } from "@idealos/sdk";
+import type { BackfillParams } from "moxonkit";
 import { byteText } from "../../../sdk/src/bytes.ts";
 import { countText } from "../../../sdk/src/count.ts";
 import { dayText as sdkDayText } from "../../../sdk/src/date.ts";

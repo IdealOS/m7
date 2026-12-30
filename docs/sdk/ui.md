@@ -486,7 +486,7 @@ With the `service:print` capability, an app prints a `Document` (a PDF) or an
 `Image` (a JPEG or PNG) it may read:
 
 ```ts
-import { button, openWindow, printing, vstack } from "@idealos/sdk";
+import { button, openWindow, printing, vstack } from "moxonkit";
 
 const print = () => void printing.print(doc);
 openWindow({ title: "Letter", actions: [{ id: "print", run: print }], menu: [{ action: "print" }] }, () => vstack(

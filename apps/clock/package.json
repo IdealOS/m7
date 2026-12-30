@@ -1,9 +1,9 @@
 {
-  "name": "@idealos/app-clock",
+  "name": "@moxon/app-clock",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "idealos": {
+  "moxon": {
     "id": "org.idealos.clock",
     "name": "Clock",
     "category": "Utilities",

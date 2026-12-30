@@ -8,7 +8,7 @@
 import {
   batch, button, canvasEach, db, each, effect, group, hstack, label, memo, onCleanup, path, rect, signal, textControl, textField, untrack, vstack,
   type AppAction, type CanvasEditEvent, type CanvasView, type ColorPicker, type ObjectChange, type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { shapeNode } from "../../../sdk/src/shapenode.ts";
 import type { Box } from "../../../sdk/src/svg.ts";
 import { clipboard } from "./clip.ts";

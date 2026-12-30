@@ -2,7 +2,7 @@
   "extends": "../../../sdk/tsconfig.json",
   "compilerOptions": {
     "paths": {
-      "@idealos/sdk": [
+      "moxonkit": [
         "../../../sdk/src/index.ts"
       ]
     }

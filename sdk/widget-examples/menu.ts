@@ -1,5 +1,5 @@
 // menu: A button that opens a menu of actions. Unlike a select, it keeps no value.
-import { hstack, menu } from "@idealos/sdk";
+import { hstack, menu } from "moxonkit";
 
 export default () =>
   hstack({ padding: 16, gap: 10 },

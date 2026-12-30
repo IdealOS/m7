@@ -8,7 +8,7 @@ import { test } from "node:test";
 // The SDK's source, and style sheets as their text, as app-host loads them.
 const sdkUrl = new URL("../../../sdk/src/index.ts", import.meta.url).href;
 registerHooks({
-  resolve: (specifier, context, next) => next(specifier === "@idealos/sdk" ? sdkUrl : specifier, context),
+  resolve: (specifier, context, next) => next(specifier === "moxonkit" ? sdkUrl : specifier, context),
   load: (url, context, next) => (url.endsWith(".css") ? { format: "module", source: 'export default ""', shortCircuit: true } : next(url, context)),
 });
 
@@ -57,7 +57,7 @@ test("a long conversation shows its newest messages, older ones as it's scrolled
     },
     exit() {},
   };
-  Object.assign(globalThis, { __idealos: host, __IDEALOS_ASSETS__: {} });
+  Object.assign(globalThis, { __moxon: host, __MOXON_ASSETS__: {} });
   // By URL: main.ts is typed for the app's runtime, not Node's.
   await import(new URL("../src/main.ts", import.meta.url).href);
   await settle();

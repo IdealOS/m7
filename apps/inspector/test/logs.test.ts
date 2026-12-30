@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { InspectWindow, LogRecord } from "@idealos/sdk";
+import type { InspectWindow, LogRecord } from "moxonkit";
 import { append, appOf, clock, firstLine, kept, levelColor, MAX_RECORDS, noLogsReason } from "../src/logs.ts";
 
 const win = (owner?: string): InspectWindow => ({

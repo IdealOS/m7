@@ -1,5 +1,5 @@
 // path: A vector shape from SVG path data, filled or stroked, sharp at any size.
-import { hstack, path } from "@idealos/sdk";
+import { hstack, path } from "moxonkit";
 
 const HEART = "M12 21s-7-4.4-9.5-9C1 8.5 3 5 6.5 5c2 0 3.5 1.2 5.5 3.5C14 6.2 15.5 5 17.5 5 21 5 23 8.5 21.5 12 19 16.6 12 21 12 21z";
 

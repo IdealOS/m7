@@ -19,7 +19,7 @@ import {
   virtualList,
   vstack,
   type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { ICON_NAMES } from "./icons.ts";
 import { describe, formatValue, matchIcons } from "./model.ts";
 import type { Store } from "./store.ts";

@@ -16,7 +16,7 @@ import {
   type SourceFilesResult,
   type SourceReadParams,
   type SourceReadResult,
-} from "@idealos/sdk";
+} from "moxonkit";
 import {
   fileName,
   installedAt,

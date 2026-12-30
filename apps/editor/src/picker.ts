@@ -1,7 +1,7 @@
 // A dialog to choose one of a list (a document to link to, an image to show),
 // narrowed by typing. Escape or Cancel closes it.
 
-import { button, dialog, each, hstack, label, memo, scroll, signal, textField, type UiNode } from "@idealos/sdk";
+import { button, dialog, each, hstack, label, memo, scroll, signal, textField, type UiNode } from "moxonkit";
 
 export interface Choice {
   key: string;

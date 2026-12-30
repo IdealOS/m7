@@ -19,7 +19,7 @@ import {
   type InputDevice,
   type KeymapDescription,
   type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import {
   BASE_LAYER,
   buttonsOf,

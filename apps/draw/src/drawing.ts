@@ -1,6 +1,6 @@
 // What a drawing tool does as the pointer goes: the shape so far, and the pen's points.
 
-import { batch, memo, signal, untrack, type CanvasView, type TrackEvent } from "@idealos/sdk";
+import { batch, memo, signal, untrack, type CanvasView, type TrackEvent } from "moxonkit";
 import type { Box } from "../../../sdk/src/svg.ts";
 import type { Anchor } from "./curve.ts";
 import { newId, type Point, type Shape } from "./shapes.ts";

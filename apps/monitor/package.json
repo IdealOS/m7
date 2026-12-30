@@ -1,9 +1,9 @@
 {
-  "name": "@idealos/app-monitor",
+  "name": "@moxon/app-monitor",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "idealos": {
+  "moxon": {
     "id": "org.idealos.monitor",
     "name": "Activity Monitor",
     "category": "System",

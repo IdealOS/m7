@@ -40,7 +40,7 @@ import {
   openWindow,
   type Sort,
   type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 
 /** Pretend cities for the table: a name, a country, and some numbers. */
 const CITIES = ["Avalon", "Brightwater", "Cinderford", "Dunmore", "Eastwick", "Fairhaven", "Glenrock", "Highmoor", "Ironbridge", "Juniper Bay", "Kingsport", "Larkspur"].map((name, i) => ({

@@ -1,4 +1,4 @@
-// The bus as the page gives it to the SDK (`__idealos`), and the services behind
+// The bus as the page gives it to the SDK (`__moxon`), and the services behind
 // it: the compositor (compositor.ts), the database (db.ts, in memory) and
 // stand-ins for the rest. A request to a service or method with no stand-in is
 // refused with `unavailable`, and said once in the console, so an app that

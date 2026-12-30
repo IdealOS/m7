@@ -1,7 +1,7 @@
 # Publishes the app SDK. Run it by hand from the Actions tab ("SDK release",
 # "Run workflow", on main). It packs the SDK (make sdk-pack), checks that the
 # download works from an empty folder, then creates the pre-release
-# sdk-vVERSION with idealos-sdk-VERSION.tar.gz attached, where VERSION is
+# sdk-vVERSION with moxonkit-VERSION.tar.gz attached, where VERSION is
 # sdk/package.json's version. The repo's releases are immutable: a published
 # release can't get new files, and its tag can't be reused, so the release is
 # created here with the tarball already attached. To publish a new SDK, bump
@@ -37,18 +37,18 @@ jobs:
       # template and check and build it with the packed SDK.
       - run: make sdk-pack
       - run: |
-          mkdir -p "$RUNNER_TEMP/try" && tar -C "$RUNNER_TEMP/try" -xzf target/sdk/idealos-sdk-*.tar.gz
-          sdk="$(echo "$RUNNER_TEMP"/try/idealos-sdk-*)"
+          mkdir -p "$RUNNER_TEMP/try" && tar -C "$RUNNER_TEMP/try" -xzf target/sdk/moxonkit-*.tar.gz
+          sdk="$(echo "$RUNNER_TEMP"/try/moxonkit-*)"
           cd "$RUNNER_TEMP"
-          "$sdk/idealos" create window-app
-          "$sdk/idealos" create list-app --template list
-          for app in window-app list-app; do "$sdk/idealos" check $app && "$sdk/idealos" build $app; done
+          "$sdk/moxon" create window-app
+          "$sdk/moxon" create list-app --template list
+          for app in window-app list-app; do "$sdk/moxon" check $app && "$sdk/moxon" build $app; done
       # gh uploads the file to a draft and then publishes it, which is the only
       # order an immutable release allows.
       - env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          gh release create "sdk-v$VERSION" "target/sdk/idealos-sdk-$VERSION.tar.gz" \
+          gh release create "sdk-v$VERSION" "target/sdk/moxonkit-$VERSION.tar.gz" \
             --target "$GITHUB_SHA" --prerelease --generate-notes \
             --title "Moxon SDK $VERSION"

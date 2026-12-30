@@ -450,7 +450,7 @@ function readTree(appDir: string, flags: Map<string, string>): TreeNode {
     args.push("inspect", "tree", "--json", "yes");
     if (flags.has("window")) args.push("--window", flags.get("window")!);
     else {
-      const id = flags.get("app") ?? (JSON.parse(readFileSync(join(appDir, "package.json"), "utf8")) as { idealos?: { id?: string } }).idealos?.id;
+      const id = flags.get("app") ?? (JSON.parse(readFileSync(join(appDir, "package.json"), "utf8")) as { moxon?: { id?: string } }).moxon?.id;
       if (!id) usage("pick the window with --window N or --app ID");
       args.push("--app", id);
     }

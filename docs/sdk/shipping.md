@@ -3,7 +3,7 @@
 ## Installing on a device
 
 ```sh
-idealos install ~/code/reading-list --device 192.168.1.50
+moxon install ~/code/reading-list --device 192.168.1.50
 ```
 
 This builds the app, copies `dist/` to the device over ssh (as `root`, unless

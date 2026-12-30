@@ -7,7 +7,7 @@
 // more there is. So each game, and one that's gone on with after Cards was closed,
 // is saved in a new document, and the one before it is erased.
 
-import { db, effect, signal } from "@idealos/sdk";
+import { db, effect, signal } from "moxonkit";
 
 import { GAMES } from "./games.ts";
 import { CARD_GAME, restore, saved } from "./save.ts";

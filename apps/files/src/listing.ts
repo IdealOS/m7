@@ -36,7 +36,7 @@ import {
   type Sort,
   type Source,
   type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { copiedText, copyPaths, failedText, fileType, iconOf, importable, inside, modifiedText, openable, openFailed, progress, sizeText, sortEntries, up } from "./places.ts";
 import { countText } from "../../../sdk/src/count.ts";
 

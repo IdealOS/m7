@@ -1,5 +1,5 @@
 // datePicker: A ready-made dialog for choosing a day. Put its node last in the window.
-import { button, datePicker, signal, vstack } from "@idealos/sdk";
+import { button, datePicker, signal, vstack } from "moxonkit";
 
 export const height = 440;
 

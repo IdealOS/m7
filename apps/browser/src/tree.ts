@@ -1,7 +1,7 @@
 // A document's fields as the SDK's tree table shows them: objects and arrays
 // open and close, worked out here, apart from the UI, so they can be tested.
 
-import type { TreeSource } from "@idealos/sdk";
+import type { TreeSource } from "moxonkit";
 import { countText } from "../../../sdk/src/count.ts";
 
 /** What a row shows: an object or array (which opens), one value, a field of

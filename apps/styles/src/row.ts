@@ -3,7 +3,7 @@
 // The dot opens what's behind it: the rule, the value as text, and where the
 // code says it.
 
-import { button, each, hstack, label, memo, signal, untrack, vstack, type UiNode } from "@idealos/sdk";
+import { button, each, hstack, label, memo, signal, untrack, vstack, type UiNode } from "moxonkit";
 import { type ControlActions, rawField, valueControl } from "./control.ts";
 import type { Control } from "./controls.ts";
 import { alike, type Row } from "./rows.ts";

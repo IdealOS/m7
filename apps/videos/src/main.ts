@@ -38,7 +38,7 @@ import {
   virtualList,
   vstack,
   type Progress,
-} from "@idealos/sdk";
+} from "moxonkit";
 import {
   ARRANGEMENT_KEY,
   arrangementFrom,

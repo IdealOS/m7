@@ -84,7 +84,7 @@ const KNOWN_DIFFERENCES: &[(&str, &str)] = &[
 #[tokio::test]
 async fn cases_match_node() {
     let source = format!(
-        "{CASES}\n__idealos.request('svc', 'report', temporalCases()).then(() => __idealos.exit(0), (e) => {{ console.error(String(e)); __idealos.exit(1); }});"
+        "{CASES}\n__moxon.request('svc', 'report', temporalCases()).then(() => __moxon.exit(0), (e) => {{ console.error(String(e)); __moxon.exit(1); }});"
     );
     let got = report("cases", &source).await;
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -120,9 +120,9 @@ async fn temporal_is_built_on_first_touch() {
         const after = Object.getOwnPropertyDescriptor(globalThis, "Temporal");
         const getter = typeof before.get;
         globalThis.Temporal = { mine: true };
-        __idealos.request("svc", "report", {
+        __moxon.request("svc", "report", {
             before: getter, after: typeof after.value, date, replaced: Temporal.mine === true,
-        }).then(() => __idealos.exit(0));
+        }).then(() => __moxon.exit(0));
     "#;
     let got = report("lazy", source).await;
     assert_eq!(

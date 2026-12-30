@@ -53,7 +53,7 @@ import {
   type UiNode,
   type AppAction,
   type MenuItem,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { openComposer } from "./compose.ts";
 import { inviteCard } from "./invitecard.ts";
 import { labelPicker, type Picking } from "./labels.ts";

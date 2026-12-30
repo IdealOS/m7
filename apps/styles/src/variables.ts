@@ -2,7 +2,7 @@
 // the app's sheet or the edited one's own, with the value the screen uses in the theme showing. Changing
 // one writes it into the sheet (sheet.ts finds where), as typing it there would.
 
-import { each, memo, type UiNode } from "@idealos/sdk";
+import { each, memo, type UiNode } from "moxonkit";
 import { resolveAll } from "./cascade.ts";
 import { variableControl } from "./controls.ts";
 import type { Editing } from "./editing.ts";

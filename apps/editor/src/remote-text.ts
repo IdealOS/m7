@@ -2,7 +2,7 @@
 // on a server, how a remote document's place and writing state read, and what
 // remoted's errors mean to the user.
 
-import type { RemoteEntry, RemoteServer, RemoteSource, RemoteState, RemoteStatus } from "@idealos/sdk";
+import type { RemoteEntry, RemoteServer, RemoteSource, RemoteState, RemoteStatus } from "moxonkit";
 import { byteText } from "../../../sdk/src/bytes.ts";
 import { relativeDayText, timeText, whenText } from "../../../sdk/src/date.ts";
 

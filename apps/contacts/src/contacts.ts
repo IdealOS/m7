@@ -2,7 +2,7 @@
 // Contact documents (see schemas/Contact.json), sorting and searching them, how
 // they read, and editing one as a draft that becomes a document patch.
 
-import type { Doc } from "@idealos/sdk";
+import type { Doc } from "moxonkit";
 import { agoText, dateFormat } from "../../../sdk/src/date.ts";
 import { countText } from "../../../sdk/src/count.ts";
 

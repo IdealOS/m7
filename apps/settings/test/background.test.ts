@@ -130,11 +130,11 @@ function jpegSize(b: Buffer): { width: number; height: number } | undefined {
 
 test("the manifest asks for the settings used here", () => {
   const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
-    idealos: { permissions: { type?: string; access?: string[]; filter?: unknown }[] };
+    moxon: { permissions: { type?: string; access?: string[]; filter?: unknown }[] };
   };
   // What the Setting entries naming `key` let the app do with it.
   const may = (key: string) =>
-    manifest.idealos.permissions
+    manifest.moxon.permissions
       .filter((p) => p.type === "Setting" && JSON.stringify(p.filter).includes(JSON.stringify(key)))
       .flatMap((p) => p.access);
   for (const key of [BACKGROUND_KEY, GRAIN_KEY]) assert.deepEqual(may(key), ["read", "write", "create"]);

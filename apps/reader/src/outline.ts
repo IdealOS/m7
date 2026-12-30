@@ -1,7 +1,7 @@
 // The document's table of contents beside its pages: a list of its entries,
 // indented by depth; picking one goes to its page.
 
-import { hstack, label, virtualList, vstack, type UiNode } from "@idealos/sdk";
+import { hstack, label, virtualList, vstack, type UiNode } from "moxonkit";
 import { entryAt, type Entry } from "./contents.ts";
 
 export const SIDEBAR_WIDTH = 240;

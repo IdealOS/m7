@@ -30,7 +30,7 @@ import {
   type Repeat,
   type Sort,
   type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import type { Shelving } from "./browse.ts";
 import { clock, totals } from "./clock.ts";
 import type { Collection } from "./collection.ts";
@@ -38,7 +38,7 @@ import { coverColor, initials, queueFrom, queuePlaces, sortBy, type Album, type 
 import type { Player } from "./player.ts";
 import { RATING_OPTIONS, ratingFrom, stars, storedMove, type Playlist } from "./playlists.ts";
 import { withSort, type PlayerPlace } from "./remembered.ts";
-import type { Stored } from "@idealos/sdk";
+import type { Stored } from "moxonkit";
 import { countText } from "../../../sdk/src/count.ts";
 
 export const TILE = 150;

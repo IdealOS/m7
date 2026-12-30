@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { AudioStatus, Doc, Sample } from "@idealos/sdk";
+import type { AudioStatus, Doc, Sample } from "moxonkit";
 import {
   dayOf,
   degrees,

@@ -46,14 +46,14 @@ async fn defaults_follow_tz_and_lang() {
     let source = r#"
         const at = Date.UTC(2026, 2, 15, 14, 5, 9);
         const r = new Intl.DateTimeFormat().resolvedOptions();
-        __idealos.request("svc", "report", {
+        __moxon.request("svc", "report", {
             locale: r.locale,
             timeZone: r.timeZone,
             date: new Date(at).toLocaleString(),
             kolkata: new Date(at).toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata" }),
             number: (1234.5).toLocaleString(),
             sorted: ["z", "ä", "a"].sort((a, b) => a.localeCompare(b)).join(""),
-        }).then(() => __idealos.exit(0));
+        }).then(() => __moxon.exit(0));
     "#;
     let client = Client::connect(&socket).await.unwrap();
     let local = tokio::task::LocalSet::new();

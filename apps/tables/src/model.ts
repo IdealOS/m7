@@ -22,7 +22,7 @@ import {
   type SchemasResult,
   type Sort,
   type TypesResult,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { cellText, columnKey, computedText, computer, fieldsOf, firstColumns, layoutFrom, neededFields, sortComputed, valueAt, type Column, type Computed, type Field } from "./columns.ts";
 import { changeOf, draftOf, parseCell, reversed, stillApplies, whyNot, writeOf, type Change } from "./edit.ts";
 

@@ -1,5 +1,5 @@
 // details: A section that opens and closes under its summary; those with the same `name` open one at a time.
-import { details, label, vstack } from "@idealos/sdk";
+import { details, label, vstack } from "moxonkit";
 
 export default () =>
   vstack({ padding: 16, gap: 8 },

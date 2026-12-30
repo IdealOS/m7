@@ -3,7 +3,7 @@
 // so Web sees titles and usernames, never a password. Kept apart from the window
 // so it can be tested on its own.
 
-import type { LoginChoice, PageLogins } from "@idealos/sdk";
+import type { LoginChoice, PageLogins } from "moxonkit";
 
 /** The key menu's item that asks for the vault's passphrase. */
 export const UNLOCK = "Unlock Passwords…";

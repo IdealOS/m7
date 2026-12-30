@@ -1,7 +1,7 @@
 // The changes as History shows them: a run of edits as one row, and each row and
 // each field that changed in words.
 
-import type { ChangeKind, DeletedDoc, Doc, FieldChangeInfo, TimelineEntry, VersionInfo } from "@idealos/sdk";
+import type { ChangeKind, DeletedDoc, Doc, FieldChangeInfo, TimelineEntry, VersionInfo } from "moxonkit";
 import { countText } from "../../../sdk/src/count.ts";
 import { dateTimeText } from "../../../sdk/src/date.ts";
 

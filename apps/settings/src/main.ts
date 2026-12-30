@@ -96,7 +96,7 @@ import {
   type UiNode,
   type WifiBand,
   type WifiNetwork,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { deviceState, errorWords, foundDevices, kindLabel, PAIR_TIMEOUT_MS, pairedDevices, summary } from "./bluetooth.ts";
 import { desktopSection } from "./desktop.ts";
 import { coloursSection } from "./palettes.ts";

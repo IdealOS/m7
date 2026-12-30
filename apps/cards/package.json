@@ -1,9 +1,9 @@
 {
-  "name": "@idealos/app-cards",
+  "name": "@moxon/app-cards",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "idealos": {
+  "moxon": {
     "id": "org.idealos.cards",
     "name": "Cards",
     "category": "Games",

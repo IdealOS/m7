@@ -33,7 +33,7 @@ import {
   vstack,
   type AppAction,
   type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import {
   ADDRESS_FIELDS,
   addEntry,

@@ -1,5 +1,5 @@
 // progressBar: How far something has got, from a service's progress or a total of your own.
-import { progressBar, vstack } from "@idealos/sdk";
+import { progressBar, vstack } from "moxonkit";
 
 export default () =>
   vstack({ padding: 16, gap: 14 },

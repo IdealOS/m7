@@ -4,7 +4,7 @@
 // words. The service is sociald (see crates/protocol/src/social.rs); the app
 // never sees a token or a password beyond passing one to `connect_bluesky`.
 
-import type { Doc } from "@idealos/sdk";
+import type { Doc } from "moxonkit";
 import { countText as counted } from "../../../sdk/src/count.ts";
 import { whenText } from "../../../sdk/src/date.ts";
 

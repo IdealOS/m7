@@ -4,7 +4,7 @@
 // The text searched is the DocumentTexts import stored, read when Find is first
 // opened, so a document imported before this needs nothing more.
 
-import { db, label, listStatus, memo, signal, textControl, textField, virtualList, vstack, type UiNode } from "@idealos/sdk";
+import { db, label, listStatus, memo, signal, textControl, textField, virtualList, vstack, type UiNode } from "moxonkit";
 import { indexPages, matchesIn, matchesSummary, snippetText, type Match, type PageText } from "./matches.ts";
 
 /** How wide the matches are. */

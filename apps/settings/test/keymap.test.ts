@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { KeymapAction, KeymapDescription, KeymapKeys } from "@idealos/sdk";
+import type { KeymapAction, KeymapDescription, KeymapKeys } from "moxonkit";
 import {
   addKeys,
   changed,

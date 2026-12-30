@@ -38,7 +38,7 @@ knows which app is asking, and refuses what that app isn't allowed.
 The SDK's `request(to, method, params)` and `stream(to, method, params, onPart,
 onEnd)` are the bus itself, and every service in the
 [API reference](../api.md) can be called with them, with types for every method's
-parameters and answer (`import type { Weather } from "@idealos/sdk"`). Most of
+parameters and answer (`import type { Weather } from "moxonkit"`). Most of
 the time you'll use the SDK's friendlier wrappers: `db`, `openWindow` and the
 widgets, `pty`, `web`, `pdf`, `video`, `permissions`.
 
@@ -120,10 +120,10 @@ time, which shows the user a prompt drawn by the system, not the app. See
 
 ## What happens when it's installed
 
-`idealos build` gathers the app's source files into one, `dist/sources.json`, and
+`moxon build` gathers the app's source files into one, `dist/sources.json`, and
 writes its manifest. Installing stores both in the database: the sources as a blob and the
 manifest as an `App` document, which the Apps menu lists. Launching it, from
-the menu or by `idealos install`, has `session` start an `app-host` that reads
+the menu or by `moxon install`, has `session` start an `app-host` that reads
 the sources from the database and runs them, stripping the types from each file
 as it's imported. Lines and columns stay where they were, so an exception's
 stack trace points into your `.ts` files. There's nothing to clean up on disk:

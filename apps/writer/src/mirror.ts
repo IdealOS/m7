@@ -4,7 +4,7 @@
 //
 // Each look carries the paragraph's own (`own`), which comes back with what's typed.
 
-import type { RichParagraph, TextLook } from "@idealos/sdk";
+import type { RichParagraph, TextLook } from "moxonkit";
 import { type Flowing, intern, type ListKind, type Para, type Paras, type Run, type Shift, shiftOf, startOf, textOf } from "./model.ts";
 import { full, type Look, POINT, type StyleId, STYLES } from "./styles.ts";
 

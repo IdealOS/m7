@@ -1,9 +1,9 @@
 {
-  "name": "@idealos/app-ask",
+  "name": "@moxon/app-ask",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "idealos": {
+  "moxon": {
     "id": "org.idealos.ask",
     "name": "Ask",
     "category": "Utilities",

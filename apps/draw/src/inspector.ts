@@ -3,7 +3,7 @@
 
 import {
   button, buttonGroup, hstack, label, scroll, select, slider, textArea, vstack, type ColorPicker, type TextControl, type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { type Align, type Arrow, type Dash, open, type Shape, type Side, type Where } from "./shapes.ts";
 import type { Look } from "./tools.ts";
 
