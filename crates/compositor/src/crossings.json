@@ -1,0 +1,16 @@
+[
+  {"says": "typed after a list's mark that's taken away", "was": ["ab", "- "], "typed": [[5, 0, "t"], [6, 0, "e"]],
+   "at": 1, "remove": 1, "insert": [""], "select": 3, "now": "ab\nte", "selected": 5},
+  {"says": "typed after what's pasted at the caret", "was": ["ab"], "typed": [[1, 0, "x"], [2, 0, "y"]],
+   "at": 0, "remove": 1, "insert": ["aPPb"], "select": 3, "now": "aPPxyb", "selected": 5},
+  {"says": "a paragraph put in above", "was": ["one", "two"], "typed": [[7, 0, "!"], [8, 0, "\n"]],
+   "at": 0, "remove": 0, "insert": ["new"], "select": 0, "now": "new\none\ntwo!\n", "selected": 0},
+  {"says": "typed before it", "was": ["one", "two"], "typed": [[0, 0, "x"], [1, 1, ""]],
+   "at": 1, "remove": 1, "insert": ["2"], "select": 5, "now": "xne\n2", "selected": 5},
+  {"says": "deleted across what's changed", "was": ["abcdef"], "typed": [[1, 4, ""], [1, 0, "z"]],
+   "at": 0, "remove": 1, "insert": ["abXdef"], "select": 6, "now": "azf", "selected": 3},
+  {"says": "the paragraph typed in is gone", "was": ["one", "two", "three"], "typed": [[5, 0, "x"], [6, 0, "y"]],
+   "at": 1, "remove": 1, "insert": [], "select": 3, "now": "onexy\nthree", "selected": 5},
+  {"says": "a new look moves nothing", "was": ["one"], "typed": [[3, 0, "x"]],
+   "at": 0, "remove": 1, "insert": ["one"], "select": 0, "now": "onex", "selected": 0}
+]

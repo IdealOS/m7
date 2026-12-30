@@ -16,6 +16,7 @@ mod closing;
 mod control;
 mod desktop_widgets;
 mod devices;
+mod document;
 mod drawing;
 mod edit_menu;
 mod effects;

@@ -1,0 +1,296 @@
+{
+  "docs": [
+    {
+      "type": "Image",
+      "data": {
+        "blob": {
+          "$blob": {
+            "file": "../photos/screenshot/photo-01.png"
+          }
+        },
+        "type": "image/png",
+        "width": 320,
+        "height": 240,
+        "caption": "Harbour at dusk"
+      }
+    },
+    {
+      "type": "Writing",
+      "data": {
+        "title": "Letter to the council",
+        "opening": "Dear Ms Okafor,"
+      }
+    },
+    {
+      "type": "Writing",
+      "data": {
+        "title": "",
+        "opening": "Things to say at Sam's birthday"
+      }
+    },
+    {
+      "type": "Writing",
+      "data": {
+        "title": "Garden plan",
+        "opening": "A Garden by the Harbour",
+        "page": {
+          "paper": "letter",
+          "margins": "normal",
+          "landscape": false,
+          "numbers": true
+        },
+        "blocks": {
+          "p01": {
+            "style": "title",
+            "runs": [
+              {
+                "text": "A Garden by the Harbour"
+              }
+            ]
+          },
+          "p02": {
+            "style": "subtitle",
+            "runs": [
+              {
+                "text": "Notes for the spring planting, by the allotment committee"
+              }
+            ]
+          },
+          "p03": {
+            "style": "body",
+            "runs": [
+              {
+                "text": "The plot behind the boathouse has stood empty for three years. It gets "
+              },
+              {
+                "bold": true,
+                "text": "sun until four"
+              },
+              {
+                "text": ", it drains well, and the wall keeps off the worst of the "
+              },
+              {
+                "italic": true,
+                "text": "sea wind"
+              },
+              {
+                "text": ". This spring we would like to plant it."
+              }
+            ]
+          },
+          "p04": {
+            "style": "body",
+            "picture": {
+              "blob": {
+                "$blob": {
+                  "file": "../photos/screenshot/photo-01.png"
+                }
+              },
+              "w": 400,
+              "h": 300
+            },
+            "align": "center"
+          },
+          "p05": {
+            "style": "body",
+            "runs": [
+              {
+                "italic": true,
+                "size": 10,
+                "color": "#59636e",
+                "text": "The harbour wall at dusk, looking west"
+              }
+            ],
+            "align": "center"
+          },
+          "p06": {
+            "style": "h1",
+            "runs": [
+              {
+                "text": "What to plant"
+              }
+            ]
+          },
+          "p07": {
+            "style": "body",
+            "runs": [
+              {
+                "text": "The beds nearest the wall are the warmest, so they get what would sulk anywhere else:"
+              }
+            ]
+          },
+          "p08": {
+            "style": "body",
+            "runs": [
+              {
+                "bold": true,
+                "text": "Tomatoes"
+              },
+              {
+                "text": ", staked, along the south side"
+              }
+            ],
+            "list": "bullet"
+          },
+          "p09": {
+            "style": "body",
+            "runs": [
+              {
+                "bold": true,
+                "text": "Squash"
+              },
+              {
+                "text": ", with room to run"
+              }
+            ],
+            "list": "bullet"
+          },
+          "p10": {
+            "style": "body",
+            "runs": [
+              {
+                "text": "the small blue kind keeps until March"
+              }
+            ],
+            "list": "bullet",
+            "level": 1
+          },
+          "p11": {
+            "style": "body",
+            "runs": [
+              {
+                "bold": true,
+                "text": "Lavender and sage"
+              },
+              {
+                "text": ", for the bees"
+              }
+            ],
+            "list": "bullet"
+          },
+          "p12": {
+            "style": "h2",
+            "runs": [
+              {
+                "text": "In what order"
+              }
+            ]
+          },
+          "p13": {
+            "style": "body",
+            "runs": [
+              {
+                "text": "Clear the brambles and test the soil"
+              }
+            ],
+            "list": "number"
+          },
+          "p14": {
+            "style": "body",
+            "runs": [
+              {
+                "text": "Mend the water pump"
+              }
+            ],
+            "list": "number"
+          },
+          "p15": {
+            "style": "body",
+            "runs": [
+              {
+                "text": "Ask Ada first. "
+              },
+              {
+                "highlight": "#fff3a3",
+                "text": "She has the key."
+              }
+            ],
+            "list": "number",
+            "level": 1
+          },
+          "p16": {
+            "style": "body",
+            "runs": [
+              {
+                "text": "Dig, and dig again"
+              }
+            ],
+            "list": "number"
+          },
+          "p17": {
+            "style": "quote",
+            "runs": [
+              {
+                "text": "A garden is a grand teacher. It teaches patience and careful watchfulness."
+              }
+            ],
+            "align": "right"
+          },
+          "p18": {
+            "style": "body",
+            "runs": [
+              {
+                "text": "Everyone is welcome on the first Saturday in March, whatever the weather, with or without a spade. There will be tea, and there may be cake; there will certainly be brambles. Children are welcome too, and dogs who can be trusted near seedlings."
+              }
+            ],
+            "align": "justify",
+            "line": 1.5
+          },
+          "p19": {
+            "style": "h1",
+            "runs": [
+              {
+                "text": "What it costs"
+              }
+            ]
+          },
+          "p20": {
+            "style": "body",
+            "runs": [
+              {
+                "text": "Less than you would think. The timber is "
+              },
+              {
+                "underline": true,
+                "text": "promised"
+              },
+              {
+                "text": ", the seeds are saved from last year, and the paint was "
+              },
+              {
+                "strike": true,
+                "text": "forty"
+              },
+              {
+                "text": " thirty pounds."
+              }
+            ]
+          }
+        },
+        "order": [
+          "p01",
+          "p02",
+          "p03",
+          "p04",
+          "p05",
+          "p06",
+          "p07",
+          "p08",
+          "p09",
+          "p10",
+          "p11",
+          "p12",
+          "p13",
+          "p14",
+          "p15",
+          "p16",
+          "p17",
+          "p18",
+          "p19",
+          "p20"
+        ]
+      }
+    }
+  ],
+  "fit": false
+}

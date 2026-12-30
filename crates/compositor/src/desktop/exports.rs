@@ -85,8 +85,10 @@ impl Desktop {
         let mut canvases = Vec::with_capacity(p.canvases.len());
         for &own in &p.canvases {
             let node = self.apps.scene_node(p.window, own).ok_or_else(|| format!("no node {own}"))?;
-            if self.scene.node(node).is_none_or(|n| n.kind != protocol::NodeKind::Canvas) {
-                return Err(format!("node {own} is not a canvas"));
+            if self.scene.node(node).is_none_or(|n| n.kind != protocol::NodeKind::Canvas)
+                && self.layout.flow(node).is_none()
+            {
+                return Err(format!("node {own} is not a canvas or a document"));
             }
             canvases.push(node);
         }
@@ -95,7 +97,13 @@ impl Desktop {
             _ => None,
         };
         // Those off screen may not be loaded, or be smaller than they are.
-        let waiting: HashSet<String> = canvases.iter().flat_map(|&c| self.scene.pictures_on(c)).collect();
+        let waiting: HashSet<String> = canvases
+            .iter()
+            .flat_map(|&c| match self.layout.flow(c) {
+                Some(f) => f.rich.pictures().filter(|b| is_blob_hash(b)).map(str::to_owned).collect(),
+                None => self.scene.pictures_on(c),
+            })
+            .collect();
         for hash in &waiting {
             self.outbox.push(Out::FetchBlob { hash: hash.clone(), app: app.clone() });
         }
@@ -157,8 +165,20 @@ impl Desktop {
             std::mem::take(&mut self.exports).into_iter().partition(|e| e.waiting.is_empty());
         self.exports = rest;
         for e in ready {
-            let sheets: Result<Vec<Sheet>, String> =
-                e.canvases.iter().map(|&c| self.scene.sheet(c, &e.sizes)).collect();
+            let mut sheets: Result<Vec<Sheet>, String> = Ok(Vec::new());
+            for &c in &e.canvases {
+                let made = match self.layout.flow(c) {
+                    Some(_) => self.document_sheets(c, &e.sizes),
+                    None => self.scene.sheet(c, &e.sizes).map(|s| vec![s]),
+                };
+                sheets = sheets.and_then(|mut all| {
+                    all.extend(made?);
+                    if all.len() > export::MAX_PAGES {
+                        return Err(format!("a PDF has at most {} pages", export::MAX_PAGES));
+                    }
+                    Ok(all)
+                });
+            }
             let out = match sheets {
                 Ok(sheets) => {
                     let fonts = osfonts::like(self.layout.fonts());

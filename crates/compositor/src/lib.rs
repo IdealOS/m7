@@ -39,6 +39,7 @@ pub mod desktop;
 pub mod disk_space;
 pub mod draw;
 pub mod export;
+pub mod flow;
 pub mod follow;
 pub mod fonts;
 #[cfg(target_os = "linux")]

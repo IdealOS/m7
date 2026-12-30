@@ -227,6 +227,7 @@ impl Desktop {
         keys.iter()
             .filter_map(move |k| self.prop(id, k).and_then(Value::as_str))
             .chain(html.into_iter().flat_map(|m| m.values().filter_map(Value::as_str)))
+            .chain(super::document::pictures(self.prop(id, "_document")))
     }
 
     /// Note in html node `id`'s `_sizes` the size of each of its pictures whose

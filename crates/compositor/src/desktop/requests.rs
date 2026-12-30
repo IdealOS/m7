@@ -285,6 +285,7 @@ impl Desktop {
         self.edits.retain(|n, _| scene.node(*n).is_some());
         self.histories.retain(|n, _| scene.node(*n).is_some());
         self.selects_told.retain(|n, _| scene.node(*n).is_some());
+        self.pages_told.retain(|n, _| scene.node(*n).is_some());
         self.layout.forget(|n| scene.node(n).is_none());
         if self.focus.is_some_and(|f| scene.node(f).is_none()) {
             self.focus = None;

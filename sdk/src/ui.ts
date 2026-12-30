@@ -150,6 +150,9 @@ const HANDLERS: Record<string, string> = {
   onCopy: "copy",
   onCut: "cut",
   onPaste: "paste",
+  onParagraph: "paragraph",
+  onPages: "pages",
+  onLost: "lost",
 };
 
 /** Handler props that hear one field of their event's value. */
@@ -1032,7 +1035,7 @@ class Control implements TextControl {
   [ATTACH](w: Win, id: number) {
     this.target = { w, id };
   }
-  private send(props: Record<string, unknown>) {
+  protected send(props: Record<string, unknown>) {
     if (this.target) this.target.w.send({ op: "set", id: this.target.id, props });
   }
 }
@@ -1159,6 +1162,155 @@ export interface TextAreaProps extends TextProps {
 /** Several lines of editable text. */
 export function textArea(props: TextAreaProps): UiNode {
   return textNode("text_area", props);
+}
+
+/** How some text of a {@link richText} looks. What it leaves out is as the area's
+ * style has it. It may hold keys of the app's own, which come back in `onEdit`. */
+export interface TextLook {
+  /** A font family, such as `"Liberation Serif"`. */
+  readonly font?: string;
+  /** Its size in px at zoom 1, 8 to 100. */
+  readonly size?: number;
+  readonly weight?: "normal" | "bold" | number;
+  readonly italic?: boolean;
+  readonly underline?: boolean;
+  readonly strike?: boolean;
+  /** The text's colour, `#rrggbb` or `#rrggbbaa`: a document's own, whatever the theme. */
+  readonly color?: string;
+  /** The colour behind it, likewise. */
+  readonly highlight?: string;
+  readonly [key: string]: unknown;
+}
+
+/** A paragraph of a {@link richText}: text in runs, each with its look, or a picture. */
+export interface RichParagraph {
+  readonly runs?: readonly (TextLook & { readonly text: string })[];
+  /** What's typed looks like while there's no text to go by. */
+  readonly end?: TextLook;
+  readonly align?: "left" | "center" | "right" | "justify";
+  /** Px in from the left. */
+  readonly indent?: number;
+  /** Px of space over it, but at the top of a page. */
+  readonly before?: number;
+  /** Px of space under it. */
+  readonly after?: number;
+  /** The height of its lines, over what its text needs (1). */
+  readonly line?: number;
+  /** A list's bullet or number, drawn left of its text. */
+  readonly marker?: string;
+  /** Keep it on the page of what follows it, as a heading is. */
+  readonly keep?: boolean;
+  /** Start a page with it. */
+  readonly break?: boolean;
+  /** A picture in place of text (its text is then the one character U+FFFC). */
+  readonly picture?: { readonly blob: string; readonly w: number; readonly h: number };
+}
+
+/** An edit the user made to a {@link richText}: at character `at`, `remove` of them
+ * went and `insert` came, looking like `look`. `rev` numbers it, and `seen` is how many of
+ * the app's changes had been made by then: it's in the text as it was after those. */
+export interface RichEdit {
+  readonly at: number;
+  readonly remove: number;
+  readonly insert: string;
+  readonly rev: number;
+  readonly seen: number;
+  readonly look: TextLook;
+}
+
+/** The app's change to a {@link richText}: paragraphs `at` to `at + remove` go and
+ * `insert` come. `rev` is the last edit the app had heard of: what was typed since is
+ * made again over the change, moved along by what that did to the text. */
+export interface RichChange {
+  readonly rev: number;
+  readonly at: number;
+  readonly remove: number;
+  readonly insert: readonly RichParagraph[];
+  /** What to select after, `[anchor, caret]`, scrolled into view. */
+  readonly select?: readonly [number, number];
+}
+
+/** A key that means something else in a list or at a paragraph's start than in plain
+ * text, for the app to do. `at` is the caret. */
+export interface ParagraphKey {
+  readonly key: "backspace" | "enter" | "indent" | "outdent";
+  readonly at: number;
+}
+
+/** The paper of a {@link richText}, in px, 96 to the inch. */
+export interface RichPages {
+  readonly w: number;
+  readonly h: number;
+  /** Top, right, bottom, left. */
+  readonly margins: readonly [number, number, number, number];
+  /** Print each page's number at its bottom. */
+  readonly numbers?: boolean;
+}
+
+/** Changes a {@link richText} from code: made by {@link richControl}. */
+export interface RichControl {
+  /** Change its paragraphs. */
+  change(change: RichChange): void;
+  /** What's typed next looks like this, until the caret moves or something is typed. */
+  typeAs(look: TextLook | null): void;
+  /** Select from `anchor` to `caret` (characters), scrolled into view. */
+  select(anchor: number, caret?: number): void;
+  /** Take the keyboard focus (only within the frontmost window). */
+  focus(): void;
+}
+
+class Rich extends Control implements RichControl {
+  change(rich: RichChange) {
+    this.send({ rich });
+  }
+  typeAs(typing: TextLook | null) {
+    this.send({ typing });
+  }
+}
+
+export function richControl(): RichControl {
+  return new Rich();
+}
+
+export interface RichTextProps extends Common {
+  /** What it holds at first. Later changes go through `control`. */
+  paragraphs: readonly RichParagraph[];
+  control: RichControl;
+  /** Its paper; without, it's one long page as wide as the area. */
+  pages?: Prop<RichPages | null>;
+  /** How large it's shown, 0.5 to 2 (1). */
+  zoom?: Prop<number>;
+  /** Stretches of the text to point out, as `[from, to]` characters: what's found, say. */
+  highlight?: Prop<readonly (readonly [number, number])[]>;
+  /** It can be read, selected and copied but not typed in. */
+  readOnly?: Prop<boolean>;
+  /** The user edited it. Make the same edit to the app's copy: see {@link RichEdit}. */
+  onEdit?: (e: RichEdit) => void;
+  /** The selection moved, `[anchor, caret]`. After an edit, it comes after `onEdit`. */
+  onSelect?: (selection: [number, number]) => void;
+  /** A list's or an indent's key: see {@link ParagraphKey}. */
+  onParagraph?: (e: ParagraphKey) => void;
+  /** The page the caret is on, from 1, and how many there are. */
+  onPages?: (e: { page: number; pages: number }) => void;
+  /** A change of the app's came too late to make: send the whole document again, as
+   * a change from this edit. */
+  onLost?: (rev: number) => void;
+}
+
+/**
+ * A document of styled paragraphs, lists and pictures, laid out on pages: what a word
+ * processor edits. The user's typing shows at once and is told to the app by `onEdit`,
+ * which keeps a copy, and changes looks and paragraphs through `control`.
+ *
+ * It keeps no undo and doesn't use the clipboard: offer the `undo` and `redo` actions
+ * and hear `onCopy`, `onCut` and `onPaste`. The window's `exportCanvas` takes it too,
+ * and writes a PDF with a page for each of its own.
+ */
+export function richText(props: RichTextProps): UiNode {
+  const { control, paragraphs, ...rest } = props;
+  const n = node("text_area", { ...rest, rich: { rev: 0, at: 0, remove: 0, insert: paragraphs } });
+  if (control instanceof Control) control[ATTACH](win(), n.id);
+  return n;
 }
 
 export interface IconProps extends Common {
@@ -2580,7 +2732,8 @@ export interface AppWindow {
   /**
    * Write `canvas`, one of this window's, as an SVG or PDF file drawn as it is on
    * screen: its `page` if it has one, else all that's on it, whatever its view
-   * shows and even if it's hidden. Several make a PDF with a page each. The file
+   * shows and even if it's hidden. Several make a PDF with a page each, and a
+   * `richText` one with all its pages. The file
    * is a blob in db for a document to refer to (`{"$blob": blob}`, which keeps
    * it); `left_out` says what it couldn't hold.
    */

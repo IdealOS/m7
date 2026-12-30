@@ -106,7 +106,7 @@ impl Desktop {
         // typing; the keymap's other keys for `next-control` move the focus.
         if chord.key == ChordKey::Tab
             && !(chord.mod_key || chord.sys || chord.alt)
-            && self.focus.and_then(|f| self.tabs(f)).is_some()
+            && self.focus.is_some_and(|f| self.tabs(f).is_some() || self.edits_document(f))
         {
             return None;
         }

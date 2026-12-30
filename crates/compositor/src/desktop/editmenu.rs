@@ -90,6 +90,8 @@ impl Desktop {
         let focus = self.focus.filter(|&n| self.scene.node(n).is_some());
         if let Some(node) = focus {
             match self.kind(node) {
+                // A document's app keeps its looks, and what was done to it.
+                Some(NodeKind::TextArea) if self.app_edits(node, cmd) => {}
                 Some(NodeKind::TextField | NodeKind::TextArea) => {
                     self.text_edit(node, cmd);
                     return Some(By::Widget);
@@ -136,6 +138,12 @@ impl Desktop {
         let pasting = !self.clipboard.text.is_empty();
         let picture = self.clipboard.has_items();
         match focus.and_then(|n| self.kind(n)) {
+            Some(NodeKind::TextArea) if self.app_edits(focus.expect("a kind"), cmd) => {
+                let e = self.edits.get(&focus.expect("a kind"));
+                let selected = e.is_some_and(|e| e.selection().is_some());
+                (selected || !matches!(cmd, Cut | Copy))
+                    && self.app_edit_enabled(focus, cmd, pasting || picture)
+            }
             Some(NodeKind::TextField | NodeKind::TextArea) => {
                 let node = focus.expect("a kind");
                 let secret = self.prop(node, "secret").and_then(Value::as_bool) == Some(true);
