@@ -43,7 +43,7 @@ import {
   type UiNode,
   type VaultStatus,
   type AskPassphraseResult,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { exporter } from "./exporter.ts";
 import { importer } from "./importer.ts";
 import {

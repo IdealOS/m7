@@ -25,7 +25,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 /// What an app says about itself: `manifest.json` beside a built bundle, or the
-/// `idealos` section of the app's `package.json`.
+/// `moxon` section of the app's `package.json`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Manifest {
     /// Reverse-DNS app id, such as `org.idealos.notes`.
@@ -72,11 +72,12 @@ pub struct WidgetKind {
 const SETTINGS_ID: &str = "org.idealos.settings";
 
 impl Manifest {
-    /// Read `manifest.json`, or the `idealos` section of a `package.json`.
+    /// Read `manifest.json`, or the `moxon` section of a `package.json`.
     pub fn read(path: &Path) -> Result<Manifest, String> {
         let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let json: Value = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
-        let section = json.get("idealos").cloned().unwrap_or(json.clone());
+        // Named `idealos` until SDK 0.2.
+        let section = json.get("moxon").or_else(|| json.get("idealos")).unwrap_or(&json).clone();
         let mut m: Manifest = serde_json::from_value(section)
             .map_err(|e| format!("{}: not an app manifest: {e}", path.display()))?;
         if m.version.is_none() {
@@ -531,6 +532,19 @@ mod tests {
             assert!(read(id, schemes).is_err(), "{id} {schemes}");
         }
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_package_json_has_its_manifest_in_a_section() {
+        let path = std::env::temp_dir().join(format!("app-host-section-{}.json", std::process::id()));
+        // The second is its name before SDK 0.2.
+        for section in ["moxon", "idealos"] {
+            let text = format!(r#"{{"version": "1.2.0", "{section}": {{"id": "a.b", "name": "X"}}}}"#);
+            std::fs::write(&path, text).unwrap();
+            let m = Manifest::read(&path).unwrap();
+            assert_eq!((m.id.as_str(), m.version.as_deref()), ("a.b", Some("1.2.0")), "{section}");
+        }
+        std::fs::remove_file(&path).unwrap();
     }
 
     #[test]

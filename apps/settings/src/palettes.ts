@@ -19,7 +19,7 @@ import {
   vstack,
   type Palette,
   type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { countOf, stripOf } from "./palettes-text.ts";
 
 /** A palette in the list, and its document (Open Color has none). */

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import type { Doc } from "@idealos/sdk";
+import type { Doc } from "moxonkit";
 import { cellText, columnKey, computedText, computer, fieldsOf, fieldTitle, firstColumns, layoutFrom, neededFields, sortComputed, valueAt, withColumn } from "../src/columns.ts";
 
 const doc = (data: Record<string, unknown>, id = "d1"): Doc => ({ id, type: "Book", created: 1, updated: 2, data });

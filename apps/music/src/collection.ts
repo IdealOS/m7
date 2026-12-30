@@ -3,7 +3,7 @@
 // changes them through db, so other windows (and other devices, later) see the
 // same thing. Made inside a window's build, so it stops when the window closes.
 
-import { db, onCleanup, signal } from "@idealos/sdk";
+import { db, onCleanup, signal } from "moxonkit";
 import { move, PLAYLIST, playlistData, playlistsOf, removeAt, linksTo, type Playlist, type Rule } from "./playlists.ts";
 
 /** Every rule, cleared: the base of a patch that replaces a smart playlist's rule. */

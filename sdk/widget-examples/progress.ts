@@ -1,5 +1,5 @@
 // progress: A bare progress bar, drawn by the compositor and themed by style sheets.
-import { progress, vstack } from "@idealos/sdk";
+import { progress, vstack } from "moxonkit";
 
 export default () =>
   vstack({ padding: 16, gap: 14 },

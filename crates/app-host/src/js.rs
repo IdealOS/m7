@@ -2,7 +2,7 @@
 //!
 //! The app is its sources, a module per file that QuickJS loads as imports reach
 //! it (see [`crate::modules`]), or one ES module bundling them all; either is
-//! evaluated after the prelude that sets up `console`, timers and `__idealos`. The
+//! evaluated after the prelude that sets up `console`, timers and `__moxon`. The
 //! native side, `__host`, takes and gives numbers and JSON strings only: JavaScript
 //! keeps its own callback table and is called back through `__dispatch(id, kind,
 //! data)`, so Rust never holds a JS value between turns of the loop.
@@ -68,7 +68,7 @@ impl JsEngine {
             install_host(&ctx, host).map_err(js)?;
             ctx.eval::<(), _>(PRELUDE).catch(&ctx).map_err(|e| format!("prelude: {e}"))?;
             if let Some(app) = app {
-                let api: rquickjs::Object = ctx.globals().get("__idealos").map_err(js)?;
+                let api: rquickjs::Object = ctx.globals().get("__moxon").map_err(js)?;
                 api.set("app", app).map_err(js)?;
             }
             if let Some(preamble) = preamble {
@@ -82,6 +82,8 @@ impl JsEngine {
                     for (name, hash) in &a.assets {
                         assets.set(name.as_str(), hash.as_str()).map_err(js)?;
                     }
+                    // The second is its name in an app packed with an SDK before 0.2.
+                    ctx.globals().set("__MOXON_ASSETS__", assets.clone()).map_err(js)?;
                     ctx.globals().set("__IDEALOS_ASSETS__", assets).map_err(js)?;
                     match a.load(&a.entry) {
                         Ok(source) => Module::declare(ctx.clone(), a.entry.as_str(), source)

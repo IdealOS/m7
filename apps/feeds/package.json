@@ -1,9 +1,9 @@
 {
-  "name": "@idealos/app-feeds",
+  "name": "@moxon/app-feeds",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "idealos": {
+  "moxon": {
     "id": "org.idealos.feeds",
     "name": "Feeds",
     "category": "Internet",

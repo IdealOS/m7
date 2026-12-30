@@ -1,5 +1,5 @@
 // select: A button that opens a menu of options and keeps the one chosen.
-import { hstack, label, select, signal } from "@idealos/sdk";
+import { hstack, label, select, signal } from "moxonkit";
 
 export default () => {
   const [sort, setSort] = signal("Title");

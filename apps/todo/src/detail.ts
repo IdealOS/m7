@@ -20,7 +20,7 @@ import {
   vstack,
   type TextControl,
   type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import type { Store } from "./store.ts";
 import {
   checklistTyped,

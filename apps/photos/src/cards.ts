@@ -6,7 +6,7 @@
 // and size (`browse` marks those): a guess for the count Photos offers, since
 // importing goes by each file's contents and skips what's already stored.
 
-import type { Entry, ImportStatus, Source, UsbDrive } from "@idealos/sdk";
+import type { Entry, ImportStatus, Source, UsbDrive } from "moxonkit";
 import { countText, numberText } from "../../../sdk/src/count.ts";
 
 /** Lists a folder of a source, as importd's `browse` does. */

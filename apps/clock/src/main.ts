@@ -7,7 +7,7 @@
 // store.ts for how it's kept and rung.
 
 import style from "./style.css";
-import { button, buttonGroup, dialog, hstack, icon, label, openWindow, signal, toolbar, vstack } from "@idealos/sdk";
+import { button, buttonGroup, dialog, hstack, icon, label, openWindow, signal, toolbar, vstack } from "moxonkit";
 import { alarmEditor, alarmsView } from "./alarms.ts";
 import { createStore } from "./store.ts";
 import { stopwatchView } from "./stopwatch.ts";

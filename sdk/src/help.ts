@@ -13,7 +13,7 @@
 //   button({ label: "Help", onClick: () => openHelp({ title: "Mail Help" }) })
 
 import { asset, assetNames } from "./assets.ts";
-import { request } from "./bus.ts";
+import { appHost, request } from "./bus.ts";
 import { openUrl } from "./opens.ts";
 import { signal } from "./signals.ts";
 import {
@@ -76,7 +76,7 @@ export function helpLink(href: string, pages: readonly string[]): HelpLink | und
 
 /** Help page `name` (a file in help/) as a tree for an `html` node. */
 export function helpPage(name: string): Promise<unknown> {
-  const h = (globalThis as { __idealos?: { htmlPage?(hash: string): Promise<unknown> } }).__idealos;
+  const h = appHost() as { htmlPage?(hash: string): Promise<unknown> } | undefined;
   if (!h?.htmlPage) return Promise.reject(new Error("help pages need app-host"));
   return h.htmlPage(asset(PREFIX + name));
 }

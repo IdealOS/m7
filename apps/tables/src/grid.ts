@@ -1,7 +1,7 @@
 // The table: a row a document, a cell a field. The arrows move from cell to cell;
 // Return, or a click on the cell the keyboard is on, edits it.
 
-import { each, hstack, icon, label, listControl, listStatus, nextSort, select, setClipboard, table, textControl, textField, vstack, type Doc, type UiNode } from "@idealos/sdk";
+import { each, hstack, icon, label, listControl, listStatus, nextSort, select, setClipboard, table, textControl, textField, vstack, type Doc, type UiNode } from "moxonkit";
 import { columnKey, columnTitle, valueAt, type Column, type Kind } from "./columns.ts";
 import type { Model } from "./model.ts";
 

@@ -1,7 +1,7 @@
 // The Files app's logic, apart from the widgets so it can be tested: sources
 // written as text, paths inside them, and how entries and progress read.
 
-import type { Computer, Entry, ImportStatus, Login, RemoteShare, Sort, Source, UsbDrive } from "@idealos/sdk";
+import type { Computer, Entry, ImportStatus, Login, RemoteShare, Sort, Source, UsbDrive } from "moxonkit";
 import { byteText } from "../../../sdk/src/bytes.ts";
 import { countText } from "../../../sdk/src/count.ts";
 import { relativeDayText, timeText, whenText } from "../../../sdk/src/date.ts";

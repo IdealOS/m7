@@ -1,0 +1,23 @@
+/// `host` of sdk/wit/app.wit by its name before SDK 0.2, for apps built then. It
+/// doesn't change any more.
+package idealos:app@0.1.0;
+
+interface host {
+    enum level { debug, info, warn, error }
+    log: func(level: level, message: string);
+    set-timer: func(id: u64, ms: f64);
+    clear-timer: func(id: u64);
+    request: func(id: u64, to: string, method: string, params: string, timeout-ms: option<f64>);
+    %stream: func(id: u64, to: string, method: string, params: string);
+    surface: func(id: u64, name: string);
+    draw: func(id: u64, width: u32, height: u32, pixels: list<u8>);
+    cores: func() -> u32;
+    job: func(id: u64, input: list<u8>);
+    output: func(id: u64) -> list<u8>;
+    cancel: func(id: u64);
+    exit: func(code: s32);
+}
+
+world old {
+    import host;
+}

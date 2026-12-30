@@ -45,7 +45,7 @@ import {
   vstack,
   type AppWindow,
   type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import {
   byline,
   dateText,

@@ -117,8 +117,8 @@ async function run(name: string) {
   db.load(seeded.docs);
   const bus = makeBus({ db, desktop: document.getElementById("desktop")!, appId: info.manifest.id, appName: info.manifest.name, answers: {} });
   const g = globalThis as Record<string, unknown>;
-  g.__idealos = bus;
-  g.__IDEALOS_ASSETS__ = info.assets;
+  g.__moxon = bus;
+  g.__MOXON_ASSETS__ = info.assets;
   // For poking at from the console: the database and the bus.
   g.webHost = { db, bus };
   await import(info.main);

@@ -10,7 +10,7 @@ somewhere.
 ## 1. Start from the window template
 
 ```sh
-idealos create ~/code/reading-list --name "Reading List" --id com.example.readinglist
+moxon create ~/code/reading-list --name "Reading List" --id com.example.readinglist
 cd ~/code/reading-list
 rm src/style.css
 ```
@@ -27,7 +27,7 @@ to share it (the system's own types, such as `Contact` and `Image`, are meant to
 be shared; see [data.md](data.md#system-types)).
 
 An app reaches only the documents its permissions cover. Put this in
-`package.json`'s `idealos` section:
+`package.json`'s `moxon` section:
 
 ```json
 "permissions": [
@@ -44,7 +44,7 @@ Put what the app does with its data in a file of its own, `src/books.ts`, apart
 from the database and the window, so it can be tested on its own:
 
 ```ts
-import type { Doc } from "@idealos/sdk";
+import type { Doc } from "moxonkit";
 
 export const TYPE = "ReadingListBook";
 
@@ -83,7 +83,7 @@ you can trust.
 Replace `src/main.ts` with:
 
 ```ts
-import { checkbox, db, each, memo, openWindow, scroll, vstack } from "@idealos/sdk";
+import { checkbox, db, each, memo, openWindow, scroll, vstack } from "moxonkit";
 import { bookOf, TYPE } from "./books.ts";
 
 const docs = db.live({ type: TYPE, orderBy: [["$created", "asc"]] });
@@ -124,7 +124,7 @@ osctl db create ReadingListBook '{"title": "Middlemarch", "read": false}'
 Add a toolbar with a text field and a button above the list:
 
 ```ts
-import { button, checkbox, db, each, memo, openWindow, scroll, signal, textField, toolbar, vstack } from "@idealos/sdk";
+import { button, checkbox, db, each, memo, openWindow, scroll, signal, textField, toolbar, vstack } from "moxonkit";
 ...
 const win = await openWindow({ title: "Reading List", width: 400, height: 460 }, () => {
   const [title, setTitle] = signal("");
@@ -228,14 +228,14 @@ test("a stored choice is checked", () => {
 });
 ```
 
-The tests need a `test/tsconfig.json`; copy the one `idealos create --template
+The tests need a `test/tsconfig.json`; copy the one `moxon create --template
 list` makes, or write:
 
 ```json
 { "extends": "../tsconfig.json", "compilerOptions": { "types": ["node"] }, "include": [".", "PATH/TO/SDK/sdk/app-env.d.ts"] }
 ```
 
-Then `idealos check` type-checks the app and the tests and runs them. More on
+Then `moxon check` type-checks the app and the tests and runs them. More on
 testing in [testing.md](testing.md).
 
 ## Where next

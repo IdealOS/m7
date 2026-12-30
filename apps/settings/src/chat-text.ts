@@ -1,7 +1,7 @@
 // What the Chat section says about chat accounts, and what signing in to one takes. Apart
 // from the widgets so it can be tested.
 
-import type { ChatSignInParams, ChatSignInWith, ChatStatus, Doc } from "@idealos/sdk";
+import type { ChatSignInParams, ChatSignInWith, ChatStatus, Doc } from "moxonkit";
 import { whenText } from "../../../sdk/src/date.ts";
 
 /** The chat services whose accounts are added here, by kind, and what they're called. */

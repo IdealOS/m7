@@ -1,5 +1,5 @@
 // split: Two panes with a divider the user can drag.
-import { label, split, vstack } from "@idealos/sdk";
+import { label, split, vstack } from "moxonkit";
 
 export default () =>
   split({ ratio: 0.35, h: 140, onChange: (r) => console.log("ratio", r) },

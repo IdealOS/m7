@@ -26,7 +26,7 @@
 // writing stands.
 
 import style from "./style.css";
-import { button, db, each, effect, findAction, hstack, label, memo, onCleanup, openWindow, opens, printing, remote, scroll, select, signal, split, textControl, textField, untrack, vstack, type AppAction, type AppWindow, type RemoteServer } from "@idealos/sdk";
+import { button, db, each, effect, findAction, hstack, label, memo, onCleanup, openWindow, opens, printing, remote, scroll, select, signal, split, textControl, textField, untrack, vstack, type AppAction, type AppWindow, type RemoteServer } from "moxonkit";
 import { convertNotes } from "./convert.ts";
 import { formatName, formatNamed, FORMATS, nextAfter, shown, titleOf, TYPE, type Format } from "./library.ts";
 import { documentPane, type Mode, type Panel } from "./pane.ts";

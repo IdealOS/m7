@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { InspectWindow, TapAppEvent } from "@idealos/sdk";
+import type { InspectWindow, TapAppEvent } from "moxonkit";
 import {
   append,
   arrow,

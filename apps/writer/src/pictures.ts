@@ -1,6 +1,6 @@
 // The dialog that puts a picture in: the newest of the user's, as thumbnails.
 
-import { button, db, dialog, eachInRow, hstack, image, label, pressable, scroll, signal, type Doc, type UiNode } from "@idealos/sdk";
+import { button, db, dialog, eachInRow, hstack, image, label, pressable, scroll, signal, type Doc, type UiNode } from "moxonkit";
 
 export interface Chosen {
   blob: string;

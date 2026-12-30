@@ -37,7 +37,7 @@ import {
   type AppAction,
   type Doc,
   type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { formatNamed, formatName, formatOf, isCode, syntaxOf } from "../../editor/src/library.ts";
 import { allTags, parseTags, tagsOf } from "../../editor/src/tags.ts";
 import { changedTags, findNotes, newNote, NOTE, noteFormats, noteSnippet, noteTagLine, noteTitle, suggestedTags, typedTags } from "./notes.ts";

@@ -2,7 +2,7 @@
 // plain points in, a shape out.
 
 import type { Box } from "../../../sdk/src/svg.ts";
-import type { CanvasView } from "@idealos/sdk";
+import type { CanvasView } from "moxonkit";
 import { pencil, type Anchor, pen } from "./curve.ts";
 import { fitText, LEAST, newId, pathShape, type Point, round, type Shape, TEXT_SIZE } from "./shapes.ts";
 

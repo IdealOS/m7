@@ -2,7 +2,7 @@
 // A drag (of a number, a slider, or a colour in the picker) changes the sheet
 // as it goes.
 
-import { button, countText, each, hstack, label, memo, rect, select, signal, slider, toggle, vstack, type UiNode } from "@idealos/sdk";
+import { button, countText, each, hstack, label, memo, rect, select, signal, slider, toggle, vstack, type UiNode } from "moxonkit";
 import {
   type Control, convert, FALLBACKS, four, printFont, printSizes, type Sizes, typedSize, type Unit,
 } from "./controls.ts";

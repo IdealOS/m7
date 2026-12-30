@@ -1,5 +1,5 @@
 // virtualList: A long list that makes nodes only for the rows on screen, with selection by mouse and keyboard.
-import { hstack, label, signal, virtualList } from "@idealos/sdk";
+import { hstack, label, signal, virtualList } from "moxonkit";
 
 const BOOKS = ["Middlemarch", "Dune", "Beloved", "Ulysses", "Emma", "Persuasion", "Rebecca", "Possession"];
 

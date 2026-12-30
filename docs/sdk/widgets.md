@@ -29,7 +29,7 @@ Text in one style, or rich text in several (`runs`).
 ![label](widgets/label.png)
 
 ```ts
-import { label, vstack } from "@idealos/sdk";
+import { label, vstack } from "moxonkit";
 
 export default () =>
   vstack({ padding: 16, gap: 8 },
@@ -62,7 +62,7 @@ A push button, with a label, an icon, or both. `class: "primary"` marks the main
 ![button](widgets/button.png)
 
 ```ts
-import { button, hstack } from "@idealos/sdk";
+import { button, hstack } from "moxonkit";
 
 export default () =>
   hstack({ padding: 16, gap: 8 },
@@ -88,7 +88,7 @@ Buttons joined in a row, as a segmented control, with one outline round them all
 ![buttonGroup](widgets/buttonGroup.png)
 
 ```ts
-import { buttonGroup, signal, vstack } from "@idealos/sdk";
+import { buttonGroup, signal, vstack } from "moxonkit";
 
 export default () => {
   const [view, setView] = signal("Week");
@@ -115,7 +115,7 @@ A box that's ticked or not, with a label.
 ![checkbox](widgets/checkbox.png)
 
 ```ts
-import { checkbox, signal, vstack } from "@idealos/sdk";
+import { checkbox, signal, vstack } from "moxonkit";
 
 export default () => {
   const [read, setRead] = signal(true);
@@ -138,7 +138,7 @@ A switch for a setting that takes effect at once.
 ![toggle](widgets/toggle.png)
 
 ```ts
-import { toggle, vstack } from "@idealos/sdk";
+import { toggle, vstack } from "moxonkit";
 
 export default () =>
   vstack({ padding: 16, gap: 10 },
@@ -159,7 +159,7 @@ A value chosen by dragging along a track.
 ![slider](widgets/slider.png)
 
 ```ts
-import { hstack, label, signal, slider } from "@idealos/sdk";
+import { hstack, label, signal, slider } from "moxonkit";
 
 export default () => {
   const [volume, setVolume] = signal(60);
@@ -185,7 +185,7 @@ A button that opens a menu of options and keeps the one chosen.
 ![select](widgets/select.png)
 
 ```ts
-import { hstack, label, select, signal } from "@idealos/sdk";
+import { hstack, label, select, signal } from "moxonkit";
 
 export default () => {
   const [sort, setSort] = signal("Title");
@@ -209,7 +209,7 @@ A button that opens a menu of actions. Unlike a select, it keeps no value.
 ![menu](widgets/menu.png)
 
 ```ts
-import { hstack, menu } from "@idealos/sdk";
+import { hstack, menu } from "moxonkit";
 
 export default () =>
   hstack({ padding: 16, gap: 10 },
@@ -231,7 +231,7 @@ One line of text. `secret` hides it, for a password; `scrub` makes it a number t
 ![textField](widgets/textField.png)
 
 ```ts
-import { label, signal, textField, vstack } from "@idealos/sdk";
+import { label, signal, textField, vstack } from "moxonkit";
 
 export default () => {
   const [name, setName] = signal("Ada");
@@ -266,7 +266,7 @@ Several lines of text, styled as Markdown or code as it's typed with `syntax`. A
 ![textArea](widgets/textArea.png)
 
 ```ts
-import { textArea, vstack } from "@idealos/sdk";
+import { textArea, vstack } from "moxonkit";
 
 export default () =>
   vstack({ padding: 16 },
@@ -301,7 +301,7 @@ A document of styled paragraphs, lists and pictures, on pages with `pages`. The 
 ![richText](widgets/richText.png)
 
 ```ts
-import { richControl, richText, vstack } from "@idealos/sdk";
+import { richControl, richText, vstack } from "moxonkit";
 
 export default () =>
   vstack({ padding: 16 },
@@ -345,7 +345,7 @@ A Lucide icon (lucide.dev), by name, drawn like a character of text.
 ![icon](widgets/icon.png)
 
 ```ts
-import { hstack, icon } from "@idealos/sdk";
+import { hstack, icon } from "moxonkit";
 
 export default () =>
   hstack({ padding: 16, gap: 16, align: "center" },
@@ -368,7 +368,7 @@ A filled box, for colour and decoration: a solid colour, a gradient, a border.
 ![rect](widgets/rect.png)
 
 ```ts
-import { hstack, rect } from "@idealos/sdk";
+import { hstack, rect } from "moxonkit";
 
 export default () =>
   hstack({ padding: 16, gap: 12 },
@@ -406,7 +406,7 @@ A vector shape from SVG path data, filled or stroked, sharp at any size.
 ![path](widgets/path.png)
 
 ```ts
-import { hstack, path } from "@idealos/sdk";
+import { hstack, path } from "moxonkit";
 
 const HEART = "M12 21s-7-4.4-9.5-9C1 8.5 3 5 6.5 5c2 0 3.5 1.2 5.5 3.5C14 6.2 15.5 5 17.5 5 21 5 23 8.5 21.5 12 19 16.6 12 21 12 21z";
 
@@ -456,7 +456,7 @@ A bar graph of recent values, each 0 to 1, newest on the right.
 ![graph](widgets/graph.png)
 
 ```ts
-import { graph, vstack } from "@idealos/sdk";
+import { graph, vstack } from "moxonkit";
 
 const LOAD = [0.12, 0.3, 0.22, 0.45, 0.38, 0.6, 0.52, 0.7, 0.41, 0.55, 0.66, 0.8, 0.58, 0.47, 0.62];
 
@@ -479,7 +479,7 @@ How far something has got, from a service's progress or a total of your own.
 ![progressBar](widgets/progressBar.png)
 
 ```ts
-import { progressBar, vstack } from "@idealos/sdk";
+import { progressBar, vstack } from "moxonkit";
 
 export default () =>
   vstack({ padding: 16, gap: 14 },
@@ -508,7 +508,7 @@ A bare progress bar, drawn by the compositor and themed by style sheets.
 ![progress](widgets/progress.png)
 
 ```ts
-import { progress, vstack } from "@idealos/sdk";
+import { progress, vstack } from "moxonkit";
 
 export default () =>
   vstack({ padding: 16, gap: 14 },
@@ -558,7 +558,7 @@ Children in a column, with `gap`, `padding`, `align` and `justify`.
 ![vstack](widgets/vstack.png)
 
 ```ts
-import { button, label, vstack } from "@idealos/sdk";
+import { button, label, vstack } from "moxonkit";
 
 export default () =>
   vstack({ padding: 16, gap: 8, align: "start" },
@@ -583,7 +583,7 @@ Children in a row. `grow` gives a child the space left over.
 ![hstack](widgets/hstack.png)
 
 ```ts
-import { button, hstack, label } from "@idealos/sdk";
+import { button, hstack, label } from "moxonkit";
 
 export default () =>
   hstack({ padding: 16, gap: 8, align: "center" },
@@ -608,7 +608,7 @@ A card that's one control: click it, or Tab to it and press Enter or Space.
 ![pressable](widgets/pressable.png)
 
 ```ts
-import { label, pressable, signal, vstack } from "@idealos/sdk";
+import { label, pressable, signal, vstack } from "moxonkit";
 
 export default () => {
   const [opened, setOpened] = signal("Nothing opened yet");
@@ -643,7 +643,7 @@ Children in equal columns, filling row by row.
 ![grid](widgets/grid.png)
 
 ```ts
-import { grid, label, rect, vstack } from "@idealos/sdk";
+import { grid, label, rect, vstack } from "moxonkit";
 
 const COLOURS = ["#ef4444", "#f59e0b", "#10b981", "#3b82f6", "#8b5cf6", "#ec4899"];
 
@@ -669,7 +669,7 @@ A row of controls on a bar, for the top of a window.
 ![toolbar](widgets/toolbar.png)
 
 ```ts
-import { button, hstack, label, textField, toolbar, vstack } from "@idealos/sdk";
+import { button, hstack, label, textField, toolbar, vstack } from "moxonkit";
 
 export default () =>
   vstack({},
@@ -696,7 +696,7 @@ Two panes with a divider the user can drag.
 ![split](widgets/split.png)
 
 ```ts
-import { label, split, vstack } from "@idealos/sdk";
+import { label, split, vstack } from "moxonkit";
 
 export default () =>
   split({ ratio: 0.35, h: 140, onChange: (r) => console.log("ratio", r) },
@@ -764,7 +764,7 @@ A column that scrolls when its content is taller than its box.
 ![scroll](widgets/scroll.png)
 
 ```ts
-import { label, scroll } from "@idealos/sdk";
+import { label, scroll } from "moxonkit";
 
 export default () =>
   scroll({ padding: 12, gap: 6, h: 120 },
@@ -790,7 +790,7 @@ A section that opens and closes under its summary; those with the same `name` op
 ![details](widgets/details.png)
 
 ```ts
-import { details, label, vstack } from "@idealos/sdk";
+import { details, label, vstack } from "moxonkit";
 
 export default () =>
   vstack({ padding: 16, gap: 8 },
@@ -817,7 +817,7 @@ Children placed by their own x and y, later ones on top, which can be turned and
 ![group](widgets/group.png)
 
 ```ts
-import { group, label, rect } from "@idealos/sdk";
+import { group, label, rect } from "moxonkit";
 
 export default () =>
   group({ w: 300, h: 140 },
@@ -853,7 +853,7 @@ A pannable, zoomable area with coordinates of its own, for drawings and slides.
 ![canvas](widgets/canvas.png)
 
 ```ts
-import { canvas, label, rect, signal } from "@idealos/sdk";
+import { canvas, label, rect, signal } from "moxonkit";
 
 export default () => {
   const [view, setView] = signal({ x: 0, y: 0, zoom: 1.5 });
@@ -890,7 +890,7 @@ A panel over its window, which takes all the window's input while it shows.
 ![dialog](widgets/dialog.png)
 
 ```ts
-import { button, dialog, hstack, label, signal, vstack } from "@idealos/sdk";
+import { button, dialog, hstack, label, signal, vstack } from "moxonkit";
 
 export default () => {
   const [asking, setAsking] = signal(true);
@@ -933,7 +933,7 @@ A long list that makes nodes only for the rows on screen, with selection by mous
 ![virtualList](widgets/virtualList.png)
 
 ```ts
-import { hstack, label, signal, virtualList } from "@idealos/sdk";
+import { hstack, label, signal, virtualList } from "moxonkit";
 
 const BOOKS = ["Middlemarch", "Dune", "Beloved", "Ulysses", "Emma", "Persuasion", "Rebecca", "Possession"];
 
@@ -975,7 +975,7 @@ A virtual list with column headers the user can resize and click to sort.
 ![table](widgets/table.png)
 
 ```ts
-import { hstack, label, nextSort, signal, table, type Sort } from "@idealos/sdk";
+import { hstack, label, nextSort, signal, table, type Sort } from "moxonkit";
 
 const BOOKS = [
   { title: "Middlemarch", author: "George Eliot", year: 1871 },
@@ -1071,7 +1071,7 @@ What a list shows in place of rows: "Loading…", then why it's empty.
 ![listStatus](widgets/listStatus.png)
 
 ```ts
-import { listStatus, vstack } from "@idealos/sdk";
+import { listStatus, vstack } from "moxonkit";
 
 export default () =>
   vstack({ padding: 4 },
@@ -1099,7 +1099,7 @@ A ready-made dialog for choosing a day. Put its node last in the window.
 ![datePicker](widgets/datePicker.png)
 
 ```ts
-import { button, datePicker, signal, vstack } from "@idealos/sdk";
+import { button, datePicker, signal, vstack } from "moxonkit";
 
 export default () => {
   const [day, setDay] = signal("2026-12-10");
@@ -1125,7 +1125,7 @@ A ready-made dialog for choosing a time of day. Put its node last in the window.
 ![timePicker](widgets/timePicker.png)
 
 ```ts
-import { button, signal, timePicker, vstack } from "@idealos/sdk";
+import { button, signal, timePicker, vstack } from "moxonkit";
 
 export default () => {
   const [time, setTime] = signal("09:30");
@@ -1152,7 +1152,7 @@ A ready-made dialog for choosing a colour. Put its node last in the window.
 ![colorPicker](widgets/colorPicker.png)
 
 ```ts
-import { button, colorPicker, signal, vstack } from "@idealos/sdk";
+import { button, colorPicker, signal, vstack } from "moxonkit";
 
 export default () => {
   const [colour, setColour] = signal("#3b82f6");

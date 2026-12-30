@@ -1,9 +1,9 @@
 {
-  "name": "@idealos/app-writer",
+  "name": "@moxon/app-writer",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "idealos": {
+  "moxon": {
     "id": "org.idealos.writer",
     "name": "Writer",
     "autostart": false,

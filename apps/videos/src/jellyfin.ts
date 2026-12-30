@@ -3,7 +3,7 @@
 // crates/protocol/src/jellyfin.rs): this reads them, orders them, and says
 // them in words. Kept apart so it can be tested on its own.
 
-import type { Doc } from "@idealos/sdk";
+import type { Doc } from "moxonkit";
 import { clock } from "./videos.ts";
 import { agoText } from "../../../sdk/src/date.ts";
 

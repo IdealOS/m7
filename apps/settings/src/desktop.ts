@@ -28,7 +28,7 @@ import {
   vstack,
   type ColorPicker,
   type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import {
   BACKGROUND_KEY,
   DENSITIES,

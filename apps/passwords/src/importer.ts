@@ -24,7 +24,7 @@ import {
   type Source,
   type TextFile,
   type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { type Export, maybeExport, readExport } from "./exports.ts";
 import { leftOutText, planLines, resultText } from "./importing.ts";
 import { SERVICE } from "./logins.ts";

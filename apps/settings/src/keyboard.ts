@@ -20,7 +20,7 @@ import {
   type KeymapAction,
   type KeymapDescription,
   type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { devicesPart } from "./devices-part.ts";
 import {
   addKeys,

@@ -3,7 +3,7 @@
 // its layers, each with its buttons (by the kernel's number) everywhere and in
 // apps, and what each does, in order.
 
-import type { InputDevice, KeymapDescription } from "@idealos/sdk";
+import type { InputDevice, KeymapDescription } from "moxonkit";
 
 /** What a setting that holds a device's keys starts with, before its id. */
 export const DEVICE_PREFIX = "input.devices/";

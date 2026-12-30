@@ -2,7 +2,7 @@
 // every change, each one a database write. The lists follow the live queries,
 // so a change shows once the database has it, from here or anywhere else.
 
-import { batch, countText, db, memo, onCleanup, signal } from "@idealos/sdk";
+import { batch, countText, db, memo, onCleanup, signal } from "moxonkit";
 import {
   addDays,
   AREA,

@@ -198,7 +198,7 @@ export function detailSvg(asOf: string): string {
 
   // ---- Apps ----
   const yApps = 76;
-  band(yApps, 124, "Apps", ["TypeScript, written", "against @idealos/sdk", "apps/*"]);
+  band(yApps, 124, "Apps", ["TypeScript, written", "against moxonkit", "apps/*"]);
   const apps = [
     ["Editor", "Tasks", "Mail", "Contacts", "Music", "Photos", "Web", "Files"],
     ["Terminal", "Settings", "Database", "Reader", "Monitor", "Inspector", "Style Editor", "Gallery"],
@@ -228,7 +228,7 @@ export function detailSvg(asOf: string): string {
       "QuickJS (rquickjs) runs the app's TypeScript",
       "modules; the bus is its only way out",
     ]);
-    card(X0 + cw + gap, yRt + 12, cw, 76, "@idealos/sdk", "sdk/", [
+    card(X0 + cw + gap, yRt + 12, cw, 76, "moxonkit", "sdk/", [
       "Signals, windows and widgets, db queries and",
       "live queries, typed bus calls",
     ]);

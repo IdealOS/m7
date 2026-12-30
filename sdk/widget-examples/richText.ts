@@ -1,5 +1,5 @@
 // richText: A document of styled paragraphs, lists and pictures, on pages with `pages`. The app keeps a copy, and hears each edit.
-import { richControl, richText, vstack } from "@idealos/sdk";
+import { richControl, richText, vstack } from "moxonkit";
 
 export default () =>
   vstack({ padding: 16 },

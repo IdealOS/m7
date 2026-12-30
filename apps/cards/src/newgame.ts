@@ -3,7 +3,7 @@
 // It opens on the game and variety being played, so Play alone deals another
 // of the same.
 
-import { button, dialog, each, hstack, label, signal, virtualList, vstack, type UiNode } from "@idealos/sdk";
+import { button, dialog, each, hstack, label, signal, virtualList, vstack, type UiNode } from "moxonkit";
 
 import type { Rules } from "./game.ts";
 import { GAMES } from "./games.ts";

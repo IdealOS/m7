@@ -1,7 +1,7 @@
 // The Editing panel's document: named objects, what the canvas says an edit
 // changed, and undo by whole edits.
 
-import type { ObjectChange } from "@idealos/sdk";
+import type { ObjectChange } from "moxonkit";
 
 /** An object: where it is and how it's transformed, and its path if it has one. */
 export interface Item {

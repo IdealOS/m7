@@ -20,7 +20,7 @@ import {
   vstack,
   type RemoteServer,
   type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import {
   address,
   codeOf,

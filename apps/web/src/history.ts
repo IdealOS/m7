@@ -6,7 +6,7 @@
 // opened again adds a document rather than rewriting one: no versions pile up,
 // and two windows can't race on one document.
 
-import type { Doc } from "@idealos/sdk";
+import type { Doc } from "moxonkit";
 import { dateFormat, daysFrom, relativeDayText } from "../../../sdk/src/date.ts";
 import { comparable } from "./bookmarks.ts";
 

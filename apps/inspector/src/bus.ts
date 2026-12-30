@@ -2,7 +2,7 @@
 // tap_app parts, a request paired with its answer for the time between, which
 // rows the peer filter and search keep, and how a row reads.
 
-import type { InspectWindow, TapAppEvent } from "@idealos/sdk";
+import type { InspectWindow, TapAppEvent } from "moxonkit";
 import { appOf } from "./logs.ts";
 import { byteText } from "../../../sdk/src/bytes.ts";
 import { countText } from "../../../sdk/src/count.ts";

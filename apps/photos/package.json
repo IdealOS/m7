@@ -1,9 +1,9 @@
 {
-  "name": "@idealos/app-photos",
+  "name": "@moxon/app-photos",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "idealos": {
+  "moxon": {
     "id": "org.idealos.photos",
     "name": "Photos",
     "category": "Media",

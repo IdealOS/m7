@@ -1,7 +1,7 @@
 // The drawing open, kept with its document: every edit is saved a moment after it's
 // made, and what another window or device changes comes in.
 
-import { db, effect, onCleanup, signal, untrack, type Doc } from "@idealos/sdk";
+import { db, effect, onCleanup, signal, untrack, type Doc } from "moxonkit";
 import { edited, type History, joined, redo, start, undo } from "./history.ts";
 import { DRAWING, MAX_DATA, patchFor, readDrawing, type Shape } from "./shapes.ts";
 

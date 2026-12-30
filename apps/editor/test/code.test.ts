@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { chosenIndent, guessIndent, indentNamed, indentUnit, indexAt, parseLineCol, symbolsOf } from "../src/code.ts";
-import type { Doc } from "@idealos/sdk";
+import type { Doc } from "moxonkit";
 
 const doc = (data: Record<string, unknown>) => ({ id: "d", type: "TextDocument", data }) as unknown as Doc;
 

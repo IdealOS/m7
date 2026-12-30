@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { OutputDevice } from "@idealos/sdk";
+import type { OutputDevice } from "moxonkit";
 import { AUTOMATIC, AUTOMATIC_ICON, chosenOutput, levelingFrom, levelingLabel, levelingOf, LEVELINGS, outputChoices, outputIcon } from "../src/sound.ts";
 
 const outputs: OutputDevice[] = [

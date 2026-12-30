@@ -35,7 +35,7 @@ import {
   vstack,
   type Progress,
   type RequestError,
-} from "@idealos/sdk";
+} from "moxonkit";
 import {
   answerNote,
   conversationOf,

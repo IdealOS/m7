@@ -1,7 +1,7 @@
-// Loaded with `node --import` by `idealos check`, so an app's tests can import
-// `@idealos/sdk` (signals, helpers, types) as the bundler does: from this SDK's
+// Loaded with `node --import` by `moxon check`, so an app's tests can import
+// `moxonkit` (signals, helpers, types) as the bundler does: from this SDK's
 // source, with no node_modules. Anything that reaches the bus still needs
-// app-host, or a stand-in on globalThis.__idealos (see docs/sdk/testing.md).
+// app-host, or a stand-in on globalThis.__moxon (see docs/sdk/testing.md).
 
 import { registerHooks } from "node:module";
 import { pathToFileURL } from "node:url";
@@ -12,6 +12,6 @@ const INDEX = pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), "..", 
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    return nextResolve(specifier === "@idealos/sdk" ? INDEX : specifier, context);
+    return nextResolve(specifier === "moxonkit" ? INDEX : specifier, context);
   },
 });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Clip, Recognizer, Timing, Voice } from "@idealos/sdk";
+import type { Clip, Recognizer, Timing, Voice } from "moxonkit";
 import {
   addListenRun,
   anyMissing,

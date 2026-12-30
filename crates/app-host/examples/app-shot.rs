@@ -339,7 +339,7 @@ impl Setup {
                 let app = dir.join("..").join(app);
                 let manifest = std::fs::read_to_string(app.join("package.json")).map_err(|e| at(&e))?;
                 let manifest: Value = serde_json::from_str(&manifest).map_err(|e| at(&e))?;
-                let id = manifest["idealos"]["id"].as_str().ok_or_else(|| at(&"the app behind has no id"))?;
+                let id = manifest["moxon"]["id"].as_str().ok_or_else(|| at(&"the app behind has no id"))?;
                 let its_setup = app.join("screenshot.json");
                 if its_setup.is_file() {
                     let its = Setup::read(&its_setup)?;

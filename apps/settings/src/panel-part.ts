@@ -1,6 +1,6 @@
 // Settings > Display: the screen's brightness and gamma, where its hardware has them.
 
-import { button, effect, hstack, label, onCleanup, type ScreenInfo, signal, slider, type UiNode, untrack, vstack } from "@idealos/sdk";
+import { button, effect, hstack, label, onCleanup, type ScreenInfo, signal, slider, type UiNode, untrack, vstack } from "moxonkit";
 import { BRIGHTNESS_KEY, brightnessOf, DIMMEST, GAMMA_KEY, gammaOf, GAMMAS } from "./display.ts";
 
 /** A slider saves this often while it moves, so the screen follows it. */

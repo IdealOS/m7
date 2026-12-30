@@ -1,5 +1,5 @@
 // textArea: Several lines of text, styled as Markdown or code as it's typed with `syntax`. A double click selects a word, and a triple click the paragraph.
-import { textArea, vstack } from "@idealos/sdk";
+import { textArea, vstack } from "moxonkit";
 
 export default () =>
   vstack({ padding: 16 },

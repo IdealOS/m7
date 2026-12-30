@@ -44,7 +44,7 @@ import {
   vstack,
   type PresenceEvent,
   type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import {
   accountOf,
   bannerText,

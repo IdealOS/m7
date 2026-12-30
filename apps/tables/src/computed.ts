@@ -1,6 +1,6 @@
 // The dialog that makes or changes a computed column.
 
-import { button, dialog, hstack, label, signal, textField, untrack, vstack, type UiNode } from "@idealos/sdk";
+import { button, dialog, hstack, label, signal, textField, untrack, vstack, type UiNode } from "moxonkit";
 import { columnKey, columnTitle, computedText, computer, withColumn, type Column } from "./columns.ts";
 import { FormulaError, parseFormula, USAGES } from "./formula.ts";
 import type { Model } from "./model.ts";

@@ -1,5 +1,5 @@
 // slider: A value chosen by dragging along a track.
-import { hstack, label, signal, slider } from "@idealos/sdk";
+import { hstack, label, signal, slider } from "moxonkit";
 
 export default () => {
   const [volume, setVolume] = signal(60);

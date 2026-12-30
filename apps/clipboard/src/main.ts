@@ -38,7 +38,7 @@ import {
   virtualList,
   vstack,
   type Clipboard,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { appName, appNames, clipboardOf, history, isCurrent, matching, pictureText, sizeText, subtitle, title, type Clip } from "./clips.ts";
 
 /** A row: the item's first line, and where and when it was copied. */

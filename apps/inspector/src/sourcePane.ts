@@ -16,7 +16,7 @@ import {
   virtualList,
   vstack,
   type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { fileName, lineRange, sourceTitle, syntaxOf } from "./source.ts";
 import type { SourceStore } from "./sourceStore.ts";
 

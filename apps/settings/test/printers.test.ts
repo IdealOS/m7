@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { PrinterDetails, PrinterInfo, PrintJob } from "@idealos/sdk";
+import type { PrinterDetails, PrinterInfo, PrintJob } from "moxonkit";
 
 import { aboutLine, jobsShown, missingLine, stateLine, summary } from "../src/printers-text.ts";
 
