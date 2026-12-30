@@ -3,7 +3,9 @@
 // On the left what's been written, most recently changed first. The one open has its
 // tools over its pages (editor.ts). It's a Writing document, `{title, page, blocks: {id:
 // paragraph}, order: [id]}`, saved as it's typed: paragraphs are kept by id, so edits on
-// two devices merge paragraph by paragraph (model.ts, store.ts). `opening` is its first
+// two devices merge paragraph by paragraph (model.ts, store.ts). What's placed on the
+// pages is in `placed` and `stack` (placed.ts), and `sheets` is how many pages there are
+// when no text flows on them. `opening` is its first
 // words, for the list to know an untitled one by.
 
 import style from "./style.css";
@@ -39,7 +41,7 @@ const main = await openWindow(
     height: HEIGHT,
     style,
     keep: () => openId() ?? undefined,
-    menu: [{ action: "new-document" }, { action: "find" }, { action: "writer.picture" }, { action: "writer.page-break" }, { action: "writer.page-setup" }, { action: "writer.export-pdf" }, { action: "print" }, { action: "writer.delete" }],
+    menu: [{ action: "new-document" }, { action: "find" }, { action: "writer.picture" }, { action: "writer.page-break" }, { action: "writer.remove-page" }, { action: "writer.page-setup" }, { action: "writer.export-pdf" }, { action: "print" }, { action: "writer.delete" }],
     actions: () => [...actions(), ...(now()?.actions() ?? [])],
     onClose: () => {
       const e = now();

@@ -926,6 +926,8 @@ impl Desktop {
     pub(super) fn show_words_caret(&mut self, node: NodeId, (x, y, h): (f32, f32, f32)) {
         let Some((canvas, _)) = self.words_of(node) else { return };
         let Some(area) = self.scene.on_document(canvas) else { return };
+        // A new one may not be on its page yet.
+        self.show_document(area);
         let (Some(at), Some(back)) =
             (self.scene.placed(node), self.document(canvas).and_then(|d| d.inverse()))
         else {

@@ -155,6 +155,7 @@ const HANDLERS: Record<string, string> = {
   onPlaces: "places",
   onTyping: "typing",
   onTall: "tall",
+  onParas: "paras",
   onLost: "lost",
 };
 
@@ -1252,6 +1253,19 @@ export interface RichPages {
   readonly numbers?: boolean;
   /** How many pages there are at least, whatever the text needs. */
   readonly least?: number;
+  /** There's no text on them, only the things placed there: nothing can be typed, and
+   * `onPages` says which page is looked at. */
+  readonly bare?: boolean;
+}
+
+/** Room on a {@link richText}'s pages that its text goes above and below: `h` tall, and
+ * from `y` down from what the thing it's for is pinned to. `object` is that thing's name:
+ * where it could be pinned is worked out as if it took no room. */
+export interface Avoid {
+  readonly object: string;
+  readonly on: Pin;
+  readonly y: number;
+  readonly h: number;
 }
 
 /** Changes a {@link richText} from code: made by {@link richControl}. */
@@ -1302,13 +1316,19 @@ export interface RichTextProps extends Common {
   onSelect?: (selection: [number, number]) => void;
   /** A list's or an indent's key: see {@link ParagraphKey}. */
   onParagraph?: (e: ParagraphKey) => void;
-  /** The page the caret is on, from 1, and how many there are. */
-  onPages?: (e: { page: number; pages: number }) => void;
+  /** The page the caret is on, from 1, and how many there are. On `bare` ones, the page in
+   * the middle of the view, and about how far down it (`y`) that is. */
+  onPages?: (e: { page: number; pages: number; y?: number }) => void;
   /** A change of the app's came too late to make: send the whole document again, as
    * a change from this edit. */
   onLost?: (rev: number) => void;
   /** Things placed on its pages: see {@link pinned}. */
   things?: PageThings;
+  /** What its text makes room for. */
+  avoid?: Prop<readonly Avoid[]>;
+  /** Where the paragraphs that have something pinned to them are, by `name`: the page,
+   * and how far down that each starts. */
+  onParas?: (at: Readonly<Record<string, { page: number; y: number }>>) => void;
 }
 
 /** What a thing on a {@link richText}'s pages is placed from: the top left of a page

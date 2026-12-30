@@ -324,12 +324,17 @@ export default () =>
 | `pages` | `Prop<RichPages \| null>` | Its paper; without, it's one long page as wide as the area. |
 | `zoom` | `Prop<number>` | How large it's shown, 0.5 to 2 (1). |
 | `highlight` | `Prop<readonly (readonly [number, number])[]>` | Stretches of the text to point out, as `[from, to]` characters: what's found, say. |
+| `fits` | `Prop<boolean>` | Never scroll: show all of it, and say by `onTall` how tall to make it. For words in an object on a canvas, which a double click or Enter opens to type in and Escape closes. |
+| `onTall` | `(h: number) => void` | With `fits`: how tall it has to be for its words, in px. |
 | `readOnly` | `Prop<boolean>` | It can be read, selected and copied but not typed in. |
 | `onEdit` | `(e: RichEdit) => void` | The user edited it. Make the same edit to the app's copy: see {@link RichEdit}. |
 | `onSelect` | `(selection: [number, number]) => void` | The selection moved, `[anchor, caret]`. After an edit, it comes after `onEdit`. |
 | `onParagraph` | `(e: ParagraphKey) => void` | A list's or an indent's key: see {@link ParagraphKey}. |
-| `onPages` | `(e: { page: number; pages: number }) => void` | The page the caret is on, from 1, and how many there are. |
+| `onPages` | `(e: { page: number; pages: number; y?: number }) => void` | The page the caret is on, from 1, and how many there are. On `bare` ones, the page in the middle of the view, and about how far down it (`y`) that is. |
 | `onLost` | `(rev: number) => void` | A change of the app's came too late to make: send the whole document again, as a change from this edit. |
+| `things` | `PageThings` | Things placed on its pages: see {@link pinned}. |
+| `avoid` | `Prop<readonly Avoid[]>` | What its text makes room for. |
+| `onParas` | `(at: Readonly<Record<string, { page: number; y: number }>>) => void` | Where the paragraphs that have something pinned to them are, by `name`: the page, and how far down that each starts. |
 
 ## Shapes and pictures
 
@@ -839,6 +844,7 @@ export default () =>
 | `clip_rule` | `Prop<"nonzero" \| "evenodd">` | What's inside a `clip_path` that crosses itself: `nonzero` unless set. |
 | `mask` | `Prop<"none" \| "alpha" \| "luminance">` | Make the group's first child its mask, which isn't drawn: the rest show as much as it's opaque (`alpha`), or as it's light (`luminance`). |
 | `blend` | `Prop<"normal" \| "multiply" \| "screen" \| "overlay" \| "darken" \| "lighten">` | Mix the group's colours with what's under it, as CSS's `mix-blend-mode`: with what's drawn before it in the nearest group with an effect, canvas or window. That's drawn into a texture too, so a canvas is cheaper to blend in than a whole window. |
+| `keep_shape` | `Prop<boolean>` | With `object`: a corner's handle keeps its shape, unless the key that constrains a drag is held. |
 
 ### canvas
 
@@ -866,6 +872,8 @@ export default () => {
 | `points` | `Prop<string \| null>` | The name of the object whose path's points are shown to edit, if any; `onPoints` hears the user change it. |
 | `onObjects` | `(selected: string[]) => void` | The user selected other objects: these. |
 | `onEdit` | `(e: CanvasEditEvent) => void` | The user changed objects. Set these props on them, in the order heard: until the app does, what's shown is only the compositor's, and goes back. Each `end` is one step to undo. |
+| `onPlaces` | `(places: Readonly<Record<string, PlaceOn>>) => void` | On a {@link richText}'s pages: where each object selected could be pinned, by name. |
+| `onTyping` | `(name: string \| null) => void` | The words of object `name`, a {@link richText} in it, were opened to type in, or closed (null). They're still open while a toolbar is used. |
 | `onPoints` | `(name: string \| null) => void` | The user opened object `name`'s path to edit its points, or closed it (null). |
 | `view` | `Prop<CanvasView>` | Where it looks. Setting it moves the view there; the pointer moves it on from there without asking, and `onView` hears where to. |
 | `zoom_min` | `Prop<number>` | How far it zooms out and in: 0.1 and 32 unless set. |

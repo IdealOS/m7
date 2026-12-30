@@ -4,15 +4,16 @@
 import { db, effect, onCleanup, signal, untrack, type Doc } from "@idealos/sdk";
 import { edited, type History, joined, redo, selected, start, type Step, undo, type Writing } from "./history.ts";
 import { type Fields, MAX_DATA, opening, patchFor, readWriting, WRITING } from "./model.ts";
-import { boxesIn, placedPatch, readPlaced } from "./placed.ts";
+import { boxesIn, placedPatch, readPlaced, readSheets } from "./placed.ts";
 
 /** How long an edit waits for more before it's saved. */
 const PAUSE = 400;
 
-const read = (data: Fields): Writing => ({ paras: readWriting(data), placed: readPlaced(data) });
+const read = (data: Fields): Writing => ({ paras: readWriting(data), placed: readPlaced(data), sheets: readSheets(data.sheets) });
 const patch = (was: Writing, now: Writing): Fields | null => {
   const [text, things] = [patchFor(was.paras, now.paras), placedPatch(was.placed, now.placed)];
-  return text || things ? { ...text, ...things } : null;
+  const sheets = was.sheets === now.sheets ? null : { sheets: now.sheets ?? null };
+  return text || things || sheets ? { ...text, ...things, ...sheets } : null;
 };
 
 export interface Store {
@@ -40,7 +41,7 @@ export function store(first: Doc, onProblem: (text: string) => void): Store {
   const live = db.live({ type: WRITING, where: { $id: id }, limit: 1 });
   /** The writing as db has it. */
   let saved = read(first.data);
-  const [history, setHistory] = signal<History>(start(saved.paras, saved.placed));
+  const [history, setHistory] = signal<History>(start(saved.paras, saved.placed, saved.sheets));
   /** When db's copy was last changed, that this has seen. */
   let seen = first.updated;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -66,15 +67,15 @@ export function store(first: Doc, onProblem: (text: string) => void): Store {
 
   const save = async () => {
     for (;;) {
-      const { paras, placed } = untrack(history).now;
-      const now = { paras, placed };
+      const { paras, placed, sheets } = untrack(history).now;
+      const now = { paras, placed, sheets };
       const change = patch(saved, now);
       if (!change) return;
       if (JSON.stringify(now).length > MAX_DATA) {
         onProblem("This is too long to save as one document. Undo, or move some of it to another.");
         return;
       }
-      take(await db.update(id, { ...change, opening: opening([...paras, ...boxesIn(placed).flatMap((t) => t.paras)]) }), now);
+      take(await db.update(id, { ...change, opening: opening([...(sheets === undefined ? paras : []), ...boxesIn(placed).flatMap((t) => t.paras)]) }), now);
       onProblem("");
     }
   };

@@ -3,13 +3,16 @@
 // the paragraph it goes with or the page it stays on, behind the words or in front.
 // They're in the order they're drawn, and like paragraphs, never changed in place.
 
-import type { ObjectChange, Pin, PlaceOn } from "@idealos/sdk";
+import type { Avoid, ObjectChange, Pin, PlaceOn } from "@idealos/sdk";
 import { changed, LEAST, merged as mergedShapes, newId, patched, readShape, round, type Shape } from "../../../sdk/src/shapes.ts";
 import { asData, but, type Fields, merged, para as newPara, type Paras, patchFor, readWriting, textOf } from "./model.ts";
 
 export interface Placed extends Shape {
   readonly on: Pin;
   readonly behind?: boolean;
+  /** What the text does about it: stops above it and goes on below, or without, runs
+   * straight on. */
+  readonly wrap?: "apart";
   /** A text box's own: always one at least, and no pictures. Its box is as tall as they
    * need, or as `h` if that's more. */
   readonly paras?: Paras;
@@ -100,15 +103,41 @@ export const anchors = (things: Things): ReadonlySet<string> => new Set(things.f
 /** How many pages there have to be for what's on them. */
 export const pagesFor = (things: Things): number => things.reduce((n, t) => ("page" in t.on ? Math.max(n, t.on.page + 1) : n), 1);
 
+/** How much further than its edge the text stays from something. */
+const SPARE = 8;
+/** The room the text leaves for `t`: the upright box round it, however it's turned. */
+export function roomFor(t: Placed): Avoid {
+  const turn = ((t.rotate ?? 0) * Math.PI) / 180;
+  const half = (Math.abs(t.w * Math.sin(turn)) + Math.abs(t.h * Math.cos(turn))) / 2 + (t.stroke && t.stroke !== "none" ? (t.strokeWidth ?? 1) / 2 : 0) + SPARE;
+  return { object: t.id, on: t.on, y: round(t.y + t.h / 2 - half), h: round(half * 2) };
+}
+
+/** `things` for pages with no text: each stays on its page where it is, `at` saying where
+ * the paragraphs they went with are. Those that were behind the text are still the lowest, and those it made room for have
+ * it again if the text comes back. */
+export function unflowed(things: Things, at: Readonly<Record<string, { page: number; y: number }>>): Things {
+  const lowest = [...things.filter((t) => t.behind), ...things.filter((t) => !t.behind)];
+  return lowest.map(({ behind: _, ...t }) => {
+    if ("page" in t.on) return t;
+    const p = at[t.on.para];
+    return { ...t, y: round(t.y + (p?.y ?? 0)), on: { page: p?.page ?? 0 } };
+  });
+}
+/** `things` with a new page after page `after`, or before the first (-1). */
+export const pageAdded = (things: Things, after: number): Things => things.map((t) => ("page" in t.on && t.on.page > after ? { ...t, on: { page: t.on.page + 1 } } : t));
+/** `things` without page `page` and what's on it. */
+export const pageRemoved = (things: Things, page: number): Things =>
+  things.filter((t) => !("page" in t.on) || t.on.page !== page).map((t) => ("page" in t.on && t.on.page > page ? { ...t, on: { page: t.on.page - 1 } } : t));
+
 // --- Keeping ---------------------------------------------------------------------------
 
 function readOne(id: string, v: unknown): Placed | null {
   const s = readShape(id, v);
   if (!s || !KINDS.includes(s.kind)) return null;
-  const { on, behind, blocks, order } = v as Fields;
+  const { on, behind, wrap, blocks, order } = v as Fields;
   const to = (typeof on === "object" && on !== null ? on : {}) as Fields;
   const page = typeof to.page === "number" && Number.isFinite(to.page) ? Math.max(0, Math.min(LAST_PAGE, Math.round(to.page))) : 0;
-  return { ...s, on: typeof to.para === "string" ? { para: to.para } : { page }, ...(behind === true ? { behind } : {}), ...(s.kind === "rect" && blocks !== undefined ? { paras: readBox({ blocks, order }) } : {}) };
+  return { ...s, on: typeof to.para === "string" ? { para: to.para } : { page }, ...(behind === true ? { behind } : {}), ...(wrap === "apart" ? { wrap } : {}), ...(s.kind === "rect" && blocks !== undefined ? { paras: readBox({ blocks, order }) } : {}) };
 }
 function readBox(data: Fields): Paras {
   const paras = boxable(readWriting(data));
@@ -122,6 +151,11 @@ export function readPlaced(data: Fields): Things {
   const ids = [...new Set([...listed, ...Object.keys(all).sort()])];
   return ids.map((id) => (Object.hasOwn(all, id) ? readOne(id, all[id]) : null)).filter((t) => t !== null);
 }
+/** A document's `sheets`: how many pages it has, if it's one with no flowing text. */
+export function readSheets(v: unknown): number | undefined {
+  return typeof v === "number" && Number.isFinite(v) ? Math.max(1, Math.min(LAST_PAGE + 1, Math.round(v))) : undefined;
+}
+
 const bare = (t: Placed): Placed => {
   if (!t.paras) return t;
   const { paras: _, ...rest } = t;

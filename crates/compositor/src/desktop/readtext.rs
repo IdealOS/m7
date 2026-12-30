@@ -589,7 +589,7 @@ impl Desktop {
             return false;
         };
         if self.kind(node) != Some(NodeKind::Html) {
-            return true;
+            return !self.is_bare(node);
         }
         let Some(rect) = self.scene.screen_rects().get(&node).map(|r| r.0) else { return false };
         let (x, y) = self.local(node, x, y);

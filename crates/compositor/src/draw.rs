@@ -844,6 +844,10 @@ pub fn document_words(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &S
 
 fn area_caret(o: &mut Out, p: &Props, origin: (f32, f32), clip: Rect, style: &Style, line: f32) {
     let Some(Value::Array(c)) = p.get("_caret") else { return };
+    // Nothing's typed on pages with no text.
+    if p.get("pages").and_then(|p| p.get("bare")) == Some(&Value::Bool(true)) {
+        return;
+    }
     let n = |i: usize| c.get(i).and_then(Value::as_f64).unwrap_or(0.0) as f32;
     let caret = Rect { x: origin.0 + n(0), y: origin.1 + n(1), w: 1.5, h: n(2).max(line) };
     o.quad_clipped(caret, style.caret.unwrap_or(style.color), Rgba::TRANSPARENT, 0.0, 0.0, clip);
