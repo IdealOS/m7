@@ -44,6 +44,7 @@ use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 use job::{End, Said, Work};
+use pdfd::worker::Worker;
 
 /// Most jobs drawn and sent at once.
 const MAX_ACTIVE: usize = 2;
@@ -375,6 +376,17 @@ impl Printd {
         self.queue(who, target, document, &p)
     }
 
+    /// How big a PDF's first page is, in hundredths of a millimetre: for the dialog to
+    /// start with that paper. One that doesn't open says why when it's printed.
+    async fn size(&self, document: &pdfd::Fetched) -> Option<(u32, u32)> {
+        let blob = document.blob.try_clone().ok()?;
+        let mut worker = Worker::new(self.config.worker.clone(), blob, self.config.worker_memory);
+        let opened = tokio::task::spawn_blocking(move || worker.open()).await.ok()?.ok()?;
+        let (w, h) = opened.page_size(1)?;
+        let hundredths = |points: f32| (points / 72.0 * 2540.0).round() as u32;
+        Some((hundredths(w), hundredths(h)))
+    }
+
     /// Show the user the print dialog for a document, and print or save it as they say.
     async fn ask(self: &Arc<Self>, who: &Who, p: AskToPrintParams) -> Result<AskToPrintResult, BusError> {
         if !lock(&self.asking).insert(who.name.clone()) {
@@ -397,10 +409,12 @@ impl Printd {
             Some(app) => self.app_name(app).await.unwrap_or_else(|| app.to_owned()),
             None => "a tool".into(),
         };
+        let size = if page.is_none() && !document.picture { self.size(&document).await } else { None };
         let what = AskPrintParams {
             name: name.clone(),
             title: title(document.title.as_deref()),
             pages: document.pages,
+            size,
             can_save: page.is_some(),
         };
         let answer = self

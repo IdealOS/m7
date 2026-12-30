@@ -72,13 +72,16 @@ test("a return at a paragraph's start takes what goes with it down too, one in i
 });
 
 test("a thing let go is pinned where it is, and doesn't move", () => {
-  const place = { page: 1, page_y: 300, para: 2, para_y: 40 };
+  const place = { page: 1, page_x: 0, page_y: 300, para: 2, para_x: 0, para_y: 40 };
   const t = on({ para: "a" }, { x: 10, y: 20 });
   const went = dropped(t, { object: t.id, x: 15, y: 60, on: place }, DOC);
   assert.deepEqual([went.x, went.y, went.on], [15, 20, { para: "c" }]);
   const page = dropped({ ...t, on: { page: 0 } }, { object: t.id, y: 360, on: place }, DOC);
   assert.deepEqual([page.y, page.on], [60, { page: 1 }]);
   assert.deepEqual(pinnedTo(t, place, DOC, true).on, { page: 1 });
+  // The paper there may be wider, and start further left.
+  const wider = { ...place, page_x: -120, para_x: -120 };
+  assert.deepEqual([pinnedTo(t, wider, DOC, true).x, pinnedTo(t, wider, DOC, false).x], [130, 130]);
 });
 
 test("only paragraphs something goes with have a name, and there are pages enough", () => {

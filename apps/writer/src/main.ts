@@ -10,16 +10,18 @@
 
 import style from "./style.css";
 import {
-  agoText, button, colorPicker, db, dialog, each, effect, hstack, installedPalettes, label, listStatus, memo, onCleanup, opens, openWindow, signal, split, untrack, virtualList, vstack, windowsKept,
+  agoText, button, colorPicker, db, dialog, each, effect, hstack, installedPalettes, label, listStatus, memo, onCleanup, opens, openWindow, signal, split, stored, untrack, virtualList, vstack, windowsKept,
   type AppAction, type Doc,
 } from "moxonkit";
 import { type Editor, editor } from "./editor.ts";
 import { asData, para, titleOf, WRITING } from "./model.ts";
+import { type Page, readPage, unitFor, usual } from "./paper.ts";
 
 const WIDTH = 1220;
 const HEIGHT = 820;
 /** The list's share of the window. */
 const LIST = 0.17;
+const { locale } = new Intl.DateTimeFormat().resolvedOptions();
 
 const [openId, setOpenId] = signal<string | null>(null);
 const [now, setNow] = signal<Editor | null>(null);
@@ -41,7 +43,7 @@ const main = await openWindow(
     height: HEIGHT,
     style,
     keep: () => openId() ?? undefined,
-    menu: [{ action: "new-document" }, { action: "find" }, { action: "writer.picture" }, { action: "writer.page-break" }, { action: "writer.remove-page" }, { action: "writer.page-setup" }, { action: "writer.export-pdf" }, { action: "print" }, { action: "writer.delete" }],
+    menu: [{ action: "new-document" }, { action: "find" }, { action: "writer.picture" }, { action: "writer.page-break" }, { action: "writer.section" }, { action: "writer.remove-page" }, { action: "writer.page-setup" }, { action: "writer.export-pdf" }, { action: "print" }, { action: "writer.delete" }],
     actions: () => [...actions(), ...(now()?.actions() ?? [])],
     onClose: () => {
       const e = now();
@@ -59,6 +61,8 @@ const main = await openWindow(
     const clock = setInterval(() => setTime(Date.now()), 60_000);
     onCleanup(() => clearInterval(clock));
     const fail = (e: Error) => setProblem(e.message);
+    /** The page a new document has. */
+    const starts = stored<Page>("org.idealos.writer.page", (v) => (v === undefined ? usual(locale) : readPage(v)));
     const picker = colorPicker({ palettes: installedPalettes() });
 
     const current = memo(() => writings().find((d) => d.id === openId()));
@@ -68,7 +72,7 @@ const main = await openWindow(
     /** The one just made: it opens ready to type in. */
     let made: string | null = null;
     const create = async () => {
-      made = (await db.put(WRITING, { title: "", ...asData([para()]) })).id;
+      made = (await db.put(WRITING, { title: "", page: starts.value(), ...asData([para()]) })).id;
       open(made);
     };
     const remove = async () => {
@@ -128,7 +132,7 @@ const main = await openWindow(
       db.get(id).then((d) => untrack(openId) === id && setLoaded(d), fail);
     });
     const one = (doc: Doc) => {
-      const e = editor({ doc, picker, exportPdf: (node, title) => main.exportCanvas(node, { format: "pdf", title }), onDelete: () => setConfirming(true) });
+      const e = editor({ doc, picker, starts, unit: unitFor(locale), exportPdf: (node, title) => main.exportCanvas(node, { format: "pdf", title }), onDelete: () => setConfirming(true) });
       setNow(e);
       if (doc.id === made) setTimeout(e.focus, 0);
       onCleanup(() => setNow((was) => (was === e ? null : was)));

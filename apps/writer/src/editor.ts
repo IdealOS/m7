@@ -6,7 +6,7 @@
 // anything: make new paragraphs, and `edit`.
 
 import {
-  button, canvasEach, type CanvasEditEvent, checkbox, db, dialog, effect, hstack, label, memo, menu, onCleanup, type Pin, pinned, type PlaceOn, printing, richText, select, signal, textControl, textField, untrack, vstack,
+  button, canvasEach, type CanvasEditEvent, checkbox, db, dialog, effect, hstack, label, memo, menu, onCleanup, type Pin, pinned, type PlaceOn, printing, richText, select, signal, type Stored, textControl, textField, untrack, vstack,
   type AppAction, type ColorPicker, type Doc, type ObjectChange, type ParagraphKey, type PasteEvent, setClipboard, type UiNode,
 } from "moxonkit";
 import { countText } from "../../../sdk/src/count.ts";
@@ -21,7 +21,8 @@ import {
 import { picturePicker } from "./pictures.ts";
 import { anchors, boxable, boxesIn, dropped, kept, made, NEW, type NewShape, type Placed, pageAdded, pageRemoved, placedPicture, pagesFor, pinnedTo, roomFor, textBox, type Things, unflowed, type Wrap } from "./placed.ts";
 import { store } from "./store.ts";
-import { FONTS, LINES, type Look, MARGINS, own, PAPERS, type Page, readPage, room, sheet, SIZES, STYLE_IDS, type StyleId, STYLES } from "./styles.ts";
+import { lengthText, margined, MARGINS, onPaper, type Page, PAPERS, readLength, readPage, room, sheet, sized, type Unit } from "./paper.ts";
+import { FONTS, LINES, type Look, own, SIZES, STYLE_IDS, type StyleId, STYLES } from "./styles.ts";
 import { type Selection, type Words, words } from "./words.ts";
 
 const ZOOMS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2];
@@ -48,6 +49,9 @@ export interface EditorOptions {
   picker: ColorPicker;
   /** Write a node's pages as a PDF; its blob, and what's not in it. */
   exportPdf: (node: UiNode, title: string) => Promise<{ blob: string; left_out: readonly { what: string }[] }>;
+  /** What paper is measured in here, and what new documents start on. */
+  unit: Unit;
+  starts: Stored<Page>;
   /** Ask to delete it. */
   onDelete: () => void;
 }
@@ -66,6 +70,7 @@ const WIDE = [0.5, 1, 2, 3, 4, 6, 8, 12];
 export function editor(o: EditorOptions): Editor {
   const { id } = o.doc;
   const [problem, setProblem] = signal("");
+  const [setup, setSetup] = signal(false);
   const [message, setMessage] = signal("");
   const s = store(o.doc, setProblem);
   const [typing, setTyping] = signal<Look | null>(null);
@@ -84,6 +89,17 @@ export function editor(o: EditorOptions): Editor {
   /** The paragraphs typed in: the page's, or that box's. */
   const typed = memo((): Paras => box()?.paras ?? flowing());
   const page = memo(() => readPage(s.doc()?.data.page), (a, b) => JSON.stringify(a) === JSON.stringify(b));
+  /** The paragraph that starts the section the caret is in, or -1 in the first. */
+  const part = memo((): number => {
+    const now = flowing();
+    const i = place(now, s.now().selection[0])[0];
+    return now.findLastIndex((p, k) => k <= i && p.section !== undefined);
+  });
+  /** The page there. */
+  const pageHere = memo((): Page => {
+    const own = flowing()[part()]?.section;
+    return own ? { ...own, ...(page().facing ? { facing: true } : {}) } : page();
+  }, (a, b) => JSON.stringify(a) === JSON.stringify(b));
   const title = () => titleOf(s.doc()?.data ?? {});
   const fail = (e: Error) => setProblem(e.message);
 
@@ -101,7 +117,7 @@ export function editor(o: EditorOptions): Editor {
 
   const main = words({
     paras: () => untrack(paras),
-    drawn: () => untrack(() => drawn(flowing(), room(page()), anchors(placed()))),
+    drawn: () => untrack(() => drawn(flowing(), page(), anchors(placed()))),
     selection: () => untrack(s.now).selection,
     onEdit: (now, to, run) => {
       setTyping(null);
@@ -238,19 +254,35 @@ export function editor(o: EditorOptions): Editor {
     const [now, caret] = pasted(untrack(typed), ...range(), bits);
     change(now, [caret, caret]);
   };
-  const pageBreak = then(() => {
-    if (untrack(box)) return;
-    if (untrack(bare)) return addPage();
+  /** Start a page at the caret, with `more` of the paragraph there. */
+  const newPage = (more: Partial<Para>) => {
     const now = untrack(paras);
     const [from, to] = range();
     const [i, off] = place(now, from);
-    if (from === to && off === 0 && lengthOf(now[i]!) > 0) return change(now.with(i, { ...now[i]!, break: true }));
+    if (from === to && off === 0 && lengthOf(now[i]!) > 0) return change(now.with(i, { ...now[i]!, ...more }));
     const split = edit(now, { at: from, remove: to - from, insert: "\n" }, lookFor(now, from));
     const k = place(split, from + 1)[0];
-    change(split.with(k, { ...split[k]!, break: true }), [from + 1, from + 1]);
+    change(split.with(k, { ...split[k]!, ...more }), [from + 1, from + 1]);
+  };
+  const pageBreak = then(() => {
+    if (untrack(box)) return;
+    if (untrack(bare)) return addPage();
+    newPage({ break: true });
   });
+  /** Pages from the caret on that have a size and margins of their own, to choose now. */
+  const newSection = () => {
+    if (untrack(box) || untrack(bare)) return;
+    const { facing: _, ...own } = untrack(pageHere);
+    newPage({ section: own });
+    setSetup(true);
+  };
+  /** The section here goes on from the one before, on its paper. */
+  const joinSection = () => {
+    const [now, i] = [untrack(paras), untrack(part)];
+    if (i >= 0) change(now.with(i, but(now[i]!, ["break", "section"])));
+  };
   const insertPicture = (blob: string, width: number, height: number) => {
-    const { w, h } = room(untrack(page));
+    const { w, h } = room(untrack(pageHere));
     const k = Math.min(1, w / Math.max(1, width), h / Math.max(1, height));
     const picture = { blob, w: Math.max(1, Math.round(width * k)), h: Math.max(1, Math.round(height * k)) };
     put([para({ picture, runs: [{ text: PICTURE, look: PLAIN }], align: "center" })]);
@@ -270,7 +302,7 @@ export function editor(o: EditorOptions): Editor {
     pictures.show();
   };
   const resize = (percent: number) => {
-    const w = (room(untrack(page)).w * percent) / 100;
+    const w = (room(untrack(pageHere)).w * percent) / 100;
     shape((p) => (p.picture ? { ...p, picture: { ...p.picture, w, h: (p.picture.h * w) / p.picture.w } } : p));
   };
 
@@ -360,7 +392,7 @@ export function editor(o: EditorOptions): Editor {
     setTimeout(settle, 0);
   };
 
-  const across = () => sheet(untrack(page)).w;
+  const across = () => sheet(untrack(pageHere)).w;
   /** Where a new thing goes: by the caret, or a little down the text box that's in. On
    * pages with no text, where they're looked at. */
   const byCaret = (): [Pin, number] => {
@@ -387,7 +419,7 @@ export function editor(o: EditorOptions): Editor {
   };
   /** A picture as large as it is, but no more than half the text's width. */
   const placePicture = (blob: string, width: number, height: number) => {
-    const { w, h } = room(untrack(page));
+    const { w, h } = room(untrack(pageHere));
     const k = Math.min(1, w / 2 / Math.max(1, width), h / 2 / Math.max(1, height));
     const [on, down] = byCaret();
     add([placedPicture(blob, Math.max(1, width * k), Math.max(1, height * k), on, (across() - width * k) / 2, down)]);
@@ -398,8 +430,8 @@ export function editor(o: EditorOptions): Editor {
     const i = place(now, range()[0])[0];
     const p = now[i];
     if (!p?.picture) return;
-    const { margins } = sheet(untrack(page));
-    const { w: most } = room(untrack(page));
+    const { margins } = sheet(untrack(pageHere));
+    const { w: most } = room(untrack(pageHere));
     const k = Math.min(1, most / p.picture.w);
     const [w, h] = [p.picture.w * k, p.picture.h * k];
     const rest = now.length > 1 ? now.toSpliced(i, 1) : [para()];
@@ -673,8 +705,15 @@ export function editor(o: EditorOptions): Editor {
   // --- The window's part --------------------------------------------------------------------
 
   const zoomBy = (by: 1 | -1) => setZoom((z) => (by > 0 ? ZOOMS.find((x) => x > z) : ZOOMS.findLast((x) => x < z)) ?? z);
-  const [setup, setSetup] = signal(false);
-  const setPage = (to: Partial<Page>) => void db.update(id, { page: { ...untrack(page), ...to } }).catch(fail);
+  const setDocument = (to: Partial<Page>) => void db.update(id, { page: readPage({ ...untrack(page), ...to }) }).catch(fail);
+  /** Change the pages of the section the caret is in. */
+  const setPage = (to: Partial<Page>) => {
+    const [now, i] = [untrack(paras), untrack(part)];
+    if (i < 0) return setDocument(to);
+    const { facing: _, ...own } = readPage({ ...now[i]!.section, ...to });
+    s.edit({ paras: now.with(i, { ...now[i]!, section: own }) }, "section");
+    main.sync();
+  };
   const actions = (): AppAction[] => [
     { id: "undo", enabled: s.canUndo(), run: () => step(s.undo) },
     { id: "redo", enabled: s.canRedo(), run: () => step(s.redo) },
@@ -702,6 +741,7 @@ export function editor(o: EditorOptions): Editor {
     { id: "writer.to-back", label: "Send to Back", enabled: holding().length > 0, run: () => arrange("back") },
     { id: "writer.delete", label: "Delete Object", enabled: holding().length > 0, run: removeThings },
     { id: "writer.page-break", label: bare() ? "Add Page" : "Insert Page Break", run: pageBreak },
+    { id: "writer.section", label: "Insert Section…", enabled: !bare() && !box(), run: newSection },
     { id: "writer.remove-page", label: "Remove Page", enabled: (s.now().sheets ?? 1) > 1, run: removePage },
     { id: "writer.page-setup", label: "Page Setup…", run: () => setSetup(true) },
     { id: "writer.export-pdf", label: "Export as PDF", enabled: !busy(), run: exportPdf },
@@ -722,7 +762,7 @@ export function editor(o: EditorOptions): Editor {
     flat("printer", print),
     flat("trash-2", o.onDelete),
   );
-  const INSERT = ["Picture…", "Picture on Page…", "Text Box", ...NEW, "Page Break"];
+  const INSERT = ["Picture…", "Picture on Page…", "Text Box", ...NEW, "Page Break", "Section…"];
   const INSERT_BARE = ["Picture…", "Text Box", ...NEW, "Page"];
   const insert = () =>
     menu({
@@ -732,6 +772,7 @@ export function editor(o: EditorOptions): Editor {
         if (shape) insertShape(shape);
         else if (what === "Text Box") insertBox();
         else if (what === "Page Break" || what === "Page") pageBreak();
+        else if (what === "Section…") newSection();
         else pick(what === INSERT[1]);
       },
     });
@@ -805,7 +846,7 @@ export function editor(o: EditorOptions): Editor {
   }
   /** How much of the text's width the picture here is, in percent. */
   function share(): number {
-    return Math.round((Math.min(here().picture?.w ?? 0, room(page()).w) / room(page()).w) * 100);
+    return Math.round((Math.min(here().picture?.w ?? 0, room(pageHere()).w) / room(pageHere()).w) * 100);
   }
 
   const findBar = hstack(
@@ -862,19 +903,67 @@ export function editor(o: EditorOptions): Editor {
     flat("zoom-in", () => zoomBy(1)),
   );
 
-  const line = (name: string, control: UiNode) => hstack({ gap: 10, align: "center" }, label({ text: name, w: 90 }), control);
+  const line = (name: string, ...controls: UiNode[]) => hstack({ gap: 10, align: "center" }, label({ text: name, w: 90 }), ...controls);
   const names = (all: Readonly<Record<string, { name: string }>>) => Object.values(all).map((x) => x.name);
+  const nameIn = (all: Readonly<Record<string, { name: string }>>, id: string) => all[id]?.name ?? OWN;
+  const OWN = "Custom";
   const TURNS = ["Upright", "Sideways"];
+  /** What's being typed as one of the lengths. It shows as typed while the page has one of
+   * `seen`, what it was and what's been typed since: each takes a moment to be saved.
+   * What isn't a length it can have puts the page back as it was. */
+  const [draft, setDraft] = signal<{ key: string; text: string; ok: boolean; seen: readonly number[]; was: Page } | null>(null);
+  const choose = (to: Partial<Page>) => {
+    setDraft(null);
+    setPage(to);
+  };
+  const length = (key: string, w: number, now: () => number, change: (n: number) => Partial<Page> | null) => {
+    const mine = () => (draft()?.key === key ? draft() : null);
+    const type = (text: string) => {
+      const px = readLength(text, o.unit);
+      const to = px === null ? null : change(px);
+      const { seen, was } = untrack(mine) ?? { seen: [untrack(now)], was: untrack(pageHere) };
+      setDraft({ key, text, ok: to !== null, seen: to ? [...seen, px!] : seen, was });
+      setPage(to ?? { size: undefined, sides: undefined, ...was });
+    };
+    return textField({
+      w, onChange: type, onScrub: type,
+      scrub: { min: 0, step: 0.1 },
+      value: () => {
+        const d = mine();
+        return d?.seen.includes(now()) ? d.text : lengthText(now(), o.unit);
+      },
+      class: () => (mine()?.ok === false ? "err" : ""),
+    });
+  };
+  const side = (name: string, i: number, facing = name) =>
+    hstack({ gap: 6, align: "center" }, label({ text: () => (page().facing ? facing : name), w: 48, class: "hint" }), length(name, 80, () => sheet(pageHere()).margins[i]!, (n) => margined(untrack(pageHere), i, n)));
+  const closeSetup = () => {
+    setDraft(null);
+    setSetup(false);
+  };
+  const sections = memo(() => flowing().some((p) => p.section !== undefined));
+  const isStart = () => JSON.stringify(readPage(pageHere())) === JSON.stringify(readPage(o.starts.value()));
   const setupDialog = dialog(
-    { hidden: () => !setup(), onCancel: () => setSetup(false), gap: 12, padding: 20, w: 360 },
+    { hidden: () => !setup(), onCancel: closeSetup, gap: 12, padding: 20, w: 420 },
     label({ text: "Page Setup", size: 18, weight: "bold" }),
-    line("Paper", select({ grow: 1, options: names(PAPERS), value: () => PAPERS[page().paper].name, onChange: (n) => setPage({ paper: named(PAPERS, n) }) })),
-    line("Turned", select({ grow: 1, options: TURNS, value: () => TURNS[page().landscape ? 1 : 0]!, onChange: (n) => setPage({ landscape: n === TURNS[1] }) })),
-    line("Margins", select({ grow: 1, options: names(MARGINS), value: () => MARGINS[page().margins].name, onChange: (n) => setPage({ margins: named(MARGINS, n) }) })),
-    checkbox({ label: "Number the pages", checked: () => page().numbers, onChange: (numbers) => setPage({ numbers }) }),
+    label({ text: () => `The section with page ${at().page}. The rest of the document stays as it is.`, class: "hint", hidden: () => part() < 0 && !sections() }),
+    line("Paper", select({ grow: 1, options: [...names(PAPERS), OWN], value: () => nameIn(PAPERS, pageHere().paper), onChange: (n) => choose(onPaper(untrack(pageHere), n === OWN ? "custom" : named(PAPERS, n))) })),
+    line("Size", length("w", 126, () => sheet(pageHere()).w, (n) => sized(untrack(pageHere), "w", n)), label({ text: "×" }), length("h", 126, () => sheet(pageHere()).h, (n) => sized(untrack(pageHere), "h", n))),
+    line("Turned", select({ grow: 1, options: TURNS, value: () => TURNS[pageHere().landscape ? 1 : 0]!, onChange: (n) => choose({ landscape: n === TURNS[1] }) })),
+    line("Margins", select({ grow: 1, options: [...names(MARGINS), OWN], value: () => nameIn(MARGINS, pageHere().margins), onChange: (n) => choose(n === OWN ? { margins: "custom", sides: sheet(untrack(pageHere)).margins } : { margins: named(MARGINS, n), sides: undefined }) })),
+    line("", side("Top", 0), side("Bottom", 2)),
+    line("", side("Left", 3, "Inside"), side("Right", 1, "Outside")),
+    checkbox({ label: "Number the pages", checked: () => pageHere().numbers, onChange: (numbers) => setPage({ numbers }) }),
+    checkbox({ label: "Facing pages, as in a book", checked: () => page().facing === true, onChange: (facing) => setDocument({ facing }) }),
     checkbox({ label: "No flowing text, only what you place", checked: bare, onChange: setBare }),
     label({ text: "The text is kept. It shows again when you turn this off.", class: "hint", hidden: () => !bare() || wordsIn(paras()) === 0 }),
-    hstack({ justify: "end" }, button({ label: "Done", class: "primary", onClick: () => setSetup(false) })),
+    hstack({ hidden: () => part() < 0 }, button({ label: "Join to the Section Before", onClick: joinSection })),
+    hstack(
+      { gap: 8, align: "center" },
+      button({ label: "Use for New Documents", hidden: isStart, onClick: () => o.starts.save(untrack(pageHere)) }),
+      label({ text: () => (isStart() ? "New documents start like this." : ""), class: "hint", grow: 1 }),
+      button({ label: "Done", class: "primary", onClick: closeSetup }),
+    ),
   );
 
   const node = vstack({ grow: 1, h: "fill" }, top, bar, thingBar, pageBar, findBar, printing.status(), text, status, setupDialog, pictures.node);

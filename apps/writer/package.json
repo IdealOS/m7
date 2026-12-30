@@ -12,6 +12,7 @@
       { "type": "Document", "access": ["read", "create"] },
       { "type": "Image", "access": ["read"] },
       { "type": "Palette", "access": ["read"] },
+      { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["org.idealos.writer.page"] } } },
       { "capability": "service:session" },
       { "capability": "service:print" }
     ],

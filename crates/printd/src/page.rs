@@ -76,6 +76,7 @@ impl Asked {
             hash: None,
             title: Some(title).filter(|t| !t.trim().is_empty()),
             pages: Some(pages),
+            picture: false,
         })
     }
 

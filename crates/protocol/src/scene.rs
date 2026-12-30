@@ -1541,6 +1541,10 @@ pub struct AskPrintParams {
     /// How many pages it has, if that's known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pages: Option<u32>,
+    /// How wide and tall its first page is, in hundredths of a millimetre, if its pages
+    /// have a size of their own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<(u32, u32)>,
     /// Whether it can be saved as a PDF instead: it isn't a document already.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub can_save: bool,

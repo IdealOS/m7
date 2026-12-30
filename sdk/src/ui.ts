@@ -1206,6 +1206,8 @@ export interface RichParagraph {
   readonly keep?: boolean;
   /** Start a page with it. */
   readonly break?: boolean;
+  /** Start a page with it, and from there on have pages like this. */
+  readonly section?: RichSheet;
   /** A picture in place of text (its text is then the one character U+FFFC). */
   readonly picture?: { readonly blob: string; readonly w: number; readonly h: number };
   /** What a {@link pinned} thing knows it by, to go where it goes. */
@@ -1243,14 +1245,21 @@ export interface ParagraphKey {
   readonly at: number;
 }
 
-/** The paper of a {@link richText}, in px, 96 to the inch. */
-export interface RichPages {
+/** The paper of a {@link richText}, or of a section of it, in px, 96 to the inch. */
+export interface RichSheet {
   readonly w: number;
   readonly h: number;
   /** Top, right, bottom, left. */
   readonly margins: readonly [number, number, number, number];
   /** Print each page's number at its bottom. */
   readonly numbers?: boolean;
+  /** Pages face each other, as a book's: the left margin is the inside one, so it's on the
+   * right of every second page. */
+  readonly facing?: boolean;
+}
+
+/** The pages of a {@link richText}. */
+export interface RichPages extends RichSheet {
   /** How many pages there are at least, whatever the text needs. */
   readonly least?: number;
   /** There's no text on them, only the things placed there: nothing can be typed, and
@@ -1339,12 +1348,15 @@ export interface RichTextProps extends Common {
 export type Pin = { readonly page: number } | { readonly para: string };
 
 /** Where a thing on a page could be pinned: the page it's on and the paragraph (its
- * number) it's by. `page_y` and `para_y` are how far down from where it's pinned now each
- * of them starts, so its `y` from there is that much less. */
+ * number) it's by. `page_x` and `para_x` are how far across from where it's pinned now the
+ * paper of each is, and `page_y` and `para_y` how far down each starts, so its `x` and `y`
+ * from there are that much less. */
 export interface PlaceOn {
   readonly page: number;
+  readonly page_x: number;
   readonly page_y: number;
   readonly para: number;
+  readonly para_x: number;
   readonly para_y: number;
 }
 

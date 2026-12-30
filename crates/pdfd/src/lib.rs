@@ -637,6 +637,8 @@ pub struct Fetched {
     pub title: Option<String>,
     /// How many pages it has, if that's known: one, for a picture.
     pub pages: Option<u32>,
+    /// It's a picture, not a PDF.
+    pub picture: bool,
 }
 
 /// Read document `doc`, which is one of `types` (`Document`, `Image`), from dbd as `who`
@@ -676,7 +678,8 @@ pub async fn fetch(bus: &Client, who: &str, doc: &str, types: &[&str]) -> Result
     let blob = reply.fds.pop().ok_or_else(|| error(code::UNREADABLE, "dbd sent no blob"))?;
     let text =
         |of: Option<&Value>| of.and_then(Value::as_str).filter(|t| !t.trim().is_empty()).map(str::to_owned);
-    let (title, pages) = if found.doc_type == "Image" {
+    let picture = found.doc_type == "Image";
+    let (title, pages) = if picture {
         let path = text(found.data.get("source").and_then(|s| s.get("path")));
         let name = path.map(|p| p.rsplit('/').next().unwrap_or(&p).to_owned());
         (text(found.data.get("caption")).or(name), Some(1))
@@ -684,7 +687,7 @@ pub async fn fetch(bus: &Client, who: &str, doc: &str, types: &[&str]) -> Result
         let pages = found.data.get("pages").and_then(Value::as_u64);
         (text(found.data.get("title")), pages.and_then(|n| u32::try_from(n).ok()))
     };
-    Ok(Fetched { blob, hash: Some(hash), title, pages })
+    Ok(Fetched { blob, hash: Some(hash), title, pages, picture })
 }
 
 #[cfg(test)]

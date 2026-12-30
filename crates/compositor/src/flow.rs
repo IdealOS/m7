@@ -109,6 +109,8 @@ pub struct Shape {
     keep: bool,
     /// It starts a page.
     breaks: bool,
+    /// The paper from it on, if that's another: it starts a page too.
+    section: Option<Paper>,
     /// A picture in place of text: its blob and size.
     picture: Option<(String, f32, f32)>,
     /// What things placed on its page know it by (see [`Flow::anchor`]).
@@ -143,6 +145,7 @@ impl Shape {
                 .unwrap_or_default(),
             keep: on("keep"),
             breaks: on("break"),
+            section: m.get("section").and_then(Paper::of),
             picture,
             name: m.get("name").and_then(Value::as_str).filter(|n| !n.is_empty()).map(Arc::from),
         }
@@ -443,7 +446,7 @@ impl Rich {
 
     /// Whether the paragraph at `at` starts a page because it's asked to.
     pub fn breaks_at(&self, at: usize) -> bool {
-        self.paras.get(self.place(at).0).is_some_and(|p| p.shape.breaks)
+        self.paras.get(self.place(at).0).is_some_and(|p| p.shape.breaks || p.shape.section.is_some())
     }
 
     pub fn has_marker(&self, at: usize) -> bool {
@@ -466,9 +469,14 @@ impl Rich {
         };
         let lines: Vec<&str> = s.insert.split('\n').collect();
         // Joined, an empty paragraph takes the look of the one that comes into it.
-        let shape = if j > i && from == 0 { &last.shape } else { &first.shape };
+        // The paper from there on stays.
+        let shape = if j > i && from == 0 {
+            Shape { section: first.shape.section.or(last.shape.section), ..last.shape.clone() }
+        } else {
+            first.shape.clone()
+        };
         // A paragraph split off is as the one it's from, but for what's only once.
-        let next = Shape { breaks: false, picture: None, ..shape.clone() };
+        let next = Shape { breaks: false, section: None, picture: None, ..shape.clone() };
         let mut made = Vec::with_capacity(lines.len());
         for (k, line) in lines.iter().enumerate() {
             let (is_first, is_last) = (k == 0, k + 1 == lines.len());
@@ -520,6 +528,9 @@ pub struct Paper {
     pub least: usize,
     /// It's for the things placed on it alone: no text is typed on it.
     pub bare: bool,
+    /// Pages face each other, as a book's: the left margin is the inside one, so it's
+    /// on the right of every second page.
+    pub facing: bool,
 }
 
 impl Paper {
@@ -536,12 +547,58 @@ impl Paper {
             numbers: v.get("numbers").and_then(Value::as_bool) == Some(true),
             least: v.get("least").and_then(Value::as_u64).unwrap_or(1).clamp(1, MOST_LEAST) as usize,
             bare: v.get("bare").and_then(Value::as_bool) == Some(true),
+            facing: v.get("facing").and_then(Value::as_bool) == Some(true),
         })
     }
 
     fn room(&self) -> (f32, f32) {
         let [t, r, b, l] = self.margins;
         ((self.w - l - r).max(20.0), (self.h - t - b).max(20.0))
+    }
+}
+
+/// The pages, down from the first: each's paper, its margins as they are on that page,
+/// and where its top is.
+#[derive(Debug, Clone, Default)]
+struct Sheets {
+    all: Vec<(Paper, f32)>,
+}
+
+impl Sheets {
+    /// Have page `page`, those there aren't yet being `paper`.
+    fn have(&mut self, page: usize, paper: Option<Paper>) {
+        let Some(paper) = paper else { return };
+        while self.all.len() <= page {
+            let mut own = paper;
+            if paper.facing && self.all.len() % 2 == 1 {
+                own.margins.swap(1, 3);
+            }
+            self.all.push((own, self.height()));
+        }
+    }
+
+    fn get(&self, page: usize) -> Option<(Paper, f32)> {
+        self.all.get(page).copied()
+    }
+
+    /// The top of page `page`'s text.
+    fn text_top(&self, page: usize) -> f32 {
+        self.get(page).map_or(0.0, |(p, top)| top + p.margins[0])
+    }
+
+    /// The page at `y`, or over it in the gap between two.
+    fn at(&self, y: f32) -> usize {
+        self.all.partition_point(|s| s.1 <= y).saturating_sub(1)
+    }
+
+    /// Where the next would start, or the last ends with the room under it.
+    fn height(&self) -> f32 {
+        self.all.last().map_or(GAP, |(p, top)| top + p.h + GAP)
+    }
+
+    /// The left of page `page`, in the middle of `room` across if it's no wider.
+    fn left(&self, page: usize, room: f32) -> f32 {
+        self.get(page).map_or(0.0, |(p, _)| ((room - p.w) / 2.0).max(0.0))
     }
 }
 
@@ -578,6 +635,12 @@ struct Row {
     from: usize,
     to: usize,
 }
+
+/// How wide the text column of some paper is, and how tall.
+type Room = (f32, f32);
+
+/// Where a paragraph starts: its page, and how far down that page's text.
+type Top = (usize, f32);
 
 /// A row where it goes: paragraph, row, and its top.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -690,15 +753,16 @@ impl Fill {
 struct Laid {
     placed: Vec<Placed>,
     firsts: Vec<usize>,
-    tops: Vec<f32>,
+    /// The page each paragraph would start on, and how far down its text.
+    tops: Vec<Top>,
     /// The rows of the paragraphs that aren't in one piece, by which they are.
     beside: HashMap<usize, Arc<[Row]>>,
-    pages: usize,
+    sheets: Sheets,
     height: f32,
 }
 
-/// A page to export: its size, where its text's top left is, and what's on it.
-pub type Page = ((f32, f32), (f32, f32), Frame);
+/// A page to export: where it is as things are placed, and what's on it.
+pub type Page = (Rect, Frame);
 
 /// What of a document shows: see [`Flow::frame`].
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -708,11 +772,14 @@ pub struct Flow {
     pub rich: Rich,
     font: Font,
     paper: Option<Paper>,
+    /// The paragraphs that start on another paper, in order, and which.
+    sections: Vec<(usize, Paper)>,
+    sheets: Sheets,
     zoom: f32,
     /// The room across, at the document's size.
     width: f32,
-    /// Each paragraph's rows, by its id.
-    rows: HashMap<u32, Arc<[Row]>>,
+    /// Each paragraph's rows, by its id, and the room on a page they're broken for.
+    rows: HashMap<u32, (Room, Arc<[Row]>)>,
     /// The rows of pieces that aren't the whole of one, by its id too.
     pieces: HashMap<(u32, PieceKey), Arc<[Row]>>,
     /// The rows of the paragraphs that aren't in one piece, by which they are.
@@ -723,11 +790,11 @@ pub struct Flow {
     /// Where each paragraph's first row is in `placed`.
     firsts: Vec<usize>,
     /// Where each paragraph would start if what goes with it took no room.
-    tops: Arc<[f32]>,
+    tops: Arc<[Top]>,
     /// What its text makes room for.
     avoid: Vec<Avoid>,
     /// `tops` without the thing named, as last asked for.
-    without: Option<(String, Arc<[f32]>)>,
+    without: Option<(String, Arc<[Top]>)>,
     pages: usize,
     /// Its height, at the document's size.
     height: f32,
@@ -740,6 +807,8 @@ impl Default for Flow {
             rich: Rich::default(),
             font: Font::default(),
             paper: None,
+            sections: Vec::new(),
+            sheets: Sheets::default(),
             zoom: 1.0,
             width: 0.0,
             rows: HashMap::new(),
@@ -804,24 +873,28 @@ impl Flow {
         self.pages
     }
 
-    /// Where a paragraph's text goes across: from the column's left, and how wide.
-    fn column(&self) -> f32 {
-        self.paper.map_or(self.width, |p| p.room().0)
+    /// The paper paragraph `i` is on.
+    fn paper_of(&self, i: usize) -> Option<Paper> {
+        let n = self.sections.partition_point(|s| s.0 <= i);
+        n.checked_sub(1).map(|n| self.sections[n].1).or(self.paper)
     }
 
-    /// The left of the text column, `width` being the room across at the
-    /// document's size.
-    fn left(&self) -> f32 {
-        self.paper.map_or(0.0, |p| ((self.width - p.w) / 2.0).max(0.0) + p.margins[3])
+    /// How wide the column paragraph `i` is in is, and how tall.
+    fn room(&self, i: usize) -> Room {
+        self.paper_of(i).map_or((self.width, f32::MAX), |p| p.room())
     }
 
-    fn wrap(&self, p: &Para) -> f32 {
-        (self.column() - p.shape.indent).max(20.0)
+    /// The left of the text column of the page `y` down, `width` being the room across at
+    /// the document's size.
+    fn left(&self, y: f32) -> f32 {
+        let page = self.sheets.at(y);
+        self.sheets.get(page).map_or(0.0, |(p, _)| self.sheets.left(page, self.width) + p.margins[3])
     }
 
-    /// Paragraph `p` with nothing beside it.
-    fn whole(&self, p: &Para) -> Piece {
-        Piece { from: 0, left: p.shape.indent, wrap: self.wrap(p) }
+    /// Paragraph `i` with nothing beside it: as wide as its column.
+    fn whole(&self, i: usize) -> Piece {
+        let left = self.rich.paras[i].shape.indent;
+        Piece { from: 0, left, wrap: (self.room(i).0 - left).max(20.0) }
     }
 
     /// `piece` of paragraph `i`'s text, shaped.
@@ -846,11 +919,12 @@ impl Flow {
 
     fn rows_of(&mut self, fonts: &mut FontSystem, i: usize) -> Arc<[Row]> {
         let p = self.rich.paras[i].clone();
-        if let Some(r) = self.rows.get(&p.id) {
-            return r.clone();
+        let room = self.room(i);
+        if let Some((_, rows)) = self.rows.get(&p.id).filter(|r| r.0 == room) {
+            return rows.clone();
         }
-        let rows = self.broken(fonts, i, self.whole(&p));
-        self.rows.insert(p.id, rows.clone());
+        let rows = self.broken(fonts, i, self.whole(i));
+        self.rows.insert(p.id, (room, rows.clone()));
         rows
     }
 
@@ -858,7 +932,7 @@ impl Flow {
     /// room there is, they're the paragraph's own from there on.
     fn rows_from(&mut self, fonts: &mut FontSystem, i: usize, piece: Piece) -> (Arc<[Row]>, usize) {
         let p = self.rich.paras[i].clone();
-        if piece == (Piece { from: piece.from, ..self.whole(&p) }) {
+        if piece == (Piece { from: piece.from, ..self.whole(i) }) {
             let rows = self.rows_of(fonts, i);
             if let Some(k) = rows.iter().position(|r| r.from == piece.from) {
                 return (rows, k);
@@ -884,7 +958,7 @@ impl Flow {
             };
             Arc::from([Row { piece, nth: 0, above: 0.0, h, x, w, from: piece.from, to: p.text.len() }])
         };
-        if let Some((w, h)) = self.picture_size(&p) {
+        if let Some((w, h)) = self.picture_size(i) {
             return alone(h, w);
         }
         if p.text.len() == piece.from {
@@ -924,9 +998,9 @@ impl Flow {
         room: f32,
     ) -> Fill {
         let p = self.rich.paras[i].clone();
-        let (wide, indent) = (self.column(), p.shape.indent);
-        let least = self.picture_size(&p).map_or(NARROWEST, |s| s.0);
-        let (mut rows, mut k) = self.rows_from(fonts, i, Piece { from, ..self.whole(&p) });
+        let (wide, indent) = (self.room(i).0, p.shape.indent);
+        let least = self.picture_size(i).map_or(NARROWEST, |s| s.0);
+        let (mut rows, mut k) = self.rows_from(fonts, i, Piece { from, ..self.whole(i) });
         let mut fill = Fill::default();
         while let Some(mut row) = rows.get(k).copied() {
             let mut to = y;
@@ -953,11 +1027,10 @@ impl Flow {
         fill
     }
 
-    /// How big paragraph `p`'s picture is drawn: its size, or what fits.
-    fn picture_size(&self, p: &Para) -> Option<(f32, f32)> {
-        let (_, w, h) = p.shape.picture.as_ref()?;
-        let tall = self.paper.map_or(f32::MAX, |p| p.room().1);
-        let k = (self.wrap(p) / w).min(tall / h).min(1.0);
+    /// How big paragraph `i`'s picture is drawn: its size, or what fits.
+    fn picture_size(&self, i: usize) -> Option<(f32, f32)> {
+        let (_, w, h) = self.rich.paras[i].shape.picture.as_ref()?;
+        let k = (self.whole(i).wrap / w).min(self.room(i).1 / h).min(1.0);
         Some((w * k, h * k))
     }
 
@@ -981,6 +1054,11 @@ impl Flow {
         }
         self.stale = false;
         let n = self.rich.paras.len();
+        self.sections.clear();
+        if self.paper.is_some() {
+            let own = self.rich.paras.iter().enumerate();
+            self.sections.extend(own.filter_map(|(i, p)| Some((i, p.shape.section?))));
+        }
         let all: Vec<Arc<[Row]>> = (0..n).map(|i| self.rows_of(fonts, i)).collect();
         if self.rows.len() > 2 * n + 64 {
             let live: std::collections::HashSet<u32> = self.rich.paras.iter().map(|p| p.id).collect();
@@ -989,13 +1067,14 @@ impl Flow {
         if self.pieces.len() > PIECES {
             self.pieces.clear();
         }
-        let laid = self.settle(fonts, &all, None);
+        let mut laid = self.settle(fonts, &all, None);
         self.without = None;
-        self.pages = laid.pages.max(self.paper.map_or(1, |p| p.least));
-        self.height = match self.paper {
-            Some(p) => GAP + self.pages as f32 * (p.h + GAP),
-            None => laid.height,
-        };
+        if let Some(p) = self.paper {
+            laid.sheets.have(p.least - 1, self.paper_of(n.saturating_sub(1)));
+        }
+        self.pages = laid.sheets.all.len().max(1);
+        self.height = if self.paper.is_some() { laid.sheets.height() } else { laid.height };
+        self.sheets = laid.sheets;
         (self.placed, self.firsts, self.tops) = (laid.placed, laid.firsts, laid.tops.into());
         self.beside = laid.beside;
     }
@@ -1008,30 +1087,38 @@ impl Flow {
     /// measured from where the paragraph would start without it, so the two don't push
     /// each other about.
     fn settle(&mut self, fonts: &mut FontSystem, all: &[Arc<[Row]>], without: Option<&str>) -> Laid {
-        let room = self.paper.map_or(f32::MAX, |p| p.room().1);
         let mut laid = Laid::default();
-        let [inset, _, _, aside] = self.paper.map_or([0.0; 4], |p| p.margins);
-        let across = |a: &Avoid| a.across.map(|(l, r)| (l - aside, r - aside));
+        let across = |a: &Avoid, aside: f32| a.across.map(|(l, r)| (l - aside, r - aside));
         let mut bands: HashMap<usize, Vec<Band>> = HashMap::new();
+        let mut pinned: HashMap<usize, Vec<&Avoid>> = HashMap::new();
         let avoid = self.avoid.clone();
         let mut with: HashMap<&str, Vec<&Avoid>> = HashMap::new();
         for a in avoid.iter().filter(|a| without.is_none() || a.name.as_deref() != without) {
             match &a.on {
-                On::Page(page) => {
-                    let top = a.y - inset;
-                    let band = Band { top, bottom: top + a.h, across: across(a) };
-                    bands.entry(*page).or_default().push(band);
-                }
+                On::Page(page) => pinned.entry(*page).or_default().push(a),
                 On::Para(name) => with.entry(name).or_default().push(a),
             }
         }
-        let wide = self.column();
+        // What's to avoid on a page there is.
+        let on = |bands: &HashMap<usize, Vec<Band>>, sheets: &Sheets, page: usize| {
+            if let Some(there) = bands.get(&page) {
+                return there.clone();
+            }
+            let [inset, _, _, aside] = sheets.get(page).map_or([0.0; 4], |s| s.0.margins);
+            let these = pinned.get(&page).into_iter().flatten();
+            these
+                .map(|a| Band { top: a.y - inset, bottom: a.y - inset + a.h, across: across(a, aside) })
+                .collect()
+        };
         // The page, and how far down its text.
         let (mut page, mut y, mut gap) = (0_usize, 0.0_f32, 0.0_f32);
         for (i, rows) in all.iter().enumerate() {
             let para = self.rich.paras[i].clone();
             let s = &para.shape;
-            if s.breaks && y > 0.0 {
+            let paper = self.paper_of(i);
+            let (wide, room) = self.room(i);
+            let starts = |s: &Shape| paper.is_some() && (s.breaks || s.section.is_some());
+            if starts(s) && y > 0.0 {
                 (page, y) = (page + 1, 0.0);
             }
             if y > 0.0 {
@@ -1040,7 +1127,7 @@ impl Flow {
             let tall: f32 = rows.iter().map(|r| r.h).sum();
             // What has to be on this page with it: enough of the next.
             let next = match all.get(i + 1) {
-                Some(next) if s.keep => {
+                Some(next) if s.keep && !starts(&self.rich.paras[i + 1].shape) => {
                     let least = if next.len() <= 3 { next.len() } else { 2 };
                     s.after.max(self.rich.paras[i + 1].shape.before)
                         + next[..least].iter().map(|r| r.h).sum::<f32>()
@@ -1051,10 +1138,10 @@ impl Flow {
                 (page, y) = (page + 1, 0.0);
             }
             let first = rows.first().map_or(0.0, |r| r.h);
-            let least = self.picture_size(&para).map_or(NARROWEST, |s| s.0);
-            let on = |bands: &HashMap<usize, Vec<Band>>, page| bands.get(&page).cloned().unwrap_or_default();
+            let least = self.picture_size(i).map_or(NARROWEST, |s| s.0);
             let clear = |here: &[Band], y| room_for(here, y, first, wide, s.indent, least).0;
-            let mut here = on(&bands, page);
+            laid.sheets.have(page, paper);
+            let mut here = on(&bands, &laid.sheets, page);
             y = clear(&here, y);
             let mine = s.name.as_deref().and_then(|n| with.get(n)).map_or(&[][..], |w| w);
             // It starts where enough of its rows fit, and what goes with it too: if there's
@@ -1067,13 +1154,18 @@ impl Flow {
                     break fill;
                 }
                 page += 1;
-                here = on(&bands, page);
+                laid.sheets.have(page, paper);
+                here = on(&bands, &laid.sheets, page);
                 y = clear(&here, 0.0);
             };
-            laid.tops.push(self.page_top(page) + y);
+            laid.tops.push((page, y));
             if !mine.is_empty() {
-                let these =
-                    mine.iter().map(|a| Band { top: y + a.y, bottom: y + a.y + a.h, across: across(a) });
+                let aside = laid.sheets.get(page).map_or(0.0, |s| s.0.margins[3]);
+                let these = mine.iter().map(|a| Band {
+                    top: y + a.y,
+                    bottom: y + a.y + a.h,
+                    across: across(a, aside),
+                });
                 here.extend(these);
                 bands.insert(page, here.clone());
                 fill = self.fill(fonts, i, 0, &here, y, room);
@@ -1090,7 +1182,7 @@ impl Flow {
                         (fill.next, fill.left) = (None, fill.left - 1);
                     }
                 }
-                let top = self.page_top(page);
+                let top = laid.sheets.text_top(page);
                 for (row, to) in fill.rows.iter().take(fit) {
                     laid.placed.push(Placed { para: i, row: done.len(), y: top + to });
                     done.push(*row);
@@ -1103,7 +1195,8 @@ impl Flow {
                 };
                 let Some(from) = next else { break };
                 (page, y) = (page + 1, 0.0);
-                here = on(&bands, page);
+                laid.sheets.have(page, paper);
+                here = on(&bands, &laid.sheets, page);
                 fill = self.fill(fonts, i, from, &here, y, room);
             }
             if done.iter().any(|r| r.piece != rows[0].piece) {
@@ -1111,12 +1204,13 @@ impl Flow {
             }
             gap = s.after;
         }
-        (laid.pages, laid.height) = (page + 1, y + gap);
+        laid.sheets.have(page, self.paper_of(all.len().saturating_sub(1)));
+        laid.height = y + gap;
         laid
     }
 
     /// Where each paragraph would start were there no thing named `without` on the pages.
-    fn tops_without(&mut self, fonts: &mut FontSystem, without: &str) -> Arc<[f32]> {
+    fn tops_without(&mut self, fonts: &mut FontSystem, without: &str) -> Arc<[Top]> {
         if !self.avoid.iter().any(|a| a.name.as_deref() == Some(without)) {
             return self.tops.clone();
         }
@@ -1124,14 +1218,14 @@ impl Flow {
             return tops.clone();
         }
         let all: Vec<_> = (0..self.rich.paras.len()).map(|i| self.rows_of(fonts, i)).collect();
-        let tops: Arc<[f32]> = self.settle(fonts, &all, Some(without)).tops.into();
+        let tops: Arc<[Top]> = self.settle(fonts, &all, Some(without)).tops.into();
         self.without = Some((without.to_owned(), tops.clone()));
         tops
     }
 
     /// The top of page `page`'s text.
     fn page_top(&self, page: usize) -> f32 {
-        self.paper.map_or(0.0, |p| GAP + page as f32 * (p.h + GAP) + p.margins[0])
+        self.sheets.text_top(page)
     }
 
     /// The page `y` down, as shown, from 0, and how far down the paper that is.
@@ -1148,8 +1242,7 @@ impl Flow {
 
     /// The page the row holding character `at` is on, from 0.
     pub fn page_of(&self, at: usize) -> usize {
-        let (Some(p), Some(i)) = (self.paper, self.row_holding(at)) else { return 0 };
-        ((self.placed[i].y - GAP) / (p.h + GAP)).max(0.0) as usize
+        self.row_holding(at).map_or(0, |i| self.page_at(self.placed[i].y))
     }
 
     /// What to have in view when the caret, `y` down and `h` tall as shown, is, in a view
@@ -1157,8 +1250,9 @@ impl Flow {
     /// first row.
     pub fn round_caret(&self, y: f32, h: f32, room: f32) -> (f32, f32, f32) {
         let spare = ((room - h) / 3.0).max(0.0);
-        let page_top = self.page_top(self.page_at(y / self.zoom)) * self.zoom;
-        let margin = self.paper.map_or(0.0, |p| p.margins[0] + GAP) * self.zoom;
+        let page = self.page_at(y / self.zoom);
+        let page_top = self.page_top(page) * self.zoom;
+        let margin = self.sheets.get(page).map_or(0.0, |(p, _)| p.margins[0] + GAP) * self.zoom;
         let over = if y - page_top < h { margin } else { h };
         let (over, under) = (over.min(spare), h.min(spare));
         ((y - over).max(0.0), h + over + under, room)
@@ -1175,7 +1269,7 @@ impl Flow {
 
     /// Paragraph `para`'s rows, as they're placed.
     fn rows_at(&self, para: usize) -> &[Row] {
-        self.beside.get(&para).unwrap_or_else(|| &self.rows[&self.rich.paras[para].id])
+        self.beside.get(&para).unwrap_or_else(|| &self.rows[&self.rich.paras[para].id].1)
     }
 
     /// Character `at` as a paragraph and a byte in it.
@@ -1219,7 +1313,7 @@ impl Flow {
     pub fn caret(&mut self, fonts: &mut FontSystem, at: usize) -> (f32, f32, f32) {
         let Some(i) = self.row_holding(at) else { return (0.0, 0.0, 16.0) };
         let (_, byte) = self.byte(at);
-        let x = self.left() + self.x_of(fonts, i, byte);
+        let x = self.left(self.placed[i].y) + self.x_of(fonts, i, byte);
         let z = self.zoom;
         (x * z, self.placed[i].y * z, self.row(i).h * z)
     }
@@ -1239,7 +1333,7 @@ impl Flow {
         let p = self.placed[i];
         let r = self.row(i);
         let para = self.rich.paras[p.para].clone();
-        let x = x / self.zoom - self.left() - r.piece.left;
+        let x = x / self.zoom - self.left(p.y) - r.piece.left;
         let byte = if para.shape.picture.is_some() {
             if x < r.x + r.w / 2.0 { 0 } else { para.text.len() }
         } else if para.text.is_empty() {
@@ -1309,7 +1403,7 @@ impl Flow {
             return Vec::new();
         }
         let ((pa, ba), (pb, bb)) = (self.byte(a), self.byte(b));
-        let (left, z) = (self.left(), self.zoom);
+        let z = self.zoom;
         let mut out = Vec::new();
         for i in among {
             let (p, r) = (self.placed[i], self.row(i));
@@ -1324,7 +1418,7 @@ impl Flow {
             if from > to || (from == to && sliver == 0.0) {
                 continue;
             }
-            let indent = r.piece.left;
+            let (left, indent) = (self.left(p.y), r.piece.left);
             let x0 = if from == r.from { indent + r.x } else { self.x_of(fonts, i, from) };
             let x1 = if to == r.to { indent + r.x + r.w } else { self.x_of(fonts, i, to) };
             out.push(Rect { x: (left + x0) * z, y: p.y * z, w: (x1 - x0 + sliver) * z, h: r.h * z });
@@ -1365,7 +1459,6 @@ impl Flow {
         ready: &dyn Fn(&str) -> bool,
     ) -> Frame {
         let z = self.zoom;
-        let left = self.left();
         let (from, to) = (from / z, to / z);
         let first = self.placed.partition_point(|p| p.y < from);
         // The row before may reach into it, tall as a picture is.
@@ -1376,12 +1469,10 @@ impl Flow {
         let end = self.placed.partition_point(|p| p.y < to);
         let mut papers = Vec::new();
         let mut texts = Vec::new();
-        if let Some(p) = self.paper {
-            let tall = p.h + GAP;
-            let shown =
-                ((from / tall).max(0.0) as usize)..((to / tall).max(0.0) as usize + 1).min(self.pages);
-            for page in shown {
-                let (x, y) = (left - p.margins[3], GAP + page as f32 * tall);
+        if !self.sheets.all.is_empty() {
+            for page in self.page_at(from)..=self.page_at(to) {
+                let (p, y) = self.sheets.all[page];
+                let x = self.sheets.left(page, self.width);
                 papers.push(json!([x * z, y * z, p.w * z, p.h * z]));
                 if p.numbers {
                     let size = 12.0_f32;
@@ -1413,7 +1504,7 @@ impl Flow {
                 None => self.rich.paras[..p.para].iter().map(|p| p.chars() + 1).sum(),
             };
             chars = Some((p.para, before));
-            let x = left + row.piece.left;
+            let x = self.left(p.y) + row.piece.left;
             if !para.shape.marker.is_empty() && p.row == 0 {
                 let look = para.look_at(0);
                 let size = look.size.unwrap_or(self.font.size);
@@ -1485,49 +1576,61 @@ impl Flow {
         }))
     }
 
-    /// Where things placed on its pages are measured from across: the paper's left edge,
-    /// in px at the document's size from the text area's own left. Down, it's as rows are.
+    /// Where things placed on its pages are measured from across: the first page's left
+    /// edge, in px at the document's size from the text area's own left. Down, it's as
+    /// rows are.
     pub fn paper_left(&self) -> f32 {
-        self.paper.map_or(0.0, |p| self.left() - p.margins[3])
+        self.sheets.left(0, self.width)
+    }
+
+    /// The left of page `page`, from [`Flow::paper_left`].
+    fn page_left(&self, page: usize) -> f32 {
+        self.sheets.left(page, self.width) - self.paper_left()
     }
 
     /// The paper of page `page`, and its margins' box, from [`Flow::paper_left`].
     pub fn sheet(&self, page: usize) -> Option<(Rect, Rect)> {
-        let p = self.paper?;
-        let paper = Rect { x: 0.0, y: GAP + page as f32 * (p.h + GAP), w: p.w, h: p.h };
+        let (p, y) = self.sheets.get(page)?;
+        let paper = Rect { x: self.page_left(page), y, w: p.w, h: p.h };
         let [t, _, _, l] = p.margins;
         let (w, h) = p.room();
-        Some((paper, Rect { x: l, y: paper.y + t, w, h }))
+        Some((paper, Rect { x: paper.x + l, y: paper.y + t, w, h }))
     }
 
-    /// The top of page `page` or of the paragraph named, as `v` says: `{page}` (from 0)
-    /// or `{para}`. A paragraph that's gone is the first page.
-    pub fn anchor(&self, v: &Value) -> f32 {
+    /// The left of the paper, and the top, of page `page` or of the paragraph named, as `v`
+    /// says: `{page}` (from 0) or `{para}`. A paragraph that's gone is the first page.
+    pub fn anchor(&self, v: &Value) -> (f32, f32) {
         if let Some(name) = v.get("para").and_then(Value::as_str)
             && let Some(i) = self.rich.paras.iter().position(|p| p.shape.name.as_deref() == Some(name))
         {
             return self.para_top(i);
         }
         let page = v.get("page").and_then(Value::as_u64).unwrap_or(0) as usize;
-        self.sheet(page.min(self.pages.saturating_sub(1))).map_or(0.0, |s| s.0.y)
+        self.sheet(page.min(self.pages.saturating_sub(1))).map_or((0.0, 0.0), |s| (s.0.x, s.0.y))
     }
 
-    /// Where paragraph `i` starts, or would if what goes with it took no room.
-    fn para_top(&self, i: usize) -> f32 {
-        self.tops.get(i).copied().unwrap_or(0.0)
+    /// The left of the paper paragraph `i` starts on, and where that is, or would be if
+    /// what goes with it took no room.
+    fn para_top(&self, i: usize) -> (f32, f32) {
+        self.tops.get(i).map_or((0.0, 0.0), |&t| self.top_of(t))
+    }
+
+    fn top_of(&self, (page, y): Top) -> (f32, f32) {
+        // Without the thing being moved there may be fewer pages, but not more.
+        let page = page.min(self.pages.saturating_sub(1));
+        (self.page_left(page), self.page_top(page) + y)
     }
 
     /// Where the paragraph named is: its page, and how far down that it starts.
     pub fn whereabouts(&self, name: &str) -> Option<(usize, f32)> {
         let i = self.rich.paras.iter().position(|p| p.shape.name.as_deref() == Some(name))?;
-        let y = self.para_top(i);
-        let page = self.page_at(y);
-        Some((page, y - self.sheet(page)?.0.y))
+        let (page, y) = *self.tops.get(i)?;
+        Some((page, y + self.sheets.get(page)?.0.margins[0]))
     }
 
     /// What `thing`, whose top is at `top` and middle at `middle`, would go with: the page
     /// its middle is on, and the paragraph that starts last above it there, or first on
-    /// the page, with where that starts. The text is as it would be without `thing`, so
+    /// the page, with the left of its paper and where it starts. The text is as it would be without `thing`, so
     /// that put there it's where it was.
     pub fn near(
         &mut self,
@@ -1535,17 +1638,17 @@ impl Flow {
         thing: &str,
         top: f32,
         middle: f32,
-    ) -> (usize, usize, f32) {
+    ) -> (usize, usize, (f32, f32)) {
         let page = self.page_at(middle).min(self.pages.saturating_sub(1));
         let tops = self.tops_without(fonts, thing);
-        let on = |i: &usize| self.page_at(tops[*i]) == page;
+        let on = |i: &usize| tops[*i].0 == page;
         // They're in order, so the ones that start above are the first of them.
-        let above = tops.partition_point(|t| *t <= top);
+        let above = tops.partition_point(|t| self.top_of(*t).1 <= top);
         let last = above.checked_sub(1).filter(on);
         let first = Some(above).filter(|&i| i < tops.len()).filter(on);
         // On a page no paragraph starts on, the one that's gone on onto it.
         let para = last.or(first).unwrap_or(above.saturating_sub(1));
-        (page, para, tops.get(para).copied().unwrap_or(0.0))
+        (page, para, tops.get(para).map_or((0.0, 0.0), |&t| self.top_of(t)))
     }
 
     /// Whether there are words, or a picture, at (`x`, `y`), from the paper's left.
@@ -1553,31 +1656,29 @@ impl Flow {
         let end = self.placed.partition_point(|p| p.y <= y);
         let Some(i) = end.checked_sub(1) else { return false };
         let (p, row) = (self.placed[i], self.row(i));
-        let left = self.left() - self.paper_left() + row.piece.left + row.x;
+        let left = self.left(p.y) - self.paper_left() + row.piece.left + row.x;
         y < p.y + row.h && row.w > 0.0 && (left..left + row.w).contains(&x)
     }
 
     fn page_at(&self, y: f32) -> usize {
-        self.paper.map_or(0, |p| ((y - GAP) / (p.h + GAP)).max(0.0) as usize)
+        self.sheets.at(y)
     }
 
     /// Page `page`, at the document's own size, to export: its size, and what's on it
-    /// from its top left corner less `at`, where its text's top left is.
+    /// as shown at that size, with where its top left is from [`Flow::paper_left`].
     pub fn page(
         &mut self,
         fonts: &mut FontSystem,
         page: usize,
         ready: &dyn Fn(&str) -> bool,
     ) -> Option<Page> {
-        let paper = self.paper?;
+        let paper = self.sheet(page)?.0;
         let zoom = std::mem::replace(&mut self.zoom, 1.0);
-        let top = GAP + page as f32 * (paper.h + GAP);
         // What's on this page alone: no row starts in the gap between them.
-        let mut frame = self.frame(fonts, top, top + paper.h, None, ready);
+        let mut frame = self.frame(fonts, paper.y, paper.y + paper.h, None, ready);
         self.zoom = zoom;
         frame.0["papers"] = json!([]);
-        let left = self.left() - paper.margins[3];
-        Some(((paper.w, paper.h), (left, top), frame))
+        Some((paper, frame))
     }
 }
 
@@ -1637,8 +1738,15 @@ fn run_values(p: &Para, zoom: f32, base: f32) -> Vec<Value> {
 mod tests {
     use super::*;
 
-    const PAPER: Paper =
-        Paper { w: 400.0, h: 300.0, margins: [50.0; 4], numbers: false, least: 1, bare: false };
+    const PAPER: Paper = Paper {
+        w: 400.0,
+        h: 300.0,
+        margins: [50.0; 4],
+        numbers: false,
+        least: 1,
+        bare: false,
+        facing: false,
+    };
 
     fn rich(paras: Value) -> Rich {
         let mut r = Rich::default();
@@ -1695,21 +1803,101 @@ mod tests {
         assert_eq!(starts(&f)[2], (2, 0, h * 2.0));
     }
 
+    /// `text` starting pages `w` by `h`, 50 px in all round.
+    fn section(text: &str, w: f32, h: f32) -> Value {
+        let mut p = p(text);
+        p["section"] = json!({"w": w, "h": h, "margins": [50, 50, 50, 50]});
+        p
+    }
+
+    #[test]
+    fn a_section_is_on_its_own_paper() {
+        let long = "word ".repeat(30);
+        let paras = json!([p(&long), section(&long, 600.0, 200.0), p(&long), section("back", 400.0, 300.0)]);
+        let (mut f, mut fonts) = flow(paras, Some(PAPER));
+        assert_eq!(f.sections.iter().map(|s| s.0).collect::<Vec<_>>(), [1, 3]);
+        // Each starts a page, and what follows it is on that paper too.
+        let page_of = |f: &Flow, para: usize| f.page_at(f.placed[f.firsts[para]].y);
+        assert_eq!((page_of(&f, 0), page_of(&f, 1)), (0, 1));
+        assert_eq!(page_of(&f, 3), f.pages() - 1);
+        assert_eq!((f.row(f.firsts[0]).piece.wrap, f.row(f.firsts[2]).piece.wrap), (300.0, 500.0));
+        // Down, they're one after another; across, all in the middle of what they're in.
+        let sheets: Vec<Rect> = (0..f.pages()).map(|i| f.sheet(i).unwrap().0).collect();
+        assert_eq!(sheets[0], Rect { x: 0.0, y: GAP, w: 400.0, h: 300.0 });
+        assert_eq!(sheets[1], Rect { x: -100.0, y: GAP * 2.0 + 300.0, w: 600.0, h: 200.0 });
+        for (a, b) in sheets.iter().zip(&sheets[1..]) {
+            assert_eq!(b.y, a.y + a.h + GAP);
+            assert_eq!(b.x + b.w / 2.0, a.x + a.w / 2.0);
+        }
+        assert_eq!(f.height(), sheets.last().map(|s| s.y + s.h + GAP).unwrap());
+        // No row leaves its page, and the caret is on it.
+        for i in 0..f.placed.len() {
+            let (at, h) = (f.placed[i].y, f.row(i).h);
+            let text = f.sheet(f.page_at(at)).unwrap().1;
+            assert!(at >= text.y && at + h <= text.y + text.h + 0.1, "row {i}");
+        }
+        let start = f.rich.paras[0].chars() + 1;
+        assert_eq!(f.caret(&mut fonts, start).0, f.paper_left() - 100.0 + 50.0);
+        assert_eq!(f.index_at(&mut fonts, 0.0, f.placed[f.firsts[1]].y + 2.0), start);
+        // Exported, each is its own size, from its own corner.
+        let (at, page) = f.page(&mut fonts, 1, &|_| true).unwrap();
+        assert_eq!(at, sheets[1]);
+        assert_eq!(page.0["texts"][0]["x"], json!(f.paper_left() - 50.0));
+        assert_eq!(f.anchor(&json!({"page": 1})), (-100.0, sheets[1].y));
+        // Back on one paper, rows are broken for it again.
+        let same = json!([p(&long)]);
+        assert!(f.rich.change(0, (1, 1), same.as_array().unwrap(), None));
+        f.touch();
+        f.lay_out(&mut fonts, &Font { size: 16.0, ..Font::default() }, 600.0);
+        assert!((0..3).all(|i| f.row(f.firsts[i]).piece.wrap == 300.0));
+    }
+
+    #[test]
+    fn a_heading_doesnt_follow_the_next_section() {
+        let mut head = p("Heading");
+        head["keep"] = json!(true);
+        let (f, _) = flow(json!([p("one"), head, section("two", 600.0, 200.0)]), Some(PAPER));
+        assert_eq!(starts(&f).iter().map(|s| s.1).collect::<Vec<_>>(), [0, 0, 1]);
+    }
+
+    #[test]
+    fn a_section_goes_round_things_from_its_own_margins() {
+        let mut wide = section("two", 600.0, 200.0);
+        wide["section"]["margins"] = json!([20, 50, 20, 100]);
+        let (mut f, mut fonts) = flow(json!([p("one"), wide]), Some(PAPER));
+        avoiding(&mut f, &mut fonts, json!([{"on": {"page": 1}, "x": 0, "w": 200, "y": 0, "h": 60}]));
+        let i = f.firsts[1];
+        assert_eq!((starts(&f)[1], f.row(i).piece.left), ((1, 1, 0.0), 100.0));
+    }
+
+    #[test]
+    fn facing_pages_have_the_inside_margin_in_the_middle() {
+        let paper = Paper { margins: [50.0, 20.0, 50.0, 80.0], facing: true, ..PAPER };
+        let mut next = p("two");
+        next["break"] = json!(true);
+        let (f, _) = flow(json!([p("one"), next.clone(), next]), Some(paper));
+        let (lefts, wides): (Vec<f32>, Vec<f32>) =
+            (0..3).map(|i| f.sheet(i).unwrap()).map(|(p, t)| (t.x - p.x, t.w)).unzip();
+        assert_eq!((lefts, wides), (vec![80.0, 20.0, 80.0], vec![300.0; 3]));
+        let xs: Vec<f32> = f.placed.iter().map(|p| f.left(p.y) - f.paper_left()).collect();
+        assert_eq!(xs, [80.0, 20.0, 80.0]);
+    }
+
     #[test]
     fn a_thing_that_goes_with_a_paragraph_is_where_that_would_start() {
         let (mut f, mut fonts) = flow(json!([p("one"), named("b", "two"), p("three")]), Some(PAPER));
         let h = f.row(0).h;
         let (top, pin) = (f.page_top(0), json!({"para": "b"}));
         avoiding(&mut f, &mut fonts, json!([{"object": "x", "on": pin, "y": 0, "h": 50}]));
-        assert_eq!(f.anchor(&pin), top + h, "it doesn't follow what it pushes down");
+        assert_eq!(f.anchor(&pin), (0.0, top + h), "it doesn't follow what it pushes down");
         assert_eq!(starts(&f)[1].2, h + 50.0);
         // Taken down to under "three", it goes with that, which will have moved up.
         let (page, para, starts_at) = f.near(&mut fonts, "x", top + h * 3.0 + 50.0, top + h * 3.0 + 75.0);
-        assert_eq!((page, para, starts_at), (0, 2, top + h * 2.0));
+        assert_eq!((page, para, starts_at), (0, 2, (0.0, top + h * 2.0)));
         // With no room left for it, both go to the next page.
         let (mut f, mut fonts) = flow(json!([p("one"), p("two"), named("b", "three")]), Some(PAPER));
         avoiding(&mut f, &mut fonts, json!([{"object": "x", "on": pin, "y": 0, "h": 165}]));
-        assert_eq!((f.anchor(&pin), starts(&f)[2]), (f.page_top(1), (2, 1, 165.0)));
+        assert_eq!((f.anchor(&pin), starts(&f)[2]), ((0.0, f.page_top(1)), (2, 1, 165.0)));
         assert_eq!(f.whereabouts("b"), Some((1, 50.0)));
     }
 
@@ -1769,7 +1957,7 @@ mod tests {
             texts.iter().map(|t| t["slot"].as_u64().unwrap()).collect();
         assert_eq!((texts.len(), slots.len()), (4, 4));
         // What's selected beside it starts where the text does.
-        let left = f.left();
+        let left = f.left(f.placed[0].y);
         let xs: Vec<f64> = shown["sel"].as_array().unwrap().iter().map(|r| r[0].as_f64().unwrap()).collect();
         assert_eq!((xs[1], xs[2]), (left as f64, left as f64 + 100.0));
     }

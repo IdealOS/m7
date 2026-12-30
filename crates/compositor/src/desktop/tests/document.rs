@@ -98,3 +98,42 @@ fn it_exports_a_page_for_each_page() {
     let pdf = ::pdf::Document::open(made.bytes).unwrap();
     assert_eq!(pdf.page_count(), 3);
 }
+
+#[test]
+fn a_section_is_exported_at_its_own_size() {
+    let mut d = desk();
+    let wide = json!({"w": 600, "h": 300, "margins": [40, 40, 40, 40]});
+    let (w, _) =
+        doc(&mut d, json!([{"runs": [{"text": "One"}]}, {"section": wide, "runs": [{"text": "Two"}]}]));
+    let p = json!({"window": w, "canvases": [AREA], "format": "pdf", "title": "Doc"});
+    let out = d.call(request(90, "export_canvas", p, false));
+    let job = out.into_iter().find_map(|o| if let Out::Export { job, .. } = o { Some(job) } else { None });
+    let made = job.expect("no pictures to wait for").run().unwrap();
+    let pdf = ::pdf::Document::open(made.bytes).unwrap();
+    // In points, 72 to the inch.
+    let sizes: Vec<_> = (0..pdf.page_count()).map(|i| pdf.page_size(i).unwrap()).collect();
+    assert_eq!(sizes, [(270.0, 300.0), (450.0, 225.0)]);
+}
+
+#[test]
+fn backspace_at_the_start_of_a_section_goes_to_the_app() {
+    let mut d = desk();
+    let section = json!({"w": 600, "h": 300});
+    let paras = json!([{"runs": [{"text": "a"}]}, {"section": section, "runs": [{"text": "b"}]}]);
+    let (w, _) = doc(&mut d, paras);
+    set(&mut d, w, json!({"selection": [2, 2]}));
+    let out = key(&mut d, Key::Backspace);
+    assert!(edits(&out).is_empty());
+    assert!(events(&out).iter().any(|e| e.1 == "paragraph" && e.2["key"] == "backspace"));
+}
+
+#[test]
+fn a_tall_picture_down_the_document_stays_in_view_with_the_caret_by_it() {
+    let mut d = desk();
+    let picture = json!({"break": true, "picture": {"blob": "a".repeat(64), "w": 200, "h": 250}});
+    let (w, node) = doc(&mut d, json!([{"runs": [{"text": "a"}]}, picture]));
+    set(&mut d, w, json!({"selection": [2, 2]}));
+    d.relayout();
+    let scroll = d.prop(node, "_scroll").and_then(Value::as_f64).unwrap();
+    assert!(scroll > 300.0, "it's on the second page: {scroll}");
+}
