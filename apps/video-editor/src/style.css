@@ -1,0 +1,16 @@
+/* Video Editor's look: the picture on black, and the timeline under it. */
+.side { background: var(--surface); }
+.stage { background: #000000; }
+.stage:focus { outline: none; }
+.note { color: #b0b0b0; }
+.time { font-weight: bold; }
+.flat { background: transparent; border-color: transparent; }
+.flat:hover { background: var(--control-hover); }
+.flat:pressed { background: var(--control-pressed); }
+.spent { color: var(--muted); opacity: 0.5; }
+/* A piece of the video: filled in if it's kept, and ringed under the playhead. */
+.piece { background: transparent; border: 1px solid var(--border); }
+.kept { background: var(--accent); border-color: var(--accent); opacity: 0.55; }
+.here { border: 2px solid var(--focus); opacity: 1; }
+.playhead { background: var(--text); }
+.err { color: var(--danger); }

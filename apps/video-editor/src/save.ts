@@ -1,0 +1,76 @@
+// Saving: a new video is asked its name, and made by videod of what's kept.
+
+import { button, dialog, hstack, label, opens, progress, signal, textField, video, type UiNode } from "moxonkit";
+import { clock, length, type Film, parts, type Pieces } from "./pieces.ts";
+
+export interface Saving {
+  node: UiNode;
+  /** Ask what to call it, and save it. */
+  ask: () => void;
+}
+
+type State = { at: "closed" | "asking" | "saving" } | { at: "saved"; doc: string };
+
+function why(e: unknown): string {
+  const code = (e as { code?: unknown } | null)?.code;
+  if (code === "no_space") return "There isn't enough free space to save it.";
+  return `It couldn't be saved: ${e instanceof Error ? e.message : String(e)}`;
+}
+
+export function saving(doc: string, film: Film, title: () => string, pieces: () => Pieces): Saving {
+  const [state, setState] = signal<State>({ at: "closed" });
+  const [name, setName] = signal("");
+  const [problem, setProblem] = signal("");
+  const at = () => state().at;
+  const close = () => {
+    // Once begun it's saved, watched or not.
+    setState({ at: "closed" });
+  };
+  const save = () => {
+    if (at() !== "asking") return;
+    setProblem("");
+    setState({ at: "saving" });
+    video.cut(doc, name().trim() || `${title()} (edited)`, parts(pieces())).then(
+      (made) => setState({ at: "saved", doc: made }),
+      (e: unknown) => {
+        setProblem(why(e));
+        setState({ at: "asking" });
+      },
+    );
+  };
+  const show = () => {
+    const s = state();
+    close();
+    // Videos plays it: this app opens Videos too, so it's named.
+    if (s.at === "saved") void opens.open(s.doc, undefined, "org.moxon-os.videos").catch((e: Error) => console.error("Video Editor couldn't open Videos:", e.message));
+  };
+  const node = dialog(
+    { hidden: () => at() === "closed", onCancel: () => at() !== "saving" && close(), gap: 14, padding: 20, w: 440 },
+    label({ text: () => (at() === "saved" ? "Saved" : "Save as a New Video"), size: 18, weight: "bold" }),
+    label({
+      text: () =>
+        at() === "saved"
+          ? `“${name()}” is in Videos.`
+          : `${clock(length(pieces()) / film.frameRate)} of ${clock(film.frames / film.frameRate)}. The original stays as it is.`,
+      color: "$muted",
+    }),
+    textField({ value: name, placeholder: "Name", onChange: setName, onSubmit: save, hidden: () => at() !== "asking" }),
+    progress({ value: null, hidden: () => at() !== "saving" }),
+    label({ text: problem, class: "err", hidden: () => problem() === "" || at() !== "asking" }),
+    hstack(
+      { gap: 8, justify: "end", hidden: () => at() === "saving" },
+      button({ label: () => (at() === "saved" ? "Done" : "Cancel"), onClick: close }),
+      button({ label: "Save", class: "primary", onClick: save, hidden: () => at() !== "asking" }),
+      button({ label: "Show in Videos", class: "primary", onClick: show, hidden: () => at() !== "saved" }),
+    ),
+  );
+  return {
+    node,
+    ask: () => {
+      if (at() === "saving" || length(pieces()) === 0) return;
+      setName(`${title()} (edited)`);
+      setProblem("");
+      setState({ at: "asking" });
+    },
+  };
+}

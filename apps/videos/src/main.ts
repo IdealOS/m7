@@ -185,6 +185,12 @@ const win = await openWindow(options, () => {
     const c = clips()[row];
     if (c) player.open(c.id);
   };
+  /** Trim it, or cut parts out, in the Video Editor. */
+  const edit = (row: number) => {
+    const c = clips()[row];
+    if (!c) return;
+    opens.open(c.id, undefined, "org.moxon-os.videos-editor").catch((e: Error) => console.error("Videos couldn't open the Video Editor:", e.message));
+  };
   const [showDetails, setShowDetails] = signal(false);
   const playerTitle = () => {
     if (player.title()) return player.title();
@@ -199,6 +205,7 @@ const win = await openWindow(options, () => {
       { align: "center" },
       label({ text: () => (docs.ready() ? videoCount(clips().length) : "Loading…"), color: "$muted", grow: 1 }),
       button({ icon: "play", label: "Play", onClick: () => open(selected()), hidden: () => clips().length === 0 }),
+      button({ icon: "scissors", label: "Edit", onClick: () => edit(selected()), hidden: () => clips().length === 0 }),
       detailsButton(showDetails, () => setShowDetails(!showDetails()), () => clips().length === 0),
     ),
     vstack(

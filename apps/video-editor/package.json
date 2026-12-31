@@ -1,0 +1,26 @@
+{
+  "name": "@moxon/app-video-editor",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "moxon": {
+    "id": "org.moxon-os.videos-editor",
+    "name": "Video Editor",
+    "category": "Media",
+    "autostart": false,
+    "opens": ["Video"],
+    "permissions": [
+      { "type": "Video", "access": ["read", "create"] },
+      { "type": "VideoEdit", "access": ["read", "write", "create"] },
+      { "capability": "service:video" },
+      { "capability": "service:session" }
+    ]
+  },
+  "scripts": {
+    "build": "node ../../tools/build-app.ts .",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "typescript": "~5.9.0"
+  }
+}

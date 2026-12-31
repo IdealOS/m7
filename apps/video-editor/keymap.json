@@ -1,0 +1,16 @@
+{
+  "Space": "video-editor.play-pause",
+  "K": "video-editor.play-pause",
+  "Left": "video-editor.back",
+  "Right": "video-editor.forward",
+  "Shift+Left": "video-editor.previous-piece",
+  "Shift+Right": "video-editor.next-piece",
+  "Home": "video-editor.to-start",
+  "End": "video-editor.to-end",
+  "S": "video-editor.split",
+  "I": "video-editor.start-here",
+  "O": "video-editor.end-here",
+  "Backspace": "video-editor.remove",
+  "Delete": "video-editor.remove",
+  "Mod+S": "video-editor.save"
+}

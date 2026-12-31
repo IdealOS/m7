@@ -1271,6 +1271,8 @@ from db as the app that asked, so an app plays only a video it may read.
 | `pause` | `{id}` | null |
 | `seek` | `{id, frame}` | null: go to the keyframe at or before `frame` (from 0), playing or paused as before |
 | `describe` | `{doc}` | `{container?, duration?, size?, bitrate?, picture?: {codec?, profile?, bitDepth?, width?, height?, frameRate?, range?}, sound: [{language?, codec?, channels?, title?}], subtitles: [...]}`: what the file holds, read from its header; it needs no decoder |
+| `cut_points` | `{doc}` | `{frame_rate, frames, points}`: the frames it can be cut at (its keyframes); it needs no decoder. `not_cuttable` if it isn't H.264 in an MP4 file |
+| `cut` | `{doc, title, parts: [{from, to}]}` | `{doc}`: a new `Video` made of those frames, once it's stored; or `no_space` |
 | `probe` | none, with the file as a descriptor | `{width?, height?, frameRate, frames, duration?, sound, poster}`, with a JPEG poster as a descriptor when `poster`; for services only |
 
 Show the picture in a `surface` node with `service: "video"` and the session's
@@ -1282,6 +1284,12 @@ last frame it sends `ended` and pauses there. Cancelling `open` closes the
 video. At most 2 videos play at once, for every app together (the decoder's
 memory): close one before opening the next. A container's sound plays through
 audiod (above), and frames are shown by its clock.
+
+`cut` copies the coded pictures and sound of the parts asked for, so nothing is lost and
+it takes about as long as copying the file; each part goes from one cut point up to
+another, or to the end (`frames`), and they're in order and apart. The app needs
+`create` access to `Video`: the new one is made as the app. One video is cut at a time,
+the rest wait. The MP4 reading and writing is `crates/mp4`.
 
 `describe` answers in codes (`hevc`, `mkv`, `eng`) and leaves out what isn't known.
 The `jellyfin` service has a `describe` too, `{item}`, with the same answer for a

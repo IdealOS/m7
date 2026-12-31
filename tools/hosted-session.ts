@@ -7,7 +7,7 @@
 // links each into DIR/apps for `app-host --install` (installed apps are what the
 // menu lists), with autostart on for the APPs named and off for the rest (off for
 // all with --no-autostart: run-hosted's watchers launch the APPs instead), and
-// writes DIR/session.conf: busd, permd, dbd, audiod, maild --fake, btd --fake, pdfd, printd, feedd, weatherd, zimd, weblited, speechd, synthd, schedd, spelld, remoted, computersd, modeld, secretsd, passwordsd, sociald, importd,
+// writes DIR/session.conf: busd, permd, dbd, audiod, maild --fake, btd --fake, pdfd, printd, videod, feedd, weatherd, zimd, weblited, speechd, synthd, schedd, spelld, remoted, computersd, modeld, secretsd, passwordsd, sociald, importd,
 // browser-host (the web service, with --web: the binary run-hosted built) and the
 // compositor, each with the bus connection session makes for it, and devd, which
 // saves the Inspector's edits into this repository's apps. With --demo, importd
@@ -57,6 +57,8 @@ export function sessionConf(repo: string, dir: string, node: string = process.ex
     // Printing on the network's printers, drawn by the same pdf-worker;
     // page-worker, beside it, makes PDFs of apps' pages.
     `print       always  bus=system  ${bin}/printd`,
+    // Facts about videos, and cutting them. There's no decoder here, so no picture.
+    `video       always  bus=system  ${bin}/videod`,
     // Feeds, fetched from the web by its net-fetch, beside it.
     `feed        always  bus=system  ${bin}/feedd`,
     // The weather, fetched by the same net-fetch.

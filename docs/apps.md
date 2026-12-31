@@ -144,6 +144,12 @@ Imported pictures by month, and albums made by hand. A camera's card plugged in 
 
 <img src="screenshots/apps/photos.png" alt="Photos" width="2428" height="1642" loading="lazy">
 
+### Video Editor
+
+Trims a screen recording and cuts parts out of it, then saves what's left as a new video. Nothing is compressed again, and the original stays as it was.
+
+<img src="screenshots/apps/video-editor.png" alt="Video Editor" width="2428" height="1602" loading="lazy">
+
 ### Videos
 
 The videos on this device, and a Jellyfin server's films and shows.

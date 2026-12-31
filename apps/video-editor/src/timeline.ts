@@ -1,0 +1,67 @@
+// The timeline: the video's pieces from end to end, and the playhead over them. What's
+// kept is filled in; what's taken out is an empty box in its place. Under them a mark
+// for each place it can be cut, where there's room for them. Pressing it moves the
+// playhead, and dragging takes it along.
+
+import { group, layers, rect, type UiNode } from "moxonkit";
+import { type Film, indexAt, nearest, type Pieces } from "./pieces.ts";
+
+/** Its height, and of that the pieces' and the marks'. */
+export const HEIGHT = 64;
+const PIECES = 46;
+const MARKS = 5;
+/** The room between pieces, and the least between marks. */
+const GAP = 2;
+const LEAST = 6;
+
+export interface TimelineProps {
+  film: Film;
+  pieces: () => Pieces;
+  frame: () => number;
+  width: () => number;
+  onSeek: (to: number) => void;
+}
+
+export function timeline({ film, pieces, frame, width, onSeek }: TimelineProps): UiNode {
+  const x = (at: number) => (at / film.frames) * width();
+  const here = () => indexAt(pieces(), frame());
+  const marks = () => ((width() / film.points.length) >= LEAST ? [...film.points] : []);
+  const last = film.points.at(-1) ?? 0;
+  return group(
+    { w: width, h: HEIGHT },
+    layers(
+      () => pieces().map((p, i) => ({ ...p, i })),
+      (p) => String(p.i),
+      (p) =>
+        rect({
+          x: () => x(p().from) + (p().from > 0 ? GAP / 2 : 0),
+          y: 4,
+          w: () => Math.max(1, x(p().to) - x(p().from) - (p().from > 0 ? GAP / 2 : 0) - (p().to < film.frames ? GAP / 2 : 0)),
+          h: PIECES,
+          radius: 5,
+          class: () => `piece${p().kept ? " kept" : ""}${p().i === here() ? " here" : ""}`,
+        }),
+      { x: 0, y: 0, w: width, h: HEIGHT },
+    ),
+    layers(
+      marks,
+      String,
+      (at) => rect({ x: () => Math.min(width() - 1, x(at())), y: PIECES + 8, w: 1, h: MARKS, color: "$muted" }),
+      { x: 0, y: 0, w: width, h: HEIGHT },
+    ),
+    rect({ x: () => Math.min(width() - 2, Math.max(0, x(frame()) - 1)), y: 0, w: 2, h: PIECES + 8, class: "playhead" }),
+    // Over it all, to hear the pointer.
+    rect({
+      x: 0,
+      y: 0,
+      w: width,
+      h: HEIGHT,
+      color: "transparent",
+      onTrack: (e) => {
+        if (e.phase === "cancel") return;
+        const to = Math.min(last, nearest(film, (e.x / Math.max(1, e.w)) * film.frames));
+        if (to !== frame()) onSeek(to);
+      },
+    }),
+  );
+}

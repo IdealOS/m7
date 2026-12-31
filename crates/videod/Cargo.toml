@@ -18,6 +18,7 @@ libc = "0.2"
 v4l2.workspace = true
 hevc.workspace = true
 h264.workspace = true
+mp4.workspace = true
 va.workspace = true
 # MP4 and Matroska demuxing; the codecs audiod needs are its own features.
 symphonia = { version = "0.6", default-features = false, features = ["isomp4", "mkv"] }

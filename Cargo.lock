@@ -11280,6 +11280,7 @@ dependencies = [
  "keyframes",
  "libc",
  "log",
+ "mp4",
  "protocol",
  "serde",
  "serde_json",

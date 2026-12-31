@@ -33,6 +33,11 @@
 //! taken to be at a constant frame rate. A file's sound is played by audiod,
 //! which videod's frames follow ([`crate::audio`]).
 //!
+//! A video can be cut: [`method::CUT`] makes a new `Video` of parts of one, their coded
+//! pictures and sound copied as they are, so nothing is lost and it takes about as long
+//! as copying the file. A part starts at a keyframe and ends before another, which
+//! [`method::CUT_POINTS`] lists. Only H.264 in an MP4 file can be.
+//!
 //! importd asks videod what a video file is before making it a `Video`
 //! ([`method::PROBE`]): videod reads containers anyway, and has the decoder for
 //! a poster frame. Apps may not ask.
@@ -58,6 +63,8 @@ pub const DEFAULT_FRAME_RATE: f64 = 30.0;
 /// | `pause` | [`SessionParams`]   | null |
 /// | `seek`  | [`SeekParams`]      | null |
 /// | `describe` | [`DescribeParams`] | [`VideoInfo`]: what a `Video`'s file holds, for showing its details |
+/// | `cut_points` | [`DescribeParams`] | [`CutPoints`]: where a `Video` can be cut |
+/// | `cut` | [`CutParams`] | [`CutResult`], once the new `Video` is stored |
 /// | `probe` | none, with the file as a descriptor | [`ProbeResult`], with the poster (a JPEG) as a descriptor when `poster` |
 pub mod method {
     pub const OPEN: &str = "open";
@@ -66,6 +73,8 @@ pub mod method {
     pub const SEEK: &str = "seek";
     pub const PROBE: &str = "probe";
     pub const DESCRIBE: &str = "describe";
+    pub const CUT_POINTS: &str = "cut_points";
+    pub const CUT: &str = "cut";
 }
 
 /// Error codes of `open`, beside the bus's own.
@@ -74,6 +83,10 @@ pub mod code {
     pub const UNREADABLE: &str = "unreadable";
     /// This device has no hardware decoder videod can use.
     pub const NO_DECODER: &str = "no_decoder";
+    /// It plays, perhaps, but isn't a kind that can be cut.
+    pub const NOT_CUTTABLE: &str = "not_cuttable";
+    /// There isn't room for the new video.
+    pub const NO_SPACE: &str = "no_space";
 }
 
 /// Params of `open`: the `Video` to play, or a ticket from jellyfind for a
@@ -193,6 +206,45 @@ pub struct TrackInfo {
     /// What the file calls it: `Commentary`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+}
+
+/// Where a `Video` can be cut. Frames are numbered as `seek` has them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct CutPoints {
+    pub frame_rate: f64,
+    /// How many frames it has: the end, where a part can end too.
+    pub frames: u32,
+    /// The keyframes, in order: the first is 0.
+    pub points: Vec<u32>,
+}
+
+/// The most parts in one `cut`.
+pub const MAX_PARTS: usize = 1000;
+
+/// Params of `cut`: the parts of `Video` `doc` to keep, in order and apart, and the new
+/// one's title. The app must hold the right to create a `Video`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct CutParams {
+    pub doc: String,
+    pub title: String,
+    pub parts: Vec<CutPart>,
+}
+
+/// Frames `from` up to, not including, `to`: each a cut point, or `to` the end.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct CutPart {
+    pub from: u32,
+    pub to: u32,
+}
+
+/// The new `Video`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct CutResult {
+    pub doc: String,
 }
 
 /// What `probe` found in a video file (MP4 or Matroska with H.264).

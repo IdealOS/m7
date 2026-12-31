@@ -1,0 +1,146 @@
+// The picture of the video being edited, played as it will be saved: over what's taken
+// out. videod plays the original; when playing reaches the end of a part that's kept,
+// this has it go on from the next.
+
+import { signal, video } from "moxonkit";
+import { type Pieces, playsFrom } from "./pieces.ts";
+
+export interface Player {
+  session: () => video.VideoSession | null;
+  /** The frame showing, or, with no decoder, the one that would be. */
+  frame: () => number;
+  playing: () => boolean;
+  /** Why there's no picture, or "". */
+  problem: () => string;
+  /** Show frame `to`, a cut point. */
+  seek: (to: number) => void;
+  toggle: () => void;
+  /** The pieces changed. */
+  changed: () => void;
+  close: () => void;
+}
+
+/** How long a seek is waited for before where videod says it is counts again, in ms. */
+const PATIENCE = 1000;
+
+function why(e: unknown): string {
+  const code = (e as { code?: unknown } | null)?.code;
+  if (code === "no_decoder") return "This device has no video decoder, so there's no picture. The video can still be cut.";
+  if (code === "limit_exceeded") return "Two other videos are open, so there's no picture. Close one and open this again.";
+  return `There's no picture: ${e instanceof Error ? e.message : String(e)}`;
+}
+
+export function player(doc: string, pieces: () => Pieces): Player {
+  const [session, setSession] = signal<video.VideoSession | null>(null);
+  const [frame, setFrame] = signal(0);
+  const [playing, setPlaying] = signal(false);
+  const [problem, setProblem] = signal("");
+  let closed = false;
+  /** A seek on its way: where to, and since when. */
+  let going: { to: number; at: number } | undefined;
+  /** One asked for meanwhile: only the last matters. */
+  let waiting: number | undefined;
+  /** When playing comes to the end of the part it's in. */
+  let turn: number | undefined;
+  const stay = () => {
+    if (turn !== undefined) clearTimeout(turn);
+    turn = undefined;
+  };
+
+  const seek = (to: number) => {
+    setFrame(to);
+    const s = session();
+    if (!s) return;
+    if (going && Date.now() - going.at < PATIENCE) {
+      waiting = to;
+      return;
+    }
+    going = { to, at: Date.now() };
+    void s.seek(to).catch(() => {});
+  };
+  const pause = () => {
+    setPlaying(false);
+    void session()?.pause().catch(() => {});
+  };
+  /** Playing, at `at`: go on to the next part if this one's over, else be back when it is. */
+  const follow = (at: number) => {
+    stay();
+    const s = session();
+    if (!s || !playing()) return;
+    const next = playsFrom(pieces(), at);
+    if (!next) return pause();
+    if (next.from > at) return seek(next.from);
+    // Past the last frame there's nothing to stop for: videod does.
+    if (next.to < s.frames) turn = setTimeout(() => follow(next.to), ((next.to - at) / s.frameRate) * 1000);
+  };
+
+  video
+    .open(doc, {
+      onEnded: () => {
+        stay();
+        setPlaying(false);
+      },
+      onPosition: (at, on) => {
+        // From before the seek on its way: videod says where that lands.
+        if (going && at !== going.to && Date.now() - going.at < PATIENCE) return;
+        going = undefined;
+        setPlaying(on);
+        if (waiting !== undefined) {
+          const to = waiting;
+          waiting = undefined;
+          return seek(to);
+        }
+        setFrame(at);
+        follow(at);
+      },
+    })
+    .then(
+      (s) => {
+        if (closed) return s.close();
+        setSession(s);
+        if (frame() > 0) seek(frame());
+        void s.closed.then((reason) => {
+          stay();
+          if (closed) return;
+          setSession(null);
+          setPlaying(false);
+          if (reason) setProblem(`The picture stopped: ${reason}`);
+        });
+      },
+      (e: unknown) => {
+        if (!closed) setProblem(why(e));
+      },
+    );
+
+  return {
+    session,
+    frame,
+    playing,
+    problem,
+    seek,
+    toggle: () => {
+      const s = session();
+      if (!s) return;
+      if (playing()) {
+        stay();
+        return pause();
+      }
+      // At the end, or past all that's kept: from the top.
+      const at = frame() >= s.frames - 1 ? 0 : frame();
+      const next = playsFrom(pieces(), at) ?? playsFrom(pieces(), 0);
+      if (!next) return;
+      if (next.from !== frame()) seek(next.from);
+      setPlaying(true);
+      void s.play().catch(() => setPlaying(false));
+      if (!going) follow(frame());
+    },
+    changed: () => {
+      if (!going) follow(frame());
+    },
+    close: () => {
+      closed = true;
+      stay();
+      session()?.close();
+    },
+  };
+}

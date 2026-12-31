@@ -16,6 +16,7 @@
 //! is kept for the next attachment: a paused video shows again at once.
 
 pub mod container;
+mod cut;
 mod describe;
 pub mod hls;
 pub mod player;
@@ -28,6 +29,7 @@ pub mod ts;
 
 use std::collections::HashMap;
 use std::os::fd::OwnedFd;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc as std_mpsc;
 
@@ -45,7 +47,7 @@ use protocol::video::{
 };
 use protocol::{BusError, Sender};
 use serde_json::{Value, json};
-use tokio::sync::mpsc;
+use tokio::sync::{Semaphore, mpsc};
 
 use bus_client::service::{error, parse};
 use player::{Command, Out};
@@ -57,6 +59,9 @@ use stream::{Blob, Demux, Stream};
 pub struct Config {
     /// Makes a stream's decoder.
     pub make_source: MakeSource,
+    /// Where a video being cut is written, until dbd has it: on the disk, as it may be
+    /// bigger than memory.
+    pub scratch: PathBuf,
 }
 
 impl Config {
@@ -66,7 +71,7 @@ impl Config {
         let make_source: MakeSource = Arc::new(source::hardware);
         #[cfg(not(target_os = "linux"))]
         let make_source: MakeSource = Arc::new(|_| Err("video decoding needs the device's hardware".into()));
-        Config { make_source }
+        Config { make_source, scratch: bus_client::paths::state("video") }
     }
 }
 
@@ -208,6 +213,8 @@ struct Videod {
     posters: usize,
     next: u64,
     events: mpsc::UnboundedSender<Event>,
+    /// Held while a video is cut: one at a time, as each may fill much of the disk.
+    cutting: Arc<Semaphore>,
 }
 
 /// Serve `video` on `bus` (which has claimed it) until the bus closes.
@@ -222,6 +229,7 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
         posters: 0,
         next: 1,
         events,
+        cutting: Arc::new(Semaphore::new(1)),
     };
     loop {
         tokio::select! {
@@ -277,6 +285,24 @@ impl Videod {
                 let (bus, who) = (self.bus.clone(), who.to_owned());
                 tokio::spawn(async move {
                     let result = describe(&bus, &who, params).await;
+                    let _ = bus.respond(id, result).await;
+                });
+                return;
+            }
+            video::method::CUT_POINTS => {
+                let (bus, who) = (self.bus.clone(), who.to_owned());
+                tokio::spawn(async move {
+                    let result = cut::points(&bus, &who, params).await;
+                    let _ = bus.respond(id, result).await;
+                });
+                return;
+            }
+            video::method::CUT => {
+                let (bus, who) = (self.bus.clone(), who.to_owned());
+                let (turn, scratch) = (self.cutting.clone(), self.config.scratch.clone());
+                tokio::spawn(async move {
+                    let _turn = turn.acquire_owned().await;
+                    let result = cut::cut(&bus, &who, params, scratch).await;
                     let _ = bus.respond(id, result).await;
                 });
                 return;
@@ -763,18 +789,24 @@ fn demux(f: Fetched, start: impl FnOnce(OwnedFd) -> Sound) -> Result<Read, Strin
     }
 }
 
-/// Read `Video` `doc` from dbd as `who`: its stream.
-async fn fetch(bus: &Client, who: &str, doc: &str) -> Result<Fetched, BusError> {
-    let with_as = |mut params: Value| {
-        if let Some(app) = who.strip_prefix("app:") {
-            params["as"] = json!(app);
-        }
-        params
-    };
-    let from_db = |e: CallError| match e {
+/// `params` for dbd, asked as `who` if it's an app.
+fn as_who(who: &str, mut params: Value) -> Value {
+    if let Some(app) = who.strip_prefix("app:") {
+        params["as"] = json!(app);
+    }
+    params
+}
+
+fn from_db(e: CallError) -> BusError {
+    match e {
         CallError::Bus(e) => e,
         CallError::Disconnected => error(bus_code::SERVICE_GONE, "videod lost the bus"),
-    };
+    }
+}
+
+/// Read `Video` `doc` from dbd as `who`: its stream.
+async fn fetch(bus: &Client, who: &str, doc: &str) -> Result<Fetched, BusError> {
+    let with_as = |params| as_who(who, params);
     let found =
         bus.request(db::SERVICE, db::method::GET, with_as(json!({"id": doc}))).await.map_err(from_db)?;
     let found: Doc = serde_json::from_value(found).map_err(|e| error(code::UNREADABLE, e.to_string()))?;

@@ -1,0 +1,143 @@
+{
+  "docs": [
+    {
+      "type": "Video",
+      "data": {
+        "video": {
+          "$blob": {
+            "file": "screenshot/recording.mp4"
+          }
+        },
+        "poster": {
+          "$blob": {
+            "file": "screenshot/poster-1.png"
+          }
+        },
+        "type": "video/mp4",
+        "title": "Setting up Bluetooth",
+        "duration": 24.0,
+        "width": 1920,
+        "height": 1080,
+        "frameRate": 30,
+        "source": {
+          "from": "screen",
+          "imported": 1796310000001
+        }
+      }
+    },
+    {
+      "type": "Video",
+      "data": {
+        "video": {
+          "$blob": {
+            "file": "screenshot/recording.mp4"
+          }
+        },
+        "poster": {
+          "$blob": {
+            "file": "screenshot/poster-2.png"
+          }
+        },
+        "type": "video/mp4",
+        "title": "Sheets: adding a chart",
+        "duration": 24.0,
+        "width": 1920,
+        "height": 1080,
+        "frameRate": 30,
+        "source": {
+          "from": "screen",
+          "imported": 1796310000002
+        }
+      }
+    },
+    {
+      "type": "Video",
+      "data": {
+        "video": {
+          "$blob": {
+            "file": "screenshot/recording.mp4"
+          }
+        },
+        "poster": {
+          "$blob": {
+            "file": "screenshot/poster-3.png"
+          }
+        },
+        "type": "video/mp4",
+        "title": "Sorting the inbox",
+        "duration": 24.0,
+        "width": 1920,
+        "height": 1080,
+        "frameRate": 30,
+        "source": {
+          "from": "screen",
+          "imported": 1796310000003
+        }
+      }
+    }
+  ],
+  "steps": [
+    "Sorting the inbox",
+    {
+      "key": "right"
+    },
+    {
+      "key": "right"
+    },
+    {
+      "key": "right"
+    },
+    {
+      "key": "right"
+    },
+    {
+      "type": "i"
+    },
+    {
+      "key": "right"
+    },
+    {
+      "key": "right"
+    },
+    {
+      "key": "right"
+    },
+    {
+      "key": "right"
+    },
+    {
+      "key": "right"
+    },
+    {
+      "key": "right"
+    },
+    {
+      "key": "right"
+    },
+    {
+      "type": "s"
+    },
+    {
+      "key": "right"
+    },
+    {
+      "key": "right"
+    },
+    {
+      "key": "right"
+    },
+    {
+      "key": "right"
+    },
+    {
+      "type": "s"
+    },
+    {
+      "key": "left"
+    },
+    {
+      "key": "left"
+    },
+    "Remove Piece"
+  ]
+}
