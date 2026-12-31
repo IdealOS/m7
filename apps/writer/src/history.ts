@@ -3,12 +3,15 @@
 // the caret back too.
 
 import { merged, type Paras } from "./model.ts";
+import { mergedTables, type Tables, used, whole } from "./tables.ts";
 import { kept, mergedThings, type Things } from "./placed.ts";
 
 /** All that's in a piece of writing. */
 export interface Writing {
   readonly paras: Paras;
   readonly placed: Things;
+  /** How its tables look, by their ids. What's in them is in `paras`. */
+  readonly tables: Tables;
   /** How many pages it has, if no text flows on them: there's only what's placed, and the
    * paragraphs are kept but not shown. */
   readonly sheets?: number | undefined;
@@ -32,13 +35,13 @@ const STEPS = 200;
 /** How soon the next edit of a run comes, in ms. */
 const RUN = 1000;
 
-export function start(paras: Paras, placed: Things = [], sheets?: number): History {
-  return { past: [], now: { paras, placed, sheets, selection: [0, 0] }, future: [] };
+export function start(paras: Paras, placed: Things = [], sheets?: number, tables: Tables = {}): History {
+  return { past: [], now: { paras, placed, sheets, tables, selection: [0, 0] }, future: [] };
 }
 /** An edit: `now` is one step on, or, if `run` names what the last one did and that was
  * just before, part of that step. */
 export function edited(h: History, now: Step, run?: string, at = 0): History {
-  if (now.paras === h.now.paras && now.placed === h.now.placed && now.sheets === h.now.sheets) return h;
+  if (now.paras === h.now.paras && now.placed === h.now.placed && now.sheets === h.now.sheets && now.tables === h.now.tables) return h;
   const joins = run !== undefined && h.run?.name === run && at - h.run.at < RUN;
   return { past: joins ? h.past : [...h.past, h.now].slice(-STEPS), now, future: [], ...(run === undefined ? {} : { run: { name: run, at } }) };
 }
@@ -62,10 +65,12 @@ export function redo(h: History): History {
  * back over what was done here, and leaves that be. */
 export function joined(h: History, base: Writing, theirs: Writing): History {
   const join = (s: Step): Step => {
-    const paras = merged(base.paras, s.paras, theirs.paras);
+    const both = merged(base.paras, s.paras, theirs.paras);
+    const tables = used(both, mergedTables(base.tables, s.tables, theirs.tables));
+    const paras = whole(both, tables);
     // A paragraph taken out there may have had something put with it here.
     const sheets = s.sheets === base.sheets ? theirs.sheets : s.sheets;
-    return { ...s, paras, sheets, placed: kept(mergedThings(base.placed, s.placed, theirs.placed), s.paras, paras) };
+    return { ...s, paras, tables, sheets, placed: kept(mergedThings(base.placed, s.placed, theirs.placed), s.paras, paras) };
   };
   return { ...h, past: h.past.map(join), now: join(h.now), future: h.future.map(join) };
 }

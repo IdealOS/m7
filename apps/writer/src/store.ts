@@ -4,16 +4,18 @@
 import { db, effect, onCleanup, signal, untrack, type Doc } from "moxonkit";
 import { edited, type History, joined, redo, selected, start, type Step, undo, type Writing } from "./history.ts";
 import { type Fields, MAX_DATA, opening, patchFor, readWriting, WRITING } from "./model.ts";
+import { readTables, tablesPatch, used, whole } from "./tables.ts";
 import { boxesIn, placedPatch, readPlaced, readSheets } from "./placed.ts";
 
 /** How long an edit waits for more before it's saved. */
 const PAUSE = 400;
 
-const read = (data: Fields): Writing => ({ paras: readWriting(data), placed: readPlaced(data), sheets: readSheets(data.sheets) });
+const read = (data: Fields): Writing => ({ paras: readWriting(data), tables: readTables(data.tables), placed: readPlaced(data), sheets: readSheets(data.sheets) });
 const patch = (was: Writing, now: Writing): Fields | null => {
   const [text, things] = [patchFor(was.paras, now.paras), placedPatch(was.placed, now.placed)];
+  const tables = tablesPatch(was.tables, used(now.paras, now.tables));
   const sheets = was.sheets === now.sheets ? null : { sheets: now.sheets ?? null };
-  return text || things || sheets ? { ...text, ...things, ...sheets } : null;
+  return text || things || tables || sheets ? { ...text, ...things, ...tables, ...sheets } : null;
 };
 
 export interface Store {
@@ -39,9 +41,9 @@ export interface Store {
 export function store(first: Doc, onProblem: (text: string) => void): Store {
   const { id } = first;
   const live = db.live({ type: WRITING, where: { $id: id }, limit: 1 });
-  /** The writing as db has it. */
+  /** The writing as db has it, which may be a table with cells missing. */
   let saved = read(first.data);
-  const [history, setHistory] = signal<History>(start(saved.paras, saved.placed, saved.sheets));
+  const [history, setHistory] = signal<History>(start(whole(saved.paras, saved.tables), saved.placed, saved.sheets, saved.tables));
   /** When db's copy was last changed, that this has seen. */
   let seen = first.updated;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -67,8 +69,8 @@ export function store(first: Doc, onProblem: (text: string) => void): Store {
 
   const save = async () => {
     for (;;) {
-      const { paras, placed, sheets } = untrack(history).now;
-      const now = { paras, placed, sheets };
+      const { paras, placed, sheets, tables } = untrack(history).now;
+      const now = { paras, placed, sheets, tables };
       const change = patch(saved, now);
       if (!change) return;
       if (JSON.stringify(now).length > MAX_DATA) {

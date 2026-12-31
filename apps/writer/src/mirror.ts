@@ -6,11 +6,11 @@
 
 import type { RichParagraph, RichSheet, TextLook } from "moxonkit";
 import { type Page, room as roomOn, sheet } from "./paper.ts";
-import { type Flowing, intern, type ListKind, type Para, type Paras, type Run, type Shift, shiftOf, startOf, textOf } from "./model.ts";
+import { type Flowing, intern, type ListKind, type Para, type Paras, type Run, type Shift, shiftOf, startOf, textOf, together } from "./model.ts";
 import { full, type Look, LINK_INK, POINT, type StyleId, STYLES } from "./styles.ts";
 
 export interface Drawn extends Flowing<TextLook> {
-  readonly shape: Omit<RichParagraph, "runs" | "end" | "break" | "section" | "picture">;
+  readonly shape: Omit<RichParagraph, "runs" | "end" | "break" | "section" | "picture" | "cell">;
   readonly section?: RichSheet;
 }
 
@@ -50,11 +50,10 @@ function roman(n: number): string {
 /** Each paragraph's bullet or number, or "". A list goes on through what's deeper in it. */
 export function markers(paras: Paras): string[] {
   const open: { kind: ListKind; n: number }[] = [];
-  return paras.map((p) => {
-    if (!p.list) {
-      open.length = 0;
-      return "";
-    }
+  return paras.map((p, i) => {
+    // Each cell of a table has its own.
+    if (!p.list || !together(p, paras[i - 1])) open.length = 0;
+    if (!p.list) return "";
     const level = p.level ?? 0;
     open.length = Math.min(open.length, level + 1);
     const n = open[level]?.kind === p.list ? open[level]!.n + 1 : 1;
@@ -76,7 +75,7 @@ export function drawn(paras: Paras, first: Page | { w: number; h: number }, name
     if (p.section) room = roomOn(p.section);
     const marker = marks[i]!;
     const next = paras[i + 1];
-    const tight = p.list !== undefined && next?.list !== undefined;
+    const tight = p.list !== undefined && next?.list !== undefined && together(p, next);
     const has = named.has(p.id);
     const key = `${marker} ${tight} ${has} ${p.section ? facing : ""} ${p.picture ? `${room.w} ${room.h}` : ""}`;
     const kept = made.get(p);
@@ -92,6 +91,7 @@ export function drawn(paras: Paras, first: Page | { w: number; h: number }, name
         align: p.align ?? "left", indent, before: s.before * POINT, after: (tight ? 2 : s.after) * POINT,
         line: p.line ?? s.line, marker, keep: s.keep ?? false, ...(has ? { name: p.id } : {}),
       },
+      ...(p.cell ? { cell: p.cell } : {}),
       ...(p.break ? { break: true } : {}),
       ...(p.section ? { section: { ...sheet(p.section), facing } } : {}),
       ...(picture ? { picture: { blob: picture.blob, w: picture.w * k, h: picture.h * k } } : {}),
@@ -105,6 +105,7 @@ function alike(a: Drawn, b: Drawn): boolean {
   if (a === b) return true;
   if (a.runs.length !== b.runs.length || !a.break !== !b.break) return false;
   if (a.runs.some((r, i) => r.text !== b.runs[i]!.text || (r.look !== b.runs[i]!.look && !a.picture))) return false;
+  if (!together(a, b)) return false;
   if (a.runs.length === 0 && a.end !== b.end) return false;
   if (JSON.stringify(a.section) !== JSON.stringify(b.section)) return false;
   return (a.shape === b.shape || JSON.stringify(a.shape) === JSON.stringify(b.shape)) && JSON.stringify(a.picture) === JSON.stringify(b.picture);
@@ -112,6 +113,7 @@ function alike(a: Drawn, b: Drawn): boolean {
 
 export const told = (d: Drawn): RichParagraph => ({
   ...d.shape,
+  ...(d.cell ? { cell: d.cell } : {}),
   ...(d.break ? { break: true } : {}),
   ...(d.section ? { section: d.section } : {}),
   ...(d.picture ? { picture: d.picture } : { runs: d.runs.map((r) => ({ ...r.look, text: r.text })), end: d.end }),
