@@ -1,0 +1,40 @@
+{
+  "name": "@moxon/app-sheets",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "moxon": {
+    "id": "org.moxon-os.sheets",
+    "name": "Sheets",
+    "autostart": false,
+    "permissions": [
+      {
+        "type": "Spreadsheet",
+        "access": [
+          "read",
+          "write",
+          "create"
+        ]
+      },
+      {
+        "type": "Palette",
+        "access": [
+          "read"
+        ]
+      },
+      {
+        "capability": "service:session"
+      }
+    ],
+    "opens": [
+      "Spreadsheet"
+    ]
+  },
+  "scripts": {
+    "build": "node ../../tools/build-app.ts .",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "typescript": "~5.9.0"
+  }
+}

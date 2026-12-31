@@ -74,6 +74,12 @@ The built-in desktop widgets: clocks, weather, today's tasks, now playing, unrea
 
 <img src="screenshots/apps/widgets.png" alt="Widgets" width="420" height="420" loading="lazy">
 
+### Sheets
+
+Spreadsheets. Formulas are written as Excel writes them, and changes from another device come in cell by cell.
+
+<img src="screenshots/apps/sheets.png" alt="Sheets" width="2428" height="1642" loading="lazy">
+
 ### Writer
 
 A word processor, with documents laid out on real pages. It underlines misspelled words, and a right-click suggests what was meant. Links open with a Command-click, and work in the PDFs it makes. It makes business cards, labels and folded greeting cards too, put together on the sheet when they're printed.
