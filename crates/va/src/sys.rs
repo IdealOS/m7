@@ -407,10 +407,11 @@ pub unsafe fn text(s: *const c_char) -> String {
 }
 
 /// A library opened, and never closed: its functions stay valid.
-struct Opened(*mut c_void, String);
+pub struct Opened(*mut c_void, String);
 
 impl Opened {
-    fn new(name: &str) -> Result<Opened, String> {
+    /// By soname or path.
+    pub fn new(name: &str) -> Result<Opened, String> {
         let c = CString::new(name).map_err(|e| e.to_string())?;
         // SAFETY: a C string.
         let lib = unsafe { libc::dlopen(c.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL) };
@@ -422,9 +423,11 @@ impl Opened {
         Ok(Opened(lib, name.into()))
     }
 
+    /// Its function called `name`.
+    ///
     /// # Safety
     /// `F` is the type of a pointer to the function called `name`.
-    unsafe fn symbol<F: Copy>(&self, name: &str) -> Result<F, String> {
+    pub unsafe fn symbol<F: Copy>(&self, name: &str) -> Result<F, String> {
         const { assert!(size_of::<F>() == size_of::<*mut c_void>()) };
         let c = CString::new(name).map_err(|e| e.to_string())?;
         // SAFETY: an open library and a C string.

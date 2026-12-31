@@ -1266,7 +1266,7 @@ the rest. `osctl printers` looks for `_ipp._tcp` and `_ipps._tcp` over Bonjour
 ## video: videos on screen
 
 `videod` plays a `Video`'s H.264 stream into a surface, decoded by the device's
-hardware. Apps need `service:video` (the Videos app has it). It reads the video
+hardware (or by the processor, on a PC whose graphics can't, in an image with FFmpeg). Apps need `service:video` (the Videos app has it). It reads the video
 from db as the app that asked, so an app plays only a video it may read.
 
 | method | params | result |

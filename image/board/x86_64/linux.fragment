@@ -43,6 +43,8 @@ CONFIG_NLS_ISO8859_1=y
 
 # Graphics: Intel (its display firmware is in linux-firmware)
 CONFIG_DRM_I915=m
+# Pictures the processor decoded, shared with the graphics (videod, crates/avcodec)
+CONFIG_UDMABUF=y
 CONFIG_BACKLIGHT_CLASS_DEVICE=y
 
 # The chip's own blocks: pins, the I2C buses the touchpad hangs off, their DMA

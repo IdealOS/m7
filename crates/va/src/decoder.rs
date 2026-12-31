@@ -195,6 +195,13 @@ impl<C: Codec> Decoder<C> {
     }
 
     fn with(graphics: Graphics, stream: C, shape: Shape) -> Result<Decoder<C>, String> {
+        let format = if shape.ten { sys::RT_FORMAT_YUV420_10 } else { sys::RT_FORMAT_YUV420 };
+        if let Some((w, h)) = graphics.largest(shape.profile, format)
+            && (shape.width > w || shape.height > h)
+        {
+            let (width, height) = (shape.width, shape.height);
+            return Err(format!("the graphics decode {} up to {w}x{h}, not {width}x{height}", C::NAME));
+        }
         let mut config = sys::INVALID_ID;
         // SAFETY: a display that's started, no attributes, and a place for the answer.
         let made = unsafe {

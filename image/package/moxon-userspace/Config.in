@@ -85,3 +85,31 @@ config BR2_PACKAGE_MOXON_INTEL_VIDEO
 
 	  The libraries (MIT, BSD-3-Clause) take about 46 MB, and are
 	  loaded at run time; nothing links them.
+
+config BR2_PACKAGE_MOXON_SOFTWARE_VIDEO
+	bool "video on the processor (FFmpeg's libavcodec)"
+	depends on BR2_PACKAGE_MOXON_USERSPACE
+	depends on BR2_x86_64
+	depends on !BR2_STATIC_LIBS # opened at run time
+	depends on BR2_PACKAGE_FFMPEG_ARCH_SUPPORTS # ffmpeg
+	depends on BR2_TOOLCHAIN_HAS_THREADS # ffmpeg
+	select BR2_PACKAGE_FFMPEG
+	help
+	  Play H.264 and H.265 video on a PC whose graphics don't decode it:
+	  videod decodes it with the processor, through libavcodec.
+
+	  Both are covered by patents, licensed through patent pools,
+	  and FFmpeg comes with no patent licence. Whoever ships an
+	  image built with this option has to settle that question, so
+	  it's off by default.
+
+	  Turn it on with SOFTWARE_VIDEO=1 for tools/build-image, which
+	  also cuts FFmpeg down to those two decoders
+	  (configs/software-video.fragment): on its own, this option
+	  builds all of FFmpeg.
+
+	  FFmpeg is under the LGPL 2.1 or later, as its GPL and nonfree
+	  parts are left out. It's loaded at run time; nothing links it.
+	  Its licence, and where its source is, go in
+	  /usr/share/licenses/ffmpeg. Whoever ships the image has to
+	  offer that source too ("make legal-info" gathers it).

@@ -95,4 +95,24 @@ define MOXON_USERSPACE_INSTALL_TARGET_CMDS
 	done
 endef
 
+ifeq ($(BR2_PACKAGE_MOXON_SOFTWARE_VIDEO),y)
+MOXON_USERSPACE_DEPENDENCIES += ffmpeg
+
+# What the LGPL asks to come with the library: its licence, and where its source is.
+define MOXON_USERSPACE_INSTALL_FFMPEG_LICENSE
+	$(INSTALL) -D -m 0644 $(FFMPEG_DIR)/COPYING.LGPLv2.1 $(TARGET_DIR)/usr/share/licenses/ffmpeg/COPYING.LGPLv2.1
+	printf '%s\n' \
+		"libavcodec and libavutil are from FFmpeg $(FFMPEG_VERSION), under the GNU Lesser" \
+		"General Public License, version 2.1 or later (COPYING.LGPLv2.1, beside this file)." \
+		"Moxon opens them at run time, so others built to the same interface can replace them." \
+		"" \
+		"Source: $(FFMPEG_SITE)/$(FFMPEG_SOURCE)" \
+		"with the patches in Buildroot $(BR2_VERSION)'s package/ffmpeg, configured with:" \
+		"$(call qstrip,$(BR2_PACKAGE_FFMPEG_EXTRACONF))" \
+		"and only these decoders: $(call qstrip,$(BR2_PACKAGE_FFMPEG_DECODERS))" \
+		> $(TARGET_DIR)/usr/share/licenses/ffmpeg/README
+endef
+MOXON_USERSPACE_POST_INSTALL_TARGET_HOOKS += MOXON_USERSPACE_INSTALL_FFMPEG_LICENSE
+endif
+
 $(eval $(cargo-package))
