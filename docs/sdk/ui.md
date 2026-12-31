@@ -122,7 +122,7 @@ Layout is props, not CSS. A window's content is a tree of containers:
 | `scroll(props, ...children)` | in a column that scrolls when it's taller than its box |
 | `split({ ratio, vertical }, first, second)` | two panes with a divider the user drags |
 | `group(props, ...children)` | at their own `x` and `y`, later ones on top; can rotate and scale |
-| `canvas({ view, page }, ...children)` | at document coordinates, in an area that pans and zooms |
+| `canvas({ view, page }, ...children)` | at document coordinates, in an area that pans and zooms; with `bounds` it stops at the edges, and canvases with the same `link_x` or `link_y` scroll together, as a grid's headings do |
 | `dialog(props, ...children)` | as a `vstack`, in a panel over the window that takes its input while shown |
 | `pressable({ label, onClick, row }, ...children)` | as one control: a stack that takes focus, a click, Space or Return |
 
