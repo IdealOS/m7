@@ -39,9 +39,10 @@ const REPO = resolve(import.meta.dirname, "..");
 export const KEEP = 5;
 const CONF = "/data/session.conf";
 /** Every file of a version: what's pushed to the overlay, but not half-pushed files or
- * deploy-one's .prev copies. */
+ * deploy-one's .prev copies. The device's busybox has no stat, so a file's
+ * permissions are the ones deploys give: 755 for a program, 644 for the rest. */
 const LIST = `cd / && d=opt/moxon && { [ -d $d ] || d=opt/idealos; } && { find $d -type f ! -name '*.new' ! -name '*.prev'; [ ! -f ${CONF} ] || echo ${CONF.slice(1)}; } |
-	while IFS= read -r f; do printf '%s %s\\n' "$(stat -c %a "$f")" "$(sha256sum "$f")"; done`;
+	while IFS= read -r f; do m=644; [ ! -x "$f" ] || m=755; echo "$m $(sha256sum "$f")"; done`;
 const WINDOW = "--long=27";
 /** How long a save may take before it gives up, so an unattended deploy goes on. */
 const SAVE_LIMIT = 15 * 60_000;

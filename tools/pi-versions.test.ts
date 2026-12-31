@@ -42,7 +42,8 @@ cmd=$(printf '%s\\n' "$1" | sed -e 's|cd / |cd ${this.root} |' -e 's|/opt/|${thi
 echo "$1" >>'${dir}/commands'
 PATH='${bin}':$PATH exec sh -c "$cmd"
 `;
-    const stat = `#!/bin/sh\nexec node -e 'console.log((require("fs").statSync(process.argv[1]).mode&0o777).toString(8))' "$3"\n`;
+    // As on the device.
+    const stat = "#!/bin/sh\necho 'stat: not found' >&2\nexit 127\n";
     const sum = `#!/bin/sh\nexec node -e 'const f=process.argv[1];console.log(require("crypto").createHash("sha256").update(require("fs").readFileSync(f??0)).digest("hex")+"  "+(f??"-"))' "$@"\n`;
     for (const [name, text] of Object.entries({ "fake-remote": remote, stat, sha256sum: sum })) {
       writeFileSync(join(bin, name), text);
