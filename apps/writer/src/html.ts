@@ -4,7 +4,7 @@
 
 import { address } from "./links.ts";
 import { markers } from "./mirror.ts";
-import { but, type Cell, cutRuns, type ListKind, newId, para, type Para, type Paras, PICTURE, PLAIN, type Run, textOf, tidy } from "./model.ts";
+import { type Align, but, type Cell, cutRuns, type ListKind, newId, para, type Para, type Paras, PICTURE, PLAIN, type Run, textOf, tidy } from "./model.ts";
 import { MOST as MOST_CELLS, MOST_COLUMNS, sections, type Tabled, type Tables } from "./tables.ts";
 import { full, type Look, own, type StyleId } from "./styles.ts";
 
@@ -117,6 +117,12 @@ function styled(attributes: string): Look {
   };
 }
 
+/** How a tag says its text is aligned, if not to the left. */
+function aligned(attributes: string): Align | undefined {
+  const to = /(?<![\w-])(?:text-)?align\s*[:=]\s*["']?\s*(center|right|justify)\b/i.exec(attributes)?.[1]?.toLowerCase();
+  return to as Align | undefined;
+}
+
 /** Where an `<a>` goes, if that's an address there can be here, and what of its style is
  * kept: links are underlined as it is. */
 function anchor(attributes: string): Look {
@@ -157,8 +163,9 @@ function tablesOf(html: string): Map<number, Found> {
       out.set(t.at, { columns: t.columns, rows, head: t.first > 0 && !t.plain, cells: t.cells, widths });
     } else if (closing || !t) continue;
     else if (name === "col") {
-      const w = Number(/width\s*:\s*([\d.]+)%/i.exec(m[2] ?? "")?.[1]);
-      if (w > 0) t.widths.push(w);
+      // As a share, in px or in points: they're all the same kind in one table.
+      const w = Number(/\bwidth\s*[:=]\s*["']?([\d.]+)/i.exec(m[2] ?? "")?.[1]);
+      if (w > 0) for (let n = Math.min(count(m[2] ?? "", "span"), MOST_COLUMNS + 1); n > 0; n--) t.widths.push(w);
     } else if (name === "tr") {
       t.row++;
       t.column = 0;
@@ -191,6 +198,9 @@ export function fromHtml(html: string): Tabled {
   let style: StyleId = "body";
   let skip = 0;
   let item = false;
+  /** How a table's cell is aligned, and the paragraph in it. Outside one, text isn't. */
+  let side: Align | undefined;
+  let itsSide: Align | undefined;
   const lists: ListKind[] = [];
   const open: { tag: string; look: Look }[] = [];
   const look = (): Look => own(style, Object.assign({}, ...open.map((o) => o.look)) as Look);
@@ -204,7 +214,7 @@ export function fromHtml(html: string): Tabled {
     }
     if (done.length === 0) return;
     const level = lists.length - 1;
-    out.push(para({ style, runs: done, end: done.at(-1)!.look, ...(item && level >= 0 ? { list: lists[level]!, ...(level > 0 ? { level: Math.min(level, 8) } : {}) } : {}) }));
+    out.push(para({ style, runs: done, end: done.at(-1)!.look, ...((itsSide ?? side) ? { align: itsSide ?? side } : {}), ...(item && level >= 0 ? { list: lists[level]!, ...(level > 0 ? { level: Math.min(level, 8) } : {}) } : {}) }));
     // Only an item's first paragraph has its bullet.
     item = false;
   };
@@ -225,13 +235,13 @@ export function fromHtml(html: string): Tabled {
   };
   const leaveCell = () => {
     end();
-    [out, lists.length, item, style] = [outside, 0, false, "body"];
+    [out, lists.length, item, style, side, itsSide] = [outside, 0, false, "body", undefined, undefined];
   };
   const leaveTable = () => {
     leaveCell();
     const { is, cells } = table!;
     table = null;
-    const heading = open.findIndex((o) => o.tag === "th");
+    const heading = open.findIndex((o) => o.tag === "cell");
     if (heading >= 0) open.splice(heading, 1);
     const id = newId();
     const columns = is.widths.map((w) => ({ id: newId(), w }));
@@ -275,9 +285,12 @@ export function fromHtml(html: string): Tabled {
       const at = !closing && name !== "tr" ? table.is.cells[table.nth++] : undefined;
       if (at) out = table.cells[at[0]]![at[1]]!;
       // Headings are bold in other programs without saying so.
-      const was = open.findIndex((o) => o.tag === "th");
+      const was = open.findIndex((o) => o.tag === "cell");
       if (was >= 0) open.splice(was, 1);
-      if (name === "th" && at) open.unshift({ tag: "th", look: { bold: true, ...styled(m[2] ?? "") } });
+      if (at) {
+        open.unshift({ tag: "cell", look: { ...(name === "th" ? { bold: true } : {}), ...styled(m[2] ?? "") } });
+        side = aligned(m[2] ?? "");
+      }
       continue;
     }
     if (name === "br") {
@@ -287,6 +300,7 @@ export function fromHtml(html: string): Tabled {
     const block = BLOCKS[name];
     if (block || PLAIN_BLOCKS.has(name)) {
       end();
+      itsSide = table && !closing ? aligned(m[2] ?? "") : undefined;
       if (name === "ul" || name === "ol") {
         if (closing) lists.pop();
         else lists.push(name === "ol" ? "number" : "bullet");

@@ -184,6 +184,8 @@ test("a table copied as HTML or text comes back", () => {
   const s = { ...small(), tables: { t: { ...tables.t, head: true } } };
   const html = toHtml(s.paras, s.tables);
   const back = fromHtml(html);
+  const right = fromHtml(toHtml(s.paras.map((q) => (textOf(q) === "two" ? { ...q, align: "right" as const } : q)), s.tables));
+  assert.deepEqual(right.paras.filter((q) => q.align).map(textOf), ["two"]);
   assert.deepEqual(grid(back), grid(s));
   assert.equal(back.paras[1]!.runs[0]!.look.bold ?? false, false, "nothing's bold that wasn't");
   const [t] = Object.values(back.tables);
@@ -227,4 +229,21 @@ test("a table is pasted as one, or into the cells from the caret's on", () => {
   assert.deepEqual(grid(both)[0], ["x/one/two", "two"]);
   // Plain text goes in as it always did.
   assert.deepEqual(shape(put(s, 6, 6, { paras: [p("!")], tables: {} })!)[0], "before!");
+});
+
+test("what spreadsheets copy is a table, as wide as its columns were", () => {
+  const sheets = fromHtml(`<meta charset='utf-8'><google-sheets-html-origin><style type="text/css"><!--td {border: 1px solid #ccc;}br {mso-data-placement:same-cell;}--></style>
+    <table xmlns="http://www.w3.org/1999/xhtml" cellspacing="0" border="1" style="table-layout:fixed;width:0px" data-sheets-root="1"><colgroup><col width="100"/><col width="250"/></colgroup>
+    <tbody><tr style="height:21px;"><td style="font-weight:bold;" data-sheets-value="{&quot;1&quot;:2}">Item</td><td>Cost</td></tr><tr><td>Rent</td><td style="text-align:right;">900</td></tr></tbody></table></google-sheets-html-origin>`);
+  assert.deepEqual(shape(sheets), ["[Item]", "[Cost]", "[Rent]", "[900]"]);
+  assert.equal(sheets.paras[0]!.runs[0]!.look.bold, true);
+  assert.equal(sheets.paras[3]!.align, "right");
+  assert.deepEqual(Object.values(sheets.tables)[0]!.columns.map((c) => c.w), [100, 250]);
+  const excel = fromHtml(`<html xmlns:o="urn:x"><head><meta name=Generator content="Microsoft Excel 15"><style><!--table {mso-displayed-decimal-separator:"\\.";}--></style></head><body link="#0563C1">
+    <table border=0 cellpadding=0 cellspacing=0 width=256 style='border-collapse:collapse;width:192pt'><!--StartFragment-->
+    <col width=64 span=2 style='width:48pt'><col width=128 style='width:96pt'>
+    <tr height=20><td height=20 class=xl65 width=64>a</td><td>b</td><td>c<o:p></o:p></td></tr><tr><td>d</td><td align=right>2</td><td></td></tr><!--EndFragment--></table></body></html>`);
+  assert.deepEqual(shape(excel), ["[a]", "[b]", "[c]", "[d]", "[2]", "[]"]);
+  assert.deepEqual(Object.values(excel.tables)[0]!.columns.map((c) => c.w), [64, 64, 128]);
+  assert.equal(excel.paras[4]!.align, "right");
 });
