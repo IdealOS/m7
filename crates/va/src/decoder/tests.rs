@@ -37,6 +37,8 @@ struct Driver {
     /// What it refuses to do.
     refuses: &'static str,
     modifier: u64,
+    /// What it was last set up to decode.
+    profile: c_int,
     /// Surfaces the caller is showing.
     shown: Vec<Id>,
     wrong: Vec<String>,
@@ -107,8 +109,16 @@ extern "C" fn error(_: Status) -> *const std::ffi::c_char {
 extern "C" fn vendor(_: Display) -> *const std::ffi::c_char {
     c"Stand-in".as_ptr()
 }
-extern "C" fn create_config(_: Display, _: c_int, _: c_int, _: *mut c_void, _: c_int, id: *mut Id) -> Status {
+extern "C" fn create_config(
+    _: Display,
+    profile: c_int,
+    _: c_int,
+    _: *mut c_void,
+    _: c_int,
+    id: *mut Id,
+) -> Status {
     driver(|d| {
+        d.profile = profile;
         let s = d.answer("config");
         if s == 0 {
             d.open += 1;
@@ -229,41 +239,61 @@ extern "C" fn end(_: Display, _: Id) -> Status {
         if d.refuses == "render" {
             return 0;
         }
-        let (mut kinds, mut picture, mut refs) = (Vec::new(), None, Vec::new());
-        let mut size = 0;
-        for id in ids {
-            let (kind, bytes) = &d.buffers[&id];
-            kinds.push(*kind);
-            match *kind {
-                sys::PICTURE_PARAMETERS => {
-                    let p: PictureParameters = read(bytes);
-                    assert_eq!(p.current.surface, into);
-                    let there = p.references.iter().take_while(|r| r.flags & sys::PICTURE_INVALID == 0);
-                    refs.extend(there.map(|r| (r.surface, (r.top_order, r.bottom_order))));
-                    picture = Some((p.current.top_order, p.current.bottom_order));
-                }
-                sys::SLICE_PARAMETERS => {
-                    let s: SliceParameters = read(bytes);
-                    size = s.data_size as usize;
-                    for r in s.lists.iter().flatten().filter(|r| r.flags & sys::PICTURE_INVALID == 0) {
-                        assert!(refs.contains(&(r.surface, (r.top_order, r.bottom_order))));
-                    }
-                }
-                sys::SLICE_DATA => {
-                    assert_eq!(bytes.len(), size, "a slice's data right after its parameters");
-                    assert!(matches!(bytes[0] & 0x1f, 1 | 5), "from its unit's header on");
-                }
-                _ => {}
-            }
-        }
-        assert_eq!(kinds[..2], [sys::PICTURE_PARAMETERS, sys::SCALING_LISTS]);
-        assert!(
-            kinds.len() > 2 && kinds[2..].chunks(2).all(|c| c == [sys::SLICE_PARAMETERS, sys::SLICE_DATA])
-        );
-        d.queue.push_back(Queued { surface: into, name: picture.unwrap(), refs });
+        let given: Vec<(c_int, Vec<u8>)> = ids.iter().map(|id| d.buffers[id].clone()).collect();
+        let (name, refs) =
+            if d.profile == sys::PROFILE_HEVC_MAIN { h265(into, &given) } else { h264(into, &given) };
+        d.queue.push_back(Queued { surface: into, name, refs });
         0
     })
 }
+
+/// A picture's name, and the surfaces it needs with what should be in them, from what the
+/// driver was given: checked for sense on the way.
+fn h264(into: Id, given: &[(c_int, Vec<u8>)]) -> (Name, Vec<(Id, Name)>) {
+    let p: PictureParameters = read(&given[0].1);
+    assert_eq!((given[0].0, given[1].0), (sys::PICTURE_PARAMETERS, sys::SCALING_LISTS));
+    assert_eq!(p.current.surface, into);
+    let there = p.references.iter().take_while(|r| r.flags & sys::PICTURE_INVALID == 0);
+    let refs: Vec<_> = there.map(|r| (r.surface, (r.top_order, r.bottom_order))).collect();
+    for (parameters, unit) in slices(&given[2..]) {
+        let s: SliceParameters = read(parameters);
+        assert_eq!(s.data_size as usize, unit.len());
+        assert!(matches!(unit[0] & 0x1f, 1 | 5), "from its unit's header on");
+        for r in s.lists.iter().flatten().filter(|r| r.flags & sys::PICTURE_INVALID == 0) {
+            assert!(refs.contains(&(r.surface, (r.top_order, r.bottom_order))));
+        }
+    }
+    ((p.current.top_order, p.current.bottom_order), refs)
+}
+
+fn h265(into: Id, given: &[(c_int, Vec<u8>)]) -> (Name, Vec<(Id, Name)>) {
+    let p: sys::hevc::PictureParameters = read(&given[0].1);
+    assert_eq!(given[0].0, sys::PICTURE_PARAMETERS);
+    assert_eq!(p.current.surface, into);
+    let there = p.references.iter().take_while(|r| r.flags & sys::hevc::PICTURE_INVALID == 0);
+    let refs: Vec<_> = there.map(|r| (r.surface, (r.order, r.order))).collect();
+    // Scaling lists are there exactly when the picture says it uses them.
+    let lists = (p.pic_fields >> 4 & 1) as usize;
+    assert_eq!(given.iter().filter(|g| g.0 == sys::SCALING_LISTS).count(), lists);
+    for (parameters, unit) in slices(&given[1 + lists..]) {
+        let s: sys::hevc::SliceParameters = read(parameters);
+        assert_eq!(s.data_size as usize, unit.len());
+        assert!(unit[0] >> 1 <= 21, "from its unit's header on");
+        assert!(s.lists.iter().flatten().all(|&at| at == 0xff || usize::from(at) < refs.len()));
+    }
+    ((p.current.order, p.current.order), refs)
+}
+
+/// Slices' parameters, each with its unit right after it.
+fn slices(given: &[(c_int, Vec<u8>)]) -> Vec<(&[u8], &[u8])> {
+    assert!(!given.is_empty() && given.len().is_multiple_of(2));
+    let pairs = given.chunks(2).map(|c| {
+        assert_eq!((c[0].0, c[1].0), (sys::SLICE_PARAMETERS, sys::SLICE_DATA));
+        (c[0].1.as_slice(), c[1].1.as_slice())
+    });
+    pairs.collect()
+}
+
 extern "C" fn sync(_: Display, surface: Id, limit: u64) -> Status {
     driver(|d| {
         if !d.queue.iter().any(|q| q.surface == surface) {
@@ -320,18 +350,30 @@ fn clip(name: &str) -> (Vec<u8>, Vec<Vec<Range<usize>>>, Vec<u64>) {
     (data, units, frames.lines().map(|l| l.parse().unwrap()).collect())
 }
 
-fn open(data: &[u8], units: &[Range<usize>]) -> Result<Decoder, String> {
-    let mut stream = Sequence::new();
+fn clip265(name: &str) -> (Vec<u8>, Vec<Vec<Range<usize>>>, Vec<u64>) {
+    let path = format!("{}/../hevc/tests/clips/{name}", env!("CARGO_MANIFEST_DIR"));
+    let data = std::fs::read(format!("{path}.h265")).unwrap();
+    let frames = std::fs::read_to_string(format!("{path}.frames")).unwrap();
+    let units = hevc::nal::pictures(&data);
+    (data, units, frames.lines().map(|l| l.parse().unwrap()).collect())
+}
+
+fn open_as<C: Codec>(data: &[u8], units: &[Range<usize>]) -> Result<Decoder<C>, String> {
+    let mut stream = C::new();
     for u in units {
         stream.parameters(&data[u.clone()]).unwrap();
     }
-    let sps = Decoder::check(&stream)?;
-    Decoder::with(Graphics::start(&LIB, File::open("/dev/null").unwrap())?, stream, sps)
+    let shape = Decoder::check(&stream)?;
+    Decoder::with(Graphics::start(&LIB, File::open("/dev/null").unwrap())?, stream, shape)
+}
+
+fn open(data: &[u8], units: &[Range<usize>]) -> Result<Decoder<h264::Sequence>, String> {
+    open_as(data, units)
 }
 
 /// Feed `units` from the first on, holding the last `held` pictures as a display does:
 /// the stamps of those shown, which are where each is in `units`.
-fn play(d: &mut Decoder, data: &[u8], units: &[Vec<Range<usize>>], held: usize) -> Vec<u64> {
+fn play<C: Codec>(d: &mut Decoder<C>, data: &[u8], units: &[Vec<Range<usize>>], held: usize) -> Vec<u64> {
     let (mut shown, mut fed) = (Vec::new(), 0);
     let mut holding: VecDeque<u32> = VecDeque::new();
     for _ in 0..units.len() * 20 {
@@ -373,22 +415,49 @@ fn nothing_wrong() {
 
 const CLIPS: [&str; 5] = ["pyramid", "slices", "simple", "mixed", "apple"];
 
+fn whole<C: Codec>(name: &str, (data, units, expected): (Vec<u8>, Vec<Vec<Range<usize>>>, Vec<u64>)) {
+    for (spare, held, slow) in [(1, 1, 0), (2, 2, 3), (4, 3, 1)] {
+        driver(|d| (d.slow, d.modifier) = (slow, Y_TILED));
+        let mut d = open_as::<C>(&data, &units[0]).unwrap();
+        let (layout, fds) = d.start(d.min_buffers() + spare).unwrap();
+        assert_eq!(fds.len() as u32, d.min_buffers() + spare);
+        assert_eq!((layout.stride, layout.chroma_offset, layout.tiled), (256, 256 * 192, true));
+        assert_eq!(play(&mut d, &data, &units, held), expected, "{name}, {spare} spare");
+        assert_eq!((d.errors, d.patched), (0, 0), "{name}: {:?}", d.last_error);
+        drop(d);
+        nothing_wrong();
+    }
+}
+
 #[test]
 fn whole_clips_come_out_in_order_with_no_reference_written_over() {
     for name in CLIPS {
-        let (data, units, expected) = clip(name);
-        for (spare, held, slow) in [(1, 1, 0), (2, 2, 3), (4, 3, 1)] {
-            driver(|d| (d.slow, d.modifier) = (slow, Y_TILED));
-            let mut d = open(&data, &units[0]).unwrap();
-            let (layout, fds) = d.start(d.min_buffers() + spare).unwrap();
-            assert_eq!(fds.len() as u32, d.min_buffers() + spare);
-            assert_eq!((layout.stride, layout.chroma_offset, layout.tiled), (256, 256 * 192, true));
-            assert_eq!(play(&mut d, &data, &units, held), expected, "{name}, {spare} spare");
-            assert_eq!((d.errors, d.patched), (0, 0), "{name}: {:?}", d.last_error);
-            drop(d);
-            nothing_wrong();
-        }
+        whole::<h264::Sequence>(name, clip(name));
     }
+    for name in ["pyramid", "layers", "odd", "apple"] {
+        whole::<hevc::Sequence>(name, clip265(name));
+    }
+}
+
+#[test]
+fn an_h265_seek_starts_afresh() {
+    let (data, units, expected) = clip265("pyramid");
+    // A random access point with pictures after it that are shown before it, and refer to
+    // ones before it: those are left out.
+    let start = units.iter().rposition(|u| u.iter().any(|u| data[u.start] >> 1 == hevc::nal::CRA)).unwrap();
+    assert!(start > 10, "{start}");
+    let mut d = open_as::<hevc::Sequence>(&data, &units[0]).unwrap();
+    d.start(d.min_buffers() + 4).unwrap();
+    for (i, u) in units[..3].iter().enumerate() {
+        assert!(d.feed(&data, u, i as u64).unwrap());
+    }
+    d.seek();
+    let shown = play(&mut d, &data, &units[start..], 1);
+    let at = expected.iter().position(|&n| n == start as u64).unwrap();
+    assert_eq!(shown, expected[at..].iter().map(|n| n - start as u64).collect::<Vec<_>>());
+    assert_eq!(d.errors, 0);
+    drop(d);
+    nothing_wrong();
 }
 
 #[test]
@@ -462,6 +531,14 @@ fn what_it_cant_do_is_an_error_that_says_why() {
     let (data, units, _) = clip("ten");
     let e = open(&data, &units[0]).err().unwrap();
     assert!(e.contains("4:2:0"), "{e}");
+    let (data, units, _) = clip265("ten-slices");
+    let e = open_as::<hevc::Sequence>(&data, &units[0]).err().unwrap();
+    assert!(e.contains("H.265") && e.contains("10-bit"), "{e}");
+    driver(|d| d.refuses = "config");
+    let (data, units, _) = clip265("odd");
+    let e = open_as::<hevc::Sequence>(&data, &units[0]).err().unwrap();
+    assert!(e.contains("don't decode H.265"), "{e}");
+    nothing_wrong();
     let (data, units, _) = clip("simple");
     for (refuses, says) in [("initialize", "no driver"), ("config", "don't decode H.264")] {
         driver(|d| d.refuses = refuses);
