@@ -2,16 +2,18 @@
 //! SHA-256, and rebuild the database and blobs in a directory of their own
 //! ([`restore`]). [`test`] does that in a scratch directory and compares the result
 //! with the live database, which nothing here writes to: a backup is only proven by a
-//! restore.
+//! restore. A test needn't have room for the blobs: each is checked against its hash as
+//! it comes, and let go ([`Files::Check`]).
 
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use backup_crypto::{ObjectKind, VaultKey, decrypt};
 use db::export::{DocParts, Reader};
 use db::import::{Compared, compare};
+use db::sha256::Sha256;
 use protocol::backup::OffsiteTested;
 
 use super::client::Client;
@@ -50,14 +52,25 @@ pub fn newest(client: &Client, device: &str) -> Result<Option<String>> {
     Ok(names.filter_map(|n| Some((taken(&n)?, n))).max().map(|(_, n)| n))
 }
 
-/// Rebuild backup `name` in `dir`, which mustn't exist: the database, `blobs/`, and
-/// [`PASSWORDS`] if it has them.
+/// What a restore does with the backup's blobs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Files {
+    /// Write them to `blobs/`.
+    Keep,
+    /// Check that each comes back whole, and write none: a few GB of photos and music
+    /// needn't fit on the disk a second time.
+    Check,
+}
+
+/// Rebuild backup `name` in `dir`, which mustn't exist: the database, `blobs/` (if
+/// `files` says so), and [`PASSWORDS`] if it has them.
 /// Left half done if it fails, for the caller to delete.
 pub fn restore(
     vault: &VaultKey,
     client: &Client,
     name: &str,
     dir: &Path,
+    files: Files,
     progress: Progress,
 ) -> Result<Restored> {
     let mut downloaded = 0;
@@ -79,9 +92,10 @@ pub fn restore(
         return Err(Error::Local(format!("{} is there already", dir.display())));
     }
     std::fs::create_dir_all(dir).map_err(|e| io(dir, e))?;
-    // The packs are kept until the end, and a document is stored with its JSON copy,
-    // search words and indexes.
-    let needs = blobs + docs * 4 + LEAVE_FREE;
+    // The documents' pieces are kept until the end, and a document is stored with its
+    // JSON copy, search words and indexes.
+    let kept = if files == Files::Keep { blobs } else { 0 };
+    let needs = kept + docs * 4 + LEAVE_FREE;
     if let Some((_, free)) = crate::drives::space(dir)
         && free < needs
     {
@@ -92,24 +106,24 @@ pub fn restore(
         )));
     }
 
-    let mut pieces = Pieces {
-        vault,
-        client,
-        packs: &manifest.packs,
-        dir: dir.join("packs"),
-        open: HashMap::new(),
-        downloaded,
-    };
-    std::fs::create_dir_all(&pieces.dir).map_err(|e| io(&pieces.dir, e))?;
+    let spool = dir.join("pieces");
+    let later = manifest.docs.iter().flat_map(|d| &d.pieces).chain(&manifest.passwords);
+    let mut pieces = Pieces::new(vault, client, &manifest.packs, later, &spool, downloaded)?;
     let local = |e: db::Error| Error::Local(format!("rebuilding the database: {e}"));
     let mut store = db::Store::open(&db::file_in(dir).map_err(|e| io(dir, e))?).map_err(local)?;
-    let files = db::Blobs::new(dir.join("blobs")).map_err(local)?;
+    let blobs = match files {
+        Files::Keep => Some(db::Blobs::new(dir.join("blobs")).map_err(local)?),
+        Files::Check => None,
+    };
     let mut done = 0;
     progress(0, total);
 
-    // Blobs first: a document can't refer to one that isn't there.
-    for b in &manifest.blobs {
-        write_blob(&files, &mut pieces, b)?;
+    // Blobs first: a document can't refer to one that isn't there. Those in one pack
+    // together, so it's downloaded once and only the last one is held.
+    let mut in_packs: Vec<&BlobEntry> = manifest.blobs.iter().collect();
+    in_packs.sort_by_key(|b| b.pieces.first().and_then(Piece::pack));
+    for b in in_packs {
+        bring_back(blobs.as_ref(), &mut pieces, b)?;
         store.add_blob(&b.hash, b.size).map_err(local)?;
         done += b.size;
         progress(done, total);
@@ -153,16 +167,17 @@ pub fn restore(
         let path = dir.join(PASSWORDS);
         std::fs::write(&path, &sealed).map_err(|e| io(&path, e))?;
     }
-    let (packs, downloaded) = (pieces.dir.clone(), pieces.downloaded);
+    let downloaded = pieces.downloaded;
     drop(pieces);
-    std::fs::remove_dir_all(&packs).map_err(|e| io(&packs, e))?;
+    std::fs::remove_file(&spool).map_err(|e| io(&spool, e))?;
     Ok(Restored { manifest, store, downloaded, refused })
 }
 
 /// Where a test restores to.
 pub struct Scratch<'a> {
     pub dir: &'a Path,
-    /// Leave what was restored there, rather than delete it once compared.
+    /// Leave what was restored there, blobs and all, rather than delete it once
+    /// compared.
     pub keep: bool,
 }
 
@@ -179,11 +194,12 @@ pub fn test(
     progress: Progress,
 ) -> Result<(OffsiteTested, Option<String>)> {
     let Scratch { dir, keep } = scratch;
+    let files = if keep { Files::Keep } else { Files::Check };
     let _ = remove(dir);
     let result = (|| {
         let name = newest(client, device)?
             .ok_or_else(|| Error::Local("there's no backup of this device on the server yet".into()))?;
-        let restored = match restore(vault, client, &name, dir, progress) {
+        let restored = match restore(vault, client, &name, dir, files, progress) {
             // It can't all be brought back: the worst a test can find.
             Err(Error::Damaged { object, why }) => {
                 let report = OffsiteTested {
@@ -249,37 +265,59 @@ fn remove(dir: &Path) -> Result<()> {
     }
 }
 
-/// The backup's pieces, read from the server. Packs are downloaded once each and kept,
-/// decrypted, in a directory beside the database being rebuilt: documents use them in
-/// any order, and together they may not fit in memory.
+/// The backup's pieces, read from the server. The last pack is held in memory. Pieces
+/// wanted after the blobs (the documents') are used in any order and together may not
+/// fit there, so they're put aside in a file as their pack goes by.
 struct Pieces<'a> {
     vault: &'a VaultKey,
     client: &'a Client,
     packs: &'a [String],
-    dir: PathBuf,
-    open: HashMap<u32, File>,
+    last: Option<(u32, Vec<u8>)>,
+    /// The pieces to put aside, by pack: offset and length.
+    later: HashMap<u32, Vec<(u64, u64)>>,
+    spool: File,
+    path: PathBuf,
+    /// Where in `spool` the piece at an offset in a pack is.
+    aside: HashMap<(u32, u64), u64>,
     downloaded: u64,
 }
 
-impl Pieces<'_> {
+impl<'a> Pieces<'a> {
+    fn new<'p>(
+        vault: &'a VaultKey,
+        client: &'a Client,
+        packs: &'a [String],
+        wanted_later: impl Iterator<Item = &'p Piece>,
+        path: &Path,
+        downloaded: u64,
+    ) -> Result<Pieces<'a>> {
+        let mut later: HashMap<u32, Vec<(u64, u64)>> = HashMap::new();
+        for p in wanted_later {
+            if let At::Packed { pack, offset } = p.at {
+                later.entry(pack).or_default().push((offset, p.len));
+            }
+        }
+        let spool = File::options().read(true).write(true).create_new(true).open(path);
+        Ok(Pieces {
+            vault,
+            client,
+            packs,
+            last: None,
+            later,
+            spool: spool.map_err(|e| io(path, e))?,
+            path: path.into(),
+            aside: HashMap::new(),
+            downloaded,
+        })
+    }
+
     /// A piece's bytes, checked against its name.
     fn get(&mut self, piece: &Piece) -> Result<Vec<u8>> {
         let bytes = match &piece.at {
             At::Alone { object } => {
                 fetch(self.vault, self.client, "objects", ObjectKind::Blob, object, &mut self.downloaded)?
             }
-            At::Packed { pack, offset } => {
-                if !self.open.contains_key(pack) {
-                    let file = self.download(*pack)?;
-                    self.open.insert(*pack, file);
-                }
-                let file = self.open.get_mut(pack).expect("just put there");
-                let mut bytes = Vec::new();
-                file.seek(SeekFrom::Start(*offset))
-                    .and_then(|_| file.take(piece.len).read_to_end(&mut bytes))
-                    .map_err(|e| io(&self.dir, e))?;
-                bytes
-            }
+            At::Packed { pack, offset } => self.packed(*pack, *offset, piece.len)?,
         };
         if protocol::sha256::hex(&bytes) != piece.sha256 {
             let object = match &piece.at {
@@ -291,30 +329,78 @@ impl Pieces<'_> {
         Ok(bytes)
     }
 
-    fn download(&mut self, pack: u32) -> Result<File> {
+    fn packed(&mut self, pack: u32, offset: u64, len: u64) -> Result<Vec<u8>> {
+        if let Some(&at) = self.aside.get(&(pack, offset)) {
+            let mut bytes = Vec::new();
+            self.spool
+                .seek(SeekFrom::Start(at))
+                .and_then(|_| (&self.spool).take(len).read_to_end(&mut bytes))
+                .map_err(|e| io(&self.path, e))?;
+            return Ok(bytes);
+        }
+        if self.last.as_ref().is_none_or(|(held, _)| *held != pack) {
+            let plain = self.download(pack)?;
+            self.last = Some((pack, plain));
+        }
+        let (_, plain) = self.last.as_ref().expect("just put there");
+        Ok(cut(plain, offset, len).to_vec())
+    }
+
+    /// Download a pack, putting aside what's wanted from it later.
+    fn download(&mut self, pack: u32) -> Result<Vec<u8>> {
         let name = self
             .packs
             .get(pack as usize)
             .ok_or_else(|| damaged("", format!("the backup names pack {pack}, which it doesn't list")))?;
         let plain = fetch(self.vault, self.client, "objects", ObjectKind::Pack, name, &mut self.downloaded)?;
-        let path = self.dir.join(pack.to_string());
-        std::fs::write(&path, &plain).and_then(|()| File::open(&path)).map_err(|e| io(&path, e))
+        let said = |e| io(&self.path, e);
+        for (offset, len) in self.later.remove(&pack).unwrap_or_default() {
+            let at = self.spool.seek(SeekFrom::End(0)).map_err(said)?;
+            self.spool.write_all(cut(&plain, offset, len)).map_err(said)?;
+            self.aside.insert((pack, offset), at);
+        }
+        Ok(plain)
     }
 }
 
-/// Rebuild one blob from its pieces, a piece at a time.
-fn write_blob(files: &db::Blobs, pieces: &mut Pieces, blob: &BlobEntry) -> Result<()> {
+/// `len` bytes of `pack` from `offset`: none if they aren't all there, which the check
+/// against the piece's hash then finds.
+fn cut(pack: &[u8], offset: u64, len: u64) -> &[u8] {
+    let end = offset.checked_add(len).and_then(|end| usize::try_from(end).ok());
+    end.and_then(|end| pack.get(offset as usize..end)).unwrap_or_default()
+}
+
+/// Bring one blob back from its pieces, a piece at a time, and check it: into `files`, or
+/// nowhere.
+fn bring_back(files: Option<&db::Blobs>, pieces: &mut Pieces, blob: &BlobEntry) -> Result<()> {
     let next = blob.pieces.iter().map(|p| pieces.get(p));
     let mut from = Parts { next, now: Default::default(), error: None };
-    let written = files.write(&mut from, blob.size);
+    let came = match files {
+        Some(files) => files.write(&mut from, blob.size).map_err(|e| e.to_string()),
+        None => hash_of(&mut from).map_err(|e| e.to_string()),
+    };
     if let Some(e) = from.error {
         return Err(e);
     }
-    let (hash, size) = written.map_err(|e| Error::Local(format!("blob {}: {e}", blob.hash)))?;
+    let (hash, size) = came.map_err(|e| Error::Local(format!("blob {}: {e}", blob.hash)))?;
     if hash != blob.hash || size != blob.size {
         return Err(damaged("", format!("blob {} came back as something else", blob.hash)));
     }
     Ok(())
+}
+
+/// The SHA-256 and size of what `from` holds.
+fn hash_of(from: &mut impl Read) -> std::io::Result<(String, u64)> {
+    let (mut hasher, mut size) = (Sha256::default(), 0);
+    let mut buf = vec![0u8; 256 * 1024];
+    loop {
+        let n = from.read(&mut buf)?;
+        if n == 0 {
+            return Ok((hasher.hex(), size));
+        }
+        hasher.update(&buf[..n]);
+        size += n as u64;
+    }
 }
 
 /// Download and decrypt one object or manifest.

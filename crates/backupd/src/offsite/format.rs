@@ -87,6 +87,16 @@ pub struct Piece {
     pub at: At,
 }
 
+impl Piece {
+    /// The pack it's in, if it's in one.
+    pub fn pack(&self) -> Option<u32> {
+        match self.at {
+            At::Packed { pack, .. } => Some(pack),
+            At::Alone { .. } => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum At {
