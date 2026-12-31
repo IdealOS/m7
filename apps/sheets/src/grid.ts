@@ -8,7 +8,7 @@ import {
 } from "moxonkit";
 import { type Area, areaName, areaOf, COLUMNS, letters, nameOf, type Place, ROWS, sizeOf } from "./address.ts";
 import { around, boxOf, colAt, type Drawn, drawn, edgesOf, jump, onSheet, ROW, rowAt, SIZE, summed, toSum, usageFor, wantsCell, within } from "./layout.ts";
-import { type Axis, cleared, type Clip, clipOf, draftOf, filled, type Look, MAX_PLACES, MAX_WIDTH, MIN_WIDTH, moved, pasteArea, pasted, pastedText, type Puts, restyled, rowsOf, shown, textOfRows, typed, usedIn, widthOf } from "./sheet.ts";
+import { type Axis, cleared, type Clip, clipOf, draftOf, filled, type Look, MAX_PLACES, MAX_WIDTH, MIN_WIDTH, moved, movedTo, pasteArea, pasted, pastedText, type Puts, restyled, rowsOf, shown, textOfRows, typed, usedIn, widthOf } from "./sheet.ts";
 import type { Store } from "./store.ts";
 import { type Format, isFault, plain, reason } from "./values.ts";
 
@@ -208,8 +208,12 @@ export function grid(o: GridOptions): Grid {
     if (!mine && e.text === "") return;
     const rows = mine ? null : rowsOf(e.text);
     const [tall, wide] = mine ? [mine.area.bottom - mine.area.top + 1, mine.area.right - mine.area.left + 1] : [rows!.length, Math.max(...rows!.map((r) => r.length))];
-    const to = pasteArea(tall, wide, within(sheet, untrack(area)));
-    if (put(() => (mine ? pasted(mine, to) : pastedText(sheet, rows!, to)), sizeOf(to))) selectArea(to);
+    const at = within(sheet, untrack(area));
+    // What was cut goes in one place, and once: after that it's as if it was copied there.
+    const to = pasteArea(tall, wide, mine?.cut ? { ...at, bottom: at.top, right: at.left } : at);
+    if (!put(() => (mine?.cut ? movedTo(sheet, mine, { row: to.top, col: to.left }) : mine ? pasted(mine, to) : pastedText(sheet, rows!, to)), sizeOf(to))) return;
+    if (mine?.cut) clip = clipOf(sheet, to, false, mine.text);
+    selectArea(to);
   };
 
   // --- Keys ---------------------------------------------------------------------------

@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { areaOf, nameOf, placeOf } from "../src/address.ts";
 import type { Cell } from "../src/calc.ts";
-import { asData, changeOf, cleared, clipOf, draftOf, empty, filled, type Look, make, moved, pasteArea, pasted, pastedText, patchFor, type Puts, readSheet, restyled, rowsOf, shown, textOfRows, typed } from "../src/sheet.ts";
+import { asData, changeOf, cleared, clipOf, draftOf, empty, filled, type Look, make, moved, movedTo, pasteArea, pasted, pastedText, patchFor, type Puts, readSheet, restyled, rowsOf, shown, textOfRows, typed } from "../src/sheet.ts";
 import { Fault } from "../src/values.ts";
 
 const sheet = (cells: Record<string, Cell>, looks: Record<string, Look> = {}) => {
@@ -128,12 +128,11 @@ test("undoing a row taken out puts it all back", () => {
   assert.deepEqual(readSheet(was), readSheet(asData(s)));
 });
 
-test("copying adjusts formulas, and cutting doesn't", () => {
+test("copying adjusts formulas", () => {
   const s = sheet({ A1: 1, B1: "=A1*2" }, { B1: { bold: true } });
   const clip = clipOf(s, area("B1"), false, "");
   assert.deepEqual(after(s, pasted(clip, area("B2", "B3"))), { A1: 1, B1: "=A1*2", B2: "=A2*2", B3: "=A3*2" });
   assert.deepEqual(s.looks.get("B3"), { bold: true });
-  assert.equal(after(s, pasted({ ...clip, cut: true }, area("C5")))["C5"], "=A1*2");
 });
 
 test("pasting fills the selection if it goes into it evenly", () => {
@@ -164,4 +163,18 @@ test("a look with nothing left in it goes", () => {
   after(s, restyled(s, area("A1", "A2"), (l) => ({ ...l, bold: undefined })));
   assert.equal(s.looks.size, 0);
   assert.equal(nameOf(0, 0), "A1");
+});
+
+test("what's cut moves, and formulas go on naming it", () => {
+  const cells = { A1: 5, A2: 7, A3: "=A1+$A$2+D1", B1: "=SUM(A1:A2)", B2: "=SUM(A1:A9)", D1: 1 };
+  const s = sheet(cells, { A1: { bold: true } });
+  const clip = clipOf(s, area("A1", "A3"), true, "");
+  const cut = [...cleared(s, clip.area).cells!];
+  after(s, { cells: cut, looks: [["A1", undefined]] });
+  const there = after(s, movedTo(s, clip, placeOf("F4")!));
+  assert.deepEqual(there, { B1: "=SUM(F4:F5)", B2: "=SUM(A1:A9)", D1: 1, F4: 5, F5: 7, F6: "=F4+$F$5+D1" });
+  assert.deepEqual([...s.looks], [["F4", { bold: true }]]);
+  // Overlapping where it was, and the cut undone before it's pasted.
+  const t = sheet(cells);
+  assert.deepEqual(after(t, movedTo(t, clip, placeOf("A2")!)), { A2: 5, A3: 7, A4: "=A2+$A$3+D1", B1: "=SUM(A2:A3)", B2: "=SUM(A1:A9)", D1: 1 });
 });

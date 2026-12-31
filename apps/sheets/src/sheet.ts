@@ -299,7 +299,7 @@ export interface Clip {
   readonly area: Area;
   readonly cells: ReadonlyMap<string, Cell>;
   readonly looks: ReadonlyMap<string, Look>;
-  /** Whether it was cut: its formulas then go on naming the same cells. */
+  /** Whether it was cut, and not pasted yet: pasting then moves it. */
   readonly cut: boolean;
   /** What went on the clipboard, to know it by. */
   readonly text: string;
@@ -320,7 +320,7 @@ export function pasted(from: Clip, to: Area): Puts {
       const [row, col] = [area.top + ((r - to.top) % rows), area.left + ((c - to.left) % cols)];
       const [name, source] = [nameOf(r, c), nameOf(row, col)];
       const cell = from.cells.get(source);
-      cells.push([name, isFormula(cell) && !from.cut ? copied(cell, r - row, c - col) : cell]);
+      cells.push([name, isFormula(cell) ? copied(cell, r - row, c - col) : cell]);
       looks.push([name, from.looks.get(source)]);
     }
   }
@@ -333,6 +333,36 @@ export function pasteArea(rows: number, cols: number, at: Area): Area {
   return { top: at.top, left: at.left, bottom: Math.min(ROWS, at.top + tall) - 1, right: Math.min(COLUMNS, at.left + wide) - 1 };
 }
 
+/** What was cut put at `at`. Formulas that name cells in it, its own and the rest of the
+ * sheet's, go on naming them where they are now. */
+export function movedTo(s: Sheet, from: Clip, at: Place): Puts {
+  const { area } = from;
+  const [rows, cols] = [at.row - area.top, at.col - area.left];
+  const ref = (r: Ref): Ref => ({ ...r, row: r.row + rows, col: r.col + cols });
+  const within = (r: Ref) => holds(area, r.row, r.col);
+  const on = (r: Ref) => r.row < ROWS && r.col < COLUMNS;
+  const follow = (t: Target): Target | null => {
+    if (t.kind === "cell") return !within(t.at) ? t : on(ref(t.at)) ? { kind: "cell", at: ref(t.at) } : null;
+    if (t.columns || !within(t.from) || !within(t.to)) return t;
+    return on(ref(t.from)) && on(ref(t.to)) ? { ...t, from: ref(t.from), to: ref(t.to) } : null;
+  };
+  const again = (c: Cell): Cell => (isFormula(c) ? rewritten(c, follow) : c);
+  const cells: [string, Was][] = [];
+  const looks: [string, Was][] = [];
+  for (const [name, c] of s.cells) if (isFormula(c)) cells.push([name, again(c)]);
+  // It may be back where it was, if the cut's been undone.
+  for (const name of from.cells.keys()) cells.push([name, undefined]);
+  for (const name of from.looks.keys()) looks.push([name, undefined]);
+  for (const name of namesIn(area)) {
+    const p = placeOf(name)!;
+    if (!on({ ...p, row: p.row + rows, col: p.col + cols } as Ref)) continue;
+    const to = nameOf(p.row + rows, p.col + cols);
+    const c = from.cells.get(name);
+    cells.push([to, c === undefined ? undefined : again(c)]);
+    looks.push([to, from.looks.get(name)]);
+  }
+  return { cells, looks };
+}
 
 /** The first row of `a` (or, across, its first column) copied over the rest of it. */
 export function filled(s: Sheet, a: Area, across: boolean): Puts {
