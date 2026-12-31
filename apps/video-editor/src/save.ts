@@ -54,7 +54,7 @@ export function saving(doc: string, film: Film, title: () => string, pieces: () 
       text: () =>
         at() === "saved"
           ? `“${name()}” is in Videos.`
-          : `${clock(length(pieces()) / film.frameRate)} of ${clock(film.frames / film.frameRate)}. The original stays as it is.`,
+          : `${clock(length(pieces()) / film.frameRate)} from ${clock(film.frames / film.frameRate)}. The original stays as it is.`,
       color: "$muted",
     }),
     textField({ value: name, placeholder: "Name", onChange: setName, onSubmit: save, hidden: () => at() !== "asking" }),

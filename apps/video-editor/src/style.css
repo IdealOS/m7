@@ -23,3 +23,4 @@
 .span { background: var(--muted); }
 .span-picked { background: var(--accent); border: 1px solid var(--text); }
 .on, .on:hover, .on:pressed { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.speed { color: var(--accent-text); }

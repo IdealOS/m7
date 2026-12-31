@@ -3055,6 +3055,12 @@
           "minimum": 0,
           "type": "integer"
         },
+        "speed": {
+          "description": "How many times faster it's to be, up to `MAX_SPEED`: one picture in so many is\nkept, and it has no sound. Any but 1 takes a `Video` whose cut points say `exact`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
         "to": {
           "format": "uint32",
           "minimum": 0,

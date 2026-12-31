@@ -1,6 +1,8 @@
 // The picture of the video being edited, played as it will be saved: over what's taken
 // out. videod plays the original; when playing reaches the end of a part that's kept,
-// this has it go on from the next.
+// this has it go on from the next. A part that's to be faster is shown by seeking on
+// through it, to where it should be by the clock, with no sound: as it'll be saved, but
+// with fewer pictures a second.
 
 import { signal, untrack, video } from "moxonkit";
 import { type Film, type Pieces, playsFrom } from "./pieces.ts";
@@ -19,6 +21,11 @@ export interface Player {
   changed: () => void;
   close: () => void;
 }
+
+/** How often a faster part's picture is moved on, in ms, and from which speed only
+ * keyframes are shown of it: decoding all there is between takes too long. */
+const STRIDE = 100;
+const HURRIED = 8;
 
 /** How long a seek is waited for before where videod says it is counts again, in ms. */
 const PATIENCE = 1000;
@@ -43,7 +50,11 @@ export function player(doc: string, film: Film, pieces: () => Pieces): Player {
   let waiting: { to: number; near: boolean } | undefined;
   /** When playing comes to the end of the part it's in. */
   let turn: number | undefined;
+  /** A faster part being shown: from which frame, since when, and to where. */
+  let race: { from: number; since: number; to: number; speed: number; timer: ReturnType<typeof setTimeout> } | undefined;
   const stay = () => {
+    if (race) clearTimeout(race.timer);
+    race = undefined;
     if (turn !== undefined) clearTimeout(turn);
     turn = undefined;
   };
@@ -65,6 +76,35 @@ export function player(doc: string, film: Film, pieces: () => Pieces): Player {
     setPlaying(false);
     void session()?.pause().catch(() => {});
   };
+  /** Have videod play again, from `at` if that isn't where it is. */
+  const resume = (at?: number) => {
+    void session()?.play().catch(() => setPlaying(false));
+    if (at !== undefined) seek(at);
+  };
+  const hurry = (from: number, to: number, speed: number) => {
+    void session()?.pause().catch(() => {});
+    const every = Math.max(STRIDE, speed >= HURRIED ? 1000 / speed : 0);
+    const on = () => {
+      if (!race) return;
+      const at = Math.floor(race.from + ((Date.now() - race.since) / 1000) * film.frameRate * race.speed);
+      if (at < race.to) {
+        race.timer = setTimeout(on, every);
+        return seek(at, race.speed >= HURRIED);
+      }
+      race = undefined;
+      const next = playsFrom(pieces(), to);
+      if (!next) {
+        seek(Math.min(to, film.frames) - 1);
+        return pause();
+      }
+      if (next.speed > 1) {
+        seek(next.from);
+        return hurry(next.from, next.to, next.speed);
+      }
+      resume(next.from);
+    };
+    race = { from, since: Date.now(), to, speed, timer: setTimeout(on, every) };
+  };
   /** Playing, at `at`: go on to the next part if this one's over, else be back when it is. */
   const follow = (at: number) => {
     stay();
@@ -73,6 +113,7 @@ export function player(doc: string, film: Film, pieces: () => Pieces): Player {
     const next = playsFrom(pieces(), at);
     if (!next) return pause();
     if (next.from > at) return seek(next.from);
+    if (next.speed > 1) return hurry(at, next.to, next.speed);
     // Past the last frame there's nothing to stop for: videod does.
     if (next.to < s.frames) turn = setTimeout(() => follow(next.to), ((next.to - at) / s.frameRate) * 1000);
   };
@@ -88,14 +129,15 @@ export function player(doc: string, film: Film, pieces: () => Pieces): Player {
         const near = going?.near ?? false;
         if (going && !near && at !== going.to && Date.now() - going.at < PATIENCE) return;
         going = undefined;
-        setPlaying(on);
+        // In a faster part it's paused, as far as videod knows.
+        if (!race) setPlaying(on);
         if (waiting !== undefined) {
           const { to, near } = waiting;
           waiting = undefined;
           return seek(to, near);
         }
         // The playhead's where it was dragged to, not at the picture shown on the way.
-        if (near && !on) return;
+        if ((near && !on) || race) return;
         setFrame(at);
         follow(at);
       },
@@ -123,7 +165,12 @@ export function player(doc: string, film: Film, pieces: () => Pieces): Player {
     frame,
     playing,
     problem,
-    seek,
+    seek: (to, passing) => {
+      const was = race !== undefined;
+      stay();
+      if (was) resume();
+      seek(to, passing);
+    },
     toggle: () => {
       const s = session();
       if (!s) return;
@@ -141,6 +188,11 @@ export function player(doc: string, film: Film, pieces: () => Pieces): Player {
       if (!going) follow(frame());
     },
     changed: () => {
+      // What's playing may be faster now, or not any more.
+      if (race) {
+        stay();
+        return resume(frame());
+      }
       if (!going) follow(frame());
     },
     close: () => {

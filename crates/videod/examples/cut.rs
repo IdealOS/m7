@@ -3,6 +3,8 @@
 //!
 //! cargo run --release -p videod --example cut -- IN.mp4 OUT.mp4 FROM-TO...
 //!
+//! A part that's FROM-TOxN is made N times faster.
+//!
 //! With FILL=FROM-TO or BLUR=FROM-TO, the middle of the picture is covered in those
 //! frames; with LAY=FROM-TO=IN.png, that picture's laid on them, its top left a tenth in.
 
@@ -18,21 +20,22 @@ fn main() -> Result<(), String> {
     let mut args = std::env::args().skip(1);
     let (from, to) = args.next().zip(args.next()).ok_or("IN.mp4 OUT.mp4 FROM-TO...")?;
     let range = |a: String| {
+        let (a, speed) = a.split_once('x').unwrap_or((&a, "1"));
         let (from, to) = a.split_once('-')?;
-        Some(CutPart { from: from.parse().ok()?, to: to.parse().ok()? })
+        Some(CutPart { from: from.parse().ok()?, to: to.parse().ok()?, speed: speed.parse().ok()? })
     };
     let parts = args.map(range).collect::<Option<Vec<_>>>().ok_or("parts are FROM-TO, in frames")?;
     let covers: Vec<Cover> = [("FILL", CoverKind::Fill), ("BLUR", CoverKind::Blur)]
         .into_iter()
         .filter_map(|(name, kind)| {
-            let CutPart { from, to } = range(std::env::var(name).ok()?)?;
+            let CutPart { from, to, .. } = range(std::env::var(name).ok()?)?;
             Some(Cover { from, to, x: 0.25, y: 0.25, w: 0.5, h: 0.5, kind })
         })
         .collect();
     let mut overlays = Vec::new();
     if let Ok(lay) = std::env::var("LAY") {
         let (when, path) = lay.split_once('=').ok_or("LAY is FROM-TO=IN.png")?;
-        let CutPart { from, to } = range(when.into()).ok_or("LAY is FROM-TO=IN.png")?;
+        let CutPart { from, to, .. } = range(when.into()).ok_or("LAY is FROM-TO=IN.png")?;
         let png = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
         overlays.push((Overlay { from, to, x: 0.1, y: 0.1, blob: String::new() }, png));
     }

@@ -40,6 +40,8 @@ pub struct Part {
     /// When it starts in the old film ([`Track::when`]), for its sound.
     pub from: i64,
     pub runs: Vec<Run>,
+    /// With no sound.
+    pub silent: bool,
 }
 
 /// A sample to copy: when it's to start in the new file, and which it is.
@@ -81,7 +83,11 @@ pub fn cut<W: Write + Seek>(
     }
     let parts: Vec<Part> = parts
         .iter()
-        .map(|p| Part { from: picture.when(&samples[p.start]), runs: vec![Run::Copied(p.clone())] })
+        .map(|p| Part {
+            from: picture.when(&samples[p.start]),
+            runs: vec![Run::Copied(p.clone())],
+            silent: false,
+        })
         .collect();
     join(file, movie, &mut std::io::empty(), &parts, out)
 }
@@ -145,7 +151,7 @@ pub fn join<W: Write + Seek>(
                 ticks += i64::from(sample.ticks);
             }
         }
-        spans.push(Span { from: p.from, starts, ends: picture.nanos(ticks) });
+        spans.push(Span { from: p.from, starts, ends: picture.nanos(ticks), silent: p.silent });
     }
     for (track, t) in tracks.iter().enumerate().skip(1) {
         copies.extend(sound(t, track, &spans));
@@ -212,6 +218,7 @@ struct Span {
     from: i64,
     starts: i64,
     ends: i64,
+    silent: bool,
 }
 
 /// The packets of `t` heard in the parts.
@@ -219,7 +226,8 @@ fn sound(t: &Track, track: usize, spans: &[Span]) -> Vec<Copy> {
     let mut out = Vec::new();
     // How much of the new track there is.
     let mut ticks = 0i64;
-    for span in spans {
+    // After a silent part the sound has run out, as far as the next one's concerned.
+    for span in spans.iter().filter(|s| !s.silent) {
         let mut wait = 0u64;
         let mut lead = t.nanos(ticks) - span.starts;
         let half = |i: usize| t.nanos(i64::from(t.samples[i].ticks)) / 2;

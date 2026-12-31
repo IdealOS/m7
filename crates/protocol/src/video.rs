@@ -335,6 +335,21 @@ pub enum CoverKind {
 pub struct CutPart {
     pub from: u32,
     pub to: u32,
+    /// How many times faster it's to be, up to [`MAX_SPEED`]: one picture in so many is
+    /// kept, and it has no sound. Any but 1 takes a `Video` whose cut points say `exact`.
+    #[serde(default = "as_it_is", skip_serializing_if = "is_as_it_is")]
+    pub speed: u32,
+}
+
+/// The fastest a part can be made.
+pub const MAX_SPEED: u32 = 64;
+
+fn as_it_is() -> u32 {
+    1
+}
+
+fn is_as_it_is(speed: &u32) -> bool {
+    *speed == 1
 }
 
 /// The new `Video`.
