@@ -193,17 +193,14 @@ fn a_jpeg_is_the_page_a_pixel_to_a_unit() {
         files.push(job(out).unwrap().run().unwrap().bytes);
     }
     keep("slide.jpg", &files[1]);
-    let mut decoder = jpeg_decoder::Decoder::new(&files[1][..]);
-    let rgb = decoder.decode().unwrap();
-    let info = decoder.info().unwrap();
-    assert_eq!((u32::from(info.width), u32::from(info.height)), (W, H));
-    let rgba: Vec<u8> = rgb.chunks(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect();
+    let jpeg = crate::image::decode_jpeg(&files[1]).unwrap();
+    assert_eq!((jpeg.width, jpeg.height), (W, H));
     let tree =
         usvg::Tree::from_data(&files[0], &usvg::Options::default(), &usvg::Resolvers::default()).unwrap();
     let mut map = tiny_skia::Pixmap::new(W, H).unwrap();
     map.fill(tiny_skia::Color::WHITE);
     resvg::render(&tree, tiny_skia::Transform::identity(), &mut map.as_mut());
-    let part = off(&rgba, map.data());
+    let part = off(&jpeg.rgba, map.data());
     assert!(part < 0.01, "{:.2}% of it differs from the SVG", part * 100.0);
 }
 
