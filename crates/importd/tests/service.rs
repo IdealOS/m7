@@ -43,7 +43,8 @@ async fn start_full(dir: &Path, files: &Path, reader: PathBuf, covers: Option<St
     tokio::spawn(secretsd::serve(secrets_bus, secretsd::Store::open_in_memory(&[7; 32]).unwrap()));
     let video_bus = Client::connect(&socket).await.unwrap();
     video_bus.claim(protocol::video::SERVICE).await.unwrap();
-    tokio::spawn(videod::serve(video_bus, videod::Config { make_source: videod::source::fake::make(4) }));
+    let video = videod::Config { make_source: videod::source::fake::make(4), scratch: dir.join("video") };
+    tokio::spawn(videod::serve(video_bus, video));
     let import_bus = Client::connect(&socket).await.unwrap();
     import_bus.claim(protocol::import::SERVICE).await.unwrap();
     // The stand-in for iTunes stands in for the archive too.
