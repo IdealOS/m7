@@ -44,12 +44,12 @@ use protocol::bus::{MAX_FRAME_BYTES, Sender, code as bus_code, valid_app_id};
 use protocol::db::{
     AtParams, AtResult, BacklinkInfo, BlobInfo, BodiesParams, BodiesResult, CacheBlobParams,
     CacheUsageResult, ChangeKind, ChangeSetInfo, ChangesParams, ChangesResult, CompactResult,
-    CreateAllParams, CreateParams, DEFAULT_QUERY_LIMIT, DiffParams, DiffResult, DocsResult, EraseParams,
-    EraseResult, FieldChangeInfo, FindParams, FindResult, GoBackParams, GoBackResult, HashParams,
-    HistoryResult, IdParams, LinkInfo, LinksResult, MAX_BLOB_BYTES, MAX_CREATE, MAX_ERASE, MAX_MISSING_BLOBS,
-    MAX_WATCHES, MissingBlobsParams, MissingBlobsResult, PinParams, PutBackParams, Query, RestorePointInfo,
-    RestorePointsResult, SYNC_BATCH_BYTES, SchemasResult, SearchParams, SearchResult, SpliceParams,
-    StatsResult, SyncImportParams, SyncImported, SyncOutgoing, SyncOutgoingParams, SyncRecord,
+    CreateAllParams, CreateParams, DEFAULT_QUERY_LIMIT, DeletedParams, DiffParams, DiffResult, DocsResult,
+    EraseParams, EraseResult, FieldChangeInfo, FindParams, FindResult, GoBackParams, GoBackResult,
+    HashParams, HistoryResult, IdParams, LinkInfo, LinksResult, MAX_BLOB_BYTES, MAX_CREATE, MAX_ERASE,
+    MAX_MISSING_BLOBS, MAX_WATCHES, MissingBlobsParams, MissingBlobsResult, PinParams, PutBackParams, Query,
+    RestorePointInfo, RestorePointsResult, SYNC_BATCH_BYTES, SchemasResult, SearchParams, SearchResult,
+    SpliceParams, StatsResult, SyncImportParams, SyncImported, SyncOutgoing, SyncOutgoingParams, SyncRecord,
     SyncSentParams, SyncSkipped, SyncTypes, TRIM_BATCH, TakeRestorePointResult, TrimParams, TrimResult,
     TypesResult, UndoEditsParams, UndoParams, UndoResult, UpdateParams, UsageParams, UsageResult,
     VIEW_AS_METHODS, VacuumResult, VersionInfo, code, method,
@@ -185,10 +185,10 @@ fn check(store: &Store, scope: &Scope, id: &str, write: bool) -> Result<(), BusE
     }
 }
 
-/// Refuse unless the app may erase document `id`: one it may delete, or of those
-/// already deleted, one it made or of a type it may change all of (a grant's filter
-/// can't be tried on a deleted document's data).
-fn check_erase(store: &Store, scope: &Scope, id: &str) -> Result<(), BusError> {
+/// Refuse unless the app may `verb` (erase, bring back) document `id`: one it may delete,
+/// or of those already deleted, one it made or of a type it may change all of (a grant's
+/// filter can't be tried on a deleted document's data).
+fn check_any(store: &Store, scope: &Scope, id: &str, verb: &str) -> Result<(), BusError> {
     let (doc_type, live) = store.type_of_any(id).map_err(err)?;
     if live {
         return check(store, scope, id, true);
@@ -197,7 +197,7 @@ fn check_erase(store: &Store, scope: &Scope, id: &str) -> Result<(), BusError> {
     if own || scope.write(&doc_type).is_empty() {
         Ok(())
     } else {
-        Err(denied(format!("{} may not erase {doc_type} {id}", scope.app)))
+        Err(denied(format!("{} may not {verb} {doc_type} {id}", scope.app)))
     }
 }
 
@@ -274,7 +274,13 @@ fn handle_app(store: &mut Store, scope: &Scope, method: &str, params: Value) -> 
         }
         method::GET | method::HISTORY | method::AT | method::DIFF => {
             let id = params.get("id").and_then(Value::as_str).unwrap_or_default().to_owned();
-            check(store, scope, &id, false)?;
+            // What a deleted one held, to an app that may bring it back.
+            let deleted = method == method::AT && !store.type_of_any(&id).map_err(err)?.1;
+            if deleted {
+                check_any(store, scope, &id, "read")?;
+            } else {
+                check(store, scope, &id, false)?;
+            }
             handle_system(store, app, method, params)
         }
         method::SQL => {
@@ -330,7 +336,23 @@ fn handle_app(store: &mut Store, scope: &Scope, method: &str, params: Value) -> 
         method::RESTORE_POINTS | method::TAKE_RESTORE_POINT | method::STATS | method::USAGE => {
             Err(denied(format!("{app} needs the storage capability for {method}")))
         }
-        method::TIMELINE | method::DELETED | method::PUT_BACK | method::UNDO_EDITS => {
+        method::DELETED => {
+            // Of a type it may change all of, as for erasing them.
+            let p: DeletedParams = parse(params.clone())?;
+            match &p.doc_type {
+                Some(t) if scope.write(t).is_empty() => handle_system(store, app, method, params),
+                Some(t) => Err(denied(format!("{app} may not see deleted {t} documents"))),
+                None => Err(denied(format!("{app} needs the history capability for every type's {method}"))),
+            }
+        }
+        method::PUT_BACK => {
+            let p: PutBackParams = parse(params)?;
+            check_any(store, scope, &p.id, "bring back")?;
+            let filter = scope.write(&store.type_of_any(&p.id).map_err(err)?.0);
+            let set = store.guarded(filter, |s| s.put_back(&p.id, p.change_set, app));
+            reply(set.map(|change_set| UndoResult { change_set }))
+        }
+        method::TIMELINE | method::UNDO_EDITS => {
             Err(denied(format!("{app} needs the history capability for {method}")))
         }
         method::GO_BACK
@@ -1327,7 +1349,7 @@ impl Worker {
             Caller::System(origin) => origin,
             Caller::App(app) => {
                 let scope = scope(app, grants);
-                p.ids.iter().try_for_each(|id| check_erase(&self.store, &scope, id))?;
+                p.ids.iter().try_for_each(|id| check_any(&self.store, &scope, id, "erase"))?;
                 app
             }
             Caller::ViewAs { .. } => {

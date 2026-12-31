@@ -1,3 +1,4 @@
 {
-  "Mod+Shift+A": "notes.archive"
+  "Mod+Shift+A": "notes.archive",
+  "Mod+Shift+P": "notes.preview"
 }

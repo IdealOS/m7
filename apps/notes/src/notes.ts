@@ -29,6 +29,12 @@ export const noteField = (d: Noted, field: NoteField): string => {
 
 export const noteTitle = (d: Noted): string => noteField(d, "title").trim() || "Untitled";
 
+/** What a deleted note is called: the database gives its title, if it has one. */
+export const deletedTitle = (d: { title?: string | null }): string => d.title?.trim() || "Untitled";
+
+/** Whether it's a file open from a server, which isn't a note. */
+export const isServerFile = (d: Noted): boolean => d.data["remote"] !== undefined;
+
 /** What to change to archive a note, or to take it out of the archive. */
 export const archiving = (on: boolean) => ({ archived: on ? true : null });
 

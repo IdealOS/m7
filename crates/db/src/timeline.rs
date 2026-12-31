@@ -190,6 +190,7 @@ impl Store {
             // The version may be one from while it was deleted.
             sync::mark_deleted(&tx, row, &doc_type, &doc, false, set)?;
         }
+        crate::check_guard(&tx, row, &doc_type, self.guard.as_ref())?;
         tx.commit()?;
         Ok(set)
     }

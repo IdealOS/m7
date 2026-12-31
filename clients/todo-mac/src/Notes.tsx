@@ -24,7 +24,14 @@ import type { Selection } from "react-aria-components";
 import { formatOf, isArchived, nextAfter } from "../../../apps/editor/src/library.ts";
 import type { Format } from "../../../apps/editor/src/library.ts";
 import { allTags, tagsOf } from "../../../apps/editor/src/tags.ts";
-import { findNotes, noteFormats, noteSnippet, noteTagLine, noteTitle } from "../../../apps/notes/src/notes.ts";
+import {
+  deletedTitle,
+  findNotes,
+  noteFormats,
+  noteSnippet,
+  noteTagLine,
+  noteTitle,
+} from "../../../apps/notes/src/notes.ts";
 import type { NoteField } from "../../../apps/notes/src/notes.ts";
 import type { DeletedNote } from "./backend.ts";
 import { since } from "./hooks.ts";
@@ -291,10 +298,10 @@ function DeletedNotes({ notes, now, onBringBack }: DeletedProps) {
       {notes.map((d) => (
         <li key={d.id}>
           <span className="deleted-note">
-            <span className="note-name">{d.title?.trim() || "Untitled"}</span>
+            <span className="note-name">{deletedTitle(d)}</span>
             <span className="note-about">Deleted {since(d.at, now)}</span>
           </span>
-          <Button aria-label={`Put back ${d.title?.trim() || "Untitled"}`} onPress={() => onBringBack(d.id)}>
+          <Button aria-label={`Put back ${deletedTitle(d)}`} onPress={() => onBringBack(d.id)}>
             Put back
           </Button>
         </li>

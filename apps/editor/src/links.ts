@@ -14,3 +14,6 @@ export function docTarget(href: string): DocLink | null {
 export function followIn(link: DocLink, notes: ReadonlySet<string>): "editor" | "app" {
   return notes.has(link.id) && !link.at ? "editor" : "app";
 }
+
+/** Whether `href` is an address that another app opens: a web page, or an email address. */
+export const isWebAddress = (href: string): boolean => /^(https?:\/\/|mailto:)/i.test(href);

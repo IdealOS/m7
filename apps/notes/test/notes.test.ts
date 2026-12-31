@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { archiving, changedTags, findNotes, isArchived, noteFormats, noteSnippet, noteTagLine, noteTitle, suggestedTags, typedTags } from "../src/notes.ts";
+import { archiving, changedTags, deletedTitle, findNotes, isArchived, isServerFile, noteFormats, noteSnippet, noteTagLine, noteTitle, suggestedTags, typedTags } from "../src/notes.ts";
 
 const note = (title: string, body = "", tags: unknown = []) => ({ data: { title, body, tags } });
 
@@ -62,4 +62,12 @@ test("tags the note lacks are suggested while one is typed", () => {
   // One typed in full needs no suggesting.
   assert.deepEqual(suggestedTags(known, [], "travel"), []);
   assert.deepEqual(suggestedTags(known, [], "o", 1), ["home"]);
+});
+
+test("a deleted note has the title it had, and a file on a server isn't a note", () => {
+  assert.equal(deletedTitle({ title: " Lisbon " }), "Lisbon");
+  assert.equal(deletedTitle({ title: null }), "Untitled");
+  assert.equal(deletedTitle({}), "Untitled");
+  assert.equal(isServerFile(note("A")), false);
+  assert.equal(isServerFile({ data: { title: "nginx.conf", remote: { server: "s1" } } }), true);
 });

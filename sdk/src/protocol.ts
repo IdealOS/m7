@@ -1526,7 +1526,8 @@ export type DeletedDoc = {
 
 /**
  * Params of `deleted`: deleted documents, the latest deleted first. For whom
- * `timeline` is.
+ * `timeline` is; an app without the `history` capability may ask for those of a type
+ * it may change all of.
  */
 export type DeletedParams = {
   /** At most this many (default 50, at most 200). */
@@ -4039,7 +4040,9 @@ export type PromptResult = { allow: boolean };
 
 /**
  * Params of `put_back`: make document `id` what it was just after change set
- * `change_set`, bringing it back if it's deleted. For whom `timeline` is.
+ * `change_set`, bringing it back if it's deleted. For whom `timeline` is; an
+ * app without the `history` capability may for a document it may change, or that's
+ * deleted and of a type it may change all of.
  */
 export type PutBackParams = { id: string; change_set: number };
 

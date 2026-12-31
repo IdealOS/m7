@@ -3108,7 +3108,7 @@
       "type": "object"
     },
     "DeletedParams": {
-      "description": "Params of `deleted`: deleted documents, the latest deleted first. For whom\n`timeline` is.",
+      "description": "Params of `deleted`: deleted documents, the latest deleted first. For whom\n`timeline` is; an app without the `history` capability may ask for those of a type\nit may change all of.",
       "properties": {
         "limit": {
           "description": "At most this many (default 50, at most 200).",
@@ -9630,7 +9630,7 @@
       "type": "object"
     },
     "PutBackParams": {
-      "description": "Params of `put_back`: make document `id` what it was just after change set\n`change_set`, bringing it back if it's deleted. For whom `timeline` is.",
+      "description": "Params of `put_back`: make document `id` what it was just after change set\n`change_set`, bringing it back if it's deleted. For whom `timeline` is; an\napp without the `history` capability may for a document it may change, or that's\ndeleted and of a type it may change all of.",
       "properties": {
         "change_set": {
           "format": "int64",

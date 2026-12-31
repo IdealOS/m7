@@ -8,7 +8,9 @@
     "name": "Notes",
     "autostart": false,
     "permissions": [
-      { "type": "TextDocument", "access": ["read", "write", "create"] }
+      { "capability": "service:session" },
+      { "type": "TextDocument", "access": ["read", "write", "create"] },
+      { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["notes.list"] } } }
     ]
   },
   "scripts": {
