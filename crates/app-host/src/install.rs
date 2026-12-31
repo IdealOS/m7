@@ -43,7 +43,7 @@ pub struct Manifest {
     /// of these in it, granting it read access to that document alone.
     #[serde(default)]
     pub opens: Vec<String>,
-    /// The URL schemes it shows (`https`, `http`; `settings` for Settings
+    /// The URL schemes it shows (`https`, `http`, `mailto`; `settings` for Settings
     /// alone): session's `open_url` opens an address with one of these in it.
     #[serde(default)]
     pub schemes: Vec<String>,
@@ -91,10 +91,11 @@ impl Manifest {
         }
         // `settings:` (help pages' links to Settings sections) is Settings'
         // alone, as tools/build-app.ts says too.
-        let allowed = |s: &str| matches!(s, "https" | "http") || (s == "settings" && m.id == SETTINGS_ID);
+        let allowed =
+            |s: &str| matches!(s, "https" | "http" | "mailto") || (s == "settings" && m.id == SETTINGS_ID);
         if let Some(bad) = m.schemes.iter().find(|s| !allowed(s)) {
             return Err(format!(
-                "{}: schemes {bad:?}: only \"https\" and \"http\" can be opened (\"settings\" by Settings)",
+                "{}: schemes {bad:?}: only \"https\", \"http\" and \"mailto\" can be opened (\"settings\" by Settings)",
                 path.display()
             ));
         }
@@ -544,6 +545,7 @@ mod tests {
             Manifest::read(&path)
         };
         assert_eq!(read("org.idealos.settings", r#"["settings"]"#).unwrap().schemes, ["settings"]);
+        assert_eq!(read("org.idealos.mail", r#"["mailto"]"#).unwrap().schemes, ["mailto"]);
         assert_eq!(read("org.idealos.web", r#"["https", "http"]"#).unwrap().schemes, ["https", "http"]);
         for (id, schemes) in [
             ("org.idealos.web", r#"["settings"]"#),

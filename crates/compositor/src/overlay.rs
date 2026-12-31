@@ -494,6 +494,7 @@ mod tests {
             transform: None,
             canvas: None,
             scroll: None,
+            links: None,
             zooming: 0,
         };
         DrawList { layers: vec![back, window], ..Default::default() }

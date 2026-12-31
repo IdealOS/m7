@@ -2,6 +2,7 @@
 // paragraphs. HTML is read as text, never run or shown: tags it doesn't know are dropped,
 // and scripts and styles with what's in them.
 
+import { address } from "./links.ts";
 import { cutRuns, type ListKind, para, type Para, type Paras, PICTURE, PLAIN, type Run, textOf, tidy } from "./model.ts";
 import { full, type Look, own, type StyleId } from "./styles.ts";
 
@@ -23,7 +24,8 @@ function runHtml(style: StyleId, r: Run): string {
   if (full(style, l).italic) html = `<i>${html}</i>`;
   if (l.underline) html = `<u>${html}</u>`;
   if (l.strike) html = `<s>${html}</s>`;
-  return css.length > 0 ? `<span style="${css.join(";")}">${html}</span>` : html;
+  if (css.length > 0) html = `<span style="${css.join(";")}">${html}</span>`;
+  return l.link ? `<a href="${escape(l.link)}">${html}</a>` : html;
 }
 
 /** `paras` as an HTML fragment. Pictures are left out: only this system has them. */
@@ -90,6 +92,15 @@ function styled(attributes: string): Look {
     ...(/text-decoration[\w-]*\s*:[^;]*underline/.test(s) ? { underline: true } : {}),
     ...(/text-decoration[\w-]*\s*:[^;]*line-through/.test(s) ? { strike: true } : {}),
   };
+}
+
+/** Where an `<a>` goes, if that's an address there can be here, and what of its style is
+ * kept: links are underlined as it is. */
+function anchor(attributes: string): Look {
+  const href = /(?:^|\s)href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i.exec(attributes);
+  const link = address(decode(href?.[1] ?? href?.[2] ?? href?.[3] ?? "").trim());
+  const { underline, ...look } = styled(attributes);
+  return link ? { ...look, link } : { ...look, ...(underline ? { underline } : {}) };
 }
 
 /** An HTML fragment as paragraphs; none if it has no text. */
@@ -168,7 +179,7 @@ export function fromHtml(html: string): Paras {
       const i = open.findLastIndex((o) => o.tag === name);
       if (i >= 0) open.splice(i, 1);
     } else if ((MARKS[name] || name === "span" || name === "font" || name === "a") && !m[0].endsWith("/>")) {
-      open.push({ tag: name, look: { ...MARKS[name], ...styled(m[2] ?? "") } });
+      open.push({ tag: name, look: name === "a" ? anchor(m[2] ?? "") : { ...MARKS[name], ...styled(m[2] ?? "") } });
     }
   }
   text(from.slice(at));

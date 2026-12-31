@@ -421,6 +421,13 @@ impl Desktop {
                         self.press_task(node, at);
                         return Effect::default();
                     }
+                    // A document's link opens on purpose: a plain click puts the caret there.
+                    if self.command_held(self.seat.mods())
+                        && let Some(address) = self.document_link(node, rect, x, y)
+                    {
+                        self.event(node, "link", json!(address));
+                        return Effect::default();
+                    }
                     let (unit, origin) = self.press_text(node, rect, x, y);
                     self.drag = Some(Drag::Text { node, unit, origin });
                 }

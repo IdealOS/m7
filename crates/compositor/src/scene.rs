@@ -1496,6 +1496,9 @@ pub struct Layer {
     /// display plane of its own (see [`crate::scroll_plane`]): on the window's last
     /// layer. It changes nothing drawn.
     pub scroll: Option<Box<crate::scroll_plane::ScrollPart>>,
+    /// Where a document's links are, and the address of each, for a PDF of it. They change
+    /// nothing drawn.
+    pub links: Option<Box<Vec<(Rect, String)>>>,
 }
 
 /// Each window drawn makes a list of layers, which starts with room for four. glibc
