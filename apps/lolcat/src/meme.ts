@@ -81,28 +81,28 @@ export function nudged(m: Meme, dx: number, dy: number): Meme {
 
 // --- Captions ---------------------------------------------------------------------
 
-/** Captions are in Inter at its heaviest, squeezed to about as narrow as Impact. */
-export const SQUEEZE = 0.72;
-/** How far under a label's top its letters stand, in its font size. */
-const ASCENT = 1.014;
-/** How tall capitals are, and how far apart lines stand, in the font size. */
-const CAPITAL = 0.727;
-const LEADING = 0.95;
+// Captions are in Anton, which is much like Impact.
 
-/** How wide Inter's characters are at weight 900, in thousandths of the font size. */
+/** How far under a label's top its letters stand, in its font size. */
+export const ASCENT = 1.074;
+/** How tall capitals are, and how far apart lines stand, in the font size. */
+export const CAPITAL = 0.859;
+const LEADING = 1.08;
+
+/** How wide Anton's characters are, in thousandths of the font size. */
 const WIDTHS: Record<string, number> = {
-  " ": 199, "!": 381, '"': 625, "#": 662, $: 666, "%": 1044, "&": 695, "'": 372, "(": 388, ")": 388, "*": 697, "+": 693, ",": 373, "-": 475, ".": 373, "/": 412,
-  0: 711, 1: 452, 2: 646, 3: 669, 4: 702, 5: 646, 6: 675, 7: 595, 8: 679, 9: 675, ":": 373, ";": 378, "<": 693, "=": 693, ">": 693, "?": 601, "@": 1059,
-  A: 795, B: 668, C: 748, D: 723, E: 613, F: 584, G: 754, H: 750, I: 291, J: 596, K: 759, L: 565, M: 956, N: 770, O: 775, P: 656, Q: 787, R: 668, S: 666,
-  T: 687, U: 722, V: 795, W: 1082, X: 786, Y: 775, Z: 694, "’": 353, "‘": 353, "“": 625, "”": 610, "…": 1119, "–": 500, "—": 1000,
+  " ": 234, "!": 229, '"': 429, "#": 546, $: 462, "%": 1057, "&": 520, "'": 214, "(": 291, ")": 291, "*": 452, "+": 355, ",": 236, "-": 311, ".": 229, "/": 405,
+  0: 494, 1: 331, 2: 494, 3: 494, 4: 494, 5: 494, 6: 494, 7: 494, 8: 494, 9: 494, ":": 242, ";": 245, "<": 321, "=": 311, ">": 321, "?": 492, "@": 864,
+  A: 485, B: 479, C: 474, D: 493, E: 412, F: 399, G: 485, H: 499, I: 227, J: 466, K: 472, L: 397, M: 746, N: 498, O: 486, P: 472, Q: 494, R: 477, S: 461,
+  T: 396, U: 474, V: 469, W: 712, X: 484, Y: 446, Z: 410, "’": 232, "‘": 235, "“": 464, "”": 463, "…": 708, "–": 311, "—": 563,
 };
 
-/** How wide `line` is, squeezed, at font size 1. */
+/** How wide `line` is at font size 1. */
 export function widthOf(line: string): number {
   let sum = 0;
   // An accent adds nothing to its letter's width; what isn't in the table is wide.
   for (const c of line.normalize("NFD")) if (!/\p{M}/u.test(c)) sum += WIDTHS[c] ?? 1000;
-  return (sum / 1000) * SQUEEZE;
+  return sum / 1000;
 }
 
 /** A caption's lines in capitals: broken where it's typed so, and where one would be
@@ -138,7 +138,7 @@ export interface Captions {
 
 /** The captions on a page `w` by `h`. */
 export function captionsOf(m: Meme, w: number, h: number): Captions {
-  const wanted = w * 0.11 * m.size;
+  const wanted = w * 0.1 * m.size;
   const room = w * 0.88;
   // A word too long for a line makes them all smaller, so that none is cut off.
   const words = `${m.top} ${m.bottom}`.toUpperCase().split(/\s+/);

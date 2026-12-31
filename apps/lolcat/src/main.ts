@@ -14,7 +14,7 @@ import {
 import { CATS, type Cat } from "./cats.ts";
 import { libraryPicker } from "./library.ts";
 import { lolspeak } from "./lolspeak.ts";
-import { captionsOf, LEAST, lookedAt, MOST, MOST_ZOOM, nudged, pageOf, placed, SQUEEZE, titleOf, viewOf, withPicture, type Line, type Meme, type Picture } from "./meme.ts";
+import { captionsOf, LEAST, lookedAt, MOST, MOST_ZOOM, nudged, pageOf, placed, titleOf, viewOf, withPicture, type Line, type Meme, type Picture } from "./meme.ts";
 import { openStore } from "./store.ts";
 
 const WIDTH = 1080;
@@ -131,23 +131,19 @@ const main = await openWindow(
       const page = memo(() => pageOf(picture()));
       const place = memo(() => placed(meme(), page().w, page().h));
       const captions = memo(() => captionsOf(meme(), page().w, page().h));
-      // Squeezed about its middle, so its label can be as wide as it likes.
       const line = (l: () => Line) =>
-        group(
-          { x: 0, y: () => l().y, w: () => page().w, h: () => captions().size * 1.3, scale_x: SQUEEZE },
-          label({
-            text: () => l().text,
-            x: () => -page().w,
-            y: 0,
-            w: () => page().w * 3,
-            h: () => captions().size * 1.3,
-            align: "center",
-            size: () => captions().size,
-            color: "#ffffff",
-            class: "caption",
-            outlines: () => [{ width: captions().outline, color: "#000000" }],
-          }),
-        );
+        label({
+          text: () => l().text,
+          x: 0,
+          y: () => l().y,
+          w: () => page().w,
+          h: () => captions().size * 1.3,
+          align: "center",
+          size: () => captions().size,
+          color: "#ffffff",
+          class: "caption",
+          outlines: () => [{ width: captions().outline, color: "#000000" }],
+        });
       const seen = canvas(
         { x: 0, y: 0, w: () => box().w, h: () => box().h, page: () => [page().w, page().h] },
         image({ blob: () => picture().blob, turn: () => picture().turn, x: () => place().x, y: () => place().y, w: () => place().w, h: () => place().h }),

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { captionsOf, FIRST, lookedAt, nudged, pageOf, pictureOf, placed, restored, saved, titleOf, viewOf, widthOf, withPicture, wrapped, type Meme } from "../src/meme.ts";
+import { ASCENT, CAPITAL, captionsOf, FIRST, lookedAt, nudged, pageOf, pictureOf, placed, restored, saved, titleOf, viewOf, widthOf, withPicture, wrapped, type Meme } from "../src/meme.ts";
 
 const HASH = "ab".repeat(32);
 const cat = { blob: HASH, w: 1280, h: 960, turn: 0 };
@@ -45,20 +45,20 @@ test("captions are in capitals, broken where they're typed so and where they don
 
 test("the top caption goes down from the top and the bottom one ends at the bottom", () => {
   const { size, lines } = captionsOf({ ...meme, top: "a\nb", bottom: "c\nd" }, 1000, 800);
-  assert.equal(size, 110);
+  assert.equal(size, 100);
   assert.deepEqual(lines.map((l) => l.text), ["A", "B", "C", "D"]);
   const [a, b, c, d] = lines.map((l) => l.y) as [number, number, number, number];
   assert.ok(a < b && b < c && c < d);
   assert.equal(Math.round(b - a), Math.round(d - c));
-  // As far from the edges at the top as at the bottom: letters stand 1.014 down, 0.727 tall.
-  assert.equal(Math.round(a + (1.014 - 0.727) * size), 32);
-  assert.equal(Math.round(d + 1.014 * size), 768);
+  // As far from the edges at the top as at the bottom.
+  assert.equal(Math.round(a + (ASCENT - CAPITAL) * size), 32);
+  assert.equal(Math.round(d + ASCENT * size), 768);
 });
 
 test("a word too long for the picture makes the captions smaller", () => {
   const word = "supercalifragilisticexpialidocious";
   const { size, lines } = captionsOf({ ...meme, top: word, bottom: "" }, 1000, 800);
-  assert.ok(size < 110);
+  assert.ok(size < 100);
   assert.equal(lines.length, 1);
   assert.ok(widthOf(word.toUpperCase()) * size <= 881);
   assert.deepEqual(captionsOf({ ...meme, top: "", bottom: " " }, 1000, 800).lines, []);

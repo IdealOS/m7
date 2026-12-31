@@ -1,5 +1,5 @@
-/* Lolcat Maker's look. The captions are Inter at its heaviest, which meme.ts squeezes. */
-.caption { font-family: "Inter Variable"; font-weight: 900; }
+/* Lolcat Maker's look. The captions are in Anton, which is much like Impact. */
+.caption { font-family: "Anton"; }
 
 .side { background: var(--surface); border-right: 1px solid var(--border); }
 .panel { background: var(--surface); border-left: 1px solid var(--border); }
