@@ -45,12 +45,14 @@ impl Desktop {
     pub(super) fn key_up(&mut self, key: Key) {
         self.end_holds(|_, h| h.key == key);
         self.holds.retain(|h| h.key != key);
+        self.release_surface_keys(|_, k| k == key);
     }
 
     /// The keyboard went elsewhere: no key is down here any more.
     pub(super) fn keys_up(&mut self) {
         self.end_holds(|_, _| true);
         self.holds.clear();
+        self.release_surface_keys(|_, _| true);
     }
 
     /// End what's held with a modifier that isn't held now.

@@ -1125,7 +1125,8 @@ Sizes and positions are in the surface's pixels; `scale` is how many make one of
 the screen's logical pixels (a page's CSS pixel). Buffers are 8-bit RGBA, top row
 first. Input events: `move {x, y}`, `button {x, y, button, pressed}`, `wheel {x,
 y, dx, dy, mods}` (positive `dy` goes down the page), `key {key, pressed, mods}`
-(`key` as the web's `KeyboardEvent.key`), `focus {on}` and `edit {action,
+(`key` as the web's `KeyboardEvent.key`; a held key is pressed again as it repeats,
+and is always let go, just before `focus` goes if it's still down), `focus {on}` and `edit {action,
 text}`. `mods` are the modifier keys held: `{shift?, ctrl?, alt?, logo?}`. An `edit` is the person's Copy, Cut, Paste or Select All (`action`
 `copy`, `cut`, `paste`, `select_all`), from Command or Ctrl with C, X, V or A
 or from the Edit menu, sent to `web` surfaces instead of those keys; a paste

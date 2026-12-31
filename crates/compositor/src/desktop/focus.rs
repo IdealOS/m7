@@ -194,6 +194,8 @@ impl Desktop {
             }
             self.read_sels.remove(&old);
             self.tell_selection(old);
+            // Its keys come up somewhere else now.
+            self.release_surface_keys(|n, _| n == old);
             self.surface_input(old, protocol::surface::SurfaceInput::Focus { on: false });
         }
         self.focus = node;

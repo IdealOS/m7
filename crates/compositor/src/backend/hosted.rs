@@ -301,6 +301,11 @@ impl ApplicationHandler<Wake> for App {
                     } else if self.keys.get(&event.physical_key).is_some_and(|k| self.desktop.holds(k)) {
                         // Held for an action: a repeat is nothing, even if Shift changed it.
                         return;
+                    } else if self.keys.get(&event.physical_key).is_some_and(|k| k != key) {
+                        // Shift changed what it types: the key it was is let go.
+                        if let Some(key) = self.keys.press(event.physical_key, key) {
+                            self.input(Input::KeyUp { key });
+                        }
                     }
                     self.input(Input::Key { key, mods });
                 }
