@@ -20,6 +20,8 @@ pub struct Shape {
     /// Pictures the stream keeps at once, at most.
     pub max_kept: u32,
     pub colour: Colour,
+    /// 10-bit samples, not 8.
+    pub ten: bool,
     /// `VAProfile`.
     pub profile: i32,
 }
@@ -76,12 +78,13 @@ pub trait Codec: Sized {
     ) -> Result<(), String>;
 }
 
-/// Why the graphics can't decode 4:2:0 pictures like this, if they can't.
-fn unsupported(chroma: u8, depth: (u8, u8), size: (u16, u16)) -> Option<String> {
+/// Why the graphics can't decode pictures like this, if they can't: 4:2:0, with samples of
+/// one of `depths`.
+fn unsupported(chroma: u8, depth: (u8, u8), size: (u16, u16), depths: &[u8]) -> Option<String> {
     let (width, height) = size;
     if chroma != 1 {
         Some("it isn't 4:2:0".into())
-    } else if depth != (8, 8) {
+    } else if depth.0 != depth.1 || !depths.contains(&depth.0) {
         Some(format!("it's {}-bit ({} for colour)", depth.0, depth.1))
     } else if !(32..=4096).contains(&width) || !(32..=4096).contains(&height) {
         Some(format!("it's {width}x{height}"))
@@ -108,6 +111,18 @@ fn flags(set: &[bool]) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn it_says_why_a_picture_cant_be_decoded() {
+        let why =
+            |chroma, depth, depths| unsupported(chroma, depth, (1920, 1080), depths).unwrap_or_default();
+        assert_eq!((why(1, (8, 8), &[8]), why(1, (10, 10), &[8, 10])), Default::default());
+        assert!(why(1, (10, 10), &[8]).contains("10-bit"));
+        assert!(why(1, (12, 12), &[8, 10]).contains("12-bit"));
+        assert!(why(1, (10, 8), &[8, 10]).contains("8 for colour"), "both have to be the same");
+        assert!(why(2, (8, 8), &[8]).contains("4:2:0"));
+        assert!(unsupported(1, (8, 8), (8192, 4320), &[8]).unwrap().contains("8192x4320"));
+    }
 
     #[test]
     fn fields_are_packed_from_the_lowest_bit_up() {

@@ -384,6 +384,8 @@ struct Shape {
     columns: Option<bool>,
     /// In Intel's tiles.
     tiled: bool,
+    /// 10-bit, and not in columns.
+    ten: bool,
     size: (u32, u32),
     dest: (i32, i32, u32, u32),
     src: (u32, u32, u32, u32),
@@ -395,8 +397,11 @@ impl Shape {
             SharedFormat::Columns(c) => Some(c.ten),
             SharedFormat::Rgba | SharedFormat::Nv12 { .. } => None,
         };
-        let tiled = matches!(p.buffer.format, SharedFormat::Nv12 { tiled: true, .. });
-        Shape { columns, tiled, size: (p.buffer.width, p.buffer.height), dest: s.dest, src: s.src }
+        let (tiled, ten) = match p.buffer.format {
+            SharedFormat::Nv12 { tiled, ten, .. } => (tiled, ten),
+            SharedFormat::Rgba | SharedFormat::Columns(_) => (false, false),
+        };
+        Shape { columns, tiled, ten, size: (p.buffer.width, p.buffer.height), dest: s.dest, src: s.src }
     }
 }
 
@@ -610,9 +615,9 @@ impl VideoPlane {
         let size = (buffer.width, buffer.height);
         let fb = match buffer.format {
             SharedFormat::Columns(c) => columns_framebuffer(card, size, c, gem),
-            SharedFormat::Nv12 { chroma_offset, tiled, .. } => {
+            SharedFormat::Nv12 { chroma_offset, tiled, ten, .. } => {
                 let offsets = [buffer.offset, chroma_offset];
-                let planar = Nv12 { size, stride: buffer.stride, offsets, gem, tiled };
+                let planar = Nv12 { size, stride: buffer.stride, offsets, gem, tiled, ten };
                 let flags = if tiled { FbCmd2Flags::MODIFIERS } else { FbCmd2Flags::empty() };
                 card.add_planar_framebuffer(&planar, flags)
             }
@@ -689,13 +694,14 @@ pub fn columns_framebuffer(
 }
 
 /// An NV12 frame in one buffer, as DRM sees it: luma at one offset, chroma at
-/// another, both `stride` bytes a row, linear or in Intel's Y tiles.
+/// another, both `stride` bytes a row, linear or in Intel's Y tiles. P010 if `ten`.
 struct Nv12 {
     size: (u32, u32),
     stride: u32,
     offsets: [u32; 2],
     gem: GemHandle,
     tiled: bool,
+    ten: bool,
 }
 
 impl PlanarBuffer for Nv12 {
@@ -703,7 +709,7 @@ impl PlanarBuffer for Nv12 {
         self.size
     }
     fn format(&self) -> DrmFourcc {
-        DrmFourcc::Nv12
+        if self.ten { DrmFourcc::P010 } else { DrmFourcc::Nv12 }
     }
     fn modifier(&self) -> Option<DrmModifier> {
         self.tiled.then_some(DrmModifier::I915_y_tiled)

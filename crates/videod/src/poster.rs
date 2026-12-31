@@ -82,7 +82,7 @@ fn frame_rgb(layout: &Layout, fd: &OwnedFd) -> Result<Rgb, String> {
         sync(fd, false);
         return Ok(rgb);
     };
-    let last = (layout.width.max(1) - 1) / across(c);
+    let last = (layout.width.max(1) - 1) / across(layout.ten);
     let map = Mapped::map(fd, last as usize * c.rows as usize * COLUMN as usize + end)?;
     sync(fd, true);
     // The memory isn't cached: one copy of it all is far quicker than a read a sample.
@@ -122,12 +122,18 @@ pub fn fitted(w: u32, h: u32) -> (u32, u32) {
     (scale(w), scale(h))
 }
 
-/// An NV12 frame in `src`, laid out as `layout` says, box-filtered down to
+/// Where the byte to read of a sample is, `x` along a row: a 10-bit one's top 8 bits are
+/// the second of its two.
+fn byte(layout: &Layout, x: u32) -> usize {
+    if layout.ten { x as usize * 2 + 1 } else { x as usize }
+}
+
+/// An NV12 (or P010) frame in `src`, laid out as `layout` says, box-filtered down to
 /// [`fitted`] and turned into RGB.
 pub fn nv12_small(src: &[u8], layout: &Layout) -> Rgb {
     let (stride, chroma) = (layout.stride as usize, layout.chroma_offset as usize);
     let at = |start: usize, x: u32, y: u32| {
-        src.get(start + y as usize * stride + x as usize).copied().unwrap_or(128)
+        src.get(start + y as usize * stride + byte(layout, x)).copied().unwrap_or(128)
     };
     small(layout, |x, y| at(0, x, y), |x, y| at(chroma, x, y))
 }
@@ -136,22 +142,22 @@ pub fn nv12_small(src: &[u8], layout: &Layout) -> Rgb {
 pub fn tiles_small(src: &[u8], layout: &Layout) -> Rgb {
     let (stride, chroma) = (layout.stride as usize, layout.chroma_offset as usize);
     let at = |start: usize, x: u32, y: u32| {
-        src.get(start + va::tiles::at(stride, x as usize, y as usize)).copied().unwrap_or(128)
+        src.get(start + va::tiles::at(stride, byte(layout, x), y as usize)).copied().unwrap_or(128)
     };
     small(layout, |x, y| at(0, x, y), |x, y| at(chroma, x, y))
 }
 
 /// Samples across a column.
-fn across(c: Columns) -> u32 {
-    if c.ten { COLUMN / 4 * 3 } else { COLUMN }
+fn across(ten: bool) -> u32 {
+    if ten { COLUMN / 4 * 3 } else { COLUMN }
 }
 
 /// As [`nv12_small`], a frame in columns.
 pub fn columns_small(src: &[u8], layout: &Layout, c: Columns) -> Rgb {
     let at = |start: u32, x: u32, y: u32| {
-        let (column, x) = (x / across(c), x % across(c));
+        let (column, x) = (x / across(layout.ten), x % across(layout.ten));
         let row = start as usize + (column as usize * c.rows as usize + y as usize) * COLUMN as usize;
-        if !c.ten {
+        if !layout.ten {
             return src.get(row + x as usize).copied().unwrap_or(128);
         }
         let word = src.get(row + x as usize / 3 * 4..).and_then(|b| b.first_chunk());
@@ -239,6 +245,7 @@ mod tests {
             colour: Colour { matrix: Matrix::Bt709, full_range: false },
             columns: None,
             tiled: false,
+            ten: false,
         };
         let mut f = vec![235, 235, 63, 63, 235, 235, 63, 63];
         f.extend([128, 128, 102, 240]);
@@ -262,6 +269,7 @@ mod tests {
             colour: Colour::default(),
             columns: None,
             tiled: false,
+            ten: false,
         };
         let samples = |f: &dyn Fn(u32, u32) -> u8, h: u32| -> Vec<u8> {
             (0..h).flat_map(|y| (0..w).map(move |x| f(x, y))).collect()
@@ -269,13 +277,14 @@ mod tests {
         let rows = nv12_small(&[samples(&luma, h), samples(&chroma, h / 2)].concat(), &layout);
         for ten in [false, true] {
             // Columns of 8 rows: the picture's 4, one unused, then 2 of chroma.
-            let c = Columns { ten, rows: 8 };
+            let (c, across) = (Columns { rows: 8 }, across(ten));
             (layout.stride, layout.chroma_offset, layout.columns) = (COLUMN, 5 * COLUMN, Some(c));
-            let mut src = vec![0u8; (w.div_ceil(across(c)) * 8 * COLUMN) as usize];
+            layout.ten = ten;
+            let mut src = vec![0u8; (w.div_ceil(across) * 8 * COLUMN) as usize];
             for (first, rows, f) in [(0, h, &luma as &dyn Fn(u32, u32) -> u8), (5, h / 2, &chroma)] {
                 for (y, x) in (0..rows).flat_map(|y| (0..w).map(move |x| (y, x))) {
-                    let row = ((x / across(c) * 8 + first + y) * COLUMN) as usize;
-                    let i = x % across(c);
+                    let row = ((x / across * 8 + first + y) * COLUMN) as usize;
+                    let i = x % across;
                     if ten {
                         let v = u32::from(f(x, y)) << 2 << (10 * (i % 3));
                         let at = row + i as usize / 3 * 4;
@@ -302,27 +311,40 @@ mod tests {
             colour: Colour::default(),
             columns: None,
             tiled: false,
+            ten: false,
         };
-        // Three tiles across. Three rows of them for luma, and two for chroma.
-        let tiles = Layout { stride: 384, chroma_offset: 384 * 96, tiled: true, ..rows };
-        let (mut flat, mut tiled) = (vec![0; (w * h * 3 / 2) as usize], vec![0; 384 * 160]);
-        for (start, tile, rows, f) in [
-            (0, 0, h, &luma as &dyn Fn(u32, u32) -> u8),
-            (rows.chroma_offset, tiles.chroma_offset, h / 2, &chroma),
-        ] {
-            for (y, x) in (0..rows).flat_map(|y| (0..w).map(move |x| (y, x))) {
-                flat[(start + y * w + x) as usize] = f(x, y);
-                tiled[tile as usize + va::tiles::at(384, x as usize, y as usize)] = f(x, y);
-            }
+        let mut flat = vec![0; (w * h * 3 / 2) as usize];
+        for (start, rows, f) in [(0, h, &luma as &dyn Fn(u32, u32) -> u8), (w * h, h / 2, &chroma)] {
+            (0..rows).for_each(|y| (0..w).for_each(|x| flat[(start + y * w + x) as usize] = f(x, y)));
         }
         let want = nv12_small(&flat, &rows);
-        assert_eq!(tiles_small(&tiled, &tiles).data, want.data);
-        // And from a buffer, all of it mapped.
-        let path = std::env::temp_dir().join(format!("videod-tiles-{}", std::process::id()));
-        std::fs::write(&path, &tiled).unwrap();
-        let fd = std::fs::File::open(&path).unwrap().into();
-        std::fs::remove_file(&path).unwrap();
-        assert_eq!(frame_rgb(&tiles, &fd).unwrap().data, want.data);
+        for ten in [false, true] {
+            // Three tiles across, or five. Three rows of them for luma, and two for chroma.
+            let stride = if ten { 640 } else { 384 };
+            let tiles = Layout { stride, chroma_offset: stride * 96, tiled: true, ten, ..rows };
+            let mut tiled = vec![0; stride as usize * 160];
+            for (start, rows, f) in [(0, h, &luma as &dyn Fn(u32, u32) -> u8), (stride * 96, h / 2, &chroma)]
+            {
+                for (y, x) in (0..rows).flat_map(|y| (0..w).map(move |x| (y as usize, x as usize))) {
+                    let mut put = |i, v| tiled[start as usize + va::tiles::at(stride as usize, i, y)] = v;
+                    let v = f(x as u32, y as u32);
+                    if ten {
+                        // The two lowest bits, which a poster does without, then the rest.
+                        put(x * 2, 0xc0);
+                        put(x * 2 + 1, v);
+                    } else {
+                        put(x, v);
+                    }
+                }
+            }
+            assert_eq!(tiles_small(&tiled, &tiles).data, want.data, "ten {ten}");
+            // And from a buffer, all of it mapped.
+            let path = std::env::temp_dir().join(format!("videod-tiles-{ten}-{}", std::process::id()));
+            std::fs::write(&path, &tiled).unwrap();
+            let fd = std::fs::File::open(&path).unwrap().into();
+            std::fs::remove_file(&path).unwrap();
+            assert_eq!(frame_rgb(&tiles, &fd).unwrap().data, want.data, "ten {ten}");
+        }
     }
 
     #[test]

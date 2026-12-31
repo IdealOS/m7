@@ -15,11 +15,14 @@ pub const TIMED_OUT: Status = 0x26;
 
 pub const PROFILE_H264_HIGH: c_int = 7;
 pub const PROFILE_HEVC_MAIN: c_int = 17;
+pub const PROFILE_HEVC_MAIN10: c_int = 18;
 /// `VAEntrypointVLD`: the whole of decoding, from the slices' bits on.
 pub const ENTRYPOINT_VLD: c_int = 1;
 pub const PROGRESSIVE: c_int = 1;
 pub const RT_FORMAT_YUV420: c_uint = 1;
+pub const RT_FORMAT_YUV420_10: c_uint = 0x100;
 pub const FOURCC_NV12: u32 = 0x3231_564e;
+pub const FOURCC_P010: u32 = 0x3031_3050;
 
 // VABufferType.
 pub const PICTURE_PARAMETERS: c_int = 0;

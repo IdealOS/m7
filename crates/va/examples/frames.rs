@@ -2,13 +2,13 @@
 //! checksum in the order they're shown, as ffmpeg does. Nothing goes on the display, so
 //! it runs beside the session.
 //!
-//! `frames FILE` prints an Adler-32 a line, of the frame as NV12, to compare with
+//! `frames FILE` prints an Adler-32 a line, of the frame as NV12 (or P010), to compare with
 //!
 //! ```text
 //! ffmpeg -i FILE -fps_mode passthrough -pix_fmt nv12 -f framecrc - | grep -v '^#' | sed 's/.*, *//'
 //! ```
 //!
-//! A name ending in `.h265` or `.hevc` is H.265.
+//! or `-pix_fmt p010le` for 10-bit video. A name ending in `.h265` or `.hevc` is H.265.
 //!
 //! `frames --time FILE` only decodes, and says how long it took.
 
@@ -123,10 +123,11 @@ mod linux {
         // SAFETY: mapped above, and not used again.
         unsafe { libc::munmap(p, len) };
         let stride = l.stride as usize;
+        let bytes = if l.ten { 2 } else { 1 };
         let (mut a, mut b) = (0u32, 0u32);
         for (start, top, height) in [(0, top, height), (l.chroma_offset, top / 2, height / 2)] {
             for y in top..top + height {
-                for x in left..left + width {
+                for x in left * bytes..(left + width) * bytes {
                     let (x, y) = (x as usize, y as usize);
                     let at = if l.tiled { va::tiles::at(stride, x, y) } else { y * stride + x };
                     a = (a + u32::from(copy[start as usize + at])) % 65521;

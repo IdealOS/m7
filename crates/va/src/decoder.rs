@@ -31,7 +31,7 @@ const DRAIN: Duration = Duration::from_millis(500);
 const LINEAR: u64 = 0;
 const Y_TILED: u64 = 1 << 56 | 2;
 
-/// How a frame lies in its buffer: NV12.
+/// How a frame lies in its buffer: NV12, or P010 if it's 10-bit.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Layout {
     /// What's to be shown, in pixels: left, top, width and height.
@@ -40,6 +40,8 @@ pub struct Layout {
     pub chroma_offset: u32,
     /// In Intel's Y tiles ([`crate::tiles`]), not rows.
     pub tiled: bool,
+    /// Samples are the top 10 bits of 16, not 8.
+    pub ten: bool,
 }
 
 /// The graphics, opened.
@@ -201,23 +203,24 @@ impl<C: Codec> Decoder<C> {
     pub fn start(&mut self, count: u32) -> Result<(Layout, Vec<OwnedFd>), String> {
         let (lib, display) = (self.graphics.lib, self.graphics.display);
         let (width, height) = (self.shape.width, self.shape.height);
-        let mut nv12 = sys::SurfaceAttrib {
+        let (sampling, fourcc) = self.pixels();
+        let mut pixels = sys::SurfaceAttrib {
             kind: sys::ATTRIB_PIXEL_FORMAT,
             flags: sys::ATTRIB_SETTABLE,
             value_kind: sys::VALUE_INTEGER,
-            value: sys::FOURCC_NV12 as usize,
+            value: fourcc as usize,
         };
         let mut surfaces = vec![sys::INVALID_ID; count as usize];
         // SAFETY: room for `count` surfaces, and one attribute.
         let made = unsafe {
             (lib.create_surfaces)(
                 display,
-                sys::RT_FORMAT_YUV420,
+                sampling,
                 width,
                 height,
                 surfaces.as_mut_ptr(),
                 count,
-                &mut nv12,
+                &mut pixels,
                 1,
             )
         };
@@ -254,6 +257,15 @@ impl<C: Codec> Decoder<C> {
         Ok((layout.ok_or("no buffers")?, fds))
     }
 
+    /// What its pictures are made of: `VA_RT_FORMAT` and `VA_FOURCC`.
+    fn pixels(&self) -> (u32, u32) {
+        if self.shape.ten {
+            (sys::RT_FORMAT_YUV420_10, sys::FOURCC_P010)
+        } else {
+            (sys::RT_FORMAT_YUV420, sys::FOURCC_NV12)
+        }
+    }
+
     /// `surface` as a dma-buf.
     fn export(&self, surface: Id) -> Result<(Layout, OwnedFd), String> {
         let mut e = sys::Exported::default();
@@ -274,7 +286,7 @@ impl<C: Codec> Decoder<C> {
             .map(|o| unsafe { OwnedFd::from_raw_fd(o.fd) })
             .collect();
         let (l, object) = (&e.layers[0], &e.objects[0]);
-        let simple = e.fourcc == sys::FOURCC_NV12
+        let simple = e.fourcc == self.pixels().1
             && (fds.len(), e.num_layers, l.num_planes) == (1, 1, 2)
             && l.offset[0] == 0
             && l.pitch[0] == l.pitch[1];
@@ -289,6 +301,7 @@ impl<C: Codec> Decoder<C> {
             stride: l.pitch[0],
             chroma_offset: l.offset[1],
             tiled: object.modifier == Y_TILED,
+            ten: self.shape.ten,
         };
         Ok((layout, fds.into_iter().next().ok_or("no buffer")?))
     }
