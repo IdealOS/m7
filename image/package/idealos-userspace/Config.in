@@ -61,3 +61,27 @@ comment "HEIC photos need a toolchain w/ C++, threads, gcc >= 10"
 	depends on BR2_PACKAGE_IDEALOS_USERSPACE
 	depends on !BR2_INSTALL_LIBSTDCPP || !BR2_TOOLCHAIN_GCC_AT_LEAST_10 || \
 		!BR2_TOOLCHAIN_HAS_THREADS
+
+config BR2_PACKAGE_IDEALOS_INTEL_VIDEO
+	bool "video on Intel graphics (libva, intel-mediadriver)"
+	depends on BR2_PACKAGE_IDEALOS_USERSPACE
+	depends on BR2_x86_64 # intel-mediadriver
+	depends on !BR2_STATIC_LIBS # intel-mediadriver
+	depends on BR2_INSTALL_LIBSTDCPP # intel-mediadriver
+	depends on BR2_TOOLCHAIN_GCC_AT_LEAST_8 # intel-mediadriver
+	depends on BR2_TOOLCHAIN_HAS_SYNC_1 # intel-mediadriver
+	depends on BR2_TOOLCHAIN_HAS_THREADS_NPTL # intel-mediadriver
+	select BR2_PACKAGE_INTEL_MEDIADRIVER
+	help
+	  Play H.264 and H.265 video on a PC with Intel graphics: videod
+	  decodes it with them, through libva and Intel's driver for it. Without
+	  this option videod has no decoder on a PC, and says so.
+
+	  Both are covered by patents, licensed through patent pools,
+	  and the driver comes with no patent licence. Whoever ships an
+	  image built with this option has to settle that question, so
+	  it's off by default. tools/build-image turns it on with
+	  INTEL_VIDEO=1.
+
+	  The libraries (MIT, BSD-3-Clause) take about 46 MB, and are
+	  loaded at run time; nothing links them.

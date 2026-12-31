@@ -40,17 +40,31 @@ impl Pictures {
         // This one doesn't refer to what it let go of.
         self.let_go(needs);
         if decoding {
-            self.pictures.push(Picture {
-                id,
-                stamp,
-                buffer: None,
-                failed: false,
-                given: None,
-                last_use: None,
-            });
-            self.last_fed = Some(id);
+            self.add(id, stamp);
         }
         self.show.extend(show);
+    }
+
+    /// As [`Pictures::fed`], for a stream whose pictures may refer to ones they then let go
+    /// of. H.264's do; H.265's let go of them first.
+    pub fn fed_using(
+        &mut self,
+        id: u64,
+        stamp: u64,
+        decoding: bool,
+        show: &[u64],
+        needs: impl Fn(u64) -> bool,
+    ) {
+        if decoding {
+            self.add(id, stamp);
+        }
+        self.let_go(needs);
+        self.show.extend(show);
+    }
+
+    fn add(&mut self, id: u64, stamp: u64) {
+        self.pictures.push(Picture { id, stamp, buffer: None, failed: false, given: None, last_use: None });
+        self.last_fed = Some(id);
     }
 
     fn let_go(&mut self, needs: impl Fn(u64) -> bool) {

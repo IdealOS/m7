@@ -377,6 +377,11 @@ impl Desktop {
         match &self.drag {
             // A dragged row goes back where it was.
             Some(Drag::Reorder(_)) => self.cancel_reorder(),
+            Some(Drag::TableEdge { node, edge, .. }) => {
+                let (node, edge) = (*node, edge.clone());
+                self.drag = None;
+                self.move_table_edge(node, &edge, None);
+            }
             // So do dragged nodes: they slide back.
             Some(Drag::Nodes(d)) if d.active() => self.cancel_node_drag(),
             Some(Drag::Canvas(d)) if d.active => self.cancel_canvas_drag(),

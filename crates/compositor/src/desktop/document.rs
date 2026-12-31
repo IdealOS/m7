@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::export::{Sheet, Sizes};
-use crate::flow::{Look, Paper};
+use crate::flow::{ColumnEdge, Look, Paper};
 use crate::objects;
 use crate::scene::Layer;
 
@@ -89,6 +89,26 @@ impl Desktop {
         let at =
             links.iter().find(|l| Rect { x: n(l, 0), y: n(l, 1), w: n(l, 2), h: n(l, 3) }.contains(x, y))?;
         at.get(4)?.as_str().map(str::to_owned)
+    }
+
+    /// The line between a table's columns at (`x`, `y`) in `node`'s document, which is at
+    /// `rect`, if it's one to move.
+    pub(super) fn table_edge(&self, node: NodeId, rect: Rect, x: f32, y: f32) -> Option<ColumnEdge> {
+        let flow = self.layout.flow(node).filter(|_| !self.read_only(node))?;
+        let scrolled = self.prop(node, "_scroll").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+        flow.edge_at(x - rect.x - self.text_pad(node).0, y - rect.y - crate::draw::AREA_TOP + scrolled)
+    }
+
+    /// Show `edge` in `node`'s document moved `by` px, until its app says how wide the columns
+    /// are; None puts it back.
+    pub(super) fn move_table_edge(&mut self, node: NodeId, edge: &ColumnEdge, by: Option<f32>) {
+        let zoom = self.layout.flow(node).map_or(1.0, |f| f.zoom());
+        let was = self.prop(node, "tables").and_then(|t| t.get(&*edge.table)?.get("columns")).cloned();
+        let widths = by
+            .zip(was)
+            .map(|(by, was)| json!({"table": &*edge.table, "was": was, "columns": edge.moved(by / zoom)}));
+        self.set(node, json!({"_table": widths}));
+        self.show_document(node);
     }
 
     /// What's typed next in `node`'s document looks like `look`.
@@ -269,7 +289,16 @@ impl Desktop {
         let p = &self.scene.node(node).expect("exists").props;
         let paper = p.get("pages").and_then(Paper::of);
         let avoid = p.get("avoid").cloned();
-        let tables = p.get("tables").cloned();
+        let mut tables = p.get("tables").cloned();
+        let mut done = false;
+        if let Some(to) = p.get("_table").filter(|t| t.is_object()) {
+            let table = to["table"].as_str().unwrap_or_default();
+            match tables.as_mut().and_then(|t| t.get_mut(table)) {
+                Some(t) if t.get("columns") == to.get("was") => t["columns"] = to["columns"].clone(),
+                // Its app has said since.
+                _ => done = true,
+            }
+        }
         let zoom = num(p, "zoom", 1.0);
         let scrolled = num(p, "_scroll", 0.0);
         let (caret, selected) = self.edits.get(&node).map_or((0, None), |e| (e.caret(), e.selection()));
@@ -280,6 +309,9 @@ impl Desktop {
         flow.set_avoid(avoid.as_ref());
         flow.set_tables(tables.as_ref());
         let grown = flow.zoom() / before;
+        if done {
+            self.set(node, json!({"_table": Value::Null}));
+        }
         let Some((fonts, flow)) = self.layout.laid_flow(node, &font, width) else { return };
         let tall = objects::round(flow.height() + 2.0 * crate::draw::AREA_TOP);
         if fits {

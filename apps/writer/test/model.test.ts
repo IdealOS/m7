@@ -187,11 +187,11 @@ test("HTML goes both ways", () => {
   const was = [p("Head", { style: "h2" }), dressed([p("a <b> c")], 2, 5, { bold: true })[0]!, p("x", { list: "bullet" }), p("y", { list: "number", level: 1 }), p("z", { list: "bullet" })];
   const html = toHtml(was);
   assert.equal(html, "<h2>Head</h2><p>a <b>&lt;b&gt;</b> c</p><ul><li>x<ol><li>y</li></ol></li><li>z</li></ul>");
-  assert.deepEqual(fromHtml(html).map(({ id: _, ...x }) => x), was.map(({ id: _, ...x }) => x));
-  const read = fromHtml(`<style>p{}</style><!-- no --><div>One<br>two &amp; <span style="font-weight:700">three</span></div><script>alert(1)</script><blockquote><p>Q</p></blockquote><pre>a\n b</pre>`);
+  assert.deepEqual(fromHtml(html).paras.map(({ id: _, ...x }) => x), was.map(({ id: _, ...x }) => x));
+  const read = fromHtml(`<style>p{}</style><!-- no --><div>One<br>two &amp; <span style="font-weight:700">three</span></div><script>alert(1)</script><blockquote><p>Q</p></blockquote><pre>a\n b</pre>`).paras;
   assert.deepEqual(read.map((x) => [x.style, textOf(x)]), [["body", "One"], ["body", "two & three"], ["quote", "Q"], ["code", "a"], ["code", " b"]]);
   assert.deepEqual(runs(read[1]!), [["two & ", false], ["three", true]]);
-  assert.deepEqual(fromHtml("<img src=x onerror=alert(1)>"), []);
+  assert.deepEqual(fromHtml("<img src=x onerror=alert(1)>").paras, []);
   assert.equal(toText(was.slice(2, 4), markers(was.slice(2, 4))), "• x\n  a. y");
 });
 
