@@ -2,7 +2,7 @@
 //!
 //! Scanned PDFs are read by ocrs, in `ocr-worker` (beside modeld) at idle
 //! priority, with the models `tools/install-ocr-models` puts in DIR: `/data/models`
-//! on the device, else `~/.local/share/idealos/models`. Until they're there,
+//! on the device, else `~/.local/share/moxon/models`. Until they're there,
 //! scanned PDFs wait, unrecorded, and are read once they are (after a restart).
 //!
 //! `chat` runs the language model in DIR/llm (the first `.gguf` there) in

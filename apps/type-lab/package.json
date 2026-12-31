@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "moxon": {
-    "id": "org.idealos.type-lab",
+    "id": "org.moxon-os.type-lab",
     "name": "Type Lab",
     "category": "Developer",
     "autostart": false,

@@ -37,7 +37,7 @@ fn main() {
     let automatic = !args.flag("--manual");
     let drives = match dir {
         Some(path) => Drives::Dir(path),
-        None => Drives::Block { mounts: "/run/idealos/backup".into() },
+        None => Drives::Block { mounts: "/run/moxon/backup".into() },
     };
     let config = backupd::Config {
         db_dir,

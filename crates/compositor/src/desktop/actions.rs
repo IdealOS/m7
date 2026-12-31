@@ -11,9 +11,9 @@ use crate::apps::{ACTIONS, AppAction};
 use crate::input::chord;
 
 /// The app that shows windows' insides.
-const INSPECTOR_APP: &str = "org.idealos.inspector";
+const INSPECTOR_APP: &str = "org.moxon-os.inspector";
 /// The app that lists what's running, and stops it.
-const MONITOR_APP: &str = "org.idealos.monitor";
+const MONITOR_APP: &str = "org.moxon-os.monitor";
 
 /// Who did an action.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -377,6 +377,11 @@ impl Desktop {
         match &self.drag {
             // A dragged row goes back where it was.
             Some(Drag::Reorder(_)) => self.cancel_reorder(),
+            Some(Drag::TableEdge { node, edge, .. }) => {
+                let (node, edge) = (*node, edge.clone());
+                self.drag = None;
+                self.move_table_edge(node, &edge, None);
+            }
             // So do dragged nodes: they slide back.
             Some(Drag::Nodes(d)) if d.active() => self.cancel_node_drag(),
             Some(Drag::Canvas(d)) if d.active => self.cancel_canvas_drag(),

@@ -15,7 +15,7 @@
 #
 # It builds this checkout's BIN in the build VM (as tools/deploy-one does), headless
 # (no window system, and no KMS: it draws offscreen), and pushes it to
-# /data/<branch>/bin, not /opt/idealos/bin, so it replaces nobody's binary. Then,
+# /data/<branch>/bin, not /opt/moxon/bin, so it replaces nobody's binary. Then,
 # like tools/pi-draw-bench (whose device half it shares), it restarts session without
 # the compositor (the display goes dark) so nothing else uses the GPU, runs the bench
 # --runs times (default 2), puts the session config back and restarts session, and

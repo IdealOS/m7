@@ -110,13 +110,15 @@ does one, without touching the live data
 ([`restore.rs`](../crates/backupd/src/offsite/restore.rs)):
 
 1. It downloads this device's newest backup, checks every piece against its SHA-256,
-   and rebuilds a database and its blobs in `/data/backup/restore-test`. It refuses to
-   start if that would leave less than 512 MB free.
+   and rebuilds a database in `/data/backup/restore-test`. Blobs (photos, music) are
+   checked against their names as they come and not written, so the test needs room for
+   the documents only. It refuses to start if that would leave less than 512 MB free.
 2. It compares each document with the live one: its data, its Loro history, its type,
    times and creator. One edited, made or deleted since the backup is counted as that;
    any other difference, or a document that didn't come back, is a problem, and is
    named in the answer and the log.
-3. It deletes the copy, unless asked to keep it (`osctl backup offsite test keep`).
+3. It deletes the copy, unless asked to keep it (`osctl backup offsite test keep`),
+   which writes the blobs too and needs room for them.
 
 Part of the backup missing from the server, or damaged there, is a problem too, and is
 sent again with the next backup. The server never replaces an object, so a damaged one's

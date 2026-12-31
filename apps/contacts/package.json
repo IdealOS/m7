@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "moxon": {
-    "id": "org.idealos.contacts",
+    "id": "org.moxon-os.contacts",
     "name": "Contacts",
     "autostart": false,
     "permissions": [

@@ -17,7 +17,7 @@ export const FIRST_FRAME = /kms: first frame on screen/;
 export const GUEST_SCRIPT = [
   "echo SMOKE hostname $(hostname)",
   'grep " /data " /proc/mounts | grep -q " rw," && echo SMOKE data rw',
-  'grep -q "^overlay /opt/idealos overlay" /proc/mounts && echo SMOKE overlay ok',
+  'grep -q "^overlay /opt/moxon overlay" /proc/mounts && echo SMOKE overlay ok',
   "[ -e /usr/lib/libvulkan.so.1 ] && echo SMOKE vulkan-loader ok",
   'ps | grep -q "[/]usr/bin/session" && echo SMOKE session ok',
   // Still up a few seconds after its first frame, so it didn't crash on the next ones.
@@ -27,7 +27,7 @@ export const GUEST_SCRIPT = [
   // Mesa caches compiled shaders under XDG_CACHE_HOME, which start-session puts on /data.
   "echo SMOKE shader-cache-files $(find /data/cache -type f 2>/dev/null | wc -l)",
   // session starts busd; a service and a client talk through it.
-  "echo SMOKE bus-socket $(ls /run/idealos/bus.sock 2>&1)",
+  "echo SMOKE bus-socket $(ls /run/moxon/bus.sock 2>&1)",
   // busd inherited session's connection, and session claimed its name on it.
   "echo SMOKE bus-session $(osctl bus list 2>&1 | grep -c '^session ')",
   "osctl bus echo smoke-echo >/dev/null 2>&1 & sleep 0.5",
@@ -35,7 +35,7 @@ export const GUEST_SCRIPT = [
   "echo SMOKE bus-bench $(osctl bus bench --seconds 1 2>&1 | grep ^BENCH)",
   "kill $!",
   // session starts dbd on the bus; a document goes in and comes back out of a query.
-  "echo SMOKE db-file $(ls /data/db/idealos.db 2>&1)",
+  "echo SMOKE db-file $(ls /data/db/moxon.db 2>&1)",
   `echo SMOKE db-roundtrip $(osctl db create Smoke '{"n":7}' >/dev/null && osctl db query '{"type":"Smoke","where":{"n":7},"limit":1}' 2>&1 | grep -c '"n":7')`,
   // Undo: change a document, undo the change, and read the old value back.
   `SID=$(osctl db create SmokeUndo '{"v":1}' | sed 's/.*"id":"\\([^"]*\\)".*/\\1/'); osctl db update "$SID" '{"v":2}' >/dev/null`,
@@ -57,22 +57,22 @@ export const GUEST_SCRIPT = [
   // session runs the bundled apps (installed at boot by app-host --install).
   `n=0; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do n=$(osctl app list 2>/dev/null | grep -c running); [ "$n" -ge 2 ] && break; sleep 1; done; echo SMOKE apps-running $n`,
   // The widget gallery ships too, but waits to be launched from the Apps menu.
-  "echo SMOKE app-gallery $(osctl app list 2>/dev/null | grep org.idealos.gallery | awk '{print $NF}')",
+  "echo SMOKE app-gallery $(osctl app list 2>/dev/null | grep org.moxon-os.gallery | awk '{print $NF}')",
   // M6: permd and secretsd run; installing notes granted what its manifest asks for;
   // and the notes app runs sandboxed: its own network namespace and a seccomp filter.
   "echo SMOKE perm-services $(osctl bus list 2>&1 | grep -cE '^(perm|secrets) ')",
-  `echo SMOKE notes-grant $(osctl perm list org.idealos.notes 2>&1 | grep -c '"type":"Note"')`,
-  `P=$(ps | grep "[a]pp-host --app org.idealos.notes" | awk '{print $1}' | head -1); echo SMOKE app-sandbox $([ -n "$P" ] && [ "$(readlink /proc/$P/ns/net)" != "$(readlink /proc/1/ns/net)" ] && echo netns) $(grep -o 'Seccomp:[[:space:]]*[0-9]' /proc/$P/status 2>/dev/null | tr -d '[:space:]')`,
+  `echo SMOKE notes-grant $(osctl perm list org.moxon-os.notes 2>&1 | grep -c '"type":"Note"')`,
+  `P=$(ps | grep "[a]pp-host --app org.moxon-os.notes" | awk '{print $1}' | head -1); echo SMOKE app-sandbox $([ -n "$P" ] && [ "$(readlink /proc/$P/ns/net)" != "$(readlink /proc/1/ns/net)" ] && echo netns) $(grep -o 'Seccomp:[[:space:]]*[0-9]' /proc/$P/status 2>/dev/null | tr -d '[:space:]')`,
   // M7: ptyd and netd run; netd sees QEMU's wired network through NetworkManager
   // (give DHCP a moment); a shell session opens; the new apps are installed.
   "echo SMOKE m7-services $(osctl bus list 2>&1 | grep -cE '^(pty|net) ')",
   `n=0; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do n=$(osctl bus call net status 2>/dev/null | grep -c '"kind":"ethernet"'); [ "$n" -ge 1 ] && break; sleep 1; done; echo SMOKE net-wired $n`,
   `echo SMOKE pty-open $(timeout 5 osctl bus stream pty open '{"cols":20,"rows":5}' --count 1 2>&1 | grep -c '"event":"opened"')`,
-  "echo SMOKE m7-apps $(osctl app list 2>/dev/null | grep -cE 'org.idealos.(settings|browser|terminal)')",
+  "echo SMOKE m7-apps $(osctl app list 2>/dev/null | grep -cE 'org.moxon-os.(settings|browser|terminal)')",
   // A Wi-Fi preset (tools/sd-wifi, imported at boot on a Pi) becomes a profile
   // NetworkManager loads, with the name and password intact: spaces and a backslash
   // need escaping in a keyfile. QEMU has no Wi-Fi device, but the profile still loads.
-  String.raw`printf 'ssid= Smoke\\Net \npassword=pass word\\1\n' >/tmp/w.txt; /usr/libexec/idealos/import-wifi /tmp/w.txt /etc/NetworkManager/system-connections >/dev/null; D="dbus-send --system --print-reply --dest=org.freedesktop.NetworkManager"; S=/org/freedesktop/NetworkManager/Settings; $D $S org.freedesktop.NetworkManager.Settings.ReloadConnections >/dev/null; w=none; for c in $($D $S org.freedesktop.NetworkManager.Settings.ListConnections | grep -o "$S/[0-9]*"); do $D $c org.freedesktop.NetworkManager.Settings.Connection.GetSettings | grep -qF ' Smoke\Net ' && w=found && $D $c org.freedesktop.NetworkManager.Settings.Connection.GetSecrets string:802-11-wireless-security | grep -qF 'pass word\1' && w=ok; done; echo SMOKE wifi-preset $w`,
+  String.raw`printf 'ssid= Smoke\\Net \npassword=pass word\\1\n' >/tmp/w.txt; /usr/libexec/moxon/import-wifi /tmp/w.txt /etc/NetworkManager/system-connections >/dev/null; D="dbus-send --system --print-reply --dest=org.freedesktop.NetworkManager"; S=/org/freedesktop/NetworkManager/Settings; $D $S org.freedesktop.NetworkManager.Settings.ReloadConnections >/dev/null; w=none; for c in $($D $S org.freedesktop.NetworkManager.Settings.ListConnections | grep -o "$S/[0-9]*"); do $D $c org.freedesktop.NetworkManager.Settings.Connection.GetSettings | grep -qF ' Smoke\Net ' && w=found && $D $c org.freedesktop.NetworkManager.Settings.Connection.GetSecrets string:802-11-wireless-security | grep -qF 'pass word\1' && w=ok; done; echo SMOKE wifi-preset $w`,
   // M8: backupd finds the exFAT disk the harness plugs in (vdb) and makes it a
   // backup drive. Setting one up starts a backup on its own, so backing up by hand
   // may first find it busy. Then a later change is undone by restoring the backup,
@@ -80,7 +80,7 @@ export const GUEST_SCRIPT = [
   `n=0; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do n=$(osctl backup status 2>/dev/null | grep -c '"id":"vdb"'); [ "$n" -ge 1 ] && break; sleep 1; done; echo SMOKE backup-drive $n`,
   `osctl backup setup vdb >/dev/null 2>&1; osctl db create SmokeBackup '{"k":"kept"}' >/dev/null; B=; i=0; while [ -z "$B" ] && [ $i -lt 30 ]; do B=$(osctl backup now vdb 2>/dev/null | grep -o '"name":"[^"]*"' | head -1 | cut -d'"' -f4); [ -z "$B" ] && sleep 1; i=$((i+1)); done; echo SMOKE backup-now $(echo "$B" | grep -c '/backup-')`,
   `osctl db create SmokeBackup '{"k":"after"}' >/dev/null; osctl backup restore vdb "$B" >/dev/null 2>&1; echo SMOKE backup-restore $(osctl db query '{"type":"SmokeBackup"}' 2>&1 | grep -o '"k":"[a-z]*"' | tr '\\n' ' ')`,
-  "echo SMOKE backup-unmounted $(grep -c /run/idealos/backup /proc/mounts)",
+  "echo SMOKE backup-unmounted $(grep -c /run/moxon/backup /proc/mounts)",
   // M14: importd is on the bus, and the kernel can mount shares.
   "echo SMOKE import-service $(osctl bus list 2>&1 | grep -c '^import ')",
   "echo SMOKE cifs $(grep -c cifs /proc/filesystems)",
@@ -88,7 +88,7 @@ export const GUEST_SCRIPT = [
   // file as a TextDocument read from the drive, and unmounts it afterwards.
   "echo SMOKE usb-drive $(osctl import drives 2>&1 | grep -c ' PHOTOS ')",
   `U=$(osctl import drives 2>/dev/null | grep ' PHOTOS ' | cut -d" " -f1); osctl import run "$U" Notes >/dev/null 2>&1; echo SMOKE usb-import $(osctl db query '{"type":"TextDocument"}' 2>&1 | grep -c "Hello from a USB stick")`,
-  "echo SMOKE usb-unmounted $(grep -c /run/idealos/import /proc/mounts)",
+  "echo SMOKE usb-unmounted $(grep -c /run/moxon/import /proc/mounts)",
   // sysmond is on the bus and reads the device: four cores, the virtio disk, the
   // compositor among the processes and at least one app by its id. QEMU's virtio-gpu
   // keeps no busy counter, so the GPU is named but not measured (no "busy").
@@ -97,7 +97,7 @@ export const GUEST_SCRIPT = [
   String.raw`echo SMOKE sysmon-cores $(sed 's/.*"cores":\[\([^]]*\)\].*/\1/' /run/sysmon.json | tr , '\n' | wc -l)`,
   String.raw`echo SMOKE sysmon-gpu $(grep -o '"driver":"[a-z0-9_-]*"' /run/sysmon.json) $(grep -c '"gpu":{"busy"' /run/sysmon.json)`,
   String.raw`echo SMOKE sysmon-disk $(grep -o '"disks":\[{"name":"[a-z0-9]*"' /run/sysmon.json | cut -d'"' -f6)`,
-  String.raw`echo SMOKE sysmon-procs $(grep -o '"name":"compositor"' /run/sysmon.json | wc -l) $(grep -c '"app":"org\.idealos\.' /run/sysmon.json)`,
+  String.raw`echo SMOKE sysmon-procs $(grep -o '"name":"compositor"' /run/sysmon.json | wc -l) $(grep -c '"app":"org\.moxon-os\.' /run/sysmon.json)`,
   // M11: audiod is on the bus and plays to the sound card (virtio-snd, which the
   // host records to a WAV file: see evaluateRecording). One second of noise, as a
   // 48 kHz mono WAV, goes in as a Track and plays to its end.
@@ -119,7 +119,7 @@ export const GUEST_SCRIPT = [
   // Network time: ntpd runs under session, and the clock script saves the time to
   // /data for the next boot (never earlier than the image was built).
   "pidof ntpd >/dev/null && echo SMOKE ntpd ok",
-  `/usr/libexec/idealos/clock save; [ "$(cat /data/clock)" -ge "$(cat /etc/idealos/built)" ] && echo SMOKE clock-saved ok`,
+  `/usr/libexec/moxon/clock save; [ "$(cat /data/clock)" -ge "$(cat /etc/moxon/built)" ] && echo SMOKE clock-saved ok`,
   // session keeps what it and the services print in /data/log/session.log (for
   // reading over SSH), stamped like dmesg; the console shell keeps the terminal.
   String.raw`grep -q "^\[ *[0-9]*\.[0-9]*\] session: started compositor" /data/log/session.log && grep -q "^\[.*\] .*kms: first frame on screen" /data/log/session.log && echo SMOKE session-log ok`,
@@ -166,10 +166,10 @@ export function evaluate(log: string): Check[] {
       ok: /session: started shell/.test(log),
       detail: /session: started shell/.test(log) ? "yes" : "not seen",
     },
-    fact("hostname", "idealos", "hostname is idealos"),
+    fact("hostname", "moxon", "hostname is moxon"),
     { name: "S05data ran cleanly", ok: !s05, detail: s05?.trim() ?? "no errors" },
     fact("data", "rw", "/data mounted read-write"),
-    fact("overlay", "ok", "/opt/idealos dev overlay"),
+    fact("overlay", "ok", "/opt/moxon dev overlay"),
     fact("vulkan-loader", "ok", "Vulkan loader installed"),
     fact("session", "ok", "session process running"),
     {
@@ -200,13 +200,13 @@ export function evaluate(log: string): Check[] {
     {
       // busd's own line, not session's "started bus": the console shell's messages
       // can land in the middle of session's lines on the shared serial console.
-      name: "session started busd on /run/idealos/bus.sock",
-      ok: /busd: listening on \/run\/idealos\/bus\.sock/.test(log) && f.get("bus-socket") === "/run/idealos/bus.sock",
+      name: "session started busd on /run/moxon/bus.sock",
+      ok: /busd: listening on \/run\/moxon\/bus\.sock/.test(log) && f.get("bus-socket") === "/run/moxon/bus.sock",
       detail: f.get("bus-socket") ?? "not reported",
     },
     fact("bus-session", "1", "session has its own connection to busd"),
     fact("bus-call", '{"n":1}', "a request went through the bus and back"),
-    fact("db-file", "/data/db/idealos.db", "dbd keeps the database on /data"),
+    fact("db-file", "/data/db/moxon.db", "dbd keeps the database on /data"),
     fact("db-roundtrip", "1", "a document went into the database and came back from a query"),
     fact("db-undo", '"v":1', "undoing a change brought the old value back"),
     fact("db-watch", '"kind":"initial" "kind":"diff"', "a live query reported a new document"),
@@ -253,7 +253,7 @@ export function evaluate(log: string): Check[] {
     fact("console-tty", "ok", "the console shell writes to the terminal, not the log"),
     {
       name: "the apps opened their windows under their own ids",
-      ok: ["org.idealos.counter", "org.idealos.notes"].every((id) =>
+      ok: ["org.moxon-os.counter", "org.moxon-os.notes"].every((id) =>
         new RegExp(`apps: opened a window for App \\{ app: "${id.replaceAll(".", "\\.")}"`).test(log),
       ),
       detail: [...log.matchAll(/apps: opened a window for App \{ app: "([^"]+)"/g)].map((m) => m[1]).join(", ") || "none",
@@ -315,7 +315,7 @@ export function openedWindows(log: string): { app: string; id: number; x: number
 }
 
 /** The app whose window the input check drags. */
-export const DRAGGED_APP = "org.idealos.counter";
+export const DRAGGED_APP = "org.moxon-os.counter";
 
 /** The input plan for a `w` by `h` screen, from the app windows `log` says
  * opened: drag the Counter window by its title bar, then Alt+Tab, which raises
@@ -488,7 +488,7 @@ export function shellPids(log: string): number[] {
 }
 
 /** What session.conf starts through dev-exec, plus session itself: after a deploy,
- * each must run from the overlay (/opt/idealos/bin). */
+ * each must run from the overlay (/opt/moxon/bin). */
 export const DEPLOYED_SERVICES = ["session", "busd", "permd", "dbd", "secretsd", "ptyd", "netd", "sysmond", "backupd", "audiod", "compositor"];
 
 /** Shell command run over SSH after a deploy. `oldShell` is the pid of the shell the
@@ -501,7 +501,7 @@ export function deployProbe(oldShell: number): string {
     `n=0; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do n=$(osctl app list 2>/dev/null | grep -c running); [ "$n" -ge 2 ] && break; sleep 1; done; echo apps-running $n`,
     // install-apps links each app it installed into one directory: count those
     // linked from the overlay, out of all of them.
-    "echo apps-overlay $(for l in /run/idealos/bundled-apps/*; do readlink $l; done | grep -c '^/opt/idealos/apps/')/$(ls /run/idealos/bundled-apps | wc -l)",
+    "echo apps-overlay $(for l in /run/moxon/bundled-apps/*; do readlink $l; done | grep -c '^/opt/moxon/apps/')/$(ls /run/moxon/bundled-apps | wc -l)",
   ].join("; ");
 }
 
@@ -512,7 +512,7 @@ export function evaluateDeploy(log: string, exit: number | null, probe: string):
   const shells = shellPids(log).length;
   const stopped = /session: SIGTERM, stopping services/.test(log);
   const frames = log.split("\n").filter((l) => FIRST_FRAME.test(l)).length;
-  const stale = DEPLOYED_SERVICES.filter((b) => f.get(`exe-${b}`) !== `/opt/idealos/bin/${b}`);
+  const stale = DEPLOYED_SERVICES.filter((b) => f.get(`exe-${b}`) !== `/opt/moxon/bin/${b}`);
   const [fromOverlay, linked] = (f.get("apps-overlay") ?? "").split("/").map(Number);
   const running = Number(f.get("apps-running") ?? 0);
   return [
@@ -524,7 +524,7 @@ export function evaluateDeploy(log: string, exit: number | null, probe: string):
     },
     {
       name: "runs the deployed session",
-      ok: f.get("exe-session") === "/opt/idealos/bin/session",
+      ok: f.get("exe-session") === "/opt/moxon/bin/session",
       detail: f.get("exe-session") || "not reported",
     },
     {
@@ -538,13 +538,13 @@ export function evaluateDeploy(log: string, exit: number | null, probe: string):
     { name: "old shell stopped", ok: f.get("old-shell") === "gone", detail: f.get("old-shell") ?? "not reported" },
     {
       name: "compositor restarted",
-      ok: frames >= 2 && f.get("exe-compositor") === "/opt/idealos/bin/compositor",
+      ok: frames >= 2 && f.get("exe-compositor") === "/opt/moxon/bin/compositor",
       detail: `${frames} first frame(s), running ${f.get("exe-compositor") || "nothing"}`,
     },
     {
       name: "apps installed from the overlay",
       ok: linked !== undefined && linked > 0 && fromOverlay === linked,
-      detail: f.has("apps-overlay") ? `${f.get("apps-overlay")} from /opt/idealos/apps` : "not reported",
+      detail: f.has("apps-overlay") ? `${f.get("apps-overlay")} from /opt/moxon/apps` : "not reported",
     },
     { name: "apps running after the restart", ok: running >= 2, detail: `${running} running` },
   ];

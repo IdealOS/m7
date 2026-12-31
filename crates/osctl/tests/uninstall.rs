@@ -191,7 +191,7 @@ fn session_has_app_host_remove_an_app() {
 /// may reach session is refused, and the app it asked about stays.
 #[test]
 fn settings_may_have_an_app_removed_and_no_other_app_may() {
-    let askers = [("settings", "org.idealos.settings"), ("nosy", "org.example.nosy")];
+    let askers = [("settings", "org.moxon-os.settings"), ("nosy", "org.example.nosy")];
     let (session, socket, app) = start_with("unap", sibling("app-host").to_str().unwrap(), &askers);
     let cards = "org.example.cards";
     osctl_until(&socket, &["app", "install", app.to_str().unwrap()], |t| t.contains("launched"));

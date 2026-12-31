@@ -13,9 +13,10 @@
 # restart (or pulling the power, if it hangs) is back on the old slot, whose
 # files are untouched.
 #
-# Before the switch it takes a restore point (osctl db take-restore-point), and moves
+# Before the switch it takes a restore point (osctl db take-restore-point), or stops if
+# it can't and no backup finished in the last day, and moves
 # the dev overlay (/data/dev-overlay, the binaries deploy-one pushed to
-# /opt/idealos) and /data/session.conf aside to /data/*.before-SLOT, so the new
+# /opt/moxon) and /data/session.conf aside to /data/*.before-SLOT, so the new
 # image runs its own binaries and service list. --keep-overlay keeps them.
 # After a failed try, --restore puts them back (and reboots).
 #
@@ -47,9 +48,10 @@ while [ $# -gt 0 ]; do
 	esac
 done
 . "$REPO/tools/_device.sh"
-BOOT=/run/idealos-boot
-# osctl as session runs it: the overlay's (deploy-one) before the image's.
-OSCTL='o=/opt/idealos/bin/osctl; [ -x $o ] || o=/usr/bin/osctl;'
+BOOT=/run/moxon-boot
+# osctl as session runs it: the overlay's (deploy-one) before the image's
+# (or, on a system from before the rename to Moxon, the folder's old name).
+OSCTL='for o in /opt/moxon/bin/osctl /opt/idealos/bin/osctl /usr/bin/osctl; do [ ! -x $o ] || break; done;'
 
 # The slot the Pi is running from, and whether this boot is a tryboot.
 state() {
@@ -179,10 +181,7 @@ remote "set -e; $mount_boot
 remote "set -e; cd $BOOT; cat > tryboot.txt.new; mv tryboot.txt.new tryboot.txt; sync; cd /; umount $BOOT" <"$STAGE/tryboot.txt"
 echo "Boot files for slot $TO in place."
 
-echo "Taking a restore point first..."
-if ! remote "$OSCTL"' $o db take-restore-point' </dev/null >/dev/null 2>"$STAGE/point.err"; then
-	echo "No restore point ($(head -c 200 "$STAGE/point.err")). Going on."
-fi
+way_back "$OSCTL" || exit 1
 echo "If the new dbd migrates the database, the old slot can't open it (#685)."
 if [ "$KEEP_OVERLAY" = no ]; then
 	remote "set -e

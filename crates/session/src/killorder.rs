@@ -103,7 +103,7 @@ mod tests {
 
     #[test]
     fn apps_go_first_then_services_and_the_desktops_core_last() {
-        let app = score("org.idealos.notes", &Role::App("org.idealos.notes".into()));
+        let app = score("org.moxon-os.notes", &Role::App("org.moxon-os.notes".into()));
         let web = score("web", &Role::System);
         let mail = score("mail", &Role::System);
         let core = ["bus", "compositor", "db", "perm", "secrets"].map(|n| score(n, &Role::System));

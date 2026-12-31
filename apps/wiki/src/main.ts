@@ -273,7 +273,7 @@ await openWindow({ title: "Wiki", width: 1100, height: 760, style, menu: [{ acti
       text:
         "Wiki shows ZIM archives: Wikipedia and other wikis packed for reading offline. " +
         "Download one from download.kiwix.org (wikipedia_en_all_nopic is all of English Wikipedia without pictures) " +
-        "and put it in /data/zim on the device, or ~/.local/share/idealos/zim on a Mac. Then open Wiki again.",
+        "and put it in /data/zim on the device, or ~/.local/share/moxon/zim on a Mac. Then open Wiki again.",
       color: "$muted",
     }),
   );

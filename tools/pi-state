@@ -23,7 +23,7 @@ done
 case "$LINES" in *[!0-9]* | "") echo "--log needs a number"; exit 2 ;; esac
 . "$REPO/tools/_device.sh"
 
-SCRIPT="$REPO/image/board/common/rootfs-overlay/usr/libexec/idealos/system-state"
+SCRIPT="$REPO/image/board/common/rootfs-overlay/usr/libexec/moxon/system-state"
 # Copy the script over first, so nothing it runs can read the rest of it from stdin.
 # This checkout's copy, so a change needs no reflash.
 remote "cat > /tmp/system-state && sh /tmp/system-state $LINES" <"$SCRIPT"

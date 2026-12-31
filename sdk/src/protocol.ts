@@ -238,7 +238,7 @@ export const MAX_ZIM_HITS = 50;
 export const NET_SERVICE = "net";
 
 /** The one app that may manage the password vault. */
-export const PASSWORDS_APP = "org.idealos.passwords";
+export const PASSWORDS_APP = "org.moxon-os.passwords";
 
 /** The name passwordsd claims. */
 export const PASSWORDS_SERVICE = "passwords";
@@ -460,7 +460,7 @@ export type AnswerCloseParams = { window: number; answer: CloseAnswer };
 
 /** Params of `launch`, `stop` and `uninstall`. */
 export type AppParams = {
-  /** The app id, such as `org.idealos.notes`. */
+  /** The app id, such as `org.moxon-os.notes`. */
   app: string;
 };
 
@@ -791,7 +791,7 @@ export type BinaryInfo = {
   build?: BuildStamp | null;
   /** Its size, in bytes. */
   bytes?: number;
-  /** A copy deployed over the image's (`/opt/idealos/bin`). */
+  /** A copy deployed over the image's (`/opt/moxon/bin`). */
   deployed?: boolean;
   /**
    * When the file was last changed, in ms since the epoch: when it was built
@@ -2885,7 +2885,7 @@ export type LogoutParams = { host: string; user: string };
 
 /** Params of `logs`. */
 export type LogsParams = {
-  /** The app id, such as `org.idealos.notes`. */
+  /** The app id, such as `org.moxon-os.notes`. */
   app: string;
 };
 

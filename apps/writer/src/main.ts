@@ -64,8 +64,8 @@ const main = await openWindow(
     onCleanup(() => clearInterval(clock));
     const fail = (e: Error) => setProblem(e.message);
     /** The page a new document has. */
-    const starts = stored<Page>("org.idealos.writer.page", (v) => (v === undefined ? usual(locale) : readPage(v)));
-    const checks = stored<Checks>("org.idealos.writer.spelling", readChecks);
+    const starts = stored<Page>("org.moxon-os.writer.page", (v) => (v === undefined ? usual(locale) : readPage(v)));
+    const checks = stored<Checks>("org.moxon-os.writer.spelling", readChecks);
     const picker = colorPicker({ palettes: installedPalettes() });
 
     const current = memo(() => writings().find((d) => d.id === openId()));

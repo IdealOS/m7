@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "moxon": {
-    "id": "org.idealos.draw",
+    "id": "org.moxon-os.draw",
     "name": "Draw",
     "autostart": false,
     "permissions": [

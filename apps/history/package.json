@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "moxon": {
-    "id": "org.idealos.history",
+    "id": "org.moxon-os.history",
     "name": "History",
     "category": "Utilities",
     "autostart": false,

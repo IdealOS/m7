@@ -1,4 +1,4 @@
-// The image's clock script (usr/libexec/idealos/clock), run with a stand-in
+// The image's clock script (usr/libexec/moxon/clock), run with a stand-in
 // `date` so nothing touches this computer's clock.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -7,7 +7,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const SCRIPT = new URL("../image/board/common/rootfs-overlay/usr/libexec/idealos/clock", import.meta.url).pathname;
+const SCRIPT = new URL("../image/board/common/rootfs-overlay/usr/libexec/moxon/clock", import.meta.url).pathname;
 
 // `date -u +%s` prints $NOW; `date -u -s @N` records N in $SET; anything else
 // prints a readable time.

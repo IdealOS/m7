@@ -13,7 +13,7 @@
 # copied out to ~/deploy-out/<checkout> before another checkout can build, and its
 # checksum is printed with what was pushed.
 #
-# The old binary is kept as /opt/idealos/bin/BIN.prev. Then:
+# The old binary is kept as /opt/moxon/bin/BIN.prev. Then:
 #   a service (dbd, maild, compositor...)  its process is killed; session restarts it
 #   busd                                   killed; session restarts the services on it
 #   session                                killed; init restarts everything
@@ -24,7 +24,7 @@
 #   remote-helper
 # browser-host builds with tools/build-browser-host and goes with make deploy.
 # On a real device it needs this checkout's exclusive lease first (tools/pi-claim):
-# it replaces a binary in /opt/idealos/bin that other sessions may be running.
+# it replaces a binary in /opt/moxon/bin that other sessions may be running.
 #
 # Usage: tools/deploy-one BIN HOST [PORT]
 #   tools/deploy-one dbd 192.168.1.50
@@ -60,6 +60,13 @@ ocr-worker | llm-worker) pkg=modeld ;;
 net-fetch) pkg=fetch ;;
 esac
 require_lease exclusive
+# The image has to know the system's folders by their names since the rename to Moxon
+# (#1597): what's pushed looks for the rest there.
+if ! remote '[ -d /usr/libexec/moxon ]' </dev/null; then
+	echo "The system on $HOST is from before its folders were renamed: programs pushed to it wouldn't find the rest."
+	echo "Update the whole system first: tools/update-pi (a Pi), tools/update-pc (a PC) or a new image (QEMU)."
+	exit 1
+fi
 
 start=$(date +%s)
 vm_require
@@ -79,8 +86,8 @@ built=$(date +%s)
 # As tools/deploy-to-pi: through BIN.new and a rename (a running executable can't be
 # overwritten in place), keeping the old one as BIN.prev (a hard link, so the
 # binary is never missing).
-dest="/opt/idealos/bin/$BIN"
-remote "mkdir -p /opt/idealos/bin && cat > '$dest.new' && chmod 755 '$dest.new' &&
+dest="/opt/moxon/bin/$BIN"
+remote "mkdir -p /opt/moxon/bin && cat > '$dest.new' && chmod 755 '$dest.new' &&
 	{ [ ! -f '$dest' ] || ln -f '$dest' '$dest.prev'; } && mv '$dest.new' '$dest'" <"$OUT/$BIN"
 pushed=$(date +%s)
 

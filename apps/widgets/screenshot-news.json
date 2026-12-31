@@ -1,6 +1,6 @@
 {
   "docs": [
-    { "type": "Widget", "data": { "app": "org.idealos.widgets", "kind": "news", "x": 40, "y": 60 } },
+    { "type": "Widget", "data": { "app": "org.moxon-os.widgets", "kind": "news", "x": 40, "y": 60 } },
     { "type": "Feed", "as": "sky", "data": { "url": "https://sky.example/feed", "title": "Sky Pictures", "link": "https://sky.example/" } },
     { "type": "FeedItem", "data": { "feed": { "$link": "@sky" }, "key": "comet", "title": "A new comet is visible this week, brighter than any since Hale-Bopp in 1997", "link": "https://sky.example/comet", "date": 1796032800000 } },
     { "type": "FeedItem", "data": { "feed": { "$link": "@sky" }, "key": "eclipse", "title": "Where to watch next spring's eclipse", "link": "https://sky.example/eclipse", "date": 1795960800000 } },

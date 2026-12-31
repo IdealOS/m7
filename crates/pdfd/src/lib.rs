@@ -696,12 +696,12 @@ mod tests {
 
     #[test]
     fn only_a_service_may_act_for_an_app() {
-        let app = Sender::App { app: "org.idealos.reader".into(), conn: 4 };
-        assert_eq!(caller(Some(&app), &mut json!({"id": "1"})).unwrap(), "app:org.idealos.reader");
+        let app = Sender::App { app: "org.moxon-os.reader".into(), conn: 4 };
+        assert_eq!(caller(Some(&app), &mut json!({"id": "1"})).unwrap(), "app:org.moxon-os.reader");
         assert!(caller(Some(&app), &mut json!({"as": "org.other"})).is_err());
         let compositor = Sender::Service("compositor".into());
-        let mut params = json!({"id": "1/2", "as": "org.idealos.reader"});
-        assert_eq!(caller(Some(&compositor), &mut params).unwrap(), "app:org.idealos.reader");
+        let mut params = json!({"id": "1/2", "as": "org.moxon-os.reader"});
+        assert_eq!(caller(Some(&compositor), &mut params).unwrap(), "app:org.moxon-os.reader");
         assert_eq!(params, json!({"id": "1/2"}), "`as` is taken out");
         assert_eq!(caller(Some(&compositor), &mut json!({"as": "conn:12"})).unwrap(), "conn:12");
         assert!(caller(Some(&compositor), &mut json!({"as": "not an id!"})).is_err());

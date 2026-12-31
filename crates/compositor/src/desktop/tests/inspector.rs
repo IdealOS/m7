@@ -167,7 +167,7 @@ fn apps_may_not_inspect_or_change_the_overlay() {
 fn an_app_granted_inspect_may_inspect_and_change_other_windows() {
     let mut d = desk();
     let w = inspected(&mut d);
-    let inspector = || Some(Sender::App { app: "org.idealos.inspector".into(), conn: 8 });
+    let inspector = || Some(Sender::App { app: "org.moxon-os.inspector".into(), conn: 8 });
     let ask = |d: &mut Desktop, id: u64, method: &str, params: Value| {
         d.call(Call::Request { id, from: inspector(), method: method.into(), params, stream: false })
     };
@@ -179,7 +179,7 @@ fn an_app_granted_inspect_may_inspect_and_change_other_windows() {
     grant(
         &mut d,
         1,
-        json!([{"id": 1, "app": "org.idealos.inspector", "capability": "inspect", "granted": 0, "by": "t"}]),
+        json!([{"id": 1, "app": "org.moxon-os.inspector", "capability": "inspect", "granted": 0, "by": "t"}]),
     );
     let tree = answer(&ask(&mut d, 2, "inspect_tree", json!({"window": w})));
     assert_eq!(tree["window"]["window"], w);
@@ -588,7 +588,7 @@ fn an_apps_source_is_read_only_for_those_who_may_inspect() {
     let refused = |out: &[Out], code: &str| {
         assert!(matches!(out, [Out::Respond { result: Err(e), .. }] if e.code == code), "{code}: {out:?}");
     };
-    let inspector = "org.idealos.inspector";
+    let inspector = "org.moxon-os.inspector";
     // No grant, or another inspector's capability, isn't enough: nothing's read.
     refused(&ask(&mut d, 1, inspector, json!({"window": w})), code::PERMISSION_DENIED);
     let grants = |capability: &str| json!([{"id": 1, "app": inspector, "capability": capability, "granted": 0, "by": "t"}]);

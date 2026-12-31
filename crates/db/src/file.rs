@@ -23,8 +23,8 @@ pub fn file_in(dir: &Path) -> Result<PathBuf> {
             Err(Error::new(ErrorKind::AlreadyExists, why))
         }
         (true, false) => Ok(new),
-        // A new one has the old name until the rest of the system has the new one.
-        (false, _) => Ok(old),
+        (false, true) => Ok(old),
+        (false, false) => Ok(new),
     }
 }
 
@@ -36,7 +36,7 @@ mod tests {
     fn the_file_is_the_one_there_by_either_name_and_never_a_guess() {
         let dir = std::env::temp_dir().join(format!("db-file-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        assert_eq!(file_in(&dir).unwrap(), dir.join(OLD), "no folder yet");
+        assert_eq!(file_in(&dir).unwrap(), dir.join(NEW), "no folder yet");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join(NEW), "").unwrap();
         assert_eq!(file_in(&dir).unwrap(), dir.join(NEW));

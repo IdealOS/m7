@@ -13,7 +13,8 @@ fn main() {
     let socket = args.socket();
     // `/data/sched` on the device, else under the user's state folder.
     let state_dir = args.state_dir("sched");
-    let store = Store::load(&state_dir.join("wakeups.json"));
+    let mut store = Store::load(&state_dir.join("wakeups.json"));
+    store.rename_apps();
     service::run("schedd", async move {
         let bus = service::connect_and_claim(socket, protocol::sched::SERVICE).await?;
         log::info!("schedd: serving sched");

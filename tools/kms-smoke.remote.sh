@@ -61,7 +61,7 @@ fail() {
 	tail -25 "$log"
 	exit 1
 }
-count() { osctl inspect tree --app org.idealos.counter | grep -o 'Count: [0-9]*'; }
+count() { osctl inspect tree --app org.moxon-os.counter | grep -o 'Count: [0-9]*'; }
 # Wait for the counter to say $1, at most 5 seconds.
 counted() {
 	i=0
@@ -74,7 +74,7 @@ counted() {
 ok "the first frame is on the pretend display ($card), and an app's window opened"
 
 # Where the app's button and its window's title bar are.
-button=$(osctl inspect tree --app org.idealos.counter | sed -n 's/.*button #[0-9]* "Add one"  \([0-9]*\),\([0-9]*\) \([0-9]*\)×\([0-9]*\).*/\1 \2 \3 \4/p')
+button=$(osctl inspect tree --app org.moxon-os.counter | sed -n 's/.*button #[0-9]* "Add one"  \([0-9]*\),\([0-9]*\) \([0-9]*\)×\([0-9]*\).*/\1 \2 \3 \4/p')
 [ -n "$button" ] || fail "no Add one button in the app's window"
 # shellcheck disable=SC2086 # four numbers
 set -- $button
@@ -99,7 +99,7 @@ seen 'drag (move)' 5 || fail "a drag of the window wasn't measured"
 ok "a window drag: $(grep -o 'drag (move).*' "$log" | tail -1 | cut -c1-110)"
 
 # A tool's click, which arrives as a call on the bus.
-osctl inspect click --text "Add one" --app org.idealos.counter >/dev/null
+osctl inspect click --text "Add one" --app org.moxon-os.counter >/dev/null
 counted 2 || fail "a tool's click on the button didn't count: $(count)"
 ok "a call from the bus was handled"
 

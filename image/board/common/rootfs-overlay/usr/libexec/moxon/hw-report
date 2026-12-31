@@ -12,7 +12,7 @@
 set -u
 QUICK=
 [ "${1:-}" = --quick ] && QUICK=1
-RUN=/usr/libexec/idealos/dev-exec
+RUN=/usr/libexec/moxon/dev-exec
 # As start-session does, so the compositor run uses the same shader cache as the desktop.
 export XDG_CACHE_HOME=/data/cache
 
@@ -86,7 +86,7 @@ board() {
 storage() {
 	section "Storage"
 	{
-		grep -E ' (/|/data|/opt/idealos) ' /proc/mounts
+		grep -E ' (/|/data|/opt/moxon) ' /proc/mounts
 		echo
 		df -h / /data 2>/dev/null
 		dev=$(awk '$2 == "/data" {print $1}' /proc/mounts)

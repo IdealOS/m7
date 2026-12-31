@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "moxon": {
-    "id": "org.idealos.gallery",
+    "id": "org.moxon-os.gallery",
     "name": "Widget Gallery",
     "category": "Developer",
     "autostart": false,

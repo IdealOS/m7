@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "moxon": {
-    "id": "org.idealos.clipboard",
+    "id": "org.moxon-os.clipboard",
     "name": "Clipboard",
     "category": "Utilities",
     "autostart": false,

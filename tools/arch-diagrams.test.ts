@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { overviewSvg, detailSvg } from "./arch-diagrams.ts";
 
-const SESSION_CONF = new URL("../image/board/common/rootfs-overlay/etc/idealos/session.conf", import.meta.url);
+const SESSION_CONF = new URL("../image/board/common/rootfs-overlay/etc/moxon/session.conf", import.meta.url);
 
 for (const [name, svg] of [
   ["overview", overviewSvg()],

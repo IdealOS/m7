@@ -8,7 +8,7 @@
 // so. An edit never joins two cells (`split`).
 
 import type { RichTable } from "moxonkit";
-import { type Cell, but, type Fields, intern, lengthOf, newId, para, type Para, type Paras, place, startOf, totalOf } from "./model.ts";
+import { type Cell, but, cutRuns, edit, type Fields, intern, lengthOf, newId, para, type Para, type Paras, pasted, place, PLAIN, startOf, tidy, together, totalOf } from "./model.ts";
 import type { Look } from "./styles.ts";
 
 export interface Column {
@@ -169,6 +169,19 @@ function tableWith({ paras, tables }: Tabled, table: string, to: Table): Tabled 
   const known = new Set(to.columns.map((c) => c.id));
   return { paras: whole(paras.filter((p) => !inTable(p, table) || known.has(p.cell!.column)), now), tables: now };
 }
+/** The columns as wide as `widths` says, for those that are still there. */
+export function resized(tables: Tables, table: string, widths: readonly Column[]): Tables {
+  const t = tables[table];
+  if (!t || t.columns.length !== widths.length || t.columns.some((c, i) => c.id !== widths[i]!.id)) return tables;
+  return { ...tables, [table]: { ...t, columns: widths.map(({ id, w }) => ({ id, w })) } };
+}
+/** How it looks, with `to`. */
+export function restyled(tables: Tables, table: string, to: { head?: boolean; bare?: boolean; even?: boolean }): Tables {
+  const t = tables[table]!;
+  const [head, bare] = [to.head ?? t.head, to.bare ?? t.bare];
+  const columns = to.even ? t.columns.map((c) => ({ ...c, w: 1 })) : t.columns;
+  return { ...tables, [table]: { columns, ...(head ? { head: true } : {}), ...(bare ? { bare: true } : {}) } };
+}
 export function rowsRemoved({ paras, tables }: Tabled, on: Held): Changed {
   const all = rowsOf(paras.filter((p) => inTable(p, on.table)));
   const left = all.filter((r) => !on.rows.includes(r));
@@ -216,6 +229,106 @@ export function tabbed(now: Tabled, at: number, by: 1 | -1): Changed | null {
   while (same(paras[a - 1], cell)) a--;
   while (same(paras[b + 1], cell)) b++;
   return { ...now, to: [startOf(paras, a), startOf(paras, b) + lengthOf(paras[b]!)] };
+}
+
+// --- Copying ----------------------------------------------------------------------------
+
+/** `paras` in stretches: text, or a table by its rows, each cell with its paragraphs. */
+export interface Section {
+  readonly paras: Paras;
+  readonly table?: string;
+  readonly rows?: readonly (readonly Paras[])[];
+}
+export function sections(paras: Paras): Section[] {
+  const out: { paras: Para[]; table?: string; rows?: Para[][][] }[] = [];
+  let [row, was] = ["", undefined as Para | undefined];
+  for (const p of paras) {
+    let last = out.at(-1);
+    if (!last || last.table !== p.cell?.table) {
+      out.push((last = { paras: [], ...(p.cell ? { table: p.cell.table, rows: [] } : {}) }));
+      [row, was] = ["", undefined];
+    }
+    last.paras.push(p);
+    if (p.cell && last.rows) {
+      if (last.rows.length === 0 || p.cell.row !== row) last.rows.push([]);
+      const cells = last.rows.at(-1)!;
+      if (cells.length === 0 || !together(p, was)) cells.push([]);
+      cells.at(-1)!.push(p);
+      row = p.cell.row;
+    }
+    was = p;
+  }
+  return out;
+}
+
+/** What's copied: from within one cell, only what's in it. */
+export function lifted(bits: Paras, tables: Tables): Tabled {
+  const one = bits.every((p) => together(p, bits[0]));
+  return one ? { paras: bits.map((p) => but(p, ["cell"])), tables: {} } : { paras: bits, tables: used(bits, tables) };
+}
+
+/** `bits` with ids of their own, so that a copy isn't the table it's of. */
+function renewed({ paras, tables }: Tabled): Tabled {
+  const ids = new Map<string, string>();
+  const to = (kind: string, id: string) => ids.get(kind + id) ?? ids.set(kind + id, newId()).get(kind + id)!;
+  const all = whole(paras, tables).slice(0, paras.at(-1)?.cell ? -1 : undefined);
+  return {
+    paras: all.map((p) => ({ ...p, id: newId(), ...(p.cell ? { cell: { table: to("t", p.cell.table), row: to(`r ${p.cell.table} `, p.cell.row), column: to(`c ${p.cell.table} `, p.cell.column) } } : {}) })),
+    tables: Object.fromEntries(Object.entries(used(all, tables)).map(([id, t]) => [to("t", id), { ...t, columns: t.columns.map((c) => ({ ...c, id: to(`c ${id} `, c.id) })) }])),
+  };
+}
+
+/** `bits` in place of `from` to `to`, with their tables. A table put in a cell fills the
+ * cells from there on, with more rows and columns if it needs them; null if that's too many. */
+export function put(now: Tabled, from: number, to: number, bits: Tabled): Changed | null {
+  const parts = sections(bits.paras);
+  const cell = now.paras[place(now.paras, from)[0]]?.cell;
+  if (!parts.some((s) => s.rows) || (cell && parts.length > 1)) {
+    const [paras, caret] = pasted(now.paras, from, to, bits.paras);
+    return { paras, tables: now.tables, to: [caret, caret] };
+  }
+  const were = from === to ? now.paras : edit(now.paras, { at: from, remove: to - from, insert: "" }, PLAIN);
+  if (cell) return filled({ paras: were, tables: now.tables }, cell, parts[0]!.rows!);
+  const made = renewed(bits);
+  const [i, off] = place(were, from);
+  const p = were[i]!;
+  const [head, tail] = p.picture ? [off > 0, off === 0] : [off > 0, off < lengthOf(p)];
+  // What starts a page still does, and there's always a line before a table and after it.
+  const keeps = head || p.break === true || p.section !== undefined || (made.paras[0]!.cell !== undefined && (i === 0 || were[i - 1]!.cell !== undefined));
+  const first: Paras = !keeps ? [] : [p.picture && !head ? para() : { ...p, runs: p.picture ? p.runs : tidy(cutRuns(p.runs, 0, off)) }];
+  const next = were[i + 1];
+  const { break: _, section: _s, ...rest } = p;
+  const last: Paras = tail
+    ? [{ ...rest, id: keeps ? newId() : p.id, runs: p.picture ? p.runs : tidy(cutRuns(p.runs, off)) }]
+    : made.paras.at(-1)!.cell && (!next || next.cell) ? [para()] : [];
+  const paras = [...were.slice(0, i), ...first, ...made.paras, ...last, ...were.slice(i + 1)];
+  const after = i + first.length + made.paras.length;
+  const at = after < paras.length ? startOf(paras, after) : totalOf(paras);
+  return { paras, tables: { ...now.tables, ...made.tables }, to: [at, at] };
+}
+function filled({ paras, tables }: Tabled, at: Cell, rows: readonly (readonly Paras[])[]): Changed | null {
+  const table = tables[at.table]!;
+  const mine = paras.filter((p) => inTable(p, at.table));
+  const has = rowsOf(mine);
+  const [r0, c0] = [has.indexOf(at.row), table.columns.findIndex((c) => c.id === at.column)];
+  const columns = [...table.columns];
+  while (columns.length < c0 + Math.max(...rows.map((r) => r.length))) columns.push({ id: newId(), w: columns.at(-1)!.w });
+  while (has.length < r0 + rows.length) has.push(newId());
+  if (columns.length > MOST_COLUMNS || columns.length * has.length > MOST) return null;
+  const now = has.flatMap((row, r) => columns.flatMap(({ id: column }, c): Paras => {
+    const cell = { table: at.table, row, column };
+    const bits = rows[r - r0]?.[c - c0];
+    if (bits) return bits.map((p) => ({ ...but(p, ["break", "section"]), id: newId(), cell }));
+    const was = mine.filter((p) => p.cell!.row === row && p.cell!.column === column);
+    return was.length > 0 ? was : [blank(cell)];
+  }));
+  const k = paras.findIndex((p) => inTable(p, at.table));
+  const out = [...paras.slice(0, k), ...now, ...paras.slice(k + mine.length)];
+  // After the last of what came.
+  const [row, column] = [has[r0 + rows.length - 1], columns[c0 + rows.at(-1)!.length - 1]!.id];
+  const end = out.findLastIndex((p) => inTable(p, at.table) && p.cell!.row === row && p.cell!.column === column);
+  const to = startOf(out, end) + lengthOf(out[end]!);
+  return { paras: out, tables: { ...tables, [at.table]: { ...table, columns } }, to: [to, to] };
 }
 
 // --- Keeping ---------------------------------------------------------------------------

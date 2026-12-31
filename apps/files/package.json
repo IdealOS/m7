@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "moxon": {
-    "id": "org.idealos.files",
+    "id": "org.moxon-os.files",
     "name": "Files",
     "category": "Utilities",
     "autostart": false,
