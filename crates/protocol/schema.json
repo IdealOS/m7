@@ -2975,7 +2975,7 @@
       "type": "object"
     },
     "CutPart": {
-      "description": "Frames `from` up to, not including, `to`: each a cut point, or `to` the end.",
+      "description": "Frames `from` up to, not including, `to`: each a cut point, or `to` the end; or any\nframe, if the cut points say `exact`.",
       "properties": {
         "from": {
           "format": "uint32",
@@ -2997,6 +2997,10 @@
     "CutPoints": {
       "description": "Where a `Video` can be cut. Frames are numbered as `seek` has them.",
       "properties": {
+        "exact": {
+          "description": "It can be cut at any other frame as well, as this machine can code the pictures\nfrom there to the next keyframe again.",
+          "type": "boolean"
+        },
         "frame_rate": {
           "format": "double",
           "type": "number"
@@ -3020,7 +3024,8 @@
       "required": [
         "frame_rate",
         "frames",
-        "points"
+        "points",
+        "exact"
       ],
       "type": "object"
     },
@@ -11669,8 +11674,11 @@
       "type": "object"
     },
     "SeekParams2": {
-      "description": "Params of `seek`: go to the keyframe at or before `frame` (from 0), and show it.\nPlaying or paused, it stays so.",
+      "description": "Params of `seek`: go to the keyframe at or before `frame` (from 0), and show it; or if\n`exact`, to `frame` itself, which takes longer, as those from the keyframe on are\ndecoded first. Playing or paused, it stays so.",
       "properties": {
+        "exact": {
+          "type": "boolean"
+        },
         "frame": {
           "format": "uint32",
           "minimum": 0,

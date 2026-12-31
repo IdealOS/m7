@@ -16,11 +16,12 @@
 //! is kept for the next attachment: a paused video shows again at once.
 
 pub mod container;
-mod cut;
+pub mod cut;
 mod describe;
 pub mod hls;
 pub mod player;
 pub mod poster;
+pub mod recode;
 pub mod sound;
 pub mod source;
 pub mod stop;
@@ -47,7 +48,7 @@ use protocol::video::{
 };
 use protocol::{BusError, Sender};
 use serde_json::{Value, json};
-use tokio::sync::{Semaphore, mpsc};
+use tokio::sync::{Semaphore, mpsc, oneshot};
 
 use bus_client::service::{error, parse};
 use player::{Command, Out};
@@ -59,6 +60,8 @@ use stream::{Blob, Demux, Stream};
 pub struct Config {
     /// Makes a stream's decoder.
     pub make_source: MakeSource,
+    /// Makes an encoder, for cutting a video between keyframes.
+    pub make_encoder: recode::MakeEncoder,
     /// Where a video being cut is written, until dbd has it: on the disk, as it may be
     /// bigger than memory.
     pub scratch: PathBuf,
@@ -74,7 +77,12 @@ impl Config {
         #[cfg(not(target_os = "linux"))]
         let (make_source, decodes): (MakeSource, fn() -> _) =
             (Arc::new(|_| Err("video decoding needs the device's hardware".into())), Decodes::default);
-        Config { make_source, decodes, scratch: bus_client::paths::state("video") }
+        Config {
+            make_source,
+            make_encoder: Arc::new(recode::hardware),
+            decodes,
+            scratch: bus_client::paths::state("video"),
+        }
     }
 }
 
@@ -214,6 +222,10 @@ struct Videod {
     fetching: HashMap<u64, String>,
     /// Poster frames being decoded: they hold the decoder too.
     posters: usize,
+    /// Cuts coding pictures again: each has a copy, and the decoder too.
+    coding: cut::Place,
+    /// Where they ask for one.
+    places: mpsc::UnboundedSender<oneshot::Sender<Option<cut::Place>>>,
     next: u64,
     events: mpsc::UnboundedSender<Event>,
     /// Held while a video is cut: one at a time, as each may fill much of the disk.
@@ -224,12 +236,15 @@ struct Videod {
 pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };
     let (events, mut heard) = mpsc::unbounded_channel();
+    let (places, mut asked) = mpsc::unbounded_channel();
     let mut v = Videod {
         bus,
         config,
         sessions: HashMap::new(),
         fetching: HashMap::new(),
         posters: 0,
+        coding: cut::Place::default(),
+        places,
         next: 1,
         events,
         cutting: Arc::new(Semaphore::new(1)),
@@ -252,6 +267,9 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
                 None => break,
             },
             Some(event) = heard.recv() => v.event(event).await,
+            Some(ask) = asked.recv() => {
+                let _ = ask.send((!v.busy()).then(|| v.coding.clone()));
+            }
         }
     }
     Ok(())
@@ -280,7 +298,10 @@ impl Videod {
             video::method::PLAY => self.steer(who, params, Command::Play).await,
             video::method::PAUSE => self.steer(who, params, Command::Pause).await,
             video::method::SEEK => match parse::<SeekParams>(params) {
-                Ok(p) => self.steer(who, json!({"id": p.id}), Command::Seek(p.frame)).await,
+                Ok(p) => {
+                    let to = if p.exact { Command::SeekExactly(p.frame) } else { Command::Seek(p.frame) };
+                    self.steer(who, json!({"id": p.id}), to).await
+                }
                 Err(e) => Err(e),
             },
             video::method::DESCRIBE => {
@@ -294,18 +315,25 @@ impl Videod {
             }
             video::method::CUT_POINTS => {
                 let (bus, who) = (self.bus.clone(), who.to_owned());
+                let encoder = self.config.make_encoder.clone();
                 tokio::spawn(async move {
-                    let result = cut::points(&bus, &who, params).await;
+                    let result = cut::points(&bus, &who, params, encoder).await;
                     let _ = bus.respond(id, result).await;
                 });
                 return;
             }
             video::method::CUT => {
                 let (bus, who) = (self.bus.clone(), who.to_owned());
-                let (turn, scratch) = (self.cutting.clone(), self.config.scratch.clone());
+                let turn = self.cutting.clone();
+                let tools = cut::Tools {
+                    make_source: self.config.make_source.clone(),
+                    make_encoder: self.config.make_encoder.clone(),
+                    scratch: self.config.scratch.clone(),
+                    places: self.places.clone(),
+                };
                 tokio::spawn(async move {
                     let _turn = turn.acquire_owned().await;
-                    let result = cut::cut(&bus, &who, params, scratch).await;
+                    let result = cut::cut(&bus, &who, params, tools).await;
                     let _ = bus.respond(id, result).await;
                 });
                 return;
@@ -347,7 +375,7 @@ impl Videod {
         match c {
             Command::Play => s.playing = true,
             Command::Pause => s.playing = false,
-            Command::Seek(_) => s.seeking = true,
+            Command::Seek(_) | Command::SeekExactly(_) => s.seeking = true,
             Command::Release(_) => {}
         }
         let _ = s.commands.send(c);
@@ -414,9 +442,14 @@ impl Videod {
         Ok(())
     }
 
-    /// Whether every decoder slot is taken: by videos playing or opening, or posters.
+    /// How many cuts have the decoder.
+    fn cuts(&self) -> usize {
+        Arc::strong_count(&self.coding) - 1
+    }
+
+    /// Whether every decoder slot is taken: by videos playing or opening, posters or cuts.
     fn busy(&self) -> bool {
-        self.sessions.len() + self.fetching.len() + self.posters >= MAX_SESSIONS
+        self.sessions.len() + self.fetching.len() + self.posters + self.cuts() >= MAX_SESSIONS
     }
 
     /// `probe`: what the video file in `fds` is, and its poster if the decoder's free.

@@ -1,7 +1,7 @@
 // A video being edited, as pieces: together they're the whole of it, in order, each
 // kept or taken out. Nothing is lost until it's saved, so what's taken out can be put
-// back. Places are frames, and pieces meet only at cut points, where the video can be
-// cut without being compressed again (videod's `cut_points`).
+// back. Places are frames, and pieces meet only where videod can cut (`cut_points`): at
+// any frame on a device that can code video, elsewhere at the video's keyframes.
 
 export interface Piece {
   /** Its first frame, and the one after its last. */
@@ -18,6 +18,8 @@ export interface Film {
   readonly frames: number;
   /** In order, the first of them 0. */
   readonly points: readonly number[];
+  /** Any other frame will do too. */
+  readonly exact: boolean;
 }
 
 /** All of it, kept. */
@@ -25,15 +27,27 @@ export const whole = (frames: number): Pieces => [{ from: 0, to: frames, kept: t
 
 /** The cut point nearest `frame`; the end is one. */
 export function nearest(film: Film, frame: number): number {
+  if (film.exact) return Math.max(0, Math.min(film.frames, Math.round(frame)));
   let best = 0;
   for (const p of [...film.points, film.frames]) if (Math.abs(p - frame) < Math.abs(best - frame)) best = p;
   return best;
 }
 
+/** The last place the playhead can be. */
+export const last = (film: Film): number => (film.exact ? film.frames - 1 : (film.points.at(-1) ?? 0));
+
 /** The cut point after `frame`, or before it; `frame`'s own if there's none. */
 export function step(film: Film, frame: number, by: 1 | -1): number {
+  if (film.exact) return Math.max(0, Math.min(last(film), frame + by));
   if (by > 0) return film.points.find((p) => p > frame) ?? film.points.at(-1) ?? 0;
   return film.points.findLast((p) => p < frame) ?? 0;
+}
+
+/** The cut point about a second after `frame`, or before it. */
+export function second(film: Film, frame: number, by: 1 | -1): number {
+  const to = Math.max(0, Math.min(last(film), nearest(film, frame + by * film.frameRate)));
+  // Keyframes may be further apart.
+  return to === frame ? step(film, frame, by) : to;
 }
 
 /** Which piece `frame` is in: the last, past the end. */
@@ -111,7 +125,7 @@ export function read(data: unknown, film: Film): Pieces | null {
   for (const p of data as Partial<Piece>[]) {
     const { from, to, kept } = p ?? {};
     if (from !== at || typeof to !== "number" || to <= from || typeof kept !== "boolean") return null;
-    if (!points.has(from)) return null;
+    if (!(points.has(from) || (film.exact && Number.isInteger(from)))) return null;
     out.push({ from, to, kept });
     at = to;
   }

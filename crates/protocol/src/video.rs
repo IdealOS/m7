@@ -109,13 +109,16 @@ pub struct SessionParams {
     pub id: String,
 }
 
-/// Params of `seek`: go to the keyframe at or before `frame` (from 0), and show it.
-/// Playing or paused, it stays so.
+/// Params of `seek`: go to the keyframe at or before `frame` (from 0), and show it; or if
+/// `exact`, to `frame` itself, which takes longer, as those from the keyframe on are
+/// decoded first. Playing or paused, it stays so.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SeekParams {
     pub id: String,
     pub frame: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub exact: bool,
 }
 
 /// Result of `decodes`: what the device's decoder takes, by codec. One it doesn't decode
@@ -253,6 +256,9 @@ pub struct CutPoints {
     pub frames: u32,
     /// The keyframes, in order: the first is 0.
     pub points: Vec<u32>,
+    /// It can be cut at any other frame as well, as this machine can code the pictures
+    /// from there to the next keyframe again.
+    pub exact: bool,
 }
 
 /// The most parts in one `cut`.
@@ -268,7 +274,8 @@ pub struct CutParams {
     pub parts: Vec<CutPart>,
 }
 
-/// Frames `from` up to, not including, `to`: each a cut point, or `to` the end.
+/// Frames `from` up to, not including, `to`: each a cut point, or `to` the end; or any
+/// frame, if the cut points say `exact`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CutPart {
@@ -354,6 +361,6 @@ mod tests {
             json!({"event": "buffering", "buffering": true})
         );
         let seek: SeekParams = serde_json::from_value(json!({"id": "1", "frame": 90})).unwrap();
-        assert_eq!(seek, SeekParams { id: "1".into(), frame: 90 });
+        assert_eq!(seek, SeekParams { id: "1".into(), frame: 90, exact: false });
     }
 }

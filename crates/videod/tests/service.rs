@@ -97,8 +97,11 @@ impl Setup {
 }
 
 fn config(make_source: videod::source::MakeSource) -> videod::Config {
+    // Nothing codes pictures but where a test says.
+    let make_encoder: videod::recode::MakeEncoder = Arc::new(|_| Err("no encoder".into()));
     videod::Config {
         make_source,
+        make_encoder,
         scratch: std::env::temp_dir().join("videod-test-scratch"),
         ..videod::Config::device()
     }
@@ -489,7 +492,7 @@ async fn parts_of_a_video_make_a_new_one() {
     let tool = s.bus.system().await;
     let p = tool.request(SERVICE, "cut_points", json!({"doc": doc})).await.unwrap();
     let every: Vec<u32> = (0..12).map(|i| i * 10).collect();
-    assert_eq!(p, json!({"frame_rate": 30.0, "frames": 120, "points": every}));
+    assert_eq!(p, json!({"frame_rate": 30.0, "frames": 120, "points": every, "exact": false}));
 
     let cut = |parts: Value| json!({"doc": doc, "title": "Shorter", "parts": parts});
     let parts = json!([{"from": 10, "to": 40}, {"from": 100, "to": 120}]);
@@ -504,7 +507,7 @@ async fn parts_of_a_video_make_a_new_one() {
     assert!(d["poster"]["$blob"].is_string());
     // It opens as any other does, and can be cut again: its keyframes are where they were.
     let p = tool.request(SERVICE, "cut_points", json!({"doc": made})).await.unwrap();
-    assert_eq!(p, json!({"frame_rate": 30.0, "frames": 50, "points": [0, 10, 20, 30, 40]}));
+    assert_eq!(p, json!({"frame_rate": 30.0, "frames": 50, "points": [0, 10, 20, 30, 40], "exact": false}));
     let mut open = tool.request_stream(SERVICE, "open", json!({"doc": made})).await.unwrap();
     assert!(matches!(event(&mut open).await, VideoEvent::Opened { frames: 50, .. }));
 
@@ -512,7 +515,6 @@ async fn parts_of_a_video_make_a_new_one() {
     for parts in [
         json!([]),
         json!([{"from": 5, "to": 20}]),
-        json!([{"from": 0, "to": 15}]),
         json!([{"from": 20, "to": 10}]),
         json!([{"from": 0, "to": 30}, {"from": 20, "to": 40}]),
     ] {
@@ -539,4 +541,39 @@ async fn it_says_what_the_decoder_takes() {
     let said = s.bus.system().await.request(SERVICE, "decodes", json!(null)).await.unwrap();
     assert_eq!(said["h264"], json!({"width": 1920, "height": 1088, "ten_bit": false, "large_rate": 31.0}));
     assert_eq!(serde_json::from_value::<Decodes>(said).unwrap(), Decodes::PI_4);
+}
+
+#[tokio::test]
+async fn with_an_encoder_a_video_is_cut_at_any_frame() {
+    let config = videod::Config { make_encoder: videod::recode::fake::make(), ..faked() };
+    let s = Setup::start("cut-exact", config).await;
+    let testdata = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata");
+    let tool = s.bus.system().await;
+    // Keyframes every 10 and no B-frames; then with them, and one keyframe.
+    for (film, parts, frames, keyframes) in [
+        // 7, 8 and 9 coded again, then 10 to 34 as they are; and 52 to 54, within a group.
+        ("clip-long.mp4", json!([{"from": 7, "to": 35}, {"from": 52, "to": 55}]), 31, vec![0, 3, 13, 23, 28]),
+        ("clip.mp4", json!([{"from": 3, "to": 9}]), 6, vec![0]),
+    ] {
+        let doc = s.video_of(&testdata.join(film), json!({"type": "video/mp4"})).await;
+        let p = tool.request(SERVICE, "cut_points", json!({"doc": doc})).await.unwrap();
+        assert_eq!(p["exact"], true);
+        let cut = json!({"doc": doc, "title": "Shorter", "parts": parts});
+        let made = wait("cut", tool.request(SERVICE, "cut", cut)).await.unwrap();
+        let p = tool.request(SERVICE, "cut_points", json!({"doc": made["doc"]})).await.unwrap();
+        assert_eq!((&p["frames"], &p["points"]), (&json!(frames), &json!(keyframes)), "{film}");
+    }
+
+    // It needs a decoder: not while two videos are open.
+    let doc = s.video_of(&testdata.join("clip-long.mp4"), json!({"type": "video/mp4"})).await;
+    let mut open = Vec::new();
+    for _ in 0..2 {
+        let mut o = tool.request_stream(SERVICE, "open", json!({"doc": doc})).await.unwrap();
+        assert!(matches!(event(&mut o).await, VideoEvent::Opened { .. }));
+        open.push(o);
+    }
+    let cut = |from: u32| json!({"doc": doc, "title": "Shorter", "parts": [{"from": from, "to": 20}]});
+    let e = tool.request(SERVICE, "cut", cut(5)).await.unwrap_err();
+    assert!(matches!(e, CallError::Bus(e) if e.code == LIMIT_EXCEEDED));
+    wait("cut", tool.request(SERVICE, "cut", cut(10))).await.unwrap();
 }

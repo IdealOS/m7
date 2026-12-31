@@ -2,7 +2,7 @@
 //! the parameter sets apart, in the track's sample entry. Encoders give Annex B, with
 //! start codes between the units and the parameter sets among them.
 
-use crate::boxes::make;
+use crate::boxes::{find, make};
 
 const IDR: u8 = 5;
 const SPS: u8 = 7;
@@ -32,12 +32,50 @@ pub fn picture(annex_b: &[u8]) -> Picture {
             DELIMITER => {}
             kind => {
                 p.keyframe |= kind == IDR;
-                p.data.extend_from_slice(&(unit.len() as u32).to_be_bytes());
-                p.data.extend_from_slice(unit);
+                put(&mut p.data, unit);
             }
         }
     }
     p
+}
+
+/// An Annex B access unit as an MP4's sample, its parameter sets left in: for a film
+/// whose pictures aren't all coded with the ones in its sample entry.
+pub fn with_sets(annex_b: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(annex_b.len() + 16);
+    for unit in units(annex_b).filter(|u| u[0] & 0x1f != DELIMITER) {
+        put(&mut out, unit);
+    }
+    out
+}
+
+fn put(out: &mut Vec<u8>, unit: &[u8]) {
+    out.extend_from_slice(&(unit.len() as u32).to_be_bytes());
+    out.extend_from_slice(unit);
+}
+
+/// The parameter sets in sample entry `entry` (an `avc1`), as they go in front of a
+/// keyframe's sample. `None` if it isn't one whose samples have lengths of four bytes, as
+/// nearly all do.
+pub fn sets(entry: &[u8]) -> Option<Vec<u8>> {
+    // The entry's own fields come before the boxes in it.
+    let avcc = find(entry.get(8 + 78..)?, &[b"avcC"])?;
+    if entry.get(4..8)? != b"avc1" || avcc.get(4)? & 3 != 3 {
+        return None;
+    }
+    let mut out = Vec::new();
+    let mut at = 5;
+    // Five bits say how many SPS there are, then a byte how many PPS.
+    for mask in [0x1f, 0xff] {
+        let count = avcc.get(at)? & mask;
+        at += 1;
+        for _ in 0..count {
+            let len = usize::from(u16::from_be_bytes(avcc.get(at..at + 2)?.try_into().ok()?));
+            put(&mut out, avcc.get(at + 2..at + 2 + len)?);
+            at += 2 + len;
+        }
+    }
+    Some(out)
 }
 
 /// The units between start codes, without the zeros that may follow each.
@@ -94,6 +132,9 @@ mod tests {
         assert_eq!(p.pps.as_deref(), Some(&[0x68, 1][..]));
         assert!(p.keyframe);
         assert_eq!(p.data, [0, 0, 0, 5, 0x65, 0, 0, 3, 7, 0, 0, 0, 2, 0x65, 9]);
+        let whole = with_sets(&unit);
+        assert_eq!(whole[..13], [0, 0, 0, 5, 0x67, 77, 0, 30, 5, 0, 0, 0, 2]);
+        assert_eq!(whole[15..], p.data);
         assert!(!picture(&[0, 0, 1, 0x41, 9]).keyframe);
         assert_eq!(picture(&[1, 2, 3]), Picture::default(), "no start codes");
     }
@@ -104,5 +145,11 @@ mod tests {
         let main = entry(64, 32, &[0x67, 77, 0, 30], &[0x68, 1]).unwrap();
         let high = entry(64, 32, &[0x67, 100, 0, 30], &[0x68, 1]).unwrap();
         assert_eq!(high.len(), main.len() + 4);
+        for entry in [main, high] {
+            let got = sets(&entry).unwrap();
+            assert_eq!(got[..5], [0, 0, 0, 4, 0x67]);
+            assert_eq!(got[8..], [0, 0, 0, 2, 0x68, 1][..], "{got:?}");
+            assert!((0..entry.len()).all(|n| sets(&entry[..n]).is_none()), "cut short");
+        }
     }
 }

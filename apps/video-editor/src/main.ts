@@ -3,8 +3,9 @@
 // On the left the videos on this device, the latest first; the one chosen has its
 // picture, a timeline of its pieces (pieces.ts) and what can be done (editor.ts). The
 // Video is never changed: the edit is a document of its own (store.ts), and saving makes
-// a new Video (save.ts). videod plays it and cuts it, copying what's kept as it's coded,
-// so cuts fall on the video's keyframes: each second, in a screen recording.
+// a new Video (save.ts). videod plays it and cuts it, copying what's kept as it's coded.
+// A cut between the video's keyframes needs a device that can code video; elsewhere cuts
+// fall on them: each second, in a screen recording.
 
 import style from "./style.css";
 import { type AppAction, type AppWindow, db, each, hstack, image, label, listStatus, memo, onCleanup, opens, openWindow, rect, signal, split, video, virtualList, vstack, windowsKept } from "moxonkit";
@@ -106,7 +107,7 @@ const main = await openWindow(
       });
       void (async () => {
         const p = await video.cutPoints(id);
-        const film: Film = { frameRate: p.frame_rate, frames: p.frames, points: p.points };
+        const film: Film = { frameRate: p.frame_rate, frames: p.frames, points: p.points, exact: p.exact };
         const s = await store(id, film, (e) => console.error("Video Editor couldn't keep the edit:", e.message));
         if (!gone) setReady({ film, store: s });
       })().catch((e: unknown) => setProblem(why(e)));

@@ -3,7 +3,7 @@
 // this has it go on from the next.
 
 import { signal, untrack, video } from "moxonkit";
-import { type Pieces, playsFrom } from "./pieces.ts";
+import { type Film, type Pieces, playsFrom } from "./pieces.ts";
 
 export interface Player {
   session: () => video.VideoSession | null;
@@ -12,8 +12,8 @@ export interface Player {
   playing: () => boolean;
   /** Why there's no picture, or "". */
   problem: () => string;
-  /** Show frame `to`, a cut point. */
-  seek: (to: number) => void;
+  /** Show frame `to`, a cut point; or while the playhead's `passing`, one near it, sooner. */
+  seek: (to: number, passing?: boolean) => void;
   toggle: () => void;
   /** The pieces changed. */
   changed: () => void;
@@ -30,7 +30,7 @@ function why(e: unknown): string {
   return `There's no picture: ${e instanceof Error ? e.message : String(e)}`;
 }
 
-export function player(doc: string, pieces: () => Pieces): Player {
+export function player(doc: string, film: Film, pieces: () => Pieces): Player {
   const [session, setSession] = signal<video.VideoSession | null>(null);
   // From the first part that's kept.
   const [frame, setFrame] = signal(untrack(() => playsFrom(pieces(), 0)?.from ?? 0));
@@ -38,9 +38,9 @@ export function player(doc: string, pieces: () => Pieces): Player {
   const [problem, setProblem] = signal("");
   let closed = false;
   /** A seek on its way: where to, and since when. */
-  let going: { to: number; at: number } | undefined;
+  let going: { to: number; at: number; near: boolean } | undefined;
   /** One asked for meanwhile: only the last matters. */
-  let waiting: number | undefined;
+  let waiting: { to: number; near: boolean } | undefined;
   /** When playing comes to the end of the part it's in. */
   let turn: number | undefined;
   const stay = () => {
@@ -48,16 +48,18 @@ export function player(doc: string, pieces: () => Pieces): Player {
     turn = undefined;
   };
 
-  const seek = (to: number) => {
+  const seek = (to: number, passing = false) => {
     setFrame(to);
     const s = session();
     if (!s) return;
     if (going && Date.now() - going.at < PATIENCE) {
-      waiting = to;
+      waiting = { to, near: passing };
       return;
     }
-    going = { to, at: Date.now() };
-    void s.seek(to).catch(() => {});
+    // A cut point that isn't a keyframe takes decoding all since the one before it.
+    const exact = film.exact && !passing;
+    going = { to, at: Date.now(), near: film.exact && passing };
+    void s.seek(to, exact).catch(() => {});
   };
   const pause = () => {
     setPlaying(false);
@@ -83,14 +85,17 @@ export function player(doc: string, pieces: () => Pieces): Player {
       },
       onPosition: (at, on) => {
         // From before the seek on its way: videod says where that lands.
-        if (going && at !== going.to && Date.now() - going.at < PATIENCE) return;
+        const near = going?.near ?? false;
+        if (going && !near && at !== going.to && Date.now() - going.at < PATIENCE) return;
         going = undefined;
         setPlaying(on);
         if (waiting !== undefined) {
-          const to = waiting;
+          const { to, near } = waiting;
           waiting = undefined;
-          return seek(to);
+          return seek(to, near);
         }
+        // The playhead's where it was dragged to, not at the picture shown on the way.
+        if (near && !on) return;
         setFrame(at);
         follow(at);
       },

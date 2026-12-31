@@ -3,6 +3,8 @@
   "K": "videos-editor.play-pause",
   "Left": "videos-editor.back",
   "Right": "videos-editor.forward",
+  "Alt+Left": "videos-editor.back-second",
+  "Alt+Right": "videos-editor.forward-second",
   "Shift+Left": "videos-editor.previous-piece",
   "Shift+Right": "videos-editor.next-piece",
   "Home": "videos-editor.to-start",

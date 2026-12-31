@@ -20,8 +20,9 @@ export interface VideoSession {
   readonly closed: Promise<string | undefined>;
   play(): Promise<void>;
   pause(): Promise<void>;
-  /** Go to the keyframe at or before `frame` (from 0) and show it. */
-  seek(frame: number): Promise<void>;
+  /** Go to the keyframe at or before `frame` (from 0) and show it; or if `exact`, to
+   * `frame` itself, which can take a moment longer. */
+  seek(frame: number, exact?: boolean): Promise<void>;
   close(): void;
 }
 
@@ -30,7 +31,7 @@ export interface VideoListener {
   onEnded?: () => void;
   /**
    * Frame `frame` (from 0) is showing, and whether it's playing: after each
-   * play, pause and seek (the frame a seek landed on, a keyframe), at the end,
+   * play, pause and seek (the frame a seek landed on), at the end,
    * and four times a second while playing.
    */
   onPosition?: (frame: number, playing: boolean) => void;
@@ -51,7 +52,8 @@ export function describe(doc: string): Promise<VideoInfo> {
 }
 
 /**
- * Where Video `doc` can be cut: its keyframes. It needs no decoder. Rejects with the
+ * Where Video `doc` can be cut: its keyframes, and any other frame if `exact`, which
+ * takes a device that can code video. It needs no decoder. Rejects with the
  * code `not_cuttable` for a video that isn't H.264 in an MP4 file.
  */
 export function cutPoints(doc: string): Promise<CutPoints> {
@@ -62,7 +64,8 @@ export function cutPoints(doc: string): Promise<CutPoints> {
  * Make a new Video, called `title`, of `parts` of Video `doc`: its id. Each part is the
  * frames `from` up to, not including, `to`, both cut points (or `to` the end), in order.
  * The picture and sound are copied as they're coded, so nothing is lost and it takes
- * about as long as copying the file. The app needs `create` access to `Video`. Rejects
+ * about as long as copying the file; only where a part starts between keyframes are the
+ * pictures up to the next one coded again. The app needs `create` access to `Video`. Rejects
  * with the code `no_space` if the disk hasn't room.
  */
 export function cut(doc: string, title: string, parts: readonly CutPart[]): Promise<string> {
@@ -98,7 +101,7 @@ export function open(doc: string | { ticket: string }, listener: VideoListener =
               closed,
               play: () => request<null>("video", "play", { id }).then(() => {}),
               pause: () => request<null>("video", "pause", { id }).then(() => {}),
-              seek: (frame) => request<null>("video", "seek", { id, frame }).then(() => {}),
+              seek: (frame, exact = false) => request<null>("video", "seek", exact ? { id, frame, exact } : { id, frame }).then(() => {}),
               close: () => {
                 cancel();
                 done();

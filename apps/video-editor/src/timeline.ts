@@ -1,10 +1,10 @@
 // The timeline: the video's pieces from end to end, and the playhead over them. What's
 // kept is filled in; what's taken out is an empty box in its place. Under them a mark
-// for each place it can be cut, where there's room for them. Pressing it moves the
+// for each place it can be cut, if that isn't everywhere and there's room for them. Pressing it moves the
 // playhead, and dragging takes it along.
 
 import { group, layers, rect, type UiNode } from "moxonkit";
-import { type Film, indexAt, nearest, type Pieces } from "./pieces.ts";
+import { type Film, indexAt, last, nearest, type Pieces } from "./pieces.ts";
 
 /** Its height, and of that the pieces' and the marks'. */
 export const HEIGHT = 64;
@@ -19,14 +19,14 @@ export interface TimelineProps {
   pieces: () => Pieces;
   frame: () => number;
   width: () => number;
-  onSeek: (to: number) => void;
+  /** `passing` while it's dragged: more are to come. */
+  onSeek: (to: number, passing: boolean) => void;
 }
 
 export function timeline({ film, pieces, frame, width, onSeek }: TimelineProps): UiNode {
   const x = (at: number) => (at / film.frames) * width();
   const here = () => indexAt(pieces(), frame());
-  const marks = () => ((width() / film.points.length) >= LEAST ? [...film.points] : []);
-  const last = film.points.at(-1) ?? 0;
+  const marks = () => (!film.exact && width() / film.points.length >= LEAST ? [...film.points] : []);
   return group(
     { w: width, h: HEIGHT },
     layers(
@@ -59,8 +59,8 @@ export function timeline({ film, pieces, frame, width, onSeek }: TimelineProps):
       color: "transparent",
       onTrack: (e) => {
         if (e.phase === "cancel") return;
-        const to = Math.min(last, nearest(film, (e.x / Math.max(1, e.w)) * film.frames));
-        if (to !== frame()) onSeek(to);
+        const to = Math.min(last(film), nearest(film, (e.x / Math.max(1, e.w)) * film.frames));
+        if (to !== frame() || (e.phase === "end" && film.exact)) onSeek(to, e.phase !== "end");
       },
     }),
   );
