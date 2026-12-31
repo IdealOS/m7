@@ -351,6 +351,8 @@ fn document() -> Value {
     g.subschema_for::<protocol::import::SavedPdf>();
     g.subschema_for::<protocol::import::SaveCsvParams>();
     g.subschema_for::<protocol::import::SavedCsv>();
+    g.subschema_for::<protocol::import::SaveWordParams>();
+    g.subschema_for::<protocol::import::SavedWord>();
     g.subschema_for::<protocol::import::CopiedFile>();
     g.subschema_for::<protocol::import::TextFile>();
     g.subschema_for::<protocol::import::SaveTextParams>();

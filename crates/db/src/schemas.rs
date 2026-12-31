@@ -60,6 +60,7 @@ const FILES: &[(&str, &str)] = &[
     ("Thread", include_str!("../../../schemas/Thread.json")),
     ("Track", include_str!("../../../schemas/Track.json")),
     ("Video", include_str!("../../../schemas/Video.json")),
+    ("WordFile", include_str!("../../../schemas/WordFile.json")),
 ];
 
 const KEYWORDS: &[&str] = &[

@@ -24,7 +24,7 @@ import { anchors, boxable, boxesIn, dropped, kept, made, NEW, type NewShape, typ
 import { languageFor, languageName, type Range, speller, wordIn } from "./spelling.ts";
 import { address, type Link, linkAt, linked, shownAddress } from "./links.ts";
 import { type Changed, columnAdded, columnsRemoved, type Held, held, lifted, MOST, MOST_COLUMNS, put as putTabled, resized, restyled, rowAdded, rowsRemoved, shownTables, tabbed, type Tabled, type Tables, tableAdded, tableRemoved } from "./tables.ts";
-import { importedText } from "./imported.ts";
+import { importedText, savedText } from "./imported.ts";
 import { store } from "./store.ts";
 import { sheetPicture } from "./sheets.ts";
 import { type Card, type CardId, lengthText, margined, MARGINS, onPaper, type Page, PAPERS, readLength, readPage, room, sheet, sized, type Unit } from "./paper.ts";
@@ -53,6 +53,8 @@ export interface Editor {
 export interface EditorOptions {
   doc: Doc;
   picker: ColorPicker;
+  /** Keep it as a Word file in the database; what's not in it. */
+  saveWord: (id: string) => Promise<{ left_out?: Record<string, number> }>;
   /** Write a node's pages as a PDF; its blob, and what's not in it. */
   exportPdf: (node: UiNode, title: string, sheets?: readonly ExportSheet[]) => Promise<{ blob: string; left_out: readonly { what: string }[] }>;
   /** What paper is measured in here, and what new documents start on. */
@@ -944,6 +946,12 @@ export function editor(o: EditorOptions): Editor {
       .finally(() => setBusy(false));
   };
   const exportPdf = making("exported", pdf);
+  const saveWord = making("saved as a Word file", async () => {
+    await s.flush();
+    if (untrack(s.unsaved)) throw new Error("what's here can't be saved.");
+    const { left_out } = await o.saveWord(id);
+    tell(savedText(untrack(title), left_out ?? {}));
+  });
   const print = making("printed", async () => {
     const cards = untrack(card);
     await printing.print(await pdf(), cards ? { sides: sidesOf(cards) } : {});
@@ -1019,6 +1027,8 @@ export function editor(o: EditorOptions): Editor {
     { id: "writer.spelling", label: "Spelling…", run: openSpelling },
     { id: "writer.next-misspelling", label: "Next Misspelled Word", run: nextMisspelling },
     { id: "writer.export-pdf", label: "Export as PDF", enabled: !busy(), run: exportPdf },
+    // Word has nothing like a card that's laid out on a sheet.
+    { id: "writer.save-word", label: "Save as Word", enabled: !busy() && !card(), run: saveWord },
   ];
 
   const tool = (icon: string, on: () => boolean, onClick: () => void) => button({ icon, class: () => (on() ? "tool on" : "tool"), onClick });
@@ -1186,7 +1196,7 @@ export function editor(o: EditorOptions): Editor {
     label({ text: () => `Page ${at().page} of ${at().pages}`, class: "hint" }),
     label({ text: () => (card() ? sideName(card()!, at().page, at().pages) : ""), class: "hint", hidden: () => !card() }),
     label({ text: counted, class: "hint" }),
-    label({ text: () => problem() || (busy() ? "Making the PDF…" : message() || (linkHere() ? shownAddress(linkHere()!.link) : "")), class: () => (problem() ? "err" : "hint"), truncate: true, grow: 1 }),
+    label({ text: () => problem() || (busy() ? "Making the file…" : message() || (linkHere() ? shownAddress(linkHere()!.link) : "")), class: () => (problem() ? "err" : "hint"), truncate: true, grow: 1 }),
     button({ label: "Dismiss", hidden: () => problem() === "", onClick: () => setProblem("") }),
     button({ icon: "spell-check", class: "flat", onClick: openSpelling }),
     flat("zoom-out", () => zoomBy(-1)),

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "idealos:schema/WordFile",
+  "title": "WordFile",
+  "description": "A Word file (.docx) made of something written in Writer. Saving that again replaces the file here.",
+  "type": "object",
+  "required": ["title", "blob"],
+  "properties": {
+    "title": { "type": "string", "description": "What was written's title when it was saved.", "examples": ["Letter to the landlord"] },
+    "blob": { "x-kind": "blob" },
+    "size": { "type": "integer", "minimum": 0, "description": "In bytes." },
+    "writing": { "x-kind": "link", "description": "The Writing it was made of." }
+  }
+}

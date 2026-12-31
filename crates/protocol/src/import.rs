@@ -44,6 +44,9 @@ pub const SERVICE: &str = "import";
 /// Sheets, the one app that may have a CSV file saved, and all it may ask for.
 pub const SHEETS_APP: &str = "org.moxon-os.sheets";
 
+/// Writer, the one app that may have a Word file saved, and all it may ask for.
+pub const WRITER_APP: &str = "org.moxon-os.writer";
+
 /// The document field holding where an imported document came from: `{from,
 /// path, hash, imported}` (see [`Origin`]).
 pub const SOURCE_FIELD: &str = "source";
@@ -74,6 +77,7 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 /// | `import_file` | [`OpenFileParams`] and one descriptor | [`OpenResult`]: the same, but it isn't opened; for backupd only (a file sent from another computer) |
 /// | `save_pdf` | [`SavePdfParams`] and one descriptor | [`SavedPdf`]: the PDF is a document; for printd only |
 /// | `save_csv` | [`SaveCsvParams`] | [`SavedCsv`]: a `Spreadsheet` as a CSV file; for Sheets only |
+/// | `save_word` | [`SaveWordParams`] | [`SavedWord`]: a `Writing` as a Word file; for Writer only |
 /// | `copy_file` | [`OpenPathParams`] | [`CopiedFile`]: the file, read in as a blob, for the clipboard |
 /// | `read_text` | [`OpenPathParams`] | [`TextFile`]: what a text file says, kept nowhere |
 /// | `save_text` | [`SaveTextParams`] | null: the file is on the drive |
@@ -105,7 +109,8 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 /// the same contents is there already. It isn't opened, isn't an import `status` tells
 /// of, and works while one runs. One that fails leaves nothing behind.
 ///
-/// `save_csv` keeps the text Sheets made of a `Spreadsheet` as a `SheetFile`, which saving
+/// `save_csv` keeps the text Sheets made of a `Spreadsheet` as a `SheetFile`, and `save_word`
+/// makes a Word file of a `Writing` and keeps it as a `WordFile`. Saving
 /// the same one again replaces. Nothing is written to a drive. It works while an import runs.
 ///
 /// One import (or refresh) runs at a time; `status` tells where it is and `watch` follows it. Everything one
@@ -136,6 +141,7 @@ pub mod method {
     pub const IMPORT_FILE: &str = "import_file";
     pub const SAVE_PDF: &str = "save_pdf";
     pub const SAVE_CSV: &str = "save_csv";
+    pub const SAVE_WORD: &str = "save_word";
     pub const COPY_FILE: &str = "copy_file";
     pub const READ_TEXT: &str = "read_text";
     pub const SAVE_TEXT: &str = "save_text";
@@ -304,6 +310,23 @@ pub struct SaveCsvParams {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SavedCsv {
     pub doc: String,
+}
+
+/// Params of `save_word`: the `Writing` to make a file of.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SaveWordParams {
+    pub doc: String,
+}
+
+/// Result of `save_word`: the `WordFile`, and what isn't in it, by kind (`placed`,
+/// `picture`), and how many of each there were.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SavedWord {
+    pub doc: String,
+    #[serde(default)]
+    pub left_out: std::collections::BTreeMap<String, u32>,
 }
 
 /// Result of `open`, `open_file` and `import_file`: the file's document.

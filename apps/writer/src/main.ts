@@ -10,8 +10,8 @@
 
 import style from "./style.css";
 import {
-  agoText, button, colorPicker, db, dialog, each, effect, hstack, installedPalettes, label, listStatus, memo, onCleanup, opens, openWindow, select, signal, split, stored, untrack, virtualList, vstack, windowsKept,
-  type AppAction, type Doc,
+  agoText, button, colorPicker, db, dialog, each, effect, hstack, installedPalettes, label, listStatus, memo, onCleanup, opens, openWindow, request, select, signal, split, stored, untrack, virtualList, vstack, windowsKept,
+  type AppAction, type Doc, type SavedWord,
 } from "moxonkit";
 import { type Checks, type Editor, editor, readChecks } from "./editor.ts";
 import { asData, para, titleOf, WRITING } from "./model.ts";
@@ -45,7 +45,7 @@ const main = await openWindow(
     height: HEIGHT,
     style,
     keep: () => openId() ?? undefined,
-    menu: [{ action: "new-document" }, { action: "writer.new-cards" }, { action: "find" }, { action: "writer.picture" }, { action: "writer.page-break" }, { action: "writer.section" }, { action: "writer.remove-page" }, { action: "writer.page-setup" }, { action: "writer.link" }, { action: "writer.open-link" }, { action: "writer.remove-link" }, { action: "writer.spelling" }, { action: "writer.next-misspelling" }, { action: "writer.export-pdf" }, { action: "print" }, { action: "writer.delete" }],
+    menu: [{ action: "new-document" }, { action: "writer.new-cards" }, { action: "find" }, { action: "writer.picture" }, { action: "writer.page-break" }, { action: "writer.section" }, { action: "writer.remove-page" }, { action: "writer.page-setup" }, { action: "writer.link" }, { action: "writer.open-link" }, { action: "writer.remove-link" }, { action: "writer.spelling" }, { action: "writer.next-misspelling" }, { action: "writer.export-pdf" }, { action: "writer.save-word" }, { action: "print" }, { action: "writer.delete" }],
     actions: () => [...actions(), ...(now()?.actions() ?? [])],
     onClose: () => {
       const e = now();
@@ -143,7 +143,7 @@ const main = await openWindow(
       db.get(id).then((d) => untrack(openId) === id && setLoaded(d), fail);
     });
     const one = (doc: Doc) => {
-      const e = editor({ doc, picker, starts, checks, locale, unit: unitFor(locale), exportPdf: (node, title, sheets) => main.exportCanvas(node, { format: "pdf", title, ...(sheets ? { sheets } : {}) }), onDelete: () => setConfirming(true) });
+      const e = editor({ doc, picker, starts, checks, locale, unit: unitFor(locale), exportPdf: (node, title, sheets) => main.exportCanvas(node, { format: "pdf", title, ...(sheets ? { sheets } : {}) }), saveWord: (id) => request<SavedWord>("import", "save_word", { doc: id }), onDelete: () => setConfirming(true) });
       setNow(e);
       if (doc.id === made) setTimeout(e.focus, 0);
       onCleanup(() => setNow((was) => (was === e ? null : was)));

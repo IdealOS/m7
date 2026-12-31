@@ -210,7 +210,7 @@ These types have JSON schemas, and writes of them are checked: `Album`, `App`,
 `DocumentText`, `Email`, `Event`, `Feed`, `FeedItem`, `Image`, `JellyfinItem`,
 `JellyfinServer`, `Label`, `MailAccount`, `Message`, `Palette`, `Playlist`, `SentFile`, `Setting`, `SheetFile`, `SpellingWord`,
 `StyleSheet`, `TextDocument`, `Thread`,
-`Track` and `Video`. Use them when your app works with those things, so other
+`Track`, `Video` and `WordFile`. Use them when your app works with those things, so other
 apps see its data and it sees theirs. The schemas are in the repository's
 [`schemas/`](https://github.com/moxonhq/moxon-os/tree/main/schemas) folder; fields
 they don't list are allowed, so an app can add its own.
