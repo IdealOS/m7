@@ -34,8 +34,8 @@ use super::display::{Display, RENDER_FORMAT};
 use super::gpu_power::GpuPower;
 use super::input::Devices;
 use super::reader::Reader;
+use super::recording::{self, Recording};
 use super::share::Share;
-use super::share::record::{self, Recorder};
 use super::share::sink::SinkEvent;
 use super::signals::Signals;
 use crate::alias::{self, PxRect};
@@ -103,14 +103,19 @@ fn sync_share(share: &mut Option<Share>, desktop: &mut Desktop, display: &Displa
 }
 
 /// Start or stop recording to match what the user wants, or because it can't go on.
-fn sync_recorder(recorder: &mut Option<Recorder>, desktop: &mut Desktop, display: &Display) {
-    let over = recorder.as_ref().is_some_and(Recorder::is_over);
+fn sync_recorder(
+    recorder: &mut Option<Recording>,
+    desktop: &mut Desktop,
+    display: &Display,
+    target: &Offscreen,
+) {
+    let over = recorder.as_ref().is_some_and(Recording::is_over);
     if (over || !desktop.recording())
         && let Some(r) = recorder.take()
     {
         desktop.recorded(r.finish(), over);
     } else if desktop.recording() && recorder.is_none() {
-        match Recorder::start(display, &crate::film::dir()) {
+        match Recording::start(display, target) {
             Ok(r) => *recorder = Some(r),
             Err(e) => desktop.recording_failed(&e),
         }
@@ -118,7 +123,7 @@ fn sync_recorder(recorder: &mut Option<Recorder>, desktop: &mut Desktop, display
 }
 
 /// Keep what's recorded so far, as the video hardware failed.
-fn cut_recording(recorder: &mut Option<Recorder>, desktop: &mut Desktop, error: &str) {
+fn cut_recording(recorder: &mut Option<Recording>, desktop: &mut Desktop, error: &str) {
     log::warn!("recording: {error}; it's stopped");
     if let Some(r) = recorder.take() {
         desktop.recorded(r.finish(), true);
@@ -150,11 +155,13 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     // Partial frames through aliases of the scanout buffers (see crate::alias).
     let mut aliases: Option<Aliases> = None;
     if opts.scanout == Scanout::Direct || (opts.scanout == Scanout::Auto && !cpu) {
+        // Read for a recording too, where that's by copying them.
+        let read = recording::grabs();
         let imported = display.export_buffers().and_then(|bufs| {
             bufs.into_iter()
                 .map(|(fd, pitch)| {
                     let kept = fd.try_clone().map_err(|e| format!("dup scanout dma-buf: {e}"))?;
-                    Ok((target.import_dmabuf(fd, w, h, pitch)?, kept, pitch))
+                    Ok((target.import_dmabuf(fd, w, h, pitch, read)?, kept, pitch))
                 })
                 .collect::<Result<Vec<_>, String>>()
         });
@@ -193,7 +200,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     );
     // Screen sharing: off until the user turns it on (see `sync_share`).
     let share: Option<Share> = None;
-    let recorder: Option<Recorder> = None;
+    let recorder: Option<Recording> = None;
     // The scanout buffer drawn last, which sharing hands to the video hardware.
     let front: Option<usize> = None;
 
@@ -290,7 +297,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     // Sharing reads the scanout buffers, so it needs direct scanout.
     if scanout.is_some() {
         desktop.share_available(opts.share.port);
-        if record::available() {
+        if recording::available() {
             desktop.record_available();
         }
     } else {
@@ -444,7 +451,7 @@ struct FrameState {
     _console: Option<Console>,
     front: Option<usize>,
     share: Option<Share>,
-    recorder: Option<Recorder>,
+    recorder: Option<Recording>,
     /// The pointer is drawn in the frames, not on its plane (a recording has it then).
     pointer_in_frame: bool,
     aliases: Option<Aliases>,
@@ -978,7 +985,7 @@ impl FrameState {
                 s.drew();
             }
             if let Some(r) = &mut self.recorder {
-                r.drew();
+                r.drew(self.scanout.as_ref().map(|views| &views[buffer]));
             }
             note_vblank(&self.display, &mut self.seen_vblank, &mut self.drag, &mut self.pacer, &self.reader);
             // From when its input was read, which is laid out before it's drawn.
@@ -1130,7 +1137,7 @@ impl FrameState {
         }
         // Start or stop sharing as the user asked, and pass viewers to the prompt.
         if self.scanout.is_some() {
-            sync_recorder(&mut self.recorder, &mut self.desktop, &self.display);
+            sync_recorder(&mut self.recorder, &mut self.desktop, &self.display, &self.target);
             sync_share(&mut self.share, &mut self.desktop, &self.display, &self.opts.share);
         }
 
@@ -1242,7 +1249,7 @@ impl FrameState {
             let timeout = self.until_next();
             let flip_fd = self.display.flip_pending().then(|| self.display.fd());
             let mut share_fds = self.share.as_ref().map(Share::poll_fds).unwrap_or_default();
-            share_fds.extend(self.recorder.iter().flat_map(Recorder::poll_fds));
+            share_fds.extend(self.recorder.iter().flat_map(Recording::poll_fds));
             // While something is dragged the cursor moves with the frame, so its input can
             // wait with a frame that does: read all at once, not laid out move by move.
             let unread = self.start_at.filter(|_| self.desktop.holding().is_some());

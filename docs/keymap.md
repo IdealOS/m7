@@ -394,5 +394,6 @@ Photos and on the clipboard.
 A recording is of the whole screen, the pointer with it, without sound. The top bar says
 "Recording" meanwhile, and a click there stops it too. It goes to Videos. Turning the
 screen off stops it, and so does a nearly full disk. The Raspberry Pi
-can record, and so can the desktop in a window on a Mac, both with their video hardware; a
-screen larger than 1920 by 1080 is recorded smaller.
+can record, and so can the desktop in a window on a Mac and a PC with Intel graphics (in an
+image built with `INTEL_VIDEO=1`), all with their video hardware; a screen larger than 1920
+by 1080 is recorded smaller.

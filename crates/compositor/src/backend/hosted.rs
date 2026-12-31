@@ -62,8 +62,6 @@ struct Gpu {
     renderer: Renderer,
     /// The window's frames can be copied, for a recording.
     copied: bool,
-    /// The copy, while recording: a window's own frames can't always be sampled.
-    copy: Option<wgpu::Texture>,
     // Dropped last: the surface must not outlive its window.
     window: Arc<Window>,
 }
@@ -107,7 +105,6 @@ impl App {
         }
         // The frames are copied only meanwhile, and the pointer is in them: not twice.
         gpu.config.usage.set(wgpu::TextureUsages::COPY_SRC, self.recorder.is_some());
-        gpu.copy = None;
         gpu.surface.configure(&gpu.device, &gpu.config);
         self.show_cursor();
         self.desktop.scene.mark_dirty();
@@ -224,8 +221,7 @@ impl App {
             self.desktop.set_buffer_bytes(gpu.renderer.buffer_bytes_by_root());
         }
         if let Some(r) = &mut self.recorder {
-            let copy = copy_of(&mut gpu.copy, &gpu.device, &mut encoder, &frame.texture);
-            r.drew(&mut encoder, copy);
+            r.drew(&mut encoder, &frame.texture);
         }
         gpu.queue.submit(Some(encoder.finish()));
         gpu.window.pre_present_notify();
@@ -479,32 +475,6 @@ fn winit_media(key: &Key) -> Option<input::MediaKey> {
     })
 }
 
-/// `frame` copied to `copy`, made anew if it's not the frame's size.
-fn copy_of<'a>(
-    copy: &'a mut Option<wgpu::Texture>,
-    device: &wgpu::Device,
-    encoder: &mut wgpu::CommandEncoder,
-    frame: &wgpu::Texture,
-) -> &'a wgpu::Texture {
-    if copy.as_ref().is_some_and(|c| c.size() != frame.size()) {
-        *copy = None;
-    }
-    let copy = copy.get_or_insert_with(|| {
-        device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("recorded frame"),
-            size: frame.size(),
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: frame.format(),
-            usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
-            view_formats: &[],
-        })
-    });
-    encoder.copy_texture_to_texture(frame.as_image_copy(), copy.as_image_copy(), frame.size());
-    copy
-}
-
 async fn init_gpu(window: Arc<Window>, event_loop: &ActiveEventLoop) -> Gpu {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_with_display_handle_from_env(Box::new(
         event_loop.owned_display_handle(),
@@ -538,5 +508,5 @@ async fn init_gpu(window: Arc<Window>, event_loop: &ActiveEventLoop) -> Gpu {
     surface.configure(&device, &config);
     let renderer = Renderer::new(&device, &queue, format);
     let copied = caps.usages.contains(wgpu::TextureUsages::COPY_SRC);
-    Gpu { instance, device, queue, surface, config, renderer, copied, copy: None, window }
+    Gpu { instance, device, queue, surface, config, renderer, copied, window }
 }

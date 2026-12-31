@@ -1,6 +1,7 @@
 //! Frames to H.264, with whatever encoder the machine has.
 //!
-//! That's the Pi 4's video hardware (`bcm2835-codec-encode`), or a Mac's (VideoToolbox).
+//! That's the Pi 4's video hardware (`bcm2835-codec-encode`), a Mac's (VideoToolbox), or
+//! a PC's graphics, where the image has libva and a driver for them.
 //! Elsewhere [`Encoder::open`] fails, and says why, so ask it before offering anything
 //! that needs an encoder.
 //!
@@ -30,16 +31,20 @@
 //! The screen sharing in the compositor drives the same hardware itself, as it hands over
 //! the display's own buffers without waiting for them.
 
+#[cfg(target_os = "linux")]
+mod linux;
 #[cfg(target_os = "macos")]
 mod mac;
 mod nv12;
 #[cfg(target_os = "linux")]
+mod pc;
+#[cfg(target_os = "linux")]
 mod pi;
 
+#[cfg(target_os = "linux")]
+use linux as machine;
 #[cfg(target_os = "macos")]
 use mac as machine;
-#[cfg(target_os = "linux")]
-use pi as machine;
 
 use std::os::fd::BorrowedFd;
 

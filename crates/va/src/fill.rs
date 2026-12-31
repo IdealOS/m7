@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use crate::decoder::Buffers;
+use crate::graphics::Buffers;
 use crate::sys;
 
 mod h264;

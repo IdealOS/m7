@@ -1,0 +1,99 @@
+//! Recording the screen, in whichever way the machine can: the Pi's video hardware reads
+//! the scanout buffers itself ([`Recorder`]); elsewhere the GPU converts each frame, and
+//! it's read back for an encoder that takes it from memory ([`crate::recorder`]).
+
+use std::time::Instant;
+
+use super::display::Display;
+use super::share::record::{self, Recorder};
+use crate::film::{self, Finishing};
+use crate::headless::Offscreen;
+
+pub enum Recording {
+    Scanout(Recorder),
+    Grabbed(crate::recorder::Recorder),
+}
+
+/// Whether this machine codes video in a way this can use.
+pub fn available() -> bool {
+    record::available() || grabs()
+}
+
+/// Whether recording copies the scanout buffers.
+pub fn grabs() -> bool {
+    !record::available() && h264_encoder::available()
+}
+
+impl Recording {
+    pub fn start(display: &Display, target: &Offscreen) -> Result<Recording, String> {
+        let dir = film::dir();
+        if record::available() {
+            return Recorder::start(display, &dir).map(Recording::Scanout);
+        }
+        crate::recorder::Recorder::start(target.device(), target.queue(), display.size(), &dir)
+            .map(Recording::Grabbed)
+    }
+
+    /// Before drawing into scanout buffer `index`: wait until it's been read.
+    pub fn release(&mut self, index: usize) -> Result<(), String> {
+        match self {
+            Recording::Scanout(r) => r.release(index),
+            // The GPU copied it before anything it's told to do after.
+            Recording::Grabbed(_) => Ok(()),
+        }
+    }
+
+    /// A frame was drawn into scanout buffer `frame` and flipped.
+    pub fn drew(&mut self, frame: Option<&wgpu::TextureView>) {
+        match self {
+            Recording::Scanout(r) => r.drew(),
+            Recording::Grabbed(r) => {
+                if let Some(frame) = frame {
+                    r.drawn(frame.texture());
+                }
+            }
+        }
+    }
+
+    pub fn poll_fds(&self) -> Vec<libc::pollfd> {
+        match self {
+            Recording::Scanout(r) => r.poll_fds(),
+            Recording::Grabbed(_) => Vec::new(),
+        }
+    }
+
+    /// It can't go on: the disk is nearly full, or something failed.
+    pub fn is_over(&self) -> bool {
+        match self {
+            Recording::Scanout(r) => r.is_over(),
+            Recording::Grabbed(r) => r.is_over(),
+        }
+    }
+
+    /// Hand over what's on screen (scanout buffer `front`) if it's time to.
+    pub fn service(&mut self, front: Option<usize>, now: Instant) -> Result<(), String> {
+        match self {
+            Recording::Scanout(r) => r.service(front, now),
+            Recording::Grabbed(r) => {
+                r.service(now);
+                Ok(())
+            }
+        }
+    }
+
+    /// When [`Recording::service`] next has something to do, if nothing else wakes the loop.
+    pub fn next_wake(&self, front: Option<usize>, now: Instant) -> Option<Instant> {
+        match self {
+            Recording::Scanout(r) => r.next_wake(front, now),
+            Recording::Grabbed(r) => r.next_wake(),
+        }
+    }
+
+    /// Stop, with the pictures handed over so far.
+    pub fn finish(self) -> Finishing {
+        match self {
+            Recording::Scanout(r) => r.finish(),
+            Recording::Grabbed(r) => r.finish(),
+        }
+    }
+}

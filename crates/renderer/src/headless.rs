@@ -529,7 +529,8 @@ impl Offscreen {
 
     /// Wrap a dma-buf, such as a KMS scanout buffer, as a texture to render into. The
     /// buffer is linear (no tiling), `stride` bytes per row, in this target's format.
-    /// The texture view keeps the buffer imported for as long as it lives.
+    /// The texture view keeps the buffer imported for as long as it lives. `read`: it can
+    /// be copied from too.
     #[cfg(target_os = "linux")]
     pub fn import_dmabuf(
         &self,
@@ -537,16 +538,18 @@ impl Offscreen {
         width: u32,
         height: u32,
         stride: u32,
+        read: bool,
     ) -> Result<wgpu::TextureView, String> {
-        let texture =
-            self.import_dmabuf_texture(fd, width, height, stride, 0, wgpu::TextureUsages::RENDER_ATTACHMENT)?;
+        let mut usage = wgpu::TextureUsages::RENDER_ATTACHMENT;
+        usage.set(wgpu::TextureUsages::COPY_SRC, read);
+        let texture = self.import_dmabuf_texture(fd, width, height, stride, 0, usage)?;
         Ok(texture.create_view(&wgpu::TextureViewDescriptor::default()))
     }
 
     /// [`Offscreen::import_dmabuf`] with more say: the image starts `offset` bytes
     /// into the buffer, so a `width` x `height` texture can alias a rectangle of a
     /// bigger buffer (rows still `stride` bytes apart), and `usage` may add
-    /// `COPY_DST` to `RENDER_ATTACHMENT`. Whether the driver takes an offset that
+    /// `COPY_DST` or `COPY_SRC` to `RENDER_ATTACHMENT`. Whether the driver takes an offset that
     /// isn't the buffer's start is up to it: kms-probe's bench finds out.
     #[cfg(target_os = "linux")]
     pub fn import_dmabuf_texture(

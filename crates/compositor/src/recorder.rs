@@ -30,6 +30,8 @@ pub struct Recorder {
     device: wgpu::Device,
     queue: wgpu::Queue,
     grabber: Grabber,
+    /// The last frame, where it couldn't be sampled itself.
+    copy: Option<wgpu::Texture>,
     pictures: Sender<Picture>,
     spare: Receiver<wgpu::Buffer>,
     /// There's a frame the thread hasn't been given, and when it can be.
@@ -104,6 +106,7 @@ impl Recorder {
             device,
             queue,
             grabber,
+            copy: None,
             pictures,
             spare,
             changed: false,
@@ -113,10 +116,23 @@ impl Recorder {
         })
     }
 
-    /// A whole frame is drawn in `frame`, by what's in `encoder` before this.
+    /// A whole frame is drawn in `frame`, by what's in `encoder` before this. It can be
+    /// sampled, or else copied.
     pub fn drew(&mut self, encoder: &mut wgpu::CommandEncoder, frame: &wgpu::Texture) {
+        let frame = if frame.usage().contains(wgpu::TextureUsages::TEXTURE_BINDING) {
+            frame
+        } else {
+            copied(&mut self.copy, &self.device, encoder, frame)
+        };
         self.grabber.convert(&self.device, encoder, frame);
         self.changed = true;
+    }
+
+    /// The same for a frame whose drawing has been submitted.
+    pub fn drawn(&mut self, frame: &wgpu::Texture) {
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        self.drew(&mut encoder, frame);
+        self.queue.submit([encoder.finish()]);
     }
 
     /// Hand over the last frame, if it's new and the video is due one. The commands
@@ -157,6 +173,32 @@ impl Recorder {
     pub fn finish(self) -> Finishing {
         Finishing::of(self.writer)
     }
+}
+
+/// `frame` copied to `copy`, made anew if it's not the frame's size.
+fn copied<'a>(
+    copy: &'a mut Option<wgpu::Texture>,
+    device: &wgpu::Device,
+    encoder: &mut wgpu::CommandEncoder,
+    frame: &wgpu::Texture,
+) -> &'a wgpu::Texture {
+    if copy.as_ref().is_some_and(|c| c.size() != frame.size()) {
+        *copy = None;
+    }
+    let copy = copy.get_or_insert_with(|| {
+        device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("recorded frame"),
+            size: frame.size(),
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: frame.format(),
+            usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        })
+    });
+    encoder.copy_texture_to_texture(frame.as_image_copy(), copy.as_image_copy(), frame.size());
+    copy
 }
 
 /// The thread's part.
