@@ -178,7 +178,7 @@ fn writeback(display: &mut Display, count: usize) -> Result<Vec<String>, String>
     display.flip()?;
     let (mut commit, mut written, mut read) = (Vec::new(), Vec::new(), Vec::new());
     let started = Instant::now();
-    let image = display.capture_frames(count, |_, t| {
+    let image = display.capture_frames(count, true, |_, t| {
         commit.push(t.commit);
         written.push(t.written);
         read.push(t.read);

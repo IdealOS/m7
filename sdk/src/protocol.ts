@@ -3457,7 +3457,8 @@ export type OpenAttachmentParams = { email: string; index: number };
 export type OpenDocParams = { doc: string };
 
 /**
- * Params of `open_file` and `import_file`: the file sent with it is called `name` (its
+ * Params of `open_file`, `import_file` and `save_capture`: the file sent with it is called `name`
+ * (its
  * extension says its kind) and came `from` somewhere ("Mail"), as its
  * document's `Origin` says.
  */
@@ -4545,6 +4546,13 @@ export type SaveTextParams = { serial: string; name: string; text: string };
 
 /** Params of `save_word`: the `Writing` to make a file of. */
 export type SaveWordParams = { doc: string };
+
+/** Result of `save_capture`: its document, and the file's own blob. */
+export type SavedCapture = {
+  doc: string;
+  /** The blob's SHA-256. */
+  blob: string;
+};
 
 /** Result of `save_csv`: the `SheetFile`. */
 export type SavedCsv = { doc: string };

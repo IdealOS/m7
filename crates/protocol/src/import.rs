@@ -79,6 +79,7 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 /// | `open_file` | [`OpenFileParams`] and one descriptor | [`OpenResult`]: the same, for a file another service sends (maild: an email's attachment) |
 /// | `import_file` | [`OpenFileParams`] and one descriptor | [`OpenResult`]: the same, but it isn't opened; for backupd only (a file sent from another computer) |
 /// | `save_pdf` | [`SavePdfParams`] and one descriptor | [`SavedPdf`]: the PDF is a document; for printd only |
+/// | `save_capture` | [`OpenFileParams`] and one descriptor | [`SavedCapture`]: a picture of the screen is an `Image`; for the compositor only |
 /// | `save_csv` | [`SaveCsvParams`] | [`SavedCsv`]: a `Spreadsheet` as a CSV file; for Sheets only |
 /// | `save_excel` | [`SaveExcelParams`] | [`SavedExcel`]: a `Spreadsheet` as an Excel file; for Sheets only |
 /// | `save_word` | [`SaveWordParams`] | [`SavedWord`]: a `Writing` as a Word file; for Writer only |
@@ -116,6 +117,9 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 /// the same contents is there already. It isn't opened, isn't an import `status` tells
 /// of, and works while one runs. One that fails leaves nothing behind.
 ///
+/// `save_capture` keeps a picture the compositor took of the screen, as an import of its
+/// file would. It isn't an import `status` tells of, and works while one runs.
+///
 /// `save_csv` keeps the text Sheets made of a `Spreadsheet` as a `SheetFile`, `save_excel`
 /// makes an Excel file of what's in one and keeps that as another, and `save_word` makes a
 /// Word file of a `Writing` and keeps it as a `WordFile`. Saving the same one again as the
@@ -148,6 +152,7 @@ pub mod method {
     pub const OPEN_FILE: &str = "open_file";
     pub const IMPORT_FILE: &str = "import_file";
     pub const SAVE_PDF: &str = "save_pdf";
+    pub const SAVE_CAPTURE: &str = "save_capture";
     pub const SAVE_CSV: &str = "save_csv";
     pub const SAVE_EXCEL: &str = "save_excel";
     pub const SAVE_WORD: &str = "save_word";
@@ -282,7 +287,7 @@ pub struct OpenPathParams {
     pub path: String,
 }
 
-/// Params of `open_file` and `import_file`: the file sent with it is called `name` (its
+/// Params of `open_file`, `import_file` and `save_capture`: the file sent with it is called `name` (its
 /// extension says its kind) and came `from` somewhere ("Mail"), as its
 /// document's [`Origin`] says.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -306,6 +311,15 @@ pub struct SavePdfParams {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SavedPdf {
     pub doc: String,
+}
+
+/// Result of `save_capture`: its document, and the file's own blob.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SavedCapture {
+    pub doc: String,
+    /// The blob's SHA-256.
+    pub blob: String,
 }
 
 /// Params of `save_csv`: the `Spreadsheet`, and what its file is to say.

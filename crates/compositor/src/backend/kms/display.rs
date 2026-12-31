@@ -530,9 +530,9 @@ impl Display {
     }
 
     /// What the monitor shows now, every plane of it, read back through the display
-    /// hardware (see [`super::writeback`]).
-    pub fn capture(&mut self) -> Result<crate::headless::Image, String> {
-        self.capture_frames(1, |_, _| ())
+    /// hardware (see [`super::writeback`]), with the `cursor` or without.
+    pub fn capture(&mut self, cursor: bool) -> Result<crate::headless::Image, String> {
+        self.capture_frames(1, cursor, |_, _| ())
     }
 
     /// [`Display::capture`] `count` frames in a row, keeping writeback on between
@@ -540,6 +540,7 @@ impl Display {
     pub fn capture_frames(
         &mut self,
         count: usize,
+        cursor: bool,
         mut each: impl FnMut(usize, super::writeback::Timing),
     ) -> Result<crate::headless::Image, String> {
         self.wait_for_flip()?;
@@ -548,6 +549,7 @@ impl Display {
         }
         let started = Instant::now();
         let mut wb = super::writeback::Writeback::open(&self.card, self.output.crtc, self.output.mode)?;
+        wb.cursor = cursor;
         let mut last = Err("no frames asked for".to_owned());
         for i in 0..count {
             last = wb.frame(&self.card);

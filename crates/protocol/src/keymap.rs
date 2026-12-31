@@ -76,6 +76,8 @@ actions! {
         ToggleInspectorFlash "toggle-inspector-flash" "Inspector: Flash Redraws",
         OpenActivityMonitor "open-activity-monitor" "Open Activity Monitor",
         SleepScreen "sleep-screen" "Turn the Screen Off",
+        Screenshot "screenshot" "Screenshot of the Whole Screen",
+        ScreenshotArea "screenshot-area" "Screenshot of a Window or Area",
         NextKeymap "next-keymap" "Next Keymap",
         MediaPlayPause "media-play-pause" "Play or Pause",
         MediaNext "media-next" "Next Track",
@@ -296,12 +298,13 @@ pub enum ChordKey {
     End,
     PageUp,
     PageDown,
+    PrintScreen,
     /// The key that types this without Shift: never an uppercase letter.
     Char(char),
 }
 
 /// The named keys: how keymaps write each, a Mac's sign for it, and a PC's name.
-const NAMED: [(ChordKey, &str, &str, &str); 15] = [
+const NAMED: [(ChordKey, &str, &str, &str); 16] = [
     (ChordKey::Tab, "Tab", "⇥", "Tab"),
     (ChordKey::Enter, "Enter", "↩", "Enter"),
     (ChordKey::Escape, "Escape", "⎋", "Esc"),
@@ -315,6 +318,7 @@ const NAMED: [(ChordKey, &str, &str, &str); 15] = [
     (ChordKey::End, "End", "↘", "End"),
     (ChordKey::PageUp, "PageUp", "⇞", "PgUp"),
     (ChordKey::PageDown, "PageDown", "⇟", "PgDn"),
+    (ChordKey::PrintScreen, "PrintScreen", "PrtSc", "PrtSc"),
     (ChordKey::Char(' '), "Space", "Space", "Space"),
     // A chord is split at its pluses.
     (ChordKey::Char('+'), "Plus", "+", "+"),
@@ -1172,6 +1176,7 @@ mod tests {
             "Mod+1",
             "Escape",
             "PageDown",
+            "Shift+PrintScreen",
             "Mod+`",
             "É",
         ] {

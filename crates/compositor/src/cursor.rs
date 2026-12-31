@@ -99,6 +99,27 @@ const LINK: [&str; 17] = [
     "     XXXXXXXX    ",
 ];
 
+/// A cross, for pointing out a part of the screen. The hotspot is the middle.
+const CROSS: [&str; 17] = [
+    "       XXX       ",
+    "       XoX       ",
+    "       XoX       ",
+    "       XoX       ",
+    "       XoX       ",
+    "       XoX       ",
+    "       XoX       ",
+    "XXXXXXXXoXXXXXXXX",
+    "XoooooooooooooooX",
+    "XXXXXXXXoXXXXXXXX",
+    "       XoX       ",
+    "       XoX       ",
+    "       XoX       ",
+    "       XoX       ",
+    "       XoX       ",
+    "       XoX       ",
+    "       XXX       ",
+];
+
 /// Where [`LINK`]'s fingertip is.
 const LINK_TIP: (u32, u32) = (5, 1);
 
@@ -122,6 +143,8 @@ pub enum Shape {
     Hand,
     /// A pointing hand: a link in a page, which a click follows.
     Link,
+    /// A cross: a part of the screen is being chosen.
+    Cross,
     /// None: the pointer went back to the computer whose mouse it is.
     Away,
 }
@@ -136,6 +159,7 @@ pub fn bitmap(shape: Shape) -> Bitmap {
         Shape::ResizeNwse => RESIZE_NWSE.iter().map(|r| r.to_string()).collect(),
         Shape::ResizeNesw => RESIZE_NWSE.iter().map(|r| r.chars().rev().collect()).collect(),
         Shape::Hand => HAND.iter().map(|r| r.to_string()).collect(),
+        Shape::Cross => CROSS.iter().map(|r| r.to_string()).collect(),
         Shape::Text => TEXT.iter().map(|r| r.to_string()).collect(),
         Shape::Link => {
             let mut b = from_art(&LINK.map(str::to_string));
@@ -221,7 +245,7 @@ mod tests {
     #[test]
     fn resize_cursors_fit_and_point_both_ways_from_the_middle() {
         use Shape::*;
-        for shape in [ResizeEw, ResizeNs, ResizeNwse, ResizeNesw, Text, Hand, Link] {
+        for shape in [ResizeEw, ResizeNs, ResizeNwse, ResizeNesw, Text, Hand, Link, Cross] {
             let b = bitmap(shape);
             assert!(b.width <= 64 && b.height <= 64, "{shape:?}");
             assert_eq!(b.pixels.len(), (b.width * b.height) as usize);

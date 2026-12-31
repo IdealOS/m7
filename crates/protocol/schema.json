@@ -8044,7 +8044,7 @@
       "type": "object"
     },
     "OpenFileParams": {
-      "description": "Params of `open_file` and `import_file`: the file sent with it is called `name` (its\nextension says its kind) and came `from` somewhere (\"Mail\"), as its\ndocument's `Origin` says.",
+      "description": "Params of `open_file`, `import_file` and `save_capture`: the file sent with it is called `name` (its\nextension says its kind) and came `from` somewhere (\"Mail\"), as its\ndocument's `Origin` says.",
       "properties": {
         "from": {
           "type": "string"
@@ -11014,6 +11014,23 @@
       },
       "required": [
         "doc"
+      ],
+      "type": "object"
+    },
+    "SavedCapture": {
+      "description": "Result of `save_capture`: its document, and the file's own blob.",
+      "properties": {
+        "blob": {
+          "description": "The blob's SHA-256.",
+          "type": "string"
+        },
+        "doc": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "doc",
+        "blob"
       ],
       "type": "object"
     },

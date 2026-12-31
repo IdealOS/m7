@@ -15,15 +15,30 @@ pub(super) const MOST: usize = 4;
 /// How long whoever reads a pipe has to take the whole PNG.
 const PATIENCE: Duration = Duration::from_secs(10);
 
-/// A screenshot asked for: request `id`, cropped to `crop` (logical pixels), written
-/// to `fd` as a PNG.
+/// Where a screenshot goes.
+#[derive(Debug)]
+pub(super) enum To {
+    /// As a PNG to `fd`, for a tool: request `id` is answered once it's written.
+    Tool { id: u64, fd: OwnedFd },
+    /// To the user's photos, as the file `name` (see `choosing`).
+    Keep { name: String },
+}
+
+/// A screenshot asked for, cropped to `crop` (logical pixels).
 #[derive(Debug)]
 pub struct Shot {
-    pub(super) id: u64,
     pub(super) crop: Option<Rect>,
-    pub(super) fd: OwnedFd,
+    pub(super) to: To,
     /// One of [`MOST`], given up when this is dropped.
     pub(super) _place: Place,
+}
+
+impl Shot {
+    /// The user took it, to keep: a picture of what's on the desktop, without the
+    /// cursor and in its own colours. A tool's is of what the monitor shows.
+    pub fn is_kept(&self) -> bool {
+        matches!(self.to, To::Keep { .. })
+    }
 }
 
 /// A place among the screenshots in hand. They're counted by its clones.
@@ -40,7 +55,9 @@ impl Place {
 
 /// A picture taken, to crop and write off the frame loop's thread.
 pub struct Job {
-    shot: Shot,
+    crop: Option<Rect>,
+    fd: OwnedFd,
+    _place: Place,
     image: Image,
     /// It was read back from the display, not drawn.
     captured: bool,
@@ -52,16 +69,9 @@ impl Job {
     /// Crop it and write the PNG: all of it is written when this returns.
     pub fn run(self) -> Result<Value, BusError> {
         let started = Instant::now();
-        let Job { shot, image, captured, width } = self;
-        let image = match shot.crop {
-            Some(r) => {
-                // The display may show frames bigger than they're drawn.
-                let s = image.width as f32 / width;
-                image.crop(Rect { x: r.x * s, y: r.y * s, w: r.w * s, h: r.h * s })
-            }
-            None => image,
-        };
-        let mut out = Output::new(shot.fd, PATIENCE).map_err(|e| failed(&e))?;
+        let Job { crop, fd, _place, image, captured, width } = self;
+        let image = cropped(image, crop, width);
+        let mut out = Output::new(fd, PATIENCE).map_err(|e| failed(&e))?;
         image.write_png(&mut out).map_err(|e| failed(&e))?;
         log::info!(
             "screenshot: wrote the {}x{} PNG in {:.1} ms ({} KB)",
@@ -76,7 +86,7 @@ impl Job {
 
 impl std::fmt::Debug for Job {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "Job({}x{}, {:?})", self.image.width, self.image.height, self.shot)
+        write!(f, "Job({}x{}, {:?})", self.image.width, self.image.height, self.crop)
     }
 }
 
@@ -85,6 +95,66 @@ impl PartialEq for Job {
     fn eq(&self, _: &Job) -> bool {
         false
     }
+}
+
+/// A picture the user took, to crop, code as a PNG and hand to importd off the frame
+/// loop's thread.
+pub struct KeepJob {
+    /// Its file's name.
+    pub name: String,
+    crop: Option<Rect>,
+    _place: Place,
+    image: Image,
+    /// The desktop's width, in logical pixels.
+    width: f32,
+}
+
+/// A picture the user took, ready for importd.
+pub struct Coded {
+    /// Its file's name.
+    pub name: String,
+    pub png: Vec<u8>,
+    /// Its size, in pixels.
+    pub width: u32,
+    pub height: u32,
+}
+
+impl KeepJob {
+    pub fn run(self) -> Result<Coded, BusError> {
+        let started = Instant::now();
+        let image = cropped(self.image, self.crop, self.width);
+        let mut png = Vec::new();
+        image.write_png(&mut png).map_err(|e| failed(&e))?;
+        log::info!(
+            "screenshot: made the {}x{} PNG in {:.1} ms ({} KB)",
+            image.width,
+            image.height,
+            started.elapsed().as_secs_f64() * 1000.0,
+            png.len() / 1000
+        );
+        Ok(Coded { name: self.name, png, width: image.width, height: image.height })
+    }
+}
+
+impl std::fmt::Debug for KeepJob {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "KeepJob({}, {:?})", self.name, self.crop)
+    }
+}
+
+/// No two are the same.
+impl PartialEq for KeepJob {
+    fn eq(&self, _: &KeepJob) -> bool {
+        false
+    }
+}
+
+/// `crop` (logical pixels) of `image`, which shows a desktop `width` wide.
+fn cropped(image: Image, crop: Option<Rect>, width: f32) -> Image {
+    let Some(r) = crop else { return image };
+    // The display may show frames bigger than they're drawn.
+    let s = image.width as f32 / width;
+    image.crop(Rect { x: r.x * s, y: r.y * s, w: r.w * s, h: r.h * s })
 }
 
 fn failed(e: &dyn std::fmt::Display) -> BusError {
@@ -148,16 +218,22 @@ impl Desktop {
             },
             Ok,
         );
-        self.outbox.push(match image {
-            Ok(image) => Out::Screenshot {
-                id: shot.id,
-                job: Box::new(Job { shot, image, captured: read_back, width }),
-            },
-            Err(e) => {
-                let message = format!("rendering failed: {e}");
-                Out::Respond { id: shot.id, result: Err(BusError { code: "unavailable".into(), message }) }
+        let image = image
+            .map_err(|e| BusError { code: "unavailable".into(), message: format!("rendering failed: {e}") });
+        let Shot { crop, to, _place } = shot;
+        match (to, image) {
+            (To::Tool { id, fd }, Ok(image)) => {
+                let job = Box::new(Job { crop, fd, _place, image, captured: read_back, width });
+                self.outbox.push(Out::Screenshot { id, job });
             }
-        });
+            (To::Tool { id, .. }, Err(e)) => self.outbox.push(Out::Respond { id, result: Err(e) }),
+            (To::Keep { name }, Ok(image)) => {
+                let job = Box::new(KeepJob { name, crop, _place, image, width });
+                let token = self.keeping_shot();
+                self.outbox.push(Out::KeepShot { token, job });
+            }
+            (To::Keep { .. }, Err(e)) => self.kept_shot(Err(e)),
+        }
     }
 }
 
@@ -173,8 +249,7 @@ mod tests {
             (n >> 24) as u8
         });
         let image = Image { width: 200, height: 100, pixels: pixels.take(200 * 100 * 4).collect() };
-        let shot = Shot { id: 1, crop: None, fd, _place: place.take().unwrap() };
-        Job { shot, image, captured: true, width: 200.0 }
+        Job { crop: None, fd, _place: place.take().unwrap(), image, captured: true, width: 200.0 }
     }
 
     #[test]

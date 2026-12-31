@@ -1051,8 +1051,11 @@ impl FrameState {
         for shot in shots {
             let image = if self.dark || self.first {
                 Err("nothing is on screen".into())
+            } else if shot.is_kept() && self.target.tint().is_some() {
+                // The user's pictures are in the desktop's own colours.
+                Err("the screen is tinted".into())
             } else {
-                self.display.capture()
+                self.display.capture(!shot.is_kept())
             };
             if let Err(e) = &image {
                 log::info!("kms: the screenshot is drawn offscreen: {e}");

@@ -122,7 +122,11 @@ fn the_apps_menu_has_a_widgets_submenu_whose_choice_places_one_at_the_pointer() 
     let mut d = desk();
     apps_menu_with_widgets(&mut d, (600.0, 500.0));
     let m = d.menu.as_ref().expect("open");
-    assert_eq!(m.labels, ["Widgets", "Notes", "Sleep", "Shut Down"], "the widgets' app isn't listed itself");
+    assert_eq!(
+        m.labels,
+        ["Widgets", "Notes", "Screenshot", "Sleep", "Shut Down"],
+        "the widgets' app isn't listed itself"
+    );
     key(&mut d, Key::Right);
     let s = d.menu.as_ref().unwrap().sub.as_ref().expect("the Widgets submenu");
     assert_eq!(s.labels, ["Analog Clock", "Digital Clock"]);

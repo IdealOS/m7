@@ -273,6 +273,8 @@ impl Desktop {
                 self.set_inspector(Overlay { flash: Some(!on.flash), ..Default::default() });
             }
             Standard::SleepScreen => self.sleep(),
+            Standard::Screenshot => self.take_whole_screen(),
+            Standard::ScreenshotArea => self.choose_shot(),
             Standard::NextKeymap => self.next_keymap(),
             Standard::MediaPlayPause => self.media_key(MediaKey::PlayPause),
             Standard::MediaNext => self.media_key(MediaKey::Next),
@@ -371,7 +373,7 @@ impl Desktop {
     /// (an inspector's pick, a drag), or else clear the search field with the
     /// focus, or hide the floating window. Whether there was any.
     pub(super) fn cancel_pending(&mut self) -> bool {
-        if self.hide_shortcuts() {
+        if self.hide_shortcuts() || self.stop_choosing() {
             return true;
         }
         if self.picking.is_some() {

@@ -61,8 +61,8 @@ use protocol::import::{
     LoginsResult, LogoutParams, MAX_COPY_FILE_BYTES, MAX_COVER_SEARCH, MAX_ERRORS, MAX_IMPORT_FILE_BYTES,
     MAX_OPEN_FILE_BYTES, MAX_READ_TEXT_BYTES, MAX_TEXT_BYTES, OpenFileParams, OpenPathParams, OpenResult,
     Origin, RemoteShare, SOURCE_FIELD, SaveCsvParams, SaveExcelParams, SavePdfParams, SaveTextParams,
-    SaveWordParams, SavedCsv, SavedExcel, SavedPdf, SavedWord, SharesParams, SharesResult, Source, TextFile,
-    UsbDrive, code, method,
+    SaveWordParams, SavedCapture, SavedCsv, SavedExcel, SavedPdf, SavedWord, SharesParams, SharesResult,
+    Source, TextFile, UsbDrive, code, method,
 };
 use protocol::progress::{CountingReader, Progress, Reporter};
 use protocol::secrets;
@@ -164,6 +164,11 @@ fn may_save_files(from: Option<&Sender>, method: &str) -> bool {
 /// Who may have a PDF saved: printd, once the user has said so in the print dialog.
 fn may_save_pdfs(from: Option<&Sender>) -> bool {
     matches!(from, Some(Sender::Service(name)) if name == protocol::print::SERVICE)
+}
+
+/// Who may have a picture of the screen saved: the compositor, which took it.
+fn may_save_captures(from: Option<&Sender>) -> bool {
+    matches!(from, Some(Sender::Service(name)) if name == protocol::scene::SERVICE)
 }
 
 /// Who may send files to import: backupd, with those the user sent from another
@@ -1381,6 +1386,34 @@ impl Service {
         Ok(SavedPdf { doc: doc.id })
     }
 
+    /// `save_capture`: keep the picture in `fd` as an import of the file `p.name` would,
+    /// beside any import that runs.
+    async fn save_capture(&self, p: OpenFileParams, fd: OwnedFd) -> Result<SavedCapture, String> {
+        let name = file_name(&p.name);
+        if kinds::kind_of(&name) != Kind::Image {
+            return Err(format!("{name} isn't a picture"));
+        }
+        let n = self.mounts.fetch_add(1, Ordering::Relaxed);
+        let dir = self.config.mounts.join(format!("capture-{}-{n}", std::process::id()));
+        let opened = Opened::scratch(dir.clone());
+        let files = tokio::task::spawn_blocking({
+            let name = name.clone();
+            move || {
+                copy_in(fd, &dir, &name, MAX_OPEN_FILE_BYTES)?;
+                source::walk_in(&dir, &[name])
+            }
+        });
+        let files = files.await.map_err(|e| e.to_string())??;
+        let file = files.first().ok_or("the picture went")?;
+        let read = self.read_whole(&opened, file).task.await.map_err(|e| e.to_string())??;
+        let blob = read.hash.clone();
+        self.import_one(&opened, &p.from, file, read, &mut None).await?;
+        let same = json!({"type": "Image", "where": {format!("{SOURCE_FIELD}.hash"): blob}, "limit": 1});
+        let found: DocsResult = self.db(db::method::QUERY, same).await?;
+        let doc = found.docs.into_iter().next().ok_or("its document went")?.id;
+        Ok(SavedCapture { doc, blob })
+    }
+
     /// `save_csv`: keep `p.text` as the CSV file of the `Spreadsheet` `p.doc`, in place of the
     /// one made of it before.
     async fn save_csv(&self, p: SaveCsvParams) -> Result<SavedCsv, String> {
@@ -1991,6 +2024,27 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
                         (_, None) => {
                             Err(error(bus_code::BAD_REQUEST, "save_pdf takes the PDF as a descriptor"))
                         }
+                    };
+                    let _ = bus.respond(id, answer).await;
+                });
+            }
+            Incoming::Request { id, method, params, fds, from, .. } if method == method::SAVE_CAPTURE => {
+                let (bus, service) = (bus.clone(), service.clone());
+                tokio::spawn(async move {
+                    let answer = match (parse(params), fds.into_iter().next()) {
+                        _ if !may_save_captures(from.as_ref()) => {
+                            Err(error(bus_code::PERMISSION_DENIED, "only the compositor may save captures"))
+                        }
+                        (Ok(p), Some(fd)) => service
+                            .save_capture(p, fd)
+                            .await
+                            .map(to_value)
+                            .map_err(|e| error(code::UNREACHABLE, e)),
+                        (Err(e), _) => Err(e),
+                        (_, None) => Err(error(
+                            bus_code::BAD_REQUEST,
+                            "save_capture takes the picture as a descriptor",
+                        )),
                     };
                     let _ = bus.respond(id, answer).await;
                 });

@@ -229,6 +229,20 @@ pub fn connect_with(
                                 });
                                 Ok(())
                             }
+                            Out::KeepShot { token, job } => {
+                                let (bus, writing) = (sender.clone(), writing.clone());
+                                let (replies, woken) = (replies.clone(), woken.clone());
+                                tokio::spawn(async move {
+                                    let result = {
+                                        let _turn = writing.lock().await;
+                                        keep_shot(&bus, job).await
+                                    };
+                                    if replies.send(Call::Reply { token, result }).is_ok() {
+                                        woken();
+                                    }
+                                });
+                                Ok(())
+                            }
                             Out::ReadSource { id, app, file } => {
                                 let bus = sender.clone();
                                 tokio::spawn(async move {
@@ -1129,6 +1143,30 @@ async fn follow_disk(calls: mpsc::Sender<Call>, wake: Arc<dyn Fn() + Send + Sync
         }
         tokio::time::sleep(std::time::Duration::from_secs(60)).await;
     }
+}
+
+/// Have importd make a picture the user took of the screen one of their photos: a
+/// [`crate::desktop::KeptShot`].
+async fn keep_shot(
+    bus: &Client,
+    job: Box<crate::desktop::KeepShotJob>,
+) -> Result<serde_json::Value, protocol::bus::BusError> {
+    use protocol::import;
+    let failed = |message: String| protocol::bus::BusError { code: "unavailable".into(), message };
+    let made = tokio::task::spawn_blocking(move || {
+        let made = job.run()?;
+        let fd = bus_client::service::memory_file(&made.png)
+            .map_err(|e| protocol::bus::BusError { code: "unavailable".into(), message: e.to_string() })?;
+        Ok((made.name, fd, made.width, made.height))
+    });
+    let (name, fd, width, height) = made.await.map_err(|e| failed(e.to_string()))??;
+    let params = serde_json::json!(import::OpenFileParams { name, from: "Screenshot".into() });
+    let reply = bus
+        .request_with(import::SERVICE, import::method::SAVE_CAPTURE, params, vec![fd], None)
+        .await
+        .map_err(bus_error)?;
+    let saved = serde_json::from_value(reply.result).map_err(|e| failed(e.to_string()))?;
+    Ok(serde_json::json!(crate::desktop::KeptShot { saved, width, height }))
 }
 
 /// Blob `hash`'s bytes, read from the descriptor `get_blob` answers with. For

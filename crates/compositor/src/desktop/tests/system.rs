@@ -197,6 +197,7 @@ fn shut_down_asks_first_and_then_asks_session() {
         key(d, Key::Up);
         key(d, Key::Down);
         key(d, Key::Down);
+        key(d, Key::Down);
         key(d, Key::Enter)
     };
     // Chosen: nothing stops yet; a prompt asks, with Cancel focused.

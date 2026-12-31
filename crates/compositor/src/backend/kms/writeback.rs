@@ -46,6 +46,8 @@ pub struct Writeback {
     /// Planes showing something on the writeback CRTC now.
     used: Vec<plane::Handle>,
     on: bool,
+    /// Whether the cursor is in the picture.
+    pub cursor: bool,
     /// What the last frame took.
     pub timing: Timing,
 }
@@ -138,6 +140,7 @@ impl Writeback {
             fb,
             used: Vec::new(),
             on: false,
+            cursor: true,
             timing: Timing::default(),
         })
     }
@@ -195,7 +198,9 @@ impl Writeback {
             let info = card.get_plane(handle).map_err(|e| format!("get plane: {e}"))?;
             let props = Props::of(card, handle)?;
             if info.crtc() == Some(self.from) && info.framebuffer().is_some() {
-                showing.push((handle, props));
+                if self.cursor || !props.is("type", "Cursor") {
+                    showing.push((handle, props));
+                }
             } else if (info.crtc().is_none() || self.used.contains(&handle))
                 && res.filter_crtcs(info.possible_crtcs()).contains(&self.crtc)
             {
