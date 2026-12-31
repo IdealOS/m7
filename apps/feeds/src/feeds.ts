@@ -197,6 +197,36 @@ export function tooBigImages(v: unknown): Record<string, number> {
   return out;
 }
 
+/** An article's HTML tree with its pictures at most as wide as the article: feeds
+ * often give a picture's full size, meant for a page whose styles shrink it. The
+ * height follows. A tree it can't read is left as it is. */
+export function fitPictures(tree: unknown): unknown {
+  const { nodes, sets, styles } = (tree ?? {}) as { nodes?: unknown; sets?: unknown; styles?: unknown };
+  if (!Array.isArray(nodes) || !Array.isArray(sets) || !Array.isArray(styles)) return tree;
+  const [newSets, newStyles] = [[...sets], [...styles]];
+  // A node's style is a set: a style for each range of widths it's shown at. The
+  // fitted copy of each set pictures use, and the width in pixels it gave.
+  const made = new Map<number, { set: number; px: number | undefined } | null>();
+  const fit = (set: number) => {
+    const own: any[] = Array.isArray(sets[set]) ? sets[set].map((s: number) => styles[s]) : [];
+    const px: number | undefined = own[0]?.width?.Px;
+    if (own.length === 0 || own.some((s) => !s || s.max_width !== undefined || s.width?.Px !== px)) return null;
+    const fitted = own.map(({ width, ...rest }) => newStyles.push({ ...rest, ...(width && px === undefined ? { width } : {}), max_width: { Percent: 100 } }) - 1);
+    return { set: newSets.push(fitted) - 1, px };
+  };
+  const out = nodes.map((node) => {
+    const image = node?.kind?.Image;
+    if (!image || image.background) return node;
+    if (!made.has(node.style)) made.set(node.style, fit(node.style));
+    const to = made.get(node.style);
+    if (!to) return node;
+    // A width in pixels moves from the style to the picture: in the style, it
+    // would be the least width of the article too.
+    return { ...node, style: to.set, kind: { Image: to.px === undefined ? image : { ...image, width: Math.round(to.px) } } };
+  });
+  return { ...(tree as object), nodes: out, sets: newSets, styles: newStyles };
+}
+
 /** How loading a too-big picture is going: how much has come (bytes, of
  * how many if the server said), or that it failed. */
 export type LoadState = { done: number; total?: number } | "failed";
