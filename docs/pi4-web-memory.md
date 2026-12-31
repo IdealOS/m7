@@ -269,8 +269,20 @@ same steps again on the Pi:
 | then cnn | 542, 542 |
 | theverge, then cnn, then Back, which loads theverge again | 735 |
 
-Back came that close to the limit because what a page leaves behind isn't given back to
-the system when another takes over, only when a page closes or is hidden.
+Back came that close to the limit because what a page left behind wasn't given back to
+the system when another took over, only when a page closed or was hidden. Now it is, 2
+seconds after the new page takes over and again once it has loaded, which took up to 26
+ms. Recorded sites in one view in the build VM, whose software GL adds to every number:
+
+| | Before both changes: peak, then held (MB) | Now (MB) |
+| --- | --: | --: |
+| arstechnica | 258, 258 | 252, 246 |
+| then theverge | 710, 705 | 645, 613 |
+| then cnn | 1,016, 1,016 | 772, 676 |
+| then Back | 1,020, 1,020 | 881, 719 |
+| then independent | 1,030, 1,030 | 728, 587 |
+
+Giving memory back this way hasn't been tried on the Pi yet.
 
 In four windows on the Pi (extra copies of Web: it has one window of its own), three
 pages fitted, at 557 MB, and the fourth window said there wasn't enough memory. With two
