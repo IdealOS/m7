@@ -1,5 +1,5 @@
 // Try tools/update-pc in QEMU: start a PC from a USB drive with an older image on it,
-// store a setting, a note and a Wi-Fi network and push programs to its dev overlay as
+// store a setting, a note, a Wi-Fi network and a password vault and push programs to its dev overlay as
 // tools/deploy-one does, update it, and check the new version runs with all of that
 // kept. Then pick the previous version in GRUB's menu and check that it still works
 // with the same data, put it back with --restore, and restart into it.
@@ -110,6 +110,15 @@ const kept = () =>
      cd /data && find etc -type f | sort | xargs sha256sum | sha256sum
      ls /data/etc/NetworkManager/system-connections`,
   );
+/** Unlock the password vault, which starts locked: only its own passphrase reads it. */
+const PASSPHRASE = "only for this test";
+const vault = (sub: string) => guest(`printf '${PASSPHRASE}\\n${PASSPHRASE}\\n' | osctl passwords ${sub} 2>&1; osctl passwords status`);
+async function unlocks(name: string): Promise<void> {
+  const wrong = await guest("echo not-this-one | osctl passwords unlock 2>&1");
+  check(`${name} refuses another passphrase`, /wrong|not/i.test(wrong) && !/^unlocked/m.test(wrong), wrong);
+  const said = await vault("unlock");
+  check(`${name} opens the password vault`, /unlocked/.test(said), said);
+}
 const desktopVersion = () =>
   guest("readlink /proc/$(pidof compositor | tr ' ' '\\n' | head -1)/exe; sha256sum </usr/bin/compositor | cut -c1-12; osctl perm list org.idealos.settings | grep -c font_weight");
 const update = (...more: string[]) =>
@@ -126,6 +135,8 @@ async function run(): Promise<void> {
     chmod 600 /data/etc/NetworkManager/system-connections/Kept.nmconnection
     mkdir -p /opt/idealos/bin; cp /usr/bin/compositor /opt/idealos/bin/
     echo >>/opt/idealos/apps/settings/package.json; sync`);
+  const setUp = await vault("setup");
+  check("a password vault is set up", /unlocked/.test(setUp), setUp);
   const before = await kept();
   check("a setting, a note and a Wi-Fi network are stored", /kept-setting[\s\S]*kept-note[\s\S]*Kept/.test(before), before);
   const oldVersion = await desktopVersion();
@@ -139,6 +150,7 @@ async function run(): Promise<void> {
   await sleep(20_000);
   let now = await kept();
   check("the new version has the data", now === before, now);
+  await unlocks("the new version");
   const newVersion = await desktopVersion();
   check(
     "it runs its own programs, not the trial ones",
@@ -166,6 +178,7 @@ async function run(): Promise<void> {
   check("it still has the data", now === before, now);
   const made = await guest(`osctl db query '{"type":"Note"}' | grep -o made-by-new | head -1`);
   check("and what the new version added", made === "made-by-new", made || "missing");
+  await unlocks("the previous version");
   const gave = await guest("grep -h 'not restarting it' /data/log/session.log");
   check("session gave up on no service", gave === "", gave || "none");
   await screendump(monitor, join(images, "update-previous.png"));

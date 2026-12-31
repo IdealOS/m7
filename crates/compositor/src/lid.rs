@@ -145,11 +145,21 @@ impl Lid {
     /// session answered at `now` that the machine woke only because its time was up:
     /// sleep on, as before.
     pub fn sleep_on(&mut self, closed: bool, now: Instant) {
+        self.sleep_on_at(closed, now + LOOK);
+    }
+
+    /// The same, but at `at`: it has something to stay awake for until then.
+    pub fn sleep_on_at(&mut self, closed: bool, at: Instant) {
         self.asked = false;
         self.closed = closed;
         self.menu = !closed;
         self.resuming = true;
-        self.due = Some(now + LOOK);
+        self.due = Some(at);
+    }
+
+    /// The sleep that's due waits a moment longer than `now`, for an answer.
+    pub fn wait(&mut self, now: Instant) {
+        self.due = Some(now + DARK);
     }
 
     /// Whether the sleep that's due only goes on from one the battery interrupted.

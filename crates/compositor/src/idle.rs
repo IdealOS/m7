@@ -10,10 +10,9 @@
 //! knows of some of that itself, and asks backupd and importd about the rest. It looks
 //! again [`AGAIN`] later.
 //!
-//! An alarm or a timer has to go off, so schedd is asked for the next one too. The machine
-//! wakes [`AHEAD`] of it, with the screen dark, and has stayed up for a while after it
-//! before it sleeps again. (Closing the lid, or choosing Sleep, is asking for quiet: nothing
-//! wakes it then.)
+//! An alarm or a timer has to go off, so schedd is asked for the next one before every
+//! sleep: this one, the lid's and the Apps menu's. The machine wakes [`AHEAD`] of it, with
+//! the screen dark, and unless someone comes it sleeps on some time after it ([`ring_for`]).
 
 use std::fs;
 use std::path::Path;
@@ -32,6 +31,13 @@ const AHEAD: Duration = Duration::from_secs(60);
 
 /// An alarm sooner than this is waited for awake.
 const SOON: Duration = Duration::from_secs(180);
+
+/// How long after an alarm the machine sleeps on, which silences it, if nobody has come.
+/// With its lid closed it may be in a bag, so not for long; open, for as long as the Clock
+/// app rings.
+pub fn ring_for(lid_closed: bool) -> Duration {
+    Duration::from_secs(if lid_closed { 5 * 60 } else { 10 * 60 })
+}
 
 /// SSH's port, for remote logins.
 const SSH: u16 = 22;
@@ -191,10 +197,7 @@ impl Idle {
                     asking.hold = Some(Hold::Import);
                 }
             }
-            Question::Alarms => {
-                let wakeups = answer["wakeups"].as_array();
-                asking.alarm = wakeups.into_iter().flatten().filter_map(|w| w["at"].as_i64()).min();
-            }
+            Question::Alarms => asking.alarm = next_alarm(&answer),
         }
         asking.left -= 1;
         if asking.left > 0 {
@@ -209,18 +212,21 @@ impl Idle {
             return Some(Verdict::Held(hold));
         }
         self.alarm = alarm;
-        Some(if self.alarm_near(now, wall) { Verdict::Alarm } else { Verdict::Sleep })
+        Some(if self.alarm_near(now, wall).is_some() { Verdict::Alarm } else { Verdict::Sleep })
     }
 
-    /// Whether the alarm it sleeps until is about to go off; if so, it's to stay awake,
-    /// for as long after the alarm as after input.
-    pub fn alarm_near(&mut self, now: Instant, wall: i64) -> bool {
-        let Some(left) = self.alarm.map(|at| until(at, wall)).filter(|left| *left <= SOON) else {
-            return false;
-        };
+    /// How long until the alarm it sleeps until, if that's about to go off; if so, it
+    /// isn't left alone until as long after the alarm as after input.
+    pub fn alarm_near(&mut self, now: Instant, wall: i64) -> Option<Duration> {
+        let left = self.alarm.map(|at| until(at, wall)).filter(|left| *left <= SOON)?;
         self.alarm = None;
         self.not_before = Some(now + left + self.after.unwrap_or(DEFAULT_AFTER));
-        true
+        Some(left)
+    }
+
+    /// schedd said what's to go off.
+    pub fn set_alarm(&mut self, answer: &Value) {
+        self.alarm = next_alarm(answer);
     }
 
     /// How long the machine may sleep, for the alarm's sake, at `wall`.
@@ -228,10 +234,15 @@ impl Idle {
         self.alarm.map(|at| until(at, wall).saturating_sub(AHEAD).as_secs().max(1))
     }
 
-    /// It's awake, or sleeps because of someone: no alarm is waited for.
+    /// It's awake: no alarm is waited for.
     pub fn forget_alarm(&mut self) {
         self.alarm = None;
     }
+}
+
+/// The first time in schedd's list, in milliseconds since 1970.
+fn next_alarm(answer: &Value) -> Option<i64> {
+    answer["wakeups"].as_array()?.iter().filter_map(|w| w["at"].as_i64()).min()
 }
 
 /// From `wall` to `at`, both in milliseconds since 1970.
@@ -350,10 +361,10 @@ mod tests {
         let says = [json!({}), json!({}), alarm_in(30 * MIN)];
         assert_eq!(ask(&mut idle, now, t0, says), Verdict::Sleep);
         assert_eq!(idle.sleep_at_most(WALL), Some(29 * 60));
-        assert!(!idle.alarm_near(now, WALL + 10 * 60_000));
+        assert_eq!(idle.alarm_near(now, WALL + 10 * 60_000), None);
         // Awake a minute ahead.
         let (woke, wall) = (now + 29 * MIN, WALL + 29 * 60_000);
-        assert!(idle.alarm_near(woke, wall));
+        assert_eq!(idle.alarm_near(woke, wall), Some(MIN));
         assert_eq!(idle.due(t0), Some(woke + MIN + 15 * MIN), "as long after it as after input");
     }
 
