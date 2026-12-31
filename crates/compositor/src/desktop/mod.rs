@@ -950,6 +950,14 @@ struct Submenu {
     active: bool,
 }
 
+/// A marked stretch (`marks`) of text area `node`: characters `from` to `to`.
+#[derive(Clone, Copy, PartialEq)]
+struct Mark {
+    node: NodeId,
+    from: usize,
+    to: usize,
+}
+
 #[derive(Clone, Copy)]
 enum MenuFor {
     Select(NodeId),
@@ -958,9 +966,11 @@ enum MenuFor {
     Context(NodeId),
     /// A secondary click on text (a text field or area, a terminal, read-only
     /// text): its Edit commands, then `context`'s own items, if a node there
-    /// has a context menu.
+    /// has a context menu. On a marked stretch of a text area whose app offers
+    /// a menu for those (`mark_menu`), its items for `mark` come first.
     Edit {
         context: Option<NodeId>,
+        mark: Option<Mark>,
     },
     /// The Apps menu, opened at a point on the desktop (a secondary click there)
     /// or under the Apps button (none): a widget chosen from it goes there.

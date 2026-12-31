@@ -12,9 +12,10 @@
       { "type": "Document", "access": ["read", "create"] },
       { "type": "Image", "access": ["read"] },
       { "type": "Palette", "access": ["read"] },
-      { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["org.idealos.writer.page"] } } },
+      { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["org.idealos.writer.page", "org.idealos.writer.spelling"] } } },
       { "capability": "service:session" },
-      { "capability": "service:print" }
+      { "capability": "service:print" },
+      { "capability": "service:spell" }
     ],
     "opens": ["Writing"]
   },

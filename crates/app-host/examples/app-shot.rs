@@ -768,6 +768,9 @@ async fn start_services(
         sched_store.set(app, key, at, w.get("note").cloned().unwrap_or_default()).map_err(|r| r.message())?;
     }
     tokio::task::spawn_local(schedd::serve(claim(protocol::sched::SERVICE).await?, sched_store, sched));
+    // Spelling, in American English.
+    let spell = spelld::Config::new(std::path::PathBuf::from("/nowhere"));
+    tokio::task::spawn_local(spelld::serve(claim(protocol::spell::SERVICE).await?, spell));
     // Speech: both voices and the recognizers "installed" (empty files where
     // speechd looks), each utterance a moment's silence that says it took as
     // long as Piper on a Pi 4, and each listen hearing the sample clip's words

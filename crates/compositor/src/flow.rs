@@ -1443,8 +1443,9 @@ impl Flow {
 
     /// The rectangles over characters `a..b`, as shown.
     pub fn selection(&mut self, fonts: &mut FontSystem, a: usize, b: usize) -> Vec<Rect> {
-        let all = 0..self.placed.len();
-        self.rects(fonts, a, b, all)
+        let row = |para: usize| self.firsts.get(para).copied().unwrap_or(self.placed.len());
+        let rows = row(self.byte(a).0)..row(self.byte(b).0 + 1);
+        self.rects(fonts, a, b, rows)
     }
 
     /// What shows between `from` and `to` px down, as shown, with `selected` marked:

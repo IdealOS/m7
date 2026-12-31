@@ -100,6 +100,7 @@ impl Desktop {
                 "at": s.at, "remove": s.delete, "insert": s.insert, "rev": flow.rich.rev, "seen": flow.rich.seen, "look": look.said,
             });
             self.set(node, json!({"_value": text}));
+            self.move_marks(node, &s);
             self.event(node, "edit", said);
         }
         self.show_caret(node);

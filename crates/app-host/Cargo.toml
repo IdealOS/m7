@@ -72,6 +72,7 @@ speechd = { path = "../speechd" }
 sociald = { path = "../sociald" }
 passwordsd = { path = "../passwordsd" }
 schedd = { path = "../schedd" }
+spelld = { path = "../spelld" }
 videod = { path = "../videod" }
 rusqlite.workspace = true
 wgpu.workspace = true

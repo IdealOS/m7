@@ -334,16 +334,7 @@ impl Desktop {
     /// Where the character ranges in text area `node`'s prop `name` are, or None
     /// before it's laid out.
     fn mark_rects(&mut self, node: NodeId, name: &str) -> Option<Vec<Value>> {
-        let ranges: Vec<(usize, usize)> = match self.prop(node, name) {
-            Some(Value::Array(marks)) => marks
-                .iter()
-                .filter_map(|r| {
-                    let r = r.as_array()?;
-                    Some((r.first()?.as_u64()? as usize, r.get(1)?.as_u64()? as usize))
-                })
-                .collect(),
-            _ => Vec::new(),
-        };
+        let ranges = self.marked(node, name);
         if ranges.is_empty() {
             return Some(Vec::new());
         }
@@ -361,6 +352,43 @@ impl Desktop {
             .map(|r| json!([r.x, r.y, r.w, r.h]))
             .collect();
         Some(rects)
+    }
+
+    /// The stretches of text area `node` its app has marked (`marks`), in characters.
+    fn marked(&self, node: NodeId, name: &str) -> Vec<(usize, usize)> {
+        let marks = self.prop(node, name).and_then(Value::as_array).into_iter().flatten();
+        let at = |r: &Value, i: usize| Some(r.as_array()?.get(i)?.as_u64()? as usize);
+        marks.filter_map(|r| Some((at(r, 0)?, at(r, 1)?))).collect()
+    }
+
+    /// The mark at (`x`, `y`) in text area `node`, if its app has a menu for marks.
+    pub(super) fn mark_at(&mut self, node: NodeId, x: f32, y: f32) -> Option<Mark> {
+        self.prop(node, "mark_menu").filter(|v| !v.is_null())?;
+        if self.read_only(node) {
+            return None;
+        }
+        let rect = self.scene.screen_rects().get(&node)?.0;
+        let (x, y) = self.local(node, x, y);
+        let at = self.index_at(node, rect, x, y);
+        // The nearest place may be past the letter that's under the pointer.
+        let on = if self.before_index(node, rect, x, y, at) { at.checked_sub(1)? } else { at };
+        let (from, to) = self.marked(node, "marks").into_iter().find(|&(a, b)| a <= on && on < b)?;
+        Some(Mark { node, from, to })
+    }
+
+    /// The user's edit `s` of `node`'s document moves its marks along with their
+    /// words, until its app says where they are now.
+    pub(super) fn move_marks(&mut self, node: NodeId, s: &Splice) {
+        let marks = self.marked(node, "marks");
+        let (end, added) = (s.at + s.delete, s.insert.chars().count());
+        let moved: Vec<(usize, usize)> = marks
+            .iter()
+            .filter(|&&(a, b)| b <= s.at || a >= end)
+            .map(|&(a, b)| if a >= end { (a - s.delete + added, b - s.delete + added) } else { (a, b) })
+            .collect();
+        if moved != marks {
+            self.set(node, json!({"marks": moved}));
+        }
     }
 
     /// The room left and right of text widget `node`'s text (see `draw::text_pad`).
