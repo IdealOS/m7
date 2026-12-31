@@ -632,34 +632,88 @@ fn a_laptop_left_alone_on_battery_sleeps_though_its_screen_never_does() {
     assert!(!d.asleep(), "a key woke it");
 }
 
-#[test]
-fn a_laptop_asleep_by_itself_is_awake_for_an_alarm_but_not_with_its_lid_closed() {
-    for shut in [false, true] {
-        let mut d = on_battery();
-        d.call(Call::IdleSleep { after: Some(Duration::ZERO) });
-        let at = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_millis() as i64;
-        for (to, token) in left_alone(&mut d, 1, false) {
-            let says = if to == "sched" { json!({"wakeups": [{"at": at + 600_000}]}) } else { json!({}) };
-            d.call(Call::Reply { token, result: Ok(says) });
-        }
-        if shut {
-            d.lid_moved(true);
-        }
-        let now = Instant::now();
-        for tenth in 0..50 {
-            d.tick_lid(now + Duration::from_millis(tenth * 100), |_| Some(shut));
-        }
-        let asked = d.take_outs().into_iter().find_map(|o| match o {
-            Out::Request { method, params, .. } if method == "suspend" => params["wake_after"].as_u64(),
-            _ => None,
-        });
-        let secs = asked.expect("a time to wake at");
-        assert_eq!(secs, if shut { 3600 } else { secs.clamp(530, 540) }, "a minute ahead");
-        d.suspended(Ok(json!({"secs": secs, "timed": true})), Some(shut), now);
-        // The clock hasn't moved here, so the alarm is still ten minutes off: it sleeps on.
-        assert!(d.asleep());
-        assert_eq!(suspends_within(&mut d, 10, Some(shut)).len(), 1);
+/// A laptop put to sleep by its lid, or else the Apps menu.
+fn put_to_sleep(shut: bool) -> Desktop {
+    let mut d = desk();
+    d.set_suspends(false);
+    d.call(Call::SleepAfter { after: None });
+    if shut {
+        d.lid_moved(true);
+    } else {
+        d.sleep_machine();
     }
+    d
+}
+
+/// Tick `d`'s lid for `secs` from `from`, schedd saying the next alarm is `alarm_in` seconds
+/// from now, and then that it
+/// has gone off. Returns the seconds after `from` it asked session for sleep, and when to wake.
+fn sleeps_with_alarm(
+    d: &mut Desktop,
+    from: Instant,
+    secs: u64,
+    shut: bool,
+    alarm_in: Option<u64>,
+) -> Option<(u64, Option<u64>)> {
+    let wall = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_millis() as u64;
+    let mut wakeups: Vec<Value> = alarm_in.iter().map(|s| json!({"at": wall + s * 1000})).collect();
+    for tenth in 0..secs * 10 {
+        d.tick_lid(from + Duration::from_millis(tenth * 100), |_| Some(shut));
+        for out in d.take_outs() {
+            let Out::Request { token, to, method, params } = out else { continue };
+            if to == "sched" {
+                assert_eq!((method.as_str(), &params), ("list", &json!({"all": true})));
+                d.call(Call::Reply { token, result: Ok(json!({"wakeups": std::mem::take(&mut wakeups)})) });
+            } else if method == "suspend" {
+                return Some((tenth / 10, params["wake_after"].as_u64()));
+            }
+        }
+    }
+    None
+}
+
+#[test]
+fn a_laptop_put_to_sleep_wakes_for_an_alarm_and_sleeps_on_after_it() {
+    for (shut, ring) in [(true, 300), (false, 600)] {
+        let mut d = put_to_sleep(shut);
+        let now = Instant::now();
+        let (_, wake) = sleeps_with_alarm(&mut d, now, 5, shut, Some(200)).expect("sleeps");
+        let wake = wake.expect("a time to wake at");
+        assert!((138..=140).contains(&wake), "a minute ahead: {wake}");
+        // The clock doesn't move here, so it's told of an alarm that's near by now.
+        let soon = d.wall_ms() + 60_000;
+        d.idle.set_alarm(&json!({"wakeups": [{"at": soon}]}));
+        d.suspended(Ok(json!({"secs": wake, "timed": true})), Some(shut), now);
+        assert!(d.asleep(), "the screen stays dark");
+        let (after, wake) = sleeps_with_alarm(&mut d, now, 900, shut, None).expect("sleeps on");
+        assert!((ring + 58..=ring + 62).contains(&after), "once it has rung a while: {after}");
+        assert_eq!(wake, None, "nothing else is set");
+        assert!(d.asleep());
+    }
+}
+
+#[test]
+fn an_alarm_about_to_ring_as_the_lid_closes_is_waited_for() {
+    let mut d = put_to_sleep(true);
+    let now = Instant::now();
+    let (after, _) = sleeps_with_alarm(&mut d, now, 900, true, Some(120)).expect("sleeps, later");
+    assert!((418..=423).contains(&after), "two minutes, and five of ringing: {after}");
+}
+
+#[test]
+fn opening_the_lid_to_an_alarm_wakes_the_screen_for_good() {
+    let mut d = put_to_sleep(true);
+    let now = Instant::now();
+    assert_eq!(sleeps_with_alarm(&mut d, now, 60, true, Some(30)), None, "waiting for it");
+    d.lid_moved(false);
+    assert!(!d.asleep(), "to stop or snooze it");
+    assert_eq!(sleeps_with_alarm(&mut d, now, 900, false, None), None);
+}
+
+#[test]
+fn a_laptop_sleeps_though_schedd_doesnt_answer() {
+    let mut d = put_to_sleep(true);
+    assert_eq!(suspends_within(&mut d, 3, Some(true)).len(), 1);
 }
 
 #[test]
