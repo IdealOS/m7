@@ -88,9 +88,12 @@ pub fn colour(colorspace: u32, ycbcr_enc: u32, quantization: u32) -> Colour {
 pub fn hardware(demux: Box<dyn Demux>) -> Result<Box<dyn Source>, String> {
     match demux.codec() {
         crate::stream::Codec::H264 if v4l2::find(v4l2::decoder::DECODER_CARD).is_err() => {
-            graphics::Graphics::open(demux)
+            graphics::Graphics::<::h264::Sequence>::open(demux)
         }
         crate::stream::Codec::H264 => h264::Hardware::open(demux),
+        crate::stream::Codec::H265 if v4l2::find(v4l2::hevc_decoder::DECODER_CARD).is_err() => {
+            graphics::Graphics::<hevc::Sequence>::open(demux)
+        }
         crate::stream::Codec::H265 => h265::Hevc::open(demux),
     }
 }
@@ -269,6 +272,7 @@ mod graphics {
 
     use protocol::surface::MAX_BUFFERS;
     use va::decoder::Decoder;
+    use va::fill::Codec;
 
     use super::{Layout, Polled, Source, coded_colour};
     use crate::stream::Demux;
@@ -277,10 +281,10 @@ mod graphics {
     /// still be reading, and two decoded ahead.
     const EXTRA_BUFFERS: u32 = 4;
 
-    /// H.264 decoded by a PC's graphics, fed one access unit a picture.
-    pub struct Graphics {
+    /// H.264 or H.265 decoded by a PC's graphics, fed one access unit a picture.
+    pub struct Graphics<C: Codec> {
         demux: Box<dyn Demux>,
-        dec: Decoder,
+        dec: Decoder<C>,
         /// An access unit the decoder had no room for yet.
         pending: Option<Vec<u8>>,
         fed: u64,
@@ -290,16 +294,16 @@ mod graphics {
         errors: u32,
     }
 
-    impl Graphics {
+    impl<C: Codec + Send + 'static> Graphics<C> {
         pub fn open(mut demux: Box<dyn Demux>) -> Result<Box<dyn Source>, String> {
             // The parameters come with the first picture.
             let first = demux.next_unit()?.ok_or("its video has no pictures")?;
-            let mut stream = h264::Sequence::new();
+            let mut stream = C::new();
             for unit in hevc::nal::in_stream(&first) {
-                stream.parameters(&first[unit]).map_err(|e| e.to_string())?;
+                stream.parameters(&first[unit])?;
             }
             let dec = Decoder::open(stream)?;
-            let c = dec.sps().vui.colour;
+            let c = dec.shape().colour;
             coded_colour(c.transfer, c.matrix, c.full_range)?;
             Ok(Box::new(Graphics {
                 demux,
@@ -321,12 +325,13 @@ mod graphics {
             }
             self.ready = true;
             log::info!(
-                "videod: decoding H.264 {width}x{height} into {} buffers{}, with {}",
+                "videod: decoding {} {width}x{height} into {} buffers{}, with {}",
+                C::NAME,
                 buffers.len(),
                 if l.tiled { " in tiles" } else { "" },
                 self.dec.vendor()
             );
-            let c = self.dec.sps().vui.colour;
+            let c = self.dec.shape().colour;
             let layout = Layout {
                 // An odd edge row or column isn't shown: chroma is half of each side.
                 width: width & !1,
@@ -363,7 +368,7 @@ mod graphics {
         }
     }
 
-    impl Source for Graphics {
+    impl<C: Codec + Send + 'static> Source for Graphics<C> {
         fn poll(&mut self, wait: Duration) -> Result<Polled, String> {
             if !self.ready {
                 return self.setup();
@@ -373,7 +378,7 @@ mod graphics {
             if self.dec.errors > self.errors {
                 self.errors = self.dec.errors;
                 let why = self.dec.last_error.as_deref().unwrap_or_default();
-                log::warn!("videod: {} H.264 pictures lost: {why}", self.errors);
+                log::warn!("videod: {} {} pictures lost: {why}", self.errors, C::NAME);
             }
             if let Some(f) = frame {
                 return Ok(Polled::Frame { index: f.index });

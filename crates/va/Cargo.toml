@@ -1,6 +1,6 @@
 [package]
 name = "va"
-description = "Video decoded by a PC's graphics, through libva when the system has it: H.264, frames as dma-bufs in the graphics' own tiles."
+description = "Video decoded by a PC's graphics, through libva when the system has it: H.264 and H.265, frames as dma-bufs in the graphics' own tiles."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,8 +11,6 @@ publish = false
 libc = "0.2"
 log.workspace = true
 h264.workspace = true
+hevc.workspace = true
 # Which buffer holds which picture, shared with the Pi's H.265 decoder.
 v4l2.workspace = true
-
-[dev-dependencies]
-hevc.workspace = true

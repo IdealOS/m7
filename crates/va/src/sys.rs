@@ -1,4 +1,4 @@
-//! libva's C API (va.h, va_drm.h and va_drmcommon.h of 2.24), as much of it as is used.
+//! libva's C API (va.h, va_dec_hevc.h, va_drm.h and va_drmcommon.h of 2.24), as much of it as is used.
 
 use std::ffi::{CStr, CString, c_char, c_int, c_uint, c_void};
 use std::sync::OnceLock;
@@ -14,6 +14,7 @@ pub const INVALID_ID: Id = u32::MAX;
 pub const TIMED_OUT: Status = 0x26;
 
 pub const PROFILE_H264_HIGH: c_int = 7;
+pub const PROFILE_HEVC_MAIN: c_int = 17;
 /// `VAEntrypointVLD`: the whole of decoding, from the slices' bits on.
 pub const ENTRYPOINT_VLD: c_int = 1;
 pub const PROGRESSIVE: c_int = 1;
@@ -174,6 +175,129 @@ pub struct SliceParameters {
     pub reserved: [u32; 4],
 }
 
+/// H.265's structures.
+pub mod hevc {
+    use super::{INVALID_ID, Id};
+
+    // VAPictureHEVC's flags. The last three are for the pictures the current one uses:
+    // short-term ones shown before it, those shown after, and long-term ones.
+    pub const PICTURE_INVALID: u32 = 1;
+    pub const PICTURE_LONG_TERM: u32 = 8;
+    pub const PICTURE_BEFORE: u32 = 0x10;
+    pub const PICTURE_AFTER: u32 = 0x20;
+    pub const PICTURE_LONG_TERM_USED: u32 = 0x40;
+
+    /// `VAPictureHEVC`.
+    #[repr(C)]
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    pub struct Picture {
+        pub surface: Id,
+        pub order: i32,
+        pub flags: u32,
+        pub reserved: [u32; 4],
+    }
+
+    impl Picture {
+        pub const NONE: Picture =
+            Picture { surface: INVALID_ID, order: 0, flags: PICTURE_INVALID, reserved: [0; 4] };
+    }
+
+    /// `VAPictureParameterBufferHEVC`.
+    #[repr(C)]
+    #[derive(Clone, Debug)]
+    pub struct PictureParameters {
+        pub current: Picture,
+        pub references: [Picture; 15],
+        pub width: u16,
+        pub height: u16,
+        pub pic_fields: u32,
+        pub max_kept_minus1: u8,
+        pub depth_luma_minus8: u8,
+        pub depth_chroma_minus8: u8,
+        pub pcm_depth_luma_minus1: u8,
+        pub pcm_depth_chroma_minus1: u8,
+        pub log2_min_coding_minus3: u8,
+        pub log2_coding_range: u8,
+        pub log2_min_transform_minus2: u8,
+        pub log2_transform_range: u8,
+        pub log2_min_pcm_minus3: u8,
+        pub log2_pcm_range: u8,
+        pub max_transform_depth_intra: u8,
+        pub max_transform_depth_inter: u8,
+        pub init_qp_minus26: i8,
+        pub qp_delta_depth: u8,
+        pub cb_qp_offset: i8,
+        pub cr_qp_offset: i8,
+        pub log2_parallel_merge_minus2: u8,
+        pub tile_columns_minus1: u8,
+        pub tile_rows_minus1: u8,
+        pub column_width_minus1: [u16; 19],
+        pub row_height_minus1: [u16; 21],
+        pub slice_fields: u32,
+        pub log2_max_order_lsb_minus4: u8,
+        pub num_short_term_sets: u8,
+        pub num_long_term_sets: u8,
+        pub default_refs_minus1: [u8; 2],
+        pub beta_offset_div2: i8,
+        pub tc_offset_div2: i8,
+        pub extra_slice_bits: u8,
+        pub short_term_bits: u32,
+        pub reserved: [u32; 8],
+    }
+
+    /// One list's part of a slice's weights.
+    #[repr(C)]
+    #[derive(Clone, Copy, Debug, Default, PartialEq)]
+    pub struct Weights {
+        pub delta_luma: [i8; 15],
+        pub luma_offset: [i8; 15],
+        pub delta_chroma: [[i8; 2]; 15],
+        pub chroma_offset: [[i8; 2]; 15],
+    }
+
+    /// `VASliceParameterBufferHEVC`.
+    #[repr(C)]
+    #[derive(Clone, Debug)]
+    pub struct SliceParameters {
+        pub data_size: u32,
+        pub data_offset: u32,
+        pub data_flag: u32,
+        pub data_byte_offset: u32,
+        pub address: u32,
+        /// Places in [`PictureParameters::references`], or 0xff.
+        pub lists: [[u8; 15]; 2],
+        pub fields: u32,
+        pub collocated: u8,
+        pub refs_minus1: [u8; 2],
+        pub qp_delta: i8,
+        pub cb_qp_offset: i8,
+        pub cr_qp_offset: i8,
+        pub beta_offset_div2: i8,
+        pub tc_offset_div2: i8,
+        pub log2_denominator_luma: u8,
+        pub delta_log2_denominator_chroma: i8,
+        pub weights: [Weights; 2],
+        pub five_minus_max_merge: u8,
+        pub num_entry_points: u16,
+        pub entry_points_at: u16,
+        pub emulation_bytes: u16,
+        pub reserved: [u32; 2],
+    }
+
+    /// `VAIQMatrixBufferHEVC`.
+    #[repr(C)]
+    #[derive(Clone, Debug)]
+    pub struct ScalingLists {
+        pub s4: [[u8; 16]; 6],
+        pub s8: [[u8; 64]; 6],
+        pub s16: [[u8; 64]; 6],
+        pub s32: [[u8; 64]; 2],
+        pub dc16: [u8; 6],
+        pub dc32: [u8; 2],
+        pub reserved: [u32; 4],
+    }
+}
+
 /// The functions used, looked up once.
 pub struct Lib {
     pub get_display: unsafe extern "C" fn(c_int) -> Display,
@@ -318,6 +442,21 @@ mod tests {
         assert_eq!((offset_of!(S, kind), offset_of!(S, lists)), (16, 28));
         assert_eq!((offset_of!(S, log2_denominator_luma), offset_of!(S, weights)), (2332, 2334));
         assert_eq!((offset_of!(S, reserved), size_of::<S>()), (3112, 3128));
+    }
+
+    /// The same for H.265, as a C compiler has them.
+    #[test]
+    fn h265_structures_are_laid_out_as_c_has_them() {
+        use super::hevc::*;
+        type P = PictureParameters;
+        assert_eq!((size_of::<Picture>(), size_of::<P>()), (28, 604));
+        assert_eq!((offset_of!(P, pic_fields), offset_of!(P, column_width_minus1)), (452, 476));
+        assert_eq!((offset_of!(P, slice_fields), offset_of!(P, short_term_bits)), (556, 568));
+        type S = SliceParameters;
+        assert_eq!((offset_of!(S, lists), offset_of!(S, fields), size_of::<S>()), (20, 52, 264));
+        assert_eq!((offset_of!(S, weights), size_of::<Weights>()), (66, 90));
+        assert_eq!((offset_of!(S, five_minus_max_merge), offset_of!(S, num_entry_points)), (246, 248));
+        assert_eq!((offset_of!(ScalingLists, dc16), size_of::<ScalingLists>()), (992, 1016));
     }
 
     #[test]

@@ -73,11 +73,11 @@ config BR2_PACKAGE_IDEALOS_INTEL_VIDEO
 	depends on BR2_TOOLCHAIN_HAS_THREADS_NPTL # intel-mediadriver
 	select BR2_PACKAGE_INTEL_MEDIADRIVER
 	help
-	  Play H.264 video on a PC with Intel graphics: videod decodes
-	  it with them, through libva and Intel's driver for it. Without
+	  Play H.264 and H.265 video on a PC with Intel graphics: videod
+	  decodes it with them, through libva and Intel's driver for it. Without
 	  this option videod has no decoder on a PC, and says so.
 
-	  H.264 is covered by patents, licensed through patent pools,
+	  Both are covered by patents, licensed through patent pools,
 	  and the driver comes with no patent licence. Whoever ships an
 	  image built with this option has to settle that question, so
 	  it's off by default. tools/build-image turns it on with
