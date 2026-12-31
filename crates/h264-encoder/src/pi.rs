@@ -26,6 +26,11 @@ enum Input {
     DmaBuf,
 }
 
+/// Whether this is a Pi with its encoder.
+pub fn available() -> bool {
+    v4l2::find(CARD).is_ok()
+}
+
 pub struct Encoder {
     dev: Device,
     size: (usize, usize),

@@ -632,6 +632,9 @@ pub struct Mapped {
     pub len: usize,
 }
 
+// SAFETY: the mapping is the process's, not a thread's, and only `Mapped` has the pointer.
+unsafe impl Send for Mapped {}
+
 impl Mapped {
     pub fn bytes(&self, n: usize) -> &[u8] {
         // SAFETY: `ptr` maps `len` readable bytes for as long as `self` lives.

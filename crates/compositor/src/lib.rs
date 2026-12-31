@@ -44,6 +44,7 @@ pub use ui::export;
 pub use ui::flow;
 pub mod film;
 pub mod follow;
+pub mod recorder;
 #[cfg(target_os = "linux")]
 pub use renderer::frame_fence;
 pub use renderer::gpu_work;

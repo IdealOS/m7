@@ -110,7 +110,7 @@ fn sync_recorder(recorder: &mut Option<Recorder>, desktop: &mut Desktop, display
     {
         desktop.recorded(r.finish(), over);
     } else if desktop.recording() && recorder.is_none() {
-        match Recorder::start(display, &recordings_dir()) {
+        match Recorder::start(display, &crate::film::dir()) {
             Ok(r) => *recorder = Some(r),
             Err(e) => desktop.recording_failed(&e),
         }
@@ -123,13 +123,6 @@ fn cut_recording(recorder: &mut Option<Recorder>, desktop: &mut Desktop, error: 
     if let Some(r) = recorder.take() {
         desktop.recorded(r.finish(), true);
     }
-}
-
-/// Where a recording is written until it's kept: beside the documents, as memory hasn't
-/// the room.
-fn recordings_dir() -> std::path::PathBuf {
-    let data = std::path::Path::new("/data");
-    if data.is_dir() { data.to_owned() } else { std::env::temp_dir() }
 }
 
 pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {

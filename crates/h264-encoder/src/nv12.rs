@@ -17,22 +17,36 @@ pub fn fill(out: &mut [u8], to: Layout, (w, h): (usize, usize), frame: &Frame) -
         return Err(format!("a {w}x{h} frame doesn't fit the encoder's buffer ({to:?}, {})", out.len()));
     }
     let (luma, chroma) = out.split_at_mut(to.stride * to.rows);
+    fill_planes((luma, to.stride), (chroma, to.stride), (w, h), frame)
+}
+
+/// The same into two planes, each with the bytes from one of its rows to the next.
+pub fn fill_planes(
+    (luma, luma_stride): (&mut [u8], usize),
+    (chroma, chroma_stride): (&mut [u8], usize),
+    (w, h): (usize, usize),
+    frame: &Frame,
+) -> Result<(), String> {
+    let fits = |plane: &[u8], stride: usize, rows: usize| stride >= w && plane.len() >= stride * rows;
+    if !fits(luma, luma_stride, h) || !fits(chroma, chroma_stride, h / 2) {
+        return Err(format!("a {w}x{h} frame doesn't fit the encoder's buffer"));
+    }
     match *frame {
         Frame::Nv12 { y, y_stride, uv, uv_stride } => {
-            for (to, from) in luma.chunks_mut(to.stride).zip(rows(y, y_stride, w, h, "luma")?) {
+            for (to, from) in luma.chunks_mut(luma_stride).zip(rows(y, y_stride, w, h, "luma")?) {
                 to[..w].copy_from_slice(from);
             }
-            for (to, from) in chroma.chunks_mut(to.stride).zip(rows(uv, uv_stride, w, h / 2, "chroma")?) {
+            for (to, from) in chroma.chunks_mut(chroma_stride).zip(rows(uv, uv_stride, w, h / 2, "chroma")?) {
                 to[..w].copy_from_slice(from);
             }
         }
         Frame::Planar { y, y_stride, u, v, uv_stride } => {
-            for (to, from) in luma.chunks_mut(to.stride).zip(rows(y, y_stride, w, h, "luma")?) {
+            for (to, from) in luma.chunks_mut(luma_stride).zip(rows(y, y_stride, w, h, "luma")?) {
                 to[..w].copy_from_slice(from);
             }
             let u = rows(u, uv_stride, w / 2, h / 2, "U")?;
             let v = rows(v, uv_stride, w / 2, h / 2, "V")?;
-            for ((to, u), v) in chroma.chunks_mut(to.stride).zip(u).zip(v) {
+            for ((to, u), v) in chroma.chunks_mut(chroma_stride).zip(u).zip(v) {
                 for ((to, u), v) in to.as_chunks_mut::<2>().0.iter_mut().zip(u).zip(v) {
                     *to = [*u, *v];
                 }

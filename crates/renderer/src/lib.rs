@@ -56,6 +56,7 @@ pub mod demo;
 #[cfg(target_os = "linux")]
 pub mod frame_fence;
 pub mod gpu_work;
+pub mod grab;
 pub mod group_draw;
 pub mod headless;
 pub mod night;

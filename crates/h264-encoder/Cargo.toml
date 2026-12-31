@@ -1,6 +1,6 @@
 [package]
 name = "h264-encoder"
-description = "Frames to H.264 with whatever encoder the machine has: the Pi 4's video hardware for now."
+description = "Frames to H.264 with whatever encoder the machine has: the Pi 4's video hardware, or a Mac's."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,6 +11,12 @@ publish = false
 libc = "0.2"
 log.workspace = true
 v4l2.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFBase", "CFDictionary", "CFNumber", "CFString"] }
+objc2-core-media = { version = "0.3", default-features = false, features = ["std", "CMBase", "CMTime", "CMBlockBuffer", "CMFormatDescription", "CMSampleBuffer", "objc2-core-video"] }
+objc2-core-video = { version = "0.3", default-features = false, features = ["std", "CVBase", "CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVPixelBufferPool", "CVReturn"] }
+objc2-video-toolbox = { version = "0.3", default-features = false, features = ["std", "VTBase", "VTErrors", "VTSession", "VTCompressionSession", "VTCompressionProperties", "objc2-core-media", "objc2-core-video"] }
 
 [dev-dependencies]
 h264.workspace = true

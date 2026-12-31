@@ -1,8 +1,8 @@
 //! Frames to H.264, with whatever encoder the machine has.
 //!
-//! For now that's the Pi 4's video hardware (`bcm2835-codec-encode`). Elsewhere
-//! [`Encoder::open`] fails, and says why, so ask it before offering anything that needs
-//! an encoder.
+//! That's the Pi 4's video hardware (`bcm2835-codec-encode`), or a Mac's (VideoToolbox).
+//! Elsewhere [`Encoder::open`] fails, and says why, so ask it before offering anything
+//! that needs an encoder.
 //!
 //! ```no_run
 //! use h264_encoder::{Config, Encoder, Frame, Profile};
@@ -30,9 +30,16 @@
 //! The screen sharing in the compositor drives the same hardware itself, as it hands over
 //! the display's own buffers without waiting for them.
 
+#[cfg(target_os = "macos")]
+mod mac;
 mod nv12;
 #[cfg(target_os = "linux")]
 mod pi;
+
+#[cfg(target_os = "macos")]
+use mac as machine;
+#[cfg(target_os = "linux")]
+use pi as machine;
 
 use std::os::fd::BorrowedFd;
 
@@ -103,42 +110,31 @@ pub struct Packet {
     pub keyframe: bool,
 }
 
-pub struct Encoder {
-    #[cfg(target_os = "linux")]
-    pi: pi::Encoder,
-    /// There's no making one.
-    #[cfg(not(target_os = "linux"))]
-    never: std::convert::Infallible,
+pub struct Encoder(machine::Encoder);
+
+/// Whether the machine has an encoder. Finding out is quick.
+pub fn available() -> bool {
+    machine::available()
 }
 
 impl Encoder {
     /// The machine's encoder, set up for `config`. Fails where there's none.
     pub fn open(config: &Config) -> Result<Encoder, String> {
         config.check()?;
-        #[cfg(target_os = "linux")]
-        return Ok(Encoder { pi: pi::Encoder::open(config)? });
-        #[cfg(not(target_os = "linux"))]
-        Err("there's no video encoder for this machine".into())
+        machine::Encoder::open(config).map(Encoder)
     }
 
     /// Code `frame`, as a keyframe if `keyframe`. `at` is the caller's own (a time, or a
     /// number), handed back with the packet. Waits until the encoder has read the frame,
     /// whose memory is the caller's again then. What's returned is the packets that are
     /// ready, which may be none, or an earlier frame's.
-    #[cfg_attr(not(target_os = "linux"), expect(unused_variables))]
     pub fn encode(&mut self, frame: Frame, at: u64, keyframe: bool) -> Result<Vec<Packet>, String> {
-        #[cfg(target_os = "linux")]
-        return self.pi.encode(frame, at, keyframe);
-        #[cfg(not(target_os = "linux"))]
-        match self.never {}
+        self.0.encode(frame, at, keyframe)
     }
 
     /// No more frames: the packets still to come.
     pub fn finish(self) -> Result<Vec<Packet>, String> {
-        #[cfg(target_os = "linux")]
-        return self.pi.finish();
-        #[cfg(not(target_os = "linux"))]
-        match self.never {}
+        self.0.finish()
     }
 }
 
