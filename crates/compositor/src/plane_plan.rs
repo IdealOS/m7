@@ -111,7 +111,8 @@ impl Planner {
         let full = desktop.is_full_screen();
         let black = full && crate::overlay::only_black(&list, (w as f32, h as f32));
         hw.set_full_screen(full, black);
-        // A video nothing covers goes on its own plane and out of what's drawn.
+        // A video nothing covers goes on its own plane and out of what's drawn. So does
+        // an animation an app draws on a surface, such as a game.
         // Not while sharing, which sends what's drawn: the plane isn't in it.
         // In full screen it also may with its player's controls over it: the frame
         // then has only them, and goes over it.
@@ -123,7 +124,10 @@ impl Planner {
         };
         let (video, over) = match under {
             Some((video, area)) => (Some(video), Some(area)),
-            None if on_plane => (crate::overlay::take(&mut list, 1.0, (w, h), |p| hw.video_fits(p)), None),
+            None if on_plane => {
+                let drawn = desktop.moving_surfaces();
+                (crate::overlay::take(&mut list, 1.0, (w, h), &drawn, |p| hw.video_fits(p)), None)
+            }
             None => (None, None),
         };
         // Where that leaves the display controller too much to show, the frame

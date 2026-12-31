@@ -110,8 +110,21 @@ impl Desktop {
         let buffers = SurfacePart::Buffers { width, height, stride, count: 1, dmabuf: None };
         view.take(json!(buffers), fds)?;
         let frame = view.take(json!(SurfacePart::Frame { buffer: 0, seq: view.drawn }), Vec::new())?;
+        if let surface::Got::Frame { image, .. } = &frame {
+            view.drew(image, Instant::now());
+        }
         self.show_frame(node, frame);
         Ok(())
+    }
+
+    /// The surfaces apps are drawing animations on, each with the id of its frame, for
+    /// [`crate::overlay::take`]. None while a window is dragged, which wants the plane.
+    pub fn moving_surfaces(&self) -> HashMap<NodeId, u64> {
+        if self.wm.dragged().is_some() {
+            return HashMap::new();
+        }
+        let now = Instant::now();
+        self.surfaces.iter().filter_map(|(&node, view)| Some((node, view.moving(now)?))).collect()
     }
 
     /// Tell whoever draws surface node `node` about it: its service, by request

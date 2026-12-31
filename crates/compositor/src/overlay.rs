@@ -23,17 +23,52 @@
 //! off` turns it off. Windows minimizing, restoring and zooming stay on the GPU
 //! (#380, see [`crate::winanim`]).
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use protocol::NodeId;
 
+use crate::image::Image;
+
 use crate::scene::{DrawList, ImageItem, Layer, QuadItem, Rect};
 use crate::surface::SharedBuffer;
 
-/// A video frame to show on the plane.
+/// What a plane shows: a frame, whose id no other has.
+#[derive(Debug, Clone)]
+pub enum Frame {
+    /// A video's, in the decoder's own buffer.
+    Video(Arc<SharedBuffer>),
+    /// One an app drew, which the backend copies into a buffer of the display's.
+    Drawn { id: u64, image: Arc<Image> },
+}
+
+impl Frame {
+    pub fn id(&self) -> u64 {
+        match self {
+            Frame::Video(b) => b.id,
+            Frame::Drawn { id, .. } => *id,
+        }
+    }
+
+    pub fn size(&self) -> (u32, u32) {
+        match self {
+            Frame::Video(b) => (b.width, b.height),
+            Frame::Drawn { image, .. } => (image.width, image.height),
+        }
+    }
+}
+
+/// Frames compare by which frame, not by what's in them.
+impl PartialEq for Frame {
+    fn eq(&self, other: &Frame) -> bool {
+        self.id() == other.id()
+    }
+}
+
+/// A video frame, or an app's, to show on the plane.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Placement {
-    pub buffer: Arc<SharedBuffer>,
+    pub frame: Frame,
     /// Where on screen, in frame pixels: x, y, width, height.
     pub dest: (i32, i32, u32, u32),
     /// The part of the frame shown, in its pixels: x, y, width, height.
@@ -45,15 +80,19 @@ pub struct Placement {
 /// `fits` says whether the plane can show a frame placed so (the display's scaler
 /// has limits). `None` (and `list` untouched) if every video is covered or doesn't
 /// fit, or there is none.
+///
+/// `drawn` are the surface nodes whose apps are drawing an animation, with the id of
+/// the frame each shows: those are taken like video.
 pub fn take(
     list: &mut DrawList,
     scale: f32,
     screen: (u32, u32),
+    drawn: &HashMap<NodeId, u64>,
     mut fits: impl FnMut(&Placement) -> bool,
 ) -> Option<Placement> {
     let (l, i, placement) = list.layers.iter().enumerate().find_map(|(l, layer)| {
         layer.images.iter().enumerate().find_map(|(i, item)| {
-            let placement = placement(layer, item, scale, screen)?;
+            let placement = placement(layer, item, scale, screen, drawn)?;
             (!covered(list, l, i, item.rect) && fits(&placement)).then_some((l, i, placement))
         })
     })?;
@@ -137,7 +176,7 @@ pub fn take_under(
     let all = Rect { x: 0.0, y: 0.0, w: screen.0 as f32 / scale, h: screen.1 as f32 / scale };
     let (l, i, video) = list.layers.iter().enumerate().find_map(|(l, layer)| {
         let mut images = layer.images.iter().enumerate();
-        images.find_map(|(i, item)| Some((l, i, placement(layer, item, scale, screen)?)))
+        images.find_map(|(i, item)| Some((l, i, placement(layer, item, scale, screen, &HashMap::new())?)))
     })?;
     let own = &list.layers[l];
     let under = list.layers[..l].iter().fold(None, |b, l| black_after(b, l, &l.images, true, all));
@@ -189,11 +228,25 @@ pub fn take_under(
     Some((video, area))
 }
 
-/// Where `item` goes on the plane, if it's a video frame a plane can show as it's
-/// drawn: square, whole (not clipped), on screen, its layer not fading or moving.
-fn placement(layer: &Layer, item: &ImageItem, scale: f32, screen: (u32, u32)) -> Option<Placement> {
-    let buffer = item.shared.as_ref()?;
-    if buffer.format.colour().is_none() || layer.effect.is_some() || item.radius > 0.0 || item.turn != 0 {
+/// Where `item` goes on the plane, if it's a video frame (or one of `drawn`) a plane can
+/// show as it's drawn: square, whole (not clipped), on screen, its layer not fading or
+/// moving.
+fn placement(
+    layer: &Layer,
+    item: &ImageItem,
+    scale: f32,
+    screen: (u32, u32),
+    drawn: &HashMap<NodeId, u64>,
+) -> Option<Placement> {
+    let frame = match (&item.shared, &item.pixels) {
+        (Some(buffer), _) => {
+            buffer.format.colour()?;
+            Frame::Video(buffer.clone())
+        }
+        (None, Some(image)) => Frame::Drawn { id: *drawn.get(&item.node)?, image: image.clone() },
+        (None, None) => return None,
+    };
+    if layer.effect.is_some() || item.radius > 0.0 || item.turn != 0 {
         return None;
     }
     if item.rect.intersect(&item.clip) != item.rect || item.rect.is_empty() {
@@ -205,14 +258,14 @@ fn placement(layer: &Layer, item: &ImageItem, scale: f32, screen: (u32, u32)) ->
     if x < 0.0 || y < 0.0 || r > screen.0 as f32 || b > screen.1 as f32 || r <= x || b <= y {
         return None;
     }
-    let (bw, bh) = (buffer.width as f32, buffer.height as f32);
+    let (bw, bh) = (frame.size().0 as f32, frame.size().1 as f32);
     let uv = item.uv;
     let src = ((uv.x * bw).round(), (uv.y * bh).round(), (uv.w * bw).round(), (uv.h * bh).round());
     if src.0 < 0.0 || src.1 < 0.0 || src.2 < 1.0 || src.3 < 1.0 || src.0 + src.2 > bw || src.1 + src.3 > bh {
         return None;
     }
     Some(Placement {
-        buffer: buffer.clone(),
+        frame,
         dest: (x as i32, y as i32, (r - x) as u32, (b - y) as u32),
         src: (src.0 as u32, src.1 as u32, src.2 as u32, src.3 as u32),
     })
@@ -674,7 +727,7 @@ mod tests {
     #[test]
     fn an_uncovered_video_goes_to_the_plane_and_out_of_the_list() {
         let mut list = desktop();
-        let p = take(&mut list, 1.0, (3440, 1440), |_| true).expect("on the plane");
+        let p = take(&mut list, 1.0, (3440, 1440), &HashMap::new(), |_| true).expect("on the plane");
         assert_eq!((p.dest, p.src), ((60, 80, 960, 540), (0, 0, 1920, 1080)));
         assert!(list.layers[1].images.is_empty(), "the GPU doesn't draw it");
         assert_eq!(list.layers[1].quads.len(), 1, "the window still is");
@@ -720,7 +773,7 @@ mod tests {
         ];
         for (what, mut list) in cases {
             let before = list.clone();
-            assert_eq!(take(&mut list, 1.0, (3440, 1440), |_| true), None, "{what}");
+            assert_eq!(take(&mut list, 1.0, (3440, 1440), &HashMap::new(), |_| true), None, "{what}");
             assert_eq!(list, before, "{what}: left as it was");
         }
     }
@@ -742,7 +795,7 @@ mod tests {
         let mut hidden = quad(rect(100.0, 100.0, 50.0, 50.0));
         hidden.clip = rect(1500.0, 0.0, 10.0, 10.0);
         list.layers.push(Layer { key: (5, 0), quads: vec![hidden], ..Default::default() });
-        assert!(take(&mut list, 1.0, (3440, 1440), |_| true).is_some());
+        assert!(take(&mut list, 1.0, (3440, 1440), &HashMap::new(), |_| true).is_some());
     }
 
     #[test]
@@ -750,7 +803,7 @@ mod tests {
         let check = |what: &str, f: &dyn Fn(&mut DrawList)| {
             let mut list = desktop();
             f(&mut list);
-            assert_eq!(take(&mut list, 1.0, (3440, 1440), |_| true), None, "{what}");
+            assert_eq!(take(&mut list, 1.0, (3440, 1440), &HashMap::new(), |_| true), None, "{what}");
         };
         check("rounded", &|l| l.layers[1].images[0].radius = 8.0);
         check("clipped by its window", &|l| l.layers[1].images[0].clip = rect(60.0, 80.0, 500.0, 540.0));
@@ -761,6 +814,28 @@ mod tests {
         });
         check("not video", &|l| l.layers[1].images[0].shared = Some(buffer(SharedFormat::Rgba)));
         check("a picture", &|l| l.layers[1].images[0].shared = None);
+        check("a picture that's still", &|l| drawn(&mut l.layers[1].images[0]));
+    }
+
+    /// Make `item` a frame an app drew, 640 by 400.
+    fn drawn(item: &mut ImageItem) {
+        item.shared = None;
+        item.pixels = Some(Arc::new(Image { width: 640, height: 400, rgba: Vec::new() }));
+    }
+
+    #[test]
+    fn an_animation_an_app_draws_goes_on_the_plane_like_video() {
+        let moving = HashMap::from([(7, 42)]);
+        let mut list = desktop();
+        drawn(&mut list.layers[1].images[0]);
+        let mut covered = list.clone();
+        let p = take(&mut list, 1.0, (3440, 1440), &moving, |_| true).expect("on the plane");
+        assert_eq!((p.frame.id(), p.dest, p.src), (42, (60, 80, 960, 540), (0, 0, 640, 400)));
+        assert!(list.layers[1].images.is_empty(), "the GPU doesn't draw it");
+
+        covered.layers[1].texts.push(text(rect(100.0, 100.0, 200.0, 30.0)));
+        assert_eq!(take(&mut covered, 1.0, (3440, 1440), &moving, |_| true), None);
+        assert_eq!(covered.layers[1].images.len(), 1, "it's drawn");
     }
 
     #[test]
@@ -769,7 +844,7 @@ mod tests {
         let before = list.clone();
         let mut asked = Vec::new();
         assert_eq!(
-            take(&mut list, 1.0, (3440, 1440), |p| {
+            take(&mut list, 1.0, (3440, 1440), &HashMap::new(), |p| {
                 asked.push(p.dest);
                 false
             }),
@@ -784,7 +859,7 @@ mod tests {
         let mut list = desktop();
         // `fit: cover` showing the middle half across; a screen at 2x.
         list.layers[1].images[0].uv = rect(0.25, 0.0, 0.5, 1.0);
-        let p = take(&mut list, 2.0, (3440, 1440), |_| true).unwrap();
+        let p = take(&mut list, 2.0, (3440, 1440), &HashMap::new(), |_| true).unwrap();
         assert_eq!((p.dest, p.src), ((120, 160, 1920, 1080), (480, 0, 960, 1080)));
     }
 

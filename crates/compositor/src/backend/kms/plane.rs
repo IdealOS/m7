@@ -9,7 +9,8 @@
 //! 10.5 ms, which would make 60 fps video late.
 //!
 //! A video frame on the plane is the decoder's own buffer, imported into DRM once
-//! per buffer ([`VideoPlane::import`]) and kept while the surface keeps it.
+//! per buffer ([`VideoPlane::import`]) and kept while the surface keeps it. A frame an
+//! app drew is copied into a buffer of the display's own ([`VideoPlane::copy`]).
 
 use std::collections::HashMap;
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd};
@@ -18,15 +19,17 @@ use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
 use drm::Device as _;
-use drm::buffer::{DrmFourcc, DrmModifier, Handle as GemHandle, PlanarBuffer};
+use drm::buffer::{Buffer as _, DrmFourcc, DrmModifier, Handle as GemHandle, PlanarBuffer};
 use drm::control::atomic::AtomicModeReq;
+use drm::control::dumbbuffer::DumbBuffer;
 use drm::control::{
     AtomicCommitFlags, Device as ControlDevice, FbCmd2Flags, crtc, framebuffer, plane, property,
 };
 use protocol::surface::{COLUMN, DRM_FORMAT_NV12, DRM_FORMAT_P030, Matrix, columns_modifier};
 
 use super::display::Card;
-use crate::overlay::Placement;
+use crate::image::Image;
+use crate::overlay::{Frame, Placement};
 use crate::surface::{Columns, SharedBuffer, SharedFormat};
 
 /// A DRM object's properties by name, with their values now.
@@ -376,10 +379,51 @@ struct Imported {
     gem: GemHandle,
 }
 
+/// A buffer of the display's own, for the frames apps draw.
+struct Copied {
+    /// The frame in it.
+    frame: u64,
+    buffer: DumbBuffer,
+    fb: framebuffer::Handle,
+}
+
+impl Copied {
+    fn new(card: &Card, size: (u32, u32)) -> Result<Copied, String> {
+        let buffer = card
+            .create_dumb_buffer(size, DrmFourcc::Xbgr8888, 32)
+            .map_err(|e| format!("a {}x{} buffer for an app's frame: {e}", size.0, size.1))?;
+        match card.add_planar_framebuffer(&Rgbx(&buffer), FbCmd2Flags::empty()) {
+            Ok(fb) => Ok(Copied { frame: 0, buffer, fb }),
+            Err(e) => {
+                let _ = card.destroy_dumb_buffer(buffer);
+                Err(format!("a framebuffer for an app's frame: {e}"))
+            }
+        }
+    }
+
+    fn write(&mut self, card: &Card, frame: u64, image: &Image) -> Result<(), String> {
+        let (row, pitch) = (image.width as usize * 4, self.buffer.pitch() as usize);
+        let mut map =
+            card.map_dumb_buffer(&mut self.buffer).map_err(|e| format!("map an app's frame: {e}"))?;
+        for (to, from) in map.as_mut().chunks_mut(pitch).zip(image.rgba.chunks_exact(row)) {
+            to[..row].copy_from_slice(from);
+        }
+        self.frame = frame;
+        Ok(())
+    }
+
+    fn free(self, card: &Card) {
+        let _ = card.destroy_framebuffer(self.fb);
+        let _ = card.destroy_dumb_buffer(self.buffer);
+    }
+}
+
 /// What a test commit said about one way of placing a frame: the plane's scaler
 /// has limits, which only the driver knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 struct Shape {
+    /// An app's frame, not video.
+    drawn: bool,
     /// In columns, and 10-bit; or neither.
     columns: Option<bool>,
     /// In Intel's tiles.
@@ -393,15 +437,19 @@ struct Shape {
 
 impl Shape {
     fn of(p: &Placement, s: Shown) -> Shape {
-        let columns = match p.buffer.format {
-            SharedFormat::Columns(c) => Some(c.ten),
-            SharedFormat::Rgba | SharedFormat::Nv12 { .. } => None,
+        let format = match &p.frame {
+            Frame::Video(buffer) => Some(buffer.format),
+            Frame::Drawn { .. } => None,
         };
-        let (tiled, ten) = match p.buffer.format {
-            SharedFormat::Nv12 { tiled, ten, .. } => (tiled, ten),
-            SharedFormat::Rgba | SharedFormat::Columns(_) => (false, false),
+        let columns = match format {
+            Some(SharedFormat::Columns(c)) => Some(c.ten),
+            _ => None,
         };
-        Shape { columns, tiled, ten, size: (p.buffer.width, p.buffer.height), dest: s.dest, src: s.src }
+        let (tiled, ten) = match format {
+            Some(SharedFormat::Nv12 { tiled, ten, .. }) => (tiled, ten),
+            _ => (false, false),
+        };
+        Shape { drawn: format.is_none(), columns, tiled, ten, size: p.frame.size(), dest: s.dest, src: s.src }
     }
 }
 
@@ -417,6 +465,8 @@ pub struct VideoPlane {
     off: bool,
     previous: Option<Shown>,
     fbs: HashMap<u64, Imported>,
+    /// Frames apps drew: the one on screen, the one going there, and one to copy into.
+    copied: Vec<Copied>,
     tested: HashMap<Shape, bool>,
 }
 
@@ -463,6 +513,7 @@ impl VideoPlane {
                 off: false,
                 previous: None,
                 fbs: HashMap::new(),
+                copied: Vec::new(),
                 tested: HashMap::new(),
             }));
         }
@@ -477,7 +528,7 @@ impl VideoPlane {
         let (x0, y0) = (sx(f64::from(x)), sy(f64::from(y)));
         let (x1, y1) = (sx(f64::from(x) + f64::from(w)), sy(f64::from(y) + f64::from(h)));
         Shown {
-            buffer: p.buffer.id,
+            buffer: p.frame.id(),
             dest: (x0 as i32, y0 as i32, (x1 - x0) as u32, (y1 - y0) as u32),
             src: p.src,
         }
@@ -491,7 +542,11 @@ impl VideoPlane {
     /// `p` as the display controller sees it, for what it costs ([`crate::plane_load`]).
     pub fn cost(p: &Placement, scale: (f64, f64)) -> crate::plane_load::Shown {
         let s = Self::shown(p, scale);
-        crate::plane_load::Shown { src: (s.src.2, s.src.3), dest: (s.dest.2, s.dest.3), video: true }
+        crate::plane_load::Shown {
+            src: (s.src.2, s.src.3),
+            dest: (s.dest.2, s.dest.3),
+            video: matches!(p.frame, Frame::Video(_)),
+        }
     }
 
     /// Whether showing `p` (or nothing) would change what the plane shows.
@@ -559,7 +614,10 @@ impl VideoPlane {
             take_off(req, self.plane, (v.fb, v.crtc), self.off);
             return Ok(());
         };
-        let fb = self.import(card, &p.buffer)?;
+        let fb = match &p.frame {
+            Frame::Video(buffer) => self.import(card, buffer)?,
+            Frame::Drawn { id, image } => self.copy(card, *id, image)?,
+        };
         let v = &self.props;
         let s = Self::shown(p, scale);
         req.add_raw_property(id, v.fb, u64::from(u32::from(fb)));
@@ -574,7 +632,9 @@ impl VideoPlane {
         req.add_raw_property(id, v.src_y, u64::from(s.src.1) << 16);
         req.add_raw_property(id, v.src_w, u64::from(s.src.2) << 16);
         req.add_raw_property(id, v.src_h, u64::from(s.src.3) << 16);
-        if let Some(colour) = p.buffer.format.colour() {
+        if let Frame::Video(buffer) = &p.frame
+            && let Some(colour) = buffer.format.colour()
+        {
             if let Some((h, bt601, bt709)) = v.encoding {
                 req.add_raw_property(id, h, if colour.matrix == Matrix::Bt601 { bt601 } else { bt709 });
             }
@@ -600,6 +660,36 @@ impl VideoPlane {
             }
             keep
         });
+        // Between games there's nothing to keep them for.
+        let shows = |c: &Copied| keep.contains(&Some(c.frame));
+        if !self.copied.iter().any(shows) {
+            self.copied.drain(..).for_each(|c| c.free(card));
+        }
+    }
+
+    /// Frame `id`, `image`, as a framebuffer: copied, the first time, into a buffer that
+    /// isn't on screen or about to be.
+    fn copy(&mut self, card: &Card, id: u64, image: &Image) -> Result<framebuffer::Handle, String> {
+        if let Some(c) = self.copied.iter().find(|c| c.frame == id) {
+            return Ok(c.fb);
+        }
+        let shown = [self.committed, self.previous].map(|s| s.map(|s| s.buffer));
+        let size = (image.width, image.height);
+        let mut c = match self.copied.iter().position(|c| !shown.contains(&Some(c.frame))) {
+            Some(i) => self.copied.swap_remove(i),
+            None => Copied::new(card, size)?,
+        };
+        if c.buffer.size() != size {
+            c.free(card);
+            c = Copied::new(card, size)?;
+        }
+        if let Err(e) = c.write(card, id, image) {
+            c.free(card);
+            return Err(e);
+        }
+        let fb = c.fb;
+        self.copied.push(c);
+        Ok(fb)
     }
 
     /// `buffer` as a framebuffer, imported the first time.
@@ -640,6 +730,7 @@ impl VideoPlane {
             let _ = card.destroy_framebuffer(imp.fb);
             let _ = card.close_buffer(imp.gem);
         }
+        self.copied.drain(..).for_each(|c| c.free(card));
     }
 }
 
@@ -691,6 +782,30 @@ pub fn columns_framebuffer(
     }
     let id = std::num::NonZeroU32::new(cmd.fb_id);
     id.map(framebuffer::Handle::from).ok_or_else(|| std::io::Error::other("framebuffer 0"))
+}
+
+/// A dumb buffer of an app's pixels: R, G, B and a byte that's nothing, in that order.
+struct Rgbx<'a>(&'a DumbBuffer);
+
+impl PlanarBuffer for Rgbx<'_> {
+    fn size(&self) -> (u32, u32) {
+        self.0.size()
+    }
+    fn format(&self) -> DrmFourcc {
+        DrmFourcc::Xbgr8888
+    }
+    fn modifier(&self) -> Option<DrmModifier> {
+        None
+    }
+    fn pitches(&self) -> [u32; 4] {
+        [self.0.pitch(), 0, 0, 0]
+    }
+    fn handles(&self) -> [Option<GemHandle>; 4] {
+        [Some(self.0.handle()), None, None, None]
+    }
+    fn offsets(&self) -> [u32; 4] {
+        [0; 4]
+    }
 }
 
 /// An NV12 frame in one buffer, as DRM sees it: luma at one offset, chroma at
