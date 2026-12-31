@@ -22,6 +22,8 @@ mp4.workspace = true
 h264-encoder.workspace = true
 va.workspace = true
 avcodec.workspace = true
+# Captions, drawn by the app as PNGs.
+png.workspace = true
 # MP4 and Matroska demuxing; the codecs audiod needs are its own features.
 symphonia = { version = "0.6", default-features = false, features = ["isomp4", "mkv"] }
 # A poster frame as a JPEG, for importd: the encoder importd uses for thumbnails.

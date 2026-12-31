@@ -6,7 +6,7 @@
 
 import { request, stream } from "./bus.ts";
 import type { RequestError } from "./bus.ts";
-import type { Cover, CutPart, CutPoints, CutResult, VideoEvent, VideoInfo } from "./protocol.ts";
+import type { Cover, CutPart, CutPoints, CutResult, Overlay, VideoEvent, VideoInfo } from "./protocol.ts";
 
 export interface VideoSession {
   /** The session's id at videod: the surface node's `id`. */
@@ -65,12 +65,13 @@ export function cutPoints(doc: string): Promise<CutPoints> {
  * frames `from` up to, not including, `to`, both cut points (or `to` the end), in order.
  * The picture and sound are copied as they're coded, so nothing is lost and it takes
  * about as long as copying the file; only where a part starts between keyframes are the
- * pictures up to the next one coded again. `covers` are boxes to hide, for a video that's
- * `exact`: what was there isn't in the new one. The app needs `create` access to `Video`. Rejects
+ * pictures up to the next one coded again. For a video that's `exact`,
+ * `covers` are boxes to hide, so what was there isn't in the new one, and `overlays` are
+ * PNGs to lay over it, as captions are. The app needs `create` access to `Video`. Rejects
  * with the code `no_space` if the disk hasn't room.
  */
-export function cut(doc: string, title: string, parts: readonly CutPart[], covers: readonly Cover[] = []): Promise<string> {
-  return request<CutResult>("video", "cut", covers.length > 0 ? { doc, title, parts, covers } : { doc, title, parts }, { timeoutMs: 1_800_000 }).then((r) => r.doc);
+export function cut(doc: string, title: string, parts: readonly CutPart[], drawn: { covers?: readonly Cover[]; overlays?: readonly Overlay[] } = {}): Promise<string> {
+  return request<CutResult>("video", "cut", { doc, title, parts, ...drawn }, { timeoutMs: 1_800_000 }).then((r) => r.doc);
 }
 
 /**

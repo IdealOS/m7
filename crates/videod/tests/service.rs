@@ -624,3 +624,47 @@ async fn whats_covered_isnt_in_the_new_video() {
         assert!(matches!(e, CallError::Bus(e) if e.code == BAD_REQUEST));
     }
 }
+
+#[tokio::test]
+async fn a_picture_is_laid_over_the_frames_its_for() {
+    let config = videod::Config { make_encoder: videod::recode::fake::make(), ..faked() };
+    let s = Setup::start("lay", config).await;
+    let film = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/clip-long.mp4");
+    let doc = s.video_of(&film, json!({"type": "video/mp4"})).await;
+    let tool = s.bus.system().await;
+    let mut png = Vec::new();
+    let mut e = png::Encoder::new(&mut png, 4, 4);
+    e.set_color(png::ColorType::Rgba);
+    e.write_header().unwrap().write_image_data(&[255; 4 * 16]).unwrap();
+    let path = std::env::temp_dir().join(format!("videod-lay-{}.png", std::process::id()));
+    std::fs::write(&path, png).unwrap();
+    let fd = OwnedFd::from(File::open(&path).unwrap());
+    std::fs::remove_file(&path).unwrap();
+    let put =
+        tool.request_with(protocol::db::SERVICE, "put_blob", Value::Null, vec![fd], None).await.unwrap();
+    let overlay = json!({"from": 14, "to": 22, "x": 0, "y": 0, "blob": put.result["hash"]});
+    let cut =
+        |o: Value| json!({"doc": doc, "title": "Words", "parts": [{"from": 0, "to": 60}], "overlays": [o]});
+    let made = wait("cut", tool.request(SERVICE, "cut", cut(overlay.clone()))).await.unwrap();
+
+    let made = tool.request(protocol::db::SERVICE, "get", json!({"id": made["doc"]})).await.unwrap();
+    let blob = json!({"hash": made["data"]["video"]["$blob"]});
+    let blob = tool.request_with(protocol::db::SERVICE, "get_blob", blob, vec![], None).await.unwrap();
+    let mut file = File::from(blob.fds.into_iter().next().unwrap());
+    let movie = mp4::Movie::read(&mut file).unwrap();
+    // As with covers: a coded picture ends with its first byte, white where it's laid.
+    for (i, s) in movie.picture().unwrap().samples.iter().enumerate().take(30).skip(14) {
+        let mut b = vec![0; s.size as usize];
+        std::os::unix::fs::FileExt::read_exact_at(&file, &mut b, s.at).unwrap();
+        let is = if i < 22 { 235 } else { i as u8 - 10 };
+        assert_eq!(b[b.len() - 2..], [is, 0x80], "picture {i}");
+    }
+
+    let mut none = overlay.clone();
+    none["blob"] = json!("0".repeat(64));
+    let mut never = overlay;
+    never["to"] = json!(14);
+    for broken in [none, never] {
+        assert!(tool.request(SERVICE, "cut", cut(broken)).await.is_err());
+    }
+}

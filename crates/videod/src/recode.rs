@@ -12,10 +12,10 @@ use std::time::{Duration, Instant};
 
 use h264_encoder::{Config, Frame, Packet, Profile};
 use mp4::{Movie, Sample, Track, h264};
-use protocol::video::Cover;
 
 use crate::container::to_annex_b;
-use crate::cover::{self, Picture};
+use crate::cover::Picture;
+use crate::lay::{Drawn, Pen};
 use crate::poster::sync;
 use crate::source::{Layout, MakeSource, Polled};
 use crate::stop::{InUse, stopping};
@@ -99,7 +99,7 @@ fn shown(t: &Track, group: &Range<usize>) -> Vec<usize> {
     order
 }
 
-/// The wanted pictures of each of `groups`, coded again with `covers` on them and written to
+/// The wanted pictures of each of `groups`, coded again with what's `drawn` on them and written to
 /// `out`: where each is in it, and how long it's shown.
 #[allow(clippy::too_many_arguments)]
 pub fn recode(
@@ -109,7 +109,7 @@ pub fn recode(
     movie: &Movie,
     frame_rate: f64,
     groups: &[Group],
-    covers: &[Cover],
+    drawn: &Drawn,
     out: &mut File,
 ) -> Result<Vec<Vec<Sample>>, String> {
     let t = movie.picture().ok_or("it has no picture")?;
@@ -157,6 +157,7 @@ pub fn recode(
     let mut ready: Option<(Layout, Vec<OwnedFd>, Box<dyn Encoder>)> = None;
     let mut packets = Packets { out, at: 0, made: made.iter_mut().flatten().collect(), next: 0 };
     let (mut pictures, mut coded) = (0, 0u64);
+    let mut pen = Pen::new(drawn);
     let mut heard = Instant::now();
     loop {
         if stopping() {
@@ -177,19 +178,17 @@ pub fn recode(
                 pictures += 1;
                 if let Some((keyframe, number)) = wants {
                     let fd = buffers.get(index as usize).ok_or("a picture in no buffer")?;
-                    let new = if covers.is_empty() {
+                    let new = if drawn.is_empty() {
                         let rows = layout.chroma_offset / layout.stride.max(1);
                         let frame = Frame::DmaBuf { fd: fd.as_fd(), stride: layout.stride, rows };
                         encoder.encode(frame, coded, keyframe)?
                     } else {
-                        // An encoder takes either kind, so those with no cover are copied too.
+                        // An encoder takes either kind, so those with nothing on them are copied too.
                         let mut picture = copied(layout, fd)?;
                         let stride = layout.stride as usize;
                         let (luma, chroma) = picture.split_at_mut(layout.chroma_offset as usize);
-                        for c in covers.iter().filter(|c| (c.from..c.to).contains(&number)) {
-                            let (width, height) = (layout.width as usize, layout.height as usize);
-                            cover::hide(&mut Picture { width, height, stride, luma, chroma }, c);
-                        }
+                        let (width, height) = (layout.width as usize, layout.height as usize);
+                        pen.draw(number, &mut Picture { width, height, stride, luma, chroma })?;
                         let frame = Frame::Nv12 { y: luma, y_stride: stride, uv: chroma, uv_stride: stride };
                         encoder.encode(frame, coded, keyframe)?
                     };

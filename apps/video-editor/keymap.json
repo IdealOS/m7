@@ -13,6 +13,7 @@
   "I": "videos-editor.start-here",
   "O": "videos-editor.end-here",
   "H": "videos-editor.hide-area",
+  "C": "videos-editor.caption",
   "Backspace": "videos-editor.remove",
   "Delete": "videos-editor.remove",
   "Mod+S": "videos-editor.save"

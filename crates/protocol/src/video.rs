@@ -275,6 +275,10 @@ pub struct CutParams {
     /// What to hide: this takes a `Video` whose cut points say `exact`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub covers: Vec<Cover>,
+    /// Pictures to lay over the film's, on top of any covers, in this order: captions, say.
+    /// As with covers, for a `Video` whose cut points say `exact`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub overlays: Vec<Overlay>,
 }
 
 /// The most covers in one `cut`.
@@ -293,6 +297,24 @@ pub struct Cover {
     pub w: f64,
     pub h: f64,
     pub kind: CoverKind,
+}
+
+/// The most overlays in one `cut`, and the most bytes in all their pictures.
+pub const MAX_OVERLAYS: usize = 1000;
+pub const MAX_OVERLAY_BYTES: u64 = 64 * 1024 * 1024;
+
+/// A picture laid over the frames `from` up to, not including, `to`, counted as the
+/// original has them: pixel for pixel, seen through where it's see-through.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Overlay {
+    pub from: u32,
+    pub to: u32,
+    /// Where its top left is, as parts of the film's width and height.
+    pub x: f64,
+    pub y: f64,
+    /// The hash of a PNG the app may read.
+    pub blob: String,
 }
 
 /// How a box is hidden.
