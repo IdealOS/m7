@@ -1048,6 +1048,20 @@ async fn a_csv_file_opened_is_a_spreadsheet_and_no_import_takes_one() {
     assert_eq!(blob(&c, kept[0].data["blob"]["$blob"].as_str().unwrap()).await, b"Item\r\n");
     assert!(save(&file, "x").await.unwrap_err().to_string().contains("isn't a spreadsheet"));
 
+    // As an Excel file it's another, named after it.
+    let save = async |sheet: Value| call(&c, "save_excel", json!({"doc": doc, "sheet": sheet})).await;
+    let sheet = |v: f64| json!({"name": "", "cells": {"A1": {"v": v}, "B1": {"v": v * 2.0, "f": "=A1*2"}}, "looks": {}, "widths": {}});
+    let excel = save(sheet(1.0)).await.unwrap()["doc"].clone();
+    assert_eq!(save(sheet(2.0)).await.unwrap()["doc"], excel);
+    let kept = docs(&c, "SheetFile").await;
+    assert_eq!(kept.len(), 2);
+    let kept = kept.iter().find(|d| excel == d.id.as_str()).unwrap();
+    assert_eq!((&kept.data["title"], &kept.data["type"]), (&json!("Budget"), &json!(protocol::import::XLSX)));
+    let made = xlsx::read(&blob(&c, kept.data["blob"]["$blob"].as_str().unwrap()).await).unwrap();
+    assert_eq!((&*made.name, made.cells["B1"].formula.as_deref()), ("Budget", Some("=A1*2")));
+    assert_eq!(made.cells["B1"].value, Some(xlsx::Value::Number(4.0)));
+    assert!(save(json!({"cells": 1})).await.is_err());
+
     for (path, why) in [("photo.csv", "isn't a text file"), ("long.csv", "too long")] {
         let e = open(path).await.unwrap_err();
         assert!(e.to_string().contains(why), "{path}: {e}");

@@ -14,6 +14,9 @@ const TYPE: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml"
 /// Functions newer than the format, which Excel knows only by a longer name.
 const NEWER: [&str; 6] = ["CONCAT", "TEXTJOIN", "IFS", "IFNA", "XLOOKUP", "DAYS"];
 
+/// How wide a column is unless it says, in characters: 96 pixels, as in Sheets.
+const USUAL: u32 = 13;
+
 /// `s` as an Excel file.
 pub fn write(s: &Sheet) -> Vec<u8> {
     ooxml::packed(parts(s).iter().map(|(name, text)| (*name, text.as_bytes())))
@@ -65,7 +68,9 @@ fn parts(s: &Sheet) -> Vec<(&'static str, String)> {
         ("xl/styles.xml", styles(&looks)),
         (
             "xl/worksheets/sheet1.xml",
-            format!(r#"{HEAD}<worksheet xmlns="{MAIN}">{cols}<sheetData>{rows}</sheetData></worksheet>"#),
+            format!(
+                r#"{HEAD}<worksheet xmlns="{MAIN}"><sheetFormatPr defaultColWidth="{USUAL}" defaultRowHeight="15"/>{cols}<sheetData>{rows}</sheetData></worksheet>"#
+            ),
         ),
     ]
 }

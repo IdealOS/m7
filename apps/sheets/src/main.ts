@@ -13,6 +13,7 @@ import {
   type AppAction, type Doc,
 } from "moxonkit";
 import { toCsv } from "./csv.ts";
+import { toExcel } from "./excel.ts";
 import { type Grid, grid } from "./grid.ts";
 import { asData, empty } from "./sheet.ts";
 import { SPREADSHEET, type Store, store } from "./store.ts";
@@ -101,22 +102,24 @@ const main = await openWindow(
     const [said, setSaid] = signal("");
     let quiet: ReturnType<typeof setTimeout> | undefined;
     onCleanup(() => quiet !== undefined && clearTimeout(quiet));
-    const saveCsv = async () => {
+    const saveAs = async (kind: "CSV" | "Excel") => {
       const { store: s, grid: g } = untrack(now)!;
       g.commit();
       const title = titleOf(untrack(current)?.data ?? {});
       try {
-        await request("import", "save_csv", { doc: s.id, text: untrack(() => toCsv(s.sheet(), s.value)) }, { timeoutMs: 60_000 });
-        setSaid(`“${title}” is a CSV file in the database now.`);
+        const file = untrack(() => (kind === "CSV" ? { text: toCsv(s.sheet(), s.value) } : { sheet: toExcel(s.sheet(), s.value) }));
+        await request("import", kind === "CSV" ? "save_csv" : "save_excel", { doc: s.id, ...file }, { timeoutMs: 60_000 });
+        setSaid(`“${title}” is ${kind === "CSV" ? "a CSV" : "an Excel"} file in the database now.`);
         if (quiet !== undefined) clearTimeout(quiet);
         quiet = setTimeout(() => setSaid(""), 10_000);
       } catch (e) {
-        setProblem(`Couldn't save it as CSV: ${(e as Error).message}`);
+        setProblem(`Couldn't save it as ${kind}: ${(e as Error).message}`);
       }
     };
     actions = () => [
       { id: "new-document", label: "New Spreadsheet", run: () => void create().catch(fail) },
-      { id: "sheets.save-csv", label: "Save as CSV", enabled: now() !== null, run: () => void saveCsv() },
+      { id: "sheets.save-excel", label: "Save as Excel", enabled: now() !== null, run: () => void saveAs("Excel") },
+      { id: "sheets.save-csv", label: "Save as CSV", enabled: now() !== null, run: () => void saveAs("CSV") },
       { id: "sheets.delete", label: "Delete Spreadsheet…", enabled: current() !== undefined, run: () => setConfirming(true) },
     ];
 

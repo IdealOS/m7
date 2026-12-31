@@ -10865,6 +10865,20 @@
       ],
       "type": "object"
     },
+    "SaveExcelParams": {
+      "description": "Params of `save_excel`: the `Spreadsheet`, and what's in it, as the `xlsx` crate's `Sheet`:\nits cells with what their formulas come to, which only Sheets works out.",
+      "properties": {
+        "doc": {
+          "type": "string"
+        },
+        "sheet": true
+      },
+      "required": [
+        "doc",
+        "sheet"
+      ],
+      "type": "object"
+    },
     "SavePdfParams": {
       "description": "Params of `save_pdf`: the PDF sent with it is `title`'s (its document's name, unless\nthe PDF gives one), and app `from` showed it (\"Mail\"), as its document's `Origin` says.",
       "properties": {
@@ -10915,6 +10929,18 @@
     },
     "SavedCsv": {
       "description": "Result of `save_csv`: the `SheetFile`.",
+      "properties": {
+        "doc": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "doc"
+      ],
+      "type": "object"
+    },
+    "SavedExcel": {
+      "description": "Result of `save_excel`: the `SheetFile`.",
       "properties": {
         "doc": {
           "type": "string"

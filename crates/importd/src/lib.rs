@@ -60,8 +60,9 @@ use protocol::import::{
     FindCoversParams, FindCoversResult, FoundCover, ImportParams, ImportStatus, Kind, Login, LoginParams,
     LoginsResult, LogoutParams, MAX_COPY_FILE_BYTES, MAX_COVER_SEARCH, MAX_ERRORS, MAX_IMPORT_FILE_BYTES,
     MAX_OPEN_FILE_BYTES, MAX_READ_TEXT_BYTES, MAX_TEXT_BYTES, OpenFileParams, OpenPathParams, OpenResult,
-    Origin, RemoteShare, SOURCE_FIELD, SaveCsvParams, SavePdfParams, SaveTextParams, SaveWordParams,
-    SavedCsv, SavedPdf, SavedWord, SharesParams, SharesResult, Source, TextFile, UsbDrive, code, method,
+    Origin, RemoteShare, SOURCE_FIELD, SaveCsvParams, SaveExcelParams, SavePdfParams, SaveTextParams,
+    SaveWordParams, SavedCsv, SavedExcel, SavedPdf, SavedWord, SharesParams, SharesResult, Source, TextFile,
+    UsbDrive, code, method,
 };
 use protocol::progress::{CountingReader, Progress, Reporter};
 use protocol::secrets;
@@ -140,17 +141,19 @@ fn may_use_text_files(from: Option<&Sender>) -> bool {
     }
 }
 
-/// The apps that may have a file made of a document of theirs, and the one method each may
+/// The apps that may have a file made of a document of theirs, and the methods each may
 /// call: nothing else here is for them.
-const SAVERS: [(&str, &str); 2] =
-    [(protocol::import::SHEETS_APP, method::SAVE_CSV), (protocol::import::WRITER_APP, method::SAVE_WORD)];
+const SAVERS: [(&str, &[&str]); 2] = [
+    (protocol::import::SHEETS_APP, &[method::SAVE_CSV, method::SAVE_EXCEL]),
+    (protocol::import::WRITER_APP, &[method::SAVE_WORD]),
+];
 
 /// Whether `from` may call `method`, as far as [`SAVERS`] go. Tools may call them all.
 fn may_save_files(from: Option<&Sender>, method: &str) -> bool {
-    let saving = SAVERS.iter().any(|s| s.1 == method);
+    let saving = SAVERS.iter().any(|s| s.1.contains(&method));
     match from {
         Some(Sender::App { app, .. }) => match SAVERS.iter().find(|s| s.0 == app) {
-            Some(own) => own.1 == method,
+            Some(own) => own.1.contains(&method),
             None => !saving,
         },
         Some(Sender::Conn(_)) => true,
@@ -343,6 +346,9 @@ impl Service {
             method::STATUS => Ok(to_value(self.status.borrow().clone())),
             method::SAVE_CSV => {
                 self.save_csv(parse(params)?).await.map(to_value).map_err(|e| error(code::UNREACHABLE, e))
+            }
+            method::SAVE_EXCEL => {
+                self.save_excel(parse(params)?).await.map(to_value).map_err(|e| error(code::UNREACHABLE, e))
             }
             method::SAVE_WORD => {
                 self.save_word(parse(params)?).await.map(to_value).map_err(|e| error(code::UNREACHABLE, e))
@@ -1378,19 +1384,40 @@ impl Service {
     /// `save_csv`: keep `p.text` as the CSV file of the `Spreadsheet` `p.doc`, in place of the
     /// one made of it before.
     async fn save_csv(&self, p: SaveCsvParams) -> Result<SavedCsv, String> {
-        let sheet: Doc = self.db(db::method::GET, json!({"id": p.doc})).await?;
+        let title = self.sheet_title(&p.doc).await?;
+        Ok(SavedCsv { doc: self.keep_sheet(&p.doc, &title, "text/csv", p.text.as_bytes()).await? })
+    }
+
+    /// `save_excel`: keep an Excel file of the `Spreadsheet` `p.doc`, in place of the one kept
+    /// before.
+    async fn save_excel(&self, p: SaveExcelParams) -> Result<SavedExcel, String> {
+        let title = self.sheet_title(&p.doc).await?;
+        let mut sheet: xlsx::Sheet = serde_json::from_value(p.sheet).map_err(|e| e.to_string())?;
+        sheet.name.clone_from(&title);
+        let bytes =
+            tokio::task::spawn_blocking(move || xlsx::write(&sheet)).await.map_err(|e| e.to_string())?;
+        let kind = protocol::import::XLSX;
+        Ok(SavedExcel { doc: self.keep_sheet(&p.doc, &title, kind, &bytes).await? })
+    }
+
+    /// The title of the `Spreadsheet` `doc`, and an error if it isn't one.
+    async fn sheet_title(&self, doc: &str) -> Result<String, String> {
+        let sheet: Doc = self.db(db::method::GET, json!({"id": doc})).await?;
         if sheet.doc_type != "Spreadsheet" {
             return Err("it isn't a spreadsheet".to_owned());
         }
         let title = sheet.data.get("title").and_then(Value::as_str).map(str::trim).unwrap_or_default();
-        let title = if title.is_empty() { "Untitled" } else { title };
-        let blob = self.store_bytes(p.text.as_bytes()).await?;
-        let link = json!({"$link": p.doc});
+        Ok(if title.is_empty() { "Untitled" } else { title }.to_owned())
+    }
+
+    /// Keep `bytes` as the file of type `kind` made of the `Spreadsheet` `doc`: its id.
+    async fn keep_sheet(&self, doc: &str, title: &str, kind: &str, bytes: &[u8]) -> Result<String, String> {
+        let blob = self.store_bytes(bytes).await?;
+        let link = json!({"$link": doc});
         let data = json!({
-            "title": title, "blob": {"$blob": blob}, "type": "text/csv", "size": p.text.len(), "spreadsheet": link,
+            "title": title, "blob": {"$blob": blob}, "type": kind, "size": bytes.len(), "spreadsheet": link,
         });
-        let same = json!({"type": "text/csv", "$linksTo": p.doc});
-        Ok(SavedCsv { doc: self.keep_file("SheetFile", same, data).await? })
+        self.keep_file("SheetFile", json!({"type": kind, "$linksTo": doc}), data).await
     }
 
     /// `save_word`: make a Word file of the `Writing` `p.doc`, in place of the one made of it
@@ -1879,6 +1906,7 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
             Incoming::Request { id, method, from, .. } if !may_save_files(from.as_ref(), &method) => {
                 let refused = match method.as_str() {
                     method::SAVE_CSV => "only Sheets may save CSV files",
+                    method::SAVE_EXCEL => "only Sheets may save Excel files",
                     method::SAVE_WORD => "only Writer may save Word files",
                     _ => "this app may only save its own files",
                 };
@@ -2038,10 +2066,10 @@ mod saver_tests {
                 assert!(!may_save_files(saver.as_ref(), m), "{id} {m}");
                 assert!(may_save_files(files.as_ref(), m), "{m}");
             }
-            for (_, m) in SAVERS {
-                assert_eq!(may_save_files(saver.as_ref(), m), m == own, "{id} {m}");
+            for m in SAVERS.iter().flat_map(|s| s.1) {
+                assert_eq!(may_save_files(saver.as_ref(), m), own.contains(m), "{id} {m}");
+                assert!(!may_save_files(files.as_ref(), m) && !may_save_files(None, m), "{m}");
             }
-            assert!(!may_save_files(files.as_ref(), own) && !may_save_files(None, own), "{own}");
         }
     }
 }
