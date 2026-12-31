@@ -7,6 +7,9 @@
 # Builds first with tools/build-device-bins; NO_BUILD=1 pushes target/device and
 # apps/*/dist (and fixtures/apps/*/dist, to an image that carries them) as they are.
 # Logs in as root with image/output/dev-key, which tools/build-image bakes in.
+# The version it replaces, and the one it puts there, are kept on this Mac:
+# tools/pi-versions.ts lists them and goes back to one. So don't copy the overlay aside
+# on the device, where each copy takes about 0.9 GB.
 # Restarting session disturbs whoever else uses the device, so on a real device it
 # needs this checkout's exclusive lease first (tools/pi-claim).
 set -eu
@@ -19,6 +22,17 @@ BIN="$REPO/target/device"
 require_lease exclusive
 
 [ -n "${NO_BUILD:-}" ] || "$REPO/tools/build-device-bins"
+
+# Keep the version the device has now, as LABEL. A QEMU guest's isn't worth keeping.
+# Failing to doesn't stop the deploy, which the nightly numbers wait for.
+keep_version() {
+	case "$HOST" in localhost | 127.0.0.1 | ::1) return 0 ;; esac
+	label="$1"
+	shift
+	node "$REPO/tools/pi-versions.ts" save "$HOST" "$PORT" --label "$label" "$@" ||
+		echo "This version isn't kept, so there'll be no going back to it."
+}
+keep_version "before a deploy"
 
 # Copy stdin to the remote file $1, through $1.new and a rename: a running
 # executable can't be overwritten in place, and a half-written file is never seen.
@@ -100,6 +114,9 @@ for dist in "$REPO"/apps/*/dist $fixtures; do
 	done
 	apps=$((apps + 1))
 done
+
+keep_version "$(git -C "$REPO" log -1 --format='%h %s' 2>/dev/null || echo deployed)" \
+	--have "$BIN" --have "$REPO/apps" --have "$REPO/fixtures/apps"
 
 # session stops its services on SIGTERM; init then respawns it from /opt/idealos/bin,
 # and its `apps` service installs the pushed bundles.
