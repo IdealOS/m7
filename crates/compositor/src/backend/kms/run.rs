@@ -44,10 +44,10 @@ use crate::damage::DamageTracker;
 use crate::desktop::Desktop;
 use crate::follow::CursorFollow;
 use crate::headless::Offscreen;
-use crate::input::Effect;
 use crate::pacing::Pacer;
 use crate::render::{Alias, FrameStats, scissor};
 use crate::scene::{DrawList, Rect, Rgba, Scene};
+use crate::seat::Effect;
 use crate::stats::{DragStats, FrameTimer, SlowFrame};
 use crate::{cursor, demo, gpu_work};
 
