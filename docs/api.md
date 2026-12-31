@@ -1140,7 +1140,7 @@ An app can also draw a surface itself: a `surface` node with an `id` and no
 | method | params | result |
 | --- | --- | --- |
 | `offer_surface` | `{id}`, streamed | what happens to it: `{kind: "size", width, height, scale}` once a node shows it and when that changes, `{kind: "visible", visible}`, `{kind: "input", event}` |
-| `draw_surface` | `{id, width, height}` with a shared-memory descriptor | null, once the frame is copied out and the memory may be drawn into again. It's stretched to the node's size |
+| `draw_surface` | `{id, width, height}` with a shared-memory descriptor | null, once the frame is copied out and the memory may be drawn into again. It's stretched to the node's size: on a Pi 4, by the display hardware while the frames keep coming (10 or more a second), are opaque, and have nothing over them, so a small frame shown big costs no more |
 
 app-host does this for apps: `ownSurface(name, onEvent)` in the SDK, `surface` and
 `draw` in `sdk/wit/app.wit` for WebAssembly. It adds a `{kind: "drawn"}` event
