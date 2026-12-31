@@ -361,6 +361,34 @@ pub fn show(p: &Picture, lift: &Lift, scale: f32) -> ([f32; 4], [i32; 4]) {
     (src, dest)
 }
 
+/// The scroll view scrolled last, `node`, as `list` has it for a plane to show, or
+/// why the GPU draws it (`None`: it isn't on screen). `list` needs no change: the
+/// plane covers what it draws there.
+pub fn lift_scroll(list: &DrawList, node: NodeId) -> Result<Lift, Option<&'static str>> {
+    let (at, part) = list
+        .layers
+        .iter()
+        .enumerate()
+        .find_map(|(i, l)| l.scroll.as_ref().filter(|s| s.node == node).map(|s| (i, s)))
+        .ok_or(None)?;
+    if list.particles.is_some() {
+        return Err(Some("snow falls over windows"));
+    }
+    let window = list.layers[at].key.0;
+    if list.layers.iter().any(|l| l.key.0 == window && l.effect.is_some()) {
+        return Err(Some("its window is animating"));
+    }
+    if list.layers[at + 1..].iter().any(|l| crate::scroll_plane::paints_over(l, part.inner)) {
+        return Err(Some("something is drawn over it"));
+    }
+    let whole = |v: f32| (v - v.round()).abs() < 1e-3;
+    if ![part.inner.x, part.inner.y].into_iter().all(whole) {
+        return Err(Some("its window is between pixels"));
+    }
+    let view = Affine::translate(part.corner.0, part.corner.1);
+    Ok(Lift::whole(node, part.picture.to_vec(), view, part.inner, part.fill, part.height))
+}
+
 /// After drawing `plan` (a [`Plan::Draw`]) for `lift`: the picture the buffer
 /// then holds, `old` being what it held.
 pub fn drawn(old: Option<Picture>, plan: &Plan, lift: &Lift, size: (u32, u32)) -> Option<Picture> {

@@ -217,7 +217,7 @@ impl Planner {
         let mut cover = None;
         let mut scrolling = None;
         let scrolled = desktop.scene.scrolled().filter(|_| free).and_then(|(node, scene_why)| {
-            let lift = crate::scroll_plane::lift(&list, node);
+            let lift = crate::canvas_plane::lift_scroll(&list, node);
             let why = lift.as_ref().err().map(|why| why.or(scene_why).unwrap_or("it isn't shown"));
             if why != self.scroll_why {
                 match why {

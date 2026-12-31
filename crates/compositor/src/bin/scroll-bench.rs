@@ -32,7 +32,6 @@ use compositor::input::Input;
 use compositor::pictures::{Buffers, Choice, choose, next};
 use compositor::render::{Alias, scissor};
 use compositor::scene::{DrawList, Rgba};
-use compositor::scroll_plane;
 use protocol::Sender;
 use serde_json::{Value, json};
 
@@ -225,7 +224,7 @@ impl Screen {
         let (mut cover, mut scrolling) = (None, None);
         if plane {
             let (node, why) = d.scene.scrolled().expect("scrolled");
-            let lift = scroll_plane::lift(&list, node).unwrap_or_else(|w| panic!("{:?}", w.or(why)));
+            let lift = canvas_plane::lift_scroll(&list, node).unwrap_or_else(|w| panic!("{:?}", w.or(why)));
             let tall = |v: f32| ((v * AHEAD) as u32).next_multiple_of(64);
             let size = ((lift.inner.w as u32).next_multiple_of(64), tall(lift.inner.h));
             // As the KMS backend chooses (every commit here flips before the next).
