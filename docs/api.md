@@ -247,7 +247,7 @@ Shorthands: `osctl backup status`, `setup DRIVE`, `now DRIVE`, `list DRIVE`,
 ## import: files into the database
 
 `importd` copies files in as typed documents, their bytes as blobs. Apps need
-`service:import` (Files, Music and Passwords have it); importd writes with its own rights.
+`service:import` (Files, Music, Passwords and Sheets have it); importd writes with its own rights.
 
 | method | params | result |
 | --- | --- | --- |
@@ -256,7 +256,7 @@ Shorthands: `osctl backup status`, `setup DRIVE`, `now DRIVE`, `list DRIVE`,
 | `browse` | `{source, path?}` | `{entries}`: `{name, kind, size}`, folders first |
 | `import` | `{source, paths}` | the status: the import has started |
 | `read_text` | `{source, path}` | `{text}`: a text file of at most 2 MB, kept nowhere (the Passwords app only, for other managers' exports) |
-| `save_text` | `{serial, name, text}` | null: a new file at the top of that USB drive (the Passwords app only) |
+| `save_text` | `{serial, name, text}` | null: a new file at the top of that USB drive (the Passwords app, and Sheets for a `.csv` file) |
 | `delete_text` | `{serial, path}` | null: a `.csv` or `.json` file on that USB drive is deleted (the Passwords app only) |
 | `save_pdf` | `{title, from}` and the PDF as a descriptor | `{doc}`: a PDF printd made, stored as an imported one is (printd only) |
 | `import_file` | `{name, from}` and a file as a descriptor | `{doc}`: a file of at most 1 GB sent from another computer, imported (backupd only) |

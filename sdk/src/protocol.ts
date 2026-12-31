@@ -2621,6 +2621,8 @@ export type Kind =
   | "folder"
   /** `.txt`, `.md` and `.opml`: a `TextDocument`. */
   | "text"
+  /** `.csv` and `.tsv`: a `Spreadsheet`, when one is opened. */
+  | "table"
   /** An `Image`. */
   | "image"
   /** Music: a `Track`. */

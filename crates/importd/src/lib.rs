@@ -71,7 +71,7 @@ use serde_json::Map;
 use serde_json::{Value, json};
 
 use bus_client::service::{error, parse, to_value};
-use kinds::{image_type, is_pdf, stem, text_format, video_type};
+use kinds::{any_text, image_type, is_pdf, stem, text_format, video_type};
 use reader::{Ask, PhotoFound, Reader};
 use source::{File, Opened, Share};
 
@@ -135,6 +135,22 @@ fn may_use_text_files(from: Option<&Sender>) -> bool {
         Some(Sender::Conn(_)) => true,
         _ => false,
     }
+}
+
+/// Whether `from` may call `method`, as far as Sheets goes: it may look for drives and save
+/// text, which has to be a `.csv` file (see [`may_save_as`]), and nothing else.
+fn sheets_may(from: Option<&Sender>, method: &str) -> bool {
+    !is_sheets(from) || [method::DRIVES, method::SAVE_TEXT].contains(&method)
+}
+
+fn is_sheets(from: Option<&Sender>) -> bool {
+    matches!(from, Some(Sender::App { app, .. }) if app == protocol::import::SHEETS_APP)
+}
+
+/// Whether `from` may save text as what `params` calls it.
+fn may_save_as(from: Option<&Sender>, params: &Value) -> bool {
+    let csv = |name: &str| name.to_ascii_lowercase().ends_with(".csv");
+    may_use_text_files(from) || is_sheets(from) && params["name"].as_str().is_some_and(csv)
 }
 
 /// Who may have a PDF saved: printd, once the user has said so in the print dialog.
@@ -452,13 +468,15 @@ impl Service {
                 .map_err(|e| error(code::NOT_FOUND, e))
         }
         .await;
-        let (opened, files) = match found {
+        let (opened, mut files) = match found {
             Ok(f) => f,
             Err(e) => {
                 self.update(|s| s.running = false);
                 return Err(e);
             }
         };
+        // A table is only opened: one in a folder may be a file of passwords.
+        files.iter_mut().filter(|f| f.kind == Kind::Table).for_each(|f| f.kind = Kind::Other);
         // Not onto a disk it would fill.
         if let Some(why) = room::refusal_here(files.iter().map(|f| f.size).sum()) {
             self.update(|s| s.running = false);
@@ -1089,7 +1107,7 @@ impl Service {
             if doc_type(file.kind).is_none() {
                 return Ok(WholeFile::default());
             }
-            if file.kind == Kind::Text && file.size > MAX_TEXT_BYTES {
+            if matches!(file.kind, Kind::Text | Kind::Table) && file.size > MAX_TEXT_BYTES {
                 return Err(format!(
                     "too long for a document ({} KB, at most {} KB)",
                     file.size / 1024,
@@ -1155,6 +1173,8 @@ impl Service {
                 let body = String::from_utf8(head).map_err(|_| "not UTF-8 text".to_owned())?;
                 json!({"title": stem(name), "body": body, "format": text_format(name), SOURCE_FIELD: origin})
             }
+            // Sheets makes the cells, as it knows what typed text means.
+            Kind::Table => json!({"title": stem(name), "csv": any_text(&head)?, SOURCE_FIELD: origin}),
             Kind::Audio => {
                 let found = self.read(opened, file, Ask::Audio).await?;
                 if let Some(e) = &found.problem {
@@ -1585,6 +1605,7 @@ const PHOTO_FIELDS: [&str; 5] = ["taken", "thumb", "camera", "location", "orient
 fn doc_type(kind: Kind) -> Option<&'static str> {
     match kind {
         Kind::Text => Some("TextDocument"),
+        Kind::Table => Some("Spreadsheet"),
         Kind::Image => Some("Image"),
         Kind::Audio => Some("Track"),
         Kind::Pdf => Some("Document"),
@@ -1733,6 +1754,10 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
     );
     while let Some(incoming) = requests.next().await {
         match incoming {
+            Incoming::Request { id, method, from, .. } if !sheets_may(from.as_ref(), &method) => {
+                let refused = error(bus_code::PERMISSION_DENIED, "Sheets may only save .csv files");
+                let _ = bus.respond(id, Err(refused)).await;
+            }
             Incoming::Request { id, method, stream, .. } if method == method::WATCH => {
                 if !stream {
                     let e = error(bus_code::BAD_REQUEST, "watch must be sent as a streamed request");
@@ -1817,13 +1842,14 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
                     let _ = bus.respond(id, answer).await;
                 });
             }
-            Incoming::Request { id, method, from, .. }
-                if [method::READ_TEXT, method::SAVE_TEXT, method::DELETE_TEXT].contains(&method.as_str())
-                    && !may_use_text_files(from.as_ref()) =>
+            Incoming::Request { id, method, params, from, .. }
+                if [method::READ_TEXT, method::DELETE_TEXT].contains(&method.as_str())
+                    && !may_use_text_files(from.as_ref())
+                    || method == method::SAVE_TEXT && !may_save_as(from.as_ref(), &params) =>
             {
                 let refused = error(
                     bus_code::PERMISSION_DENIED,
-                    "only the Passwords app may read and write text files",
+                    "only the Passwords app may read and write text files, and Sheets save .csv files",
                 );
                 let _ = bus.respond(id, Err(refused)).await;
             }
@@ -1860,6 +1886,31 @@ mod source_tests {
             source_path(&map(json!({SOURCE_FIELD: {"path": "DCIM/IMG_1.HEIC"}}))),
             Some("DCIM/IMG_1.HEIC")
         );
+    }
+}
+
+#[cfg(test)]
+mod sheets_tests {
+    use super::*;
+
+    #[test]
+    fn sheets_may_save_csv_files_and_nothing_else() {
+        let app = |id: &str| Some(Sender::App { app: id.to_owned(), conn: 1 });
+        let (sheets, files) = (app(protocol::import::SHEETS_APP), app("org.moxon-os.files"));
+        for m in [method::IMPORT, method::OPEN, method::BROWSE, method::READ_TEXT, method::DELETE_TEXT] {
+            assert!(!sheets_may(sheets.as_ref(), m), "{m}");
+            assert!(sheets_may(files.as_ref(), m), "{m}");
+        }
+        assert!(
+            sheets_may(sheets.as_ref(), method::DRIVES) && sheets_may(sheets.as_ref(), method::SAVE_TEXT)
+        );
+        let named = |name: &str| json!({"serial": "1A2B-3C4D", "name": name, "text": ""});
+        assert!(may_save_as(sheets.as_ref(), &named("Budget.csv")));
+        for bad in [named("autorun.inf"), named("csv"), Value::Null] {
+            assert!(!may_save_as(sheets.as_ref(), &bad), "{bad}");
+        }
+        assert!(!may_save_as(files.as_ref(), &named("Budget.csv")) && !may_save_as(None, &named("a.csv")));
+        assert!(may_save_as(app(protocol::passwords::APP).as_ref(), &named("Moxon Passwords.csv")));
     }
 }
 

@@ -6043,6 +6043,11 @@
           "type": "string"
         },
         {
+          "const": "table",
+          "description": "`.csv` and `.tsv`: a `Spreadsheet`, when one is opened.",
+          "type": "string"
+        },
+        {
           "const": "image",
           "description": "An `Image`.",
           "type": "string"

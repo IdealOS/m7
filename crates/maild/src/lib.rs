@@ -607,11 +607,15 @@ impl Shared {
 const OPEN_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 
 /// An attachment's name, with the extension that says its kind if it lacks
-/// one (importd goes by the name): a PDF sent as "invoice" is "invoice.pdf".
+/// one (importd goes by the name): a PDF sent as "invoice" is "invoice.pdf", and a CSV
+/// file "invoice.csv".
 fn named(name: &str, mime: &str) -> String {
     let lower = name.to_ascii_lowercase();
     if mime.eq_ignore_ascii_case("application/pdf") && !lower.ends_with(".pdf") {
         return format!("{name}.pdf");
+    }
+    if mime.eq_ignore_ascii_case("text/csv") && !lower.ends_with(".csv") {
+        return format!("{name}.csv");
     }
     name.to_owned()
 }

@@ -12,6 +12,8 @@ import {
   agoText, button, colorPicker, db, dialog, each, effect, hstack, installedPalettes, label, listStatus, memo, menu, onCleanup, opens, openWindow, select, signal, split, textField, untrack, virtualList, vstack, windowsKept,
   type AppAction, type Doc,
 } from "moxonkit";
+import { toCsv } from "./csv.ts";
+import { exporter } from "./exporter.ts";
 import { type Grid, grid } from "./grid.ts";
 import { asData, empty } from "./sheet.ts";
 import { SPREADSHEET, type Store, store } from "./store.ts";
@@ -63,7 +65,7 @@ const main = await openWindow(
     height: HEIGHT,
     style,
     keep: () => openId() ?? undefined,
-    menu: [{ action: "new-document" }, { action: "sheets.total" }, { action: "sheets.fill-down" }, { action: "sheets.fill-right" }, { action: "sheets.row-above" }, { action: "sheets.row-below" }, { action: "sheets.column-left" }, { action: "sheets.column-right" }, { action: "sheets.delete-rows" }, { action: "sheets.delete-columns" }, { action: "sheets.plain" }, { action: "sheets.delete" }],
+    menu: [{ action: "new-document" }, { action: "sheets.total" }, { action: "sheets.fill-down" }, { action: "sheets.fill-right" }, { action: "sheets.row-above" }, { action: "sheets.row-below" }, { action: "sheets.column-left" }, { action: "sheets.column-right" }, { action: "sheets.delete-rows" }, { action: "sheets.delete-columns" }, { action: "sheets.plain" }, { action: "sheets.save-csv" }, { action: "sheets.delete" }],
     actions: () => [...actions(), ...editing()],
     onClose: () => {
       const e = now();
@@ -96,8 +98,14 @@ const main = await openWindow(
       open(all().find((d) => d.id !== id)?.id ?? null);
       await db.remove(id);
     };
+    const csv = exporter();
     actions = () => [
       { id: "new-document", label: "New Spreadsheet", run: () => void create().catch(fail) },
+      { id: "sheets.save-csv", label: "Save as CSV…", enabled: now() !== null, run: () => {
+        const e = now()!;
+        e.grid.commit();
+        csv.open(titleOf(current()?.data ?? {}), () => toCsv(e.store.sheet(), e.store.value));
+      } },
       { id: "sheets.delete", label: "Delete Spreadsheet…", enabled: current() !== undefined, run: () => setConfirming(true) },
     ];
 
@@ -219,7 +227,7 @@ const main = await openWindow(
         button({ label: "Delete", class: "danger", onClick: () => void remove().catch(fail) }),
       ),
     );
-    return vstack({ grow: 1 }, split({ ratio: LIST, grow: 1 }, list, right), confirm, picker.node);
+    return vstack({ grow: 1 }, split({ ratio: LIST, grow: 1 }, list, right), confirm, csv.node, picker.node);
   },
 );
 effect(() => setRoom(main.size()));

@@ -2,8 +2,10 @@
 // made, and what another window or device changes comes in, cell by cell.
 
 import { db, effect, onCleanup, signal, untrack, type Doc } from "moxonkit";
+import { countText } from "../../../sdk/src/count.ts";
 import type { Area } from "./address.ts";
 import { Calc } from "./calc.ts";
+import { fromCsv } from "./csv.ts";
 import { type Edit, edited, redone, start, undone } from "./history.ts";
 import { asData, type Change, changeOf, make, type Part, PARTS, patchFor, type Puts, readSheet, type Sheet } from "./sheet.ts";
 import type { Scalar } from "./values.ts";
@@ -40,7 +42,10 @@ export interface Store {
 export function store(first: Doc, onProblem: (text: string) => void): Store {
   const { id } = first;
   const live = db.live({ type: SPREADSHEET, where: { $id: id }, limit: 1 });
-  const now = readSheet(first.data);
+  // One made of a CSV file has the file's text until it's first opened, which is now.
+  let csv = typeof first.data["csv"] === "string";
+  const made = csv ? fromCsv(first.data["csv"] as string) : null;
+  const now = made?.sheet ?? readSheet(first.data);
   const calc = new Calc(now.cells);
   /** The sheet as db has it. */
   let saved = readSheet(first.data);
@@ -52,6 +57,7 @@ export function store(first: Doc, onProblem: (text: string) => void): Store {
   let seen = first.updated;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let saving: Promise<void> | undefined;
+  let failed = false;
 
   const changed = (names: Record<Part, readonly string[]>) => {
     if (names.cells.length) calc.changed(names.cells);
@@ -76,9 +82,11 @@ export function store(first: Doc, onProblem: (text: string) => void): Store {
     if (doc && !saving) untrack(() => take(doc));
   });
 
+  const lost = made && (made.rows || made.cols) ? `The file is bigger than a spreadsheet can be: ${[made.rows && countText(made.rows, "row", "rows"), made.cols && countText(made.cols, "column", "columns")].filter(Boolean).join(" and ")} aren't here.` : "";
   const save = async () => {
-    while (PARTS.some((p) => pending[p].size)) {
-      const patch = patchFor(now, pending, saved);
+    while (csv || PARTS.some((p) => pending[p].size)) {
+      const cells = patchFor(now, pending, saved);
+      const patch = csv ? { ...cells, csv: null } : cells;
       if (!patch) {
         pending = none();
         return;
@@ -93,15 +101,21 @@ export function store(first: Doc, onProblem: (text: string) => void): Store {
         for (const part of PARTS) for (const n of sent[part]) pending[part].add(n);
         throw e;
       }
+      csv = false;
       take(doc);
-      onProblem("");
+      // Only what a save said goes: what else there is to say stays until it's dismissed.
+      if (failed) onProblem("");
+      failed = false;
     }
   };
   const flush = (): Promise<void> => {
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
     saving ??= save()
-      .catch((e: Error) => onProblem(`Couldn't save: ${e.message}`))
+      .catch((e: Error) => {
+        failed = true;
+        onProblem(`Couldn't save: ${e.message}`);
+      })
       .finally(() => {
         saving = undefined;
       });
@@ -120,6 +134,11 @@ export function store(first: Doc, onProblem: (text: string) => void): Store {
     apply(next[0].change, back);
     return next[0].area;
   };
+  if (made) {
+    for (const part of PARTS) for (const n of now[part].keys()) pending[part].add(n);
+    if (lost) onProblem(lost);
+    void flush();
+  }
   onCleanup(() => {
     void flush();
     live.close();
@@ -141,7 +160,7 @@ export function store(first: Doc, onProblem: (text: string) => void): Store {
     redo: () => step(redone, false),
     canUndo: () => history().past.length > 0,
     canRedo: () => history().future.length > 0,
-    unsaved: () => PARTS.some((p) => pending[p].size > 0) || saving !== undefined,
+    unsaved: () => csv || PARTS.some((p) => pending[p].size > 0) || saving !== undefined,
     flush,
   };
 }

@@ -10,6 +10,7 @@
 //! with `login`.
 //!
 //! Each file becomes one document: `.txt` and `.md` files a `TextDocument`,
+//! a `.csv` or `.tsv` file a `Spreadsheet` (only when it's opened),
 //! images (PNG, JPEG, GIF, HEIC, WebP) an `Image`, music (MP3, FLAC, AAC/M4A,
 //! Ogg, Opus, WAV, AIFF) a `Track` with what its tags say and its cover art, and
 //! a PDF a `Document` with what it says about itself, its outline and a thumbnail,
@@ -39,6 +40,9 @@ use serde::{Deserialize, Serialize};
 
 /// The name importd claims.
 pub const SERVICE: &str = "import";
+
+/// Sheets, which may list the drives and save a `.csv` file on one, and nothing else.
+pub const SHEETS_APP: &str = "org.moxon-os.sheets";
 
 /// The document field holding where an imported document came from: `{from,
 /// path, hash, imported}` (see [`Origin`]).
@@ -74,11 +78,15 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 /// | `save_text` | [`SaveTextParams`] | null: the file is on the drive |
 /// | `delete_text` | [`DeleteTextParams`] | null: the file is gone |
 ///
+/// A `.csv` or `.tsv` file becomes a `Spreadsheet` holding its text in `csv`, which Sheets
+/// makes cells of. Only `open`, `open_file` and `import_file` make one: an `import` passes
+/// them by, as one in a folder may be a password manager's export.
+///
 /// `read_text` is for the Passwords app only: it reads another password manager's
 /// export, which mustn't end up in the database (or its backups) as a blob would.
-/// Beside it, and for that app only too, are the two methods that write to a USB
-/// drive: `save_text` makes a new file at its top (an export of the vault), and
-/// `delete_text` deletes a `.csv` or `.json` file (an export that's been imported).
+/// Two methods write to a USB drive. `save_text`, for that app and Sheets, makes a new
+/// file at its top (an export of the vault, or a spreadsheet as a `.csv` file), and
+/// `delete_text`, for the Passwords app only, deletes a `.csv` or `.json` file (an export that's been imported).
 /// Shares are never written to.
 ///
 /// `copy_file` reads one file of at most [`MAX_COPY_FILE_BYTES`] into db as a
@@ -202,6 +210,7 @@ pub fn mime_of(name: &str) -> &'static str {
         "txt" | "text" | "log" => "text/plain",
         "md" | "markdown" => "text/markdown",
         "csv" => "text/csv",
+        "tsv" => "text/tab-separated-values",
         "html" | "htm" => "text/html",
         "json" => "application/json",
         "zip" => "application/zip",
@@ -222,6 +231,7 @@ pub fn mime_of(name: &str) -> &'static str {
 /// The kinds of file importd imports, by the endings of their names.
 pub const EXTENSIONS: &[(Kind, &[&str])] = &[
     (Kind::Text, &["txt", "text", "md", "markdown", "opml"]),
+    (Kind::Table, &["csv", "tsv"]),
     (Kind::Image, &["png", "jpg", "jpeg", "gif", "heic", "heif", "webp"]),
     (Kind::Audio, &["mp3", "flac", "m4a", "aac", "ogg", "oga", "opus", "wav", "aiff", "aif", "alac"]),
     (Kind::Pdf, &["pdf"]),
@@ -537,6 +547,8 @@ pub enum Kind {
     Folder,
     /// `.txt`, `.md` and `.opml`: a `TextDocument`.
     Text,
+    /// `.csv` and `.tsv`: a `Spreadsheet`, when one is opened.
+    Table,
     /// An `Image`.
     Image,
     /// Music: a `Track`.
