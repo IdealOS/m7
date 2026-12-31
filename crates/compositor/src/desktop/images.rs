@@ -128,11 +128,15 @@ impl Desktop {
 
     /// The pixels node `id` needs of the blob it shows to look sharp, as laid
     /// out, in screen pixels: `None` for a node not laid out yet, or an html page
-    /// (which shows many: see [`Desktop::html_needs`]).
+    /// (which shows many: see [`Desktop::html_needs`]). One on a canvas isn't laid
+    /// out, and can be zoomed or exported at any size, so it needs every pixel.
     fn node_need(&self, id: NodeId) -> Option<(u32, u32)> {
         let kind = self.kind(id)?;
         if kind == NodeKind::Html {
             return None;
+        }
+        if self.scene.layout_rect(id).is_none() && self.scene.canvas_of(id).is_some() {
+            return Some((u32::MAX, u32::MAX));
         }
         let r = self.scene.layout_rect(id).filter(|r| r.w >= 1.0 && r.h >= 1.0)?;
         let s = self.pixel_scale;

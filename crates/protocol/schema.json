@@ -3780,7 +3780,7 @@
       "description": "Params of `export_canvas`: write canvases of the asking app's window `window` as a\nfile, drawn as they are on screen, whether or not they show now.",
       "properties": {
         "canvases": {
-          "description": "The canvas nodes, by the app's ids: one for an SVG, a page each in a PDF. A\ncanvas with a `page` is exported as that, any other as all that's on it.",
+          "description": "The canvas nodes, by the app's ids: one for an SVG or a JPEG, a page each in a PDF. A\ncanvas with a `page` is exported as that, any other as all that's on it.",
           "items": {
             "format": "uint64",
             "minimum": 0,
@@ -3853,6 +3853,11 @@
         {
           "const": "pdf",
           "description": "A page for each canvas, a CSS pixel 1/96 inch. Text is text.",
+          "type": "string"
+        },
+        {
+          "const": "jpeg",
+          "description": "One canvas, a pixel to each of its own, at most 4096 each way. What nothing is\ndrawn on is white.",
           "type": "string"
         }
       ]

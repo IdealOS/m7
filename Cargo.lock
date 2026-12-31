@@ -2386,10 +2386,12 @@ checksum = "fd8e701084c37e7ef62d3f9e453b618130cbc0ef3573847785952a3ac3f746bf"
 name = "drawing"
 version = "0.1.0"
 dependencies = [
+ "jpeg-encoder",
  "krilla",
  "kurbo",
  "pdf",
  "png",
+ "resvg",
 ]
 
 [[package]]

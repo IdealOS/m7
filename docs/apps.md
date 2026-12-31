@@ -126,6 +126,12 @@ Offline Wikipedia, and any other wiki packed as a ZIM archive.
 
 ## Media
 
+### Lolcat Maker
+
+Captions over a cat, or over any picture from Photos or the clipboard, with a button that puts them into lolspeak. The lolcat is saved to Photos, or copied to paste into another app.
+
+<img src="screenshots/apps/lolcat.png" alt="Lolcat Maker" width="2228" height="1522" loading="lazy">
+
 ### Music
 
 The music library by album, artist, genre, year or song, with playlists. Music keeps playing when the window closes.

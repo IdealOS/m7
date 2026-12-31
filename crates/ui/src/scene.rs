@@ -4301,7 +4301,7 @@ impl Scene {
 
     /// The canvas whose children `id` is among, or under: the nearest canvas
     /// above it, unless a window or other root child comes first.
-    fn canvas_of(&self, id: NodeId) -> Option<NodeId> {
+    pub fn canvas_of(&self, id: NodeId) -> Option<NodeId> {
         let mut at = self.nodes.get(&id)?.parent;
         while let Some(p) = at {
             let n = self.nodes.get(&p)?;
