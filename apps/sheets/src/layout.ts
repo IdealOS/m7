@@ -64,8 +64,9 @@ export function inkOn(fill: string): string {
 }
 
 /** What's drawn for the cells in `a`: fills first, then text over them. Text runs on over
- * empty cells after it, and a number too wide for its cell is `####`, not cut short. */
-export function drawn(s: Sheet, value: (name: string) => Scalar, edges: readonly number[], a: Area): Drawn[] {
+ * empty cells after it, and a number too wide for its cell is `####`, not cut short. None
+ * is drawn under `field`, where a cell is being typed in, as far as `to`. */
+export function drawn(s: Sheet, value: (name: string) => Scalar, edges: readonly number[], a: Area, field?: (Place & { readonly to: number }) | null): Drawn[] {
   const fills: Drawn[] = [];
   const texts: Drawn[] = [];
   for (let row = a.top; row <= a.bottom; row++) {
@@ -75,7 +76,7 @@ export function drawn(s: Sheet, value: (name: string) => Scalar, edges: readonly
       const [x, w] = [edges[col]!, edges[col + 1]! - edges[col]!];
       const at = { y: row * ROW, align: "left", bold: false, italic: false } as const;
       if (look?.fill) fills.push({ ...at, key: `f${name}`, text: null, x, w, color: look.fill });
-      if (!s.cells.has(name)) continue;
+      if (!s.cells.has(name) || (field?.row === row && col >= field.col && x < field.to)) continue;
       const v = value(name);
       let text = shown(v, look);
       if (text === "") continue;
@@ -86,7 +87,7 @@ export function drawn(s: Sheet, value: (name: string) => Scalar, edges: readonly
         if (text.replace(/[.,]/g, "").length + text.replace(/[^.,]/g, "").length / 2 > fits) text = "#".repeat(fits);
       } else if (align === "left") {
         const wants = text.length * LETTER + 2 * PAD;
-        for (let c = col + 1; room < wants && c < COLUMNS && !s.cells.has(nameOf(row, c)); c++) room += edges[c + 1]! - edges[c]!;
+        for (let c = col + 1; room < wants && c < COLUMNS && !s.cells.has(nameOf(row, c)) && !(field?.row === row && field.col === c); c++) room += edges[c + 1]! - edges[c]!;
       }
       const color = look?.color ?? (look?.fill ? inkOn(look.fill) : isFault(v) ? "$danger" : "$text");
       texts.push({ key: `t${name}`, text: text.replace(/\s*\n\s*/g, " "), x: x + PAD, y: row * ROW, w: Math.max(1, room - 2 * PAD), color, align, bold: look?.bold ?? false, italic: look?.italic ?? false });

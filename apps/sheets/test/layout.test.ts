@@ -40,6 +40,13 @@ test("text runs on over empty cells, and a number too wide says so", () => {
   assert.match(a3!.text!, /^#+$/);
 });
 
+test("nothing's drawn under the cell being typed in, and text stops at it", () => {
+  const s = sheet({ A1: "A long heading for the whole table", C1: 5, D1: 6 });
+  const calc = new Calc(s.cells);
+  const d = drawn(s, (n) => calc.value(n), edgesOf(s.widths), { top: 0, left: 0, bottom: 1, right: 5 }, { row: 0, col: 1, to: 250 });
+  assert.deepEqual(d.map((x) => [x.key, x.w]), [["tA1", 86], ["tD1", 86]]);
+});
+
 test("a filled cell's text can be read, unless its colour was chosen", () => {
   const s = sheet({ A1: "x", A2: "x" });
   s.looks.set("A1", { fill: "#202020" });

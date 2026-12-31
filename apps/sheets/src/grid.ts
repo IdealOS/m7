@@ -273,9 +273,9 @@ export function grid(o: GridOptions): Grid {
     if (pointed && untrack(typing)) {
       if (e.phase !== "cancel") setDraft(pointed.before + areaName(areaOf(pointed.from, at)));
       if (e.phase === "move") return;
-      const field = inTheBar ? inBar : inCell;
-      field.focus();
-      field.select(untrack(draft)!.length * 2);
+      const typedIn = inTheBar ? inBar : inCell;
+      typedIn.focus();
+      typedIn.select(untrack(draft)!.length * 2);
       return;
     }
     if (selecting && e.phase === "move" && (at.row !== untrack(corner).row || at.col !== untrack(corner).col)) go(at, true);
@@ -336,10 +336,15 @@ export function grid(o: GridOptions): Grid {
   const bottom = ROWS * ROW;
   const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
+  const one = memo((): Area => ({ top: active().row, left: active().col, bottom: active().row, right: active().col }));
+  /** The cell being typed in is as wide as what's typed, up to a point. */
+  const wide = () => Math.max(boxOf(edges(), one()).w + 1, Math.min(480, (draft()?.length ?? 0) * 8 + 24));
+  /** Where that is, while there is one. */
+  const field = memo(() => (typing() ? { ...active(), to: edges()[active().col]! + wide() - 1 } : null), (a, b) => a?.row === b?.row && a?.col === b?.col && a?.to === b?.to);
   let before = new Map<string, Drawn>();
   /** What's drawn, each one that's as it was the very same, so it isn't sent again. */
   const pieces = memo(() => {
-    const all = drawn(s.sheet(), s.value, edges(), ready()).map((d) => {
+    const all = drawn(s.sheet(), s.value, edges(), ready(), field()).map((d) => {
       const was = before.get(d.key);
       return was && same(was, d) ? was : d;
     });
@@ -351,9 +356,6 @@ export function grid(o: GridOptions): Grid {
     const at = memo(() => boxOf(edges(), a()));
     return rect({ x: () => at().x, y: () => at().y, w: () => at().w + 1, h: () => at().h + 1, color: "transparent", ...props });
   };
-  const one = memo((): Area => ({ top: active().row, left: active().col, bottom: active().row, right: active().col }));
-  /** The cell being typed in is as wide as what's typed, up to a point. */
-  const wide = () => Math.max(boxOf(edges(), one()).w + 1, Math.min(480, (draft()?.length ?? 0) * 8 + 24));
   /** What's over the cells: the selection, what hears the pointer, and the field typed in. */
   const over: readonly Item[] = [
     { key: "selected", make: () => block(area, { class: "selected", hidden: () => sizeOf(area()) === 1 }) },
@@ -383,7 +385,7 @@ export function grid(o: GridOptions): Grid {
   const drawnPiece = (d: () => Drawn): UiNode =>
     d().text === null
       ? rect({ x: () => d().x, y: () => d().y, w: () => d().w + 1, h: ROW + 1, color: () => d().color })
-      : label({ x: () => d().x, y: () => d().y + 4, w: () => d().w, text: () => d().text!, size: SIZE, color: () => d().color, align: () => d().align, weight: () => (d().bold ? "bold" : "normal"), class: () => (d().italic ? "italic" : ""), truncate: true });
+      : label({ x: () => d().x, y: () => d().y + 4, w: () => d().w, h: ROW - 7, text: () => d().text!, size: SIZE, color: () => d().color, align: () => d().align, weight: () => (d().bold ? "bold" : "normal"), class: () => (d().italic ? "italic" : ""), truncate: true });
   const wrapped = memo(() => pieces().map((piece): Item => ({ key: piece.key, piece })));
   const main = canvasEach<Item>(
     () => [...lines(), ...wrapped(), ...over],
@@ -472,7 +474,7 @@ export function grid(o: GridOptions): Grid {
     hint,
     totals,
     counts: () => ({ rows: area().bottom - area().top + 1, cols: area().right - area().left + 1 }),
-    focus: cells.focus,
+    focus: () => cells.focus(),
     commit,
     toggle: (what) => {
       const on = lookNow()[what] ? undefined : true;
