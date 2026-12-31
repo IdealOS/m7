@@ -6,7 +6,7 @@
 import { type Area, COLUMNS, holds, nameOf, type Place, placeOf, ROWS } from "./address.ts";
 import { type Cell, isFormula, MAIN } from "./calc.ts";
 import { type Ref, rewritten, type Target } from "./formula.ts";
-import { asData, type Axis, type Change, changeOf, type Clip, empty, type Fields, fields, following, make, moved, namesIn, PARTS, type Part, patchFor, type Puts, readSheet, same, type Sheet, type Was } from "./sheet.ts";
+import { asData, type Change, changeOf, type Clip, empty, type Fields, fields, following, type Lines, make, moved, namesIn, PARTS, type Part, patchFor, type Puts, readSheet, same, type Sheet, type Was } from "./sheet.ts";
 
 export interface Tab {
   readonly name: string;
@@ -137,10 +137,10 @@ export function shuffled(b: Book, id: string, by: number): BookPuts {
 }
 
 /** Rows or columns put in sheet `id` or taken out of it, as `moved` does. */
-export function movedIn(b: Book, id: string, axis: Axis, at: number, count: number): BookPuts | null {
-  const follow = following(axis, at, count);
+export function movedIn(b: Book, id: string, l: Lines): BookPuts | null {
+  const follow = following(l);
   const mine = (t: Target, on: string) => (sheetOf(b, t, on) === id ? follow(t) : t);
-  const puts = moved(b.sheets.get(id)!, axis, at, count, (t) => mine(t, id));
+  const puts = moved(b.sheets.get(id)!, l, (t) => mine(t, id));
   return puts && { sheets: [...followed(b, mine).filter(([on]) => on !== id), [id, puts]] };
 }
 

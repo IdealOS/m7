@@ -2,7 +2,7 @@
 
 import { type Area, COLUMNS, letters, nameOf, type Place, ROWS } from "./address.ts";
 import { FUNCTIONS } from "./functions.ts";
-import { extent, type Look, type Sheet, shown, WIDTH } from "./sheet.ts";
+import { before, extent, type Look, type Sheet, shown, WIDTH } from "./sheet.ts";
 import { isFault, type Scalar } from "./values.ts";
 
 /** A row's height, in px. */
@@ -30,18 +30,40 @@ export function colAt(edges: readonly number[], x: number): number {
   }
   return low;
 }
-export const rowAt = (y: number): number => Math.max(0, Math.min(ROWS - 1, Math.floor(y / ROW)));
-export const boxOf = (edges: readonly number[], a: Area) => ({ x: edges[a.left]!, y: a.top * ROW, w: edges[a.right + 1]! - edges[a.left]!, h: (a.bottom - a.top + 1) * ROW });
+/** The rows in sight, one under another. */
+export interface Rows {
+  readonly count: number;
+  /** The row that's `i` down: the first or last if that's off the end. */
+  at(i: number): number;
+  /** How far down row `row` is, or if it's hidden, the next that isn't. */
+  place(row: number): number;
+}
+export const ALL: Rows = { count: ROWS, at: (i) => Math.max(0, Math.min(ROWS - 1, i)), place: (row) => row };
+export function without(hidden: ReadonlySet<number>): Rows {
+  if (!hidden.size || hidden.size >= ROWS) return ALL;
+  const rows = ALL_ROWS.filter((r) => !hidden.has(r));
+  return { count: rows.length, at: (i) => rows[Math.max(0, Math.min(rows.length - 1, i))]!, place: (row) => before(rows, row) };
+}
+const ALL_ROWS = Array.from({ length: ROWS }, (_, r) => r);
+/** Those of `a`'s rows that are in sight. */
+export const rowsIn = (rows: Rows, a: Area): number[] => Array.from({ length: rows.place(a.bottom + 1) - rows.place(a.top) }, (_, i) => rows.at(rows.place(a.top) + i));
+
+export const rowAt = (y: number, rows = ALL): number => rows.at(Math.floor(y / ROW));
+export const boxOf = (edges: readonly number[], a: Area, rows = ALL) => {
+  const top = rows.place(a.top);
+  return { x: edges[a.left]!, y: top * ROW, w: edges[a.right + 1]! - edges[a.left]!, h: (rows.place(a.bottom + 1) - top) * ROW };
+};
 
 /** The cells to have ready for a view at `x`, `y` in a window this large: more than it
- * shows, and the same ones until it's moved a good way, so scrolling seldom makes any. */
-export function around(edges: readonly number[], x: number, y: number, w: number, h: number): Area {
+ * shows, and the same ones until it's moved a good way, so scrolling seldom makes any. Its
+ * rows are by how far down they are, of `count`. */
+export function around(edges: readonly number[], x: number, y: number, w: number, h: number, count = ROWS): Area {
   const [rows, cols] = [16, 4];
-  const top = Math.max(0, Math.floor(y / ROW / rows) - 1) * rows;
+  const top = Math.max(0, Math.floor(Math.min(y / ROW, count - 1) / rows) - 1) * rows;
   const left = Math.max(0, Math.floor(colAt(edges, x) / cols) - 1) * cols;
   const bottom = (Math.ceil((y + h) / ROW / rows) + 1) * rows - 1;
   const right = (Math.floor(colAt(edges, x + w) / cols) + 2) * cols - 1;
-  return { top, left, bottom: Math.min(ROWS - 1, bottom), right: Math.min(COLUMNS - 1, right) };
+  return { top, left, bottom: Math.min(count - 1, bottom), right: Math.min(COLUMNS - 1, right) };
 }
 
 /** Something drawn for a cell: its fill, or its text. */
@@ -63,18 +85,19 @@ export function inkOn(fill: string): string {
   return r * 0.299 + g * 0.587 + b * 0.114 > 140 ? "#1f2328" : "#ffffff";
 }
 
-/** What's drawn for the cells in `a`: fills first, then text over them. Text runs on over
+/** What's drawn for the cells in `a`, as `around` has it: fills first, then text over them. Text runs on over
  * empty cells after it, and a number too wide for its cell is `####`, not cut short. None
  * is drawn under `field`, where a cell is being typed in, as far as `to`. */
-export function drawn(s: Sheet, value: (name: string) => Scalar, edges: readonly number[], a: Area, field?: (Place & { readonly to: number }) | null): Drawn[] {
+export function drawn(s: Sheet, value: (name: string) => Scalar, edges: readonly number[], a: Area, field?: (Place & { readonly to: number }) | null, rows = ALL): Drawn[] {
   const fills: Drawn[] = [];
   const texts: Drawn[] = [];
-  for (let row = a.top; row <= a.bottom; row++) {
+  for (let i = a.top; i <= a.bottom; i++) {
+    const row = rows.at(i);
     for (let col = a.left; col <= a.right; col++) {
       const name = nameOf(row, col);
       const look: Look | undefined = s.looks.get(name);
       const [x, w] = [edges[col]!, edges[col + 1]! - edges[col]!];
-      const at = { y: row * ROW, align: "left", bold: false, italic: false } as const;
+      const at = { y: i * ROW, align: "left", bold: false, italic: false } as const;
       if (look?.fill) fills.push({ ...at, key: `f${name}`, text: null, x, w, color: look.fill });
       if (!s.cells.has(name) || (field?.row === row && col >= field.col && x < field.to)) continue;
       const v = value(name);
@@ -90,7 +113,7 @@ export function drawn(s: Sheet, value: (name: string) => Scalar, edges: readonly
         for (let c = col + 1; room < wants && c < COLUMNS && !s.cells.has(nameOf(row, c)) && !(field?.row === row && field.col === c); c++) room += edges[c + 1]! - edges[c]!;
       }
       const color = look?.color ?? (look?.fill ? inkOn(look.fill) : isFault(v) ? "$danger" : "$text");
-      texts.push({ key: `t${name}`, text: text.replace(/\s*\n\s*/g, " "), x: x + PAD, y: row * ROW, w: Math.max(1, room - 2 * PAD), color, align, bold: look?.bold ?? false, italic: look?.italic ?? false });
+      texts.push({ key: `t${name}`, text: text.replace(/\s*\n\s*/g, " "), x: x + PAD, y: i * ROW, w: Math.max(1, room - 2 * PAD), color, align, bold: look?.bold ?? false, italic: look?.italic ?? false });
     }
   }
   return [...fills, ...texts];
@@ -102,8 +125,8 @@ export const onSheet = (p: Place): Place => ({ row: Math.max(0, Math.min(ROWS - 
 
 /** Where Command and an arrow go from `p`: the end of the cells filled that way, or if the
  * next is empty, the next that isn't, or the edge. */
-export function jump(cells: ReadonlyMap<string, unknown>, p: Place, rows: number, cols: number): Place {
-  const next = (q: Place): Place => ({ row: q.row + rows, col: q.col + cols });
+export function jump(cells: ReadonlyMap<string, unknown>, p: Place, rows: number, cols: number, seen = ALL): Place {
+  const next = (q: Place): Place => ({ row: rows ? (seen.place(q.row) + rows < 0 || seen.place(q.row) + rows >= seen.count ? -1 : seen.at(seen.place(q.row) + rows)) : q.row, col: q.col + cols });
   const on = (q: Place) => q.row >= 0 && q.col >= 0 && q.row < ROWS && q.col < COLUMNS;
   const has = (q: Place) => cells.has(nameOf(q.row, q.col));
   let at = p;

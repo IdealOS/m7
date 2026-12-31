@@ -9,7 +9,7 @@ import { fromCsv } from "./csv.ts";
 import { fromExcel, missing } from "./excel.ts";
 import { allOf, type Book, type BookChange, bookChangeOf, bookData, bookOf, bookPatch, type BookPuts, called, type Done, idsOf, incoming, isNothing, makeBook, note, nothing, readBook } from "./book.ts";
 import { type Edit, edited, redone, start, undone } from "./history.ts";
-import { PARTS, type Sheet } from "./sheet.ts";
+import { type Lines, PARTS, type Sheet } from "./sheet.ts";
 import type { Scalar } from "./values.ts";
 
 export const SPREADSHEET = "Spreadsheet";
@@ -31,11 +31,11 @@ export interface Store {
   /** What a cell comes to, on the sheet that's shown or the one with id `tab`. */
   value: (name: string, tab?: string) => Scalar;
   /** Put these in it, as one edit made with `area` selected. False if they're there already. */
-  edit: (puts: BookPuts, area: Area, run?: string) => boolean;
+  edit: (puts: BookPuts, area: Area, run?: string, lines?: Lines) => boolean;
   /** Take back the last edit: the sheet it was made on and what was selected there, or null
    * if there's none. */
-  undo: () => Pick<Edit, "tab" | "area"> | null;
-  redo: () => Pick<Edit, "tab" | "area"> | null;
+  undo: () => Pick<Edit, "tab" | "area" | "lines"> | null;
+  redo: () => Pick<Edit, "tab" | "area" | "lines"> | null;
   canUndo: () => boolean;
   canRedo: () => boolean;
   /** Whether there's something db doesn't have yet. */
@@ -175,10 +175,10 @@ export function store(first: Doc, onProblem: (text: string) => void): Store {
     sheet: () => now.sheets.get(tab())!,
     show: setChosen,
     value: (name, on) => (version(), calc.value(name, on ?? tab())),
-    edit: (puts, area, run) => {
+    edit: (puts, area, run, lines) => {
       const change = bookChangeOf(now, puts);
       if (!change) return false;
-      const e: Edit = { change, tab: untrack(tab), area, run };
+      const e: Edit = { change, tab: untrack(tab), area, run, lines };
       setHistory(edited(untrack(history), e));
       apply(change);
       return true;
