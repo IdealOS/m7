@@ -38,6 +38,8 @@ export function words(o: WordsOptions): Words {
   let sent = 0;
   let unseen: { n: number; shift: Shift }[] = [];
   let wanted: Selection | null = null;
+  /** The paragraphs with the first of several edits that are one made to them. */
+  let part: Paras | null = null;
 
   const sync = () => {
     const want = o.drawn();
@@ -63,11 +65,14 @@ export function words(o: WordsOptions): Words {
       return { n: u.n, shift };
     });
     mirror = splice(mirror, e, look);
-    const was = o.paras();
+    const was = part ?? o.paras();
+    const several = part !== null;
     const caret = e.at + chars(e.insert);
     const now = edit(was, e, typedLook(was, e.at, e.remove, ownOf(look)));
+    part = heard.more ? now : null;
+    if (part) return;
     if (now === was) wanted = [caret, caret];
-    o.onEdit(now, [caret, caret], e.insert === "\n" ? undefined : e.insert ? "type" : "delete");
+    o.onEdit(now, [caret, caret], several || e.insert === "\n" ? undefined : e.insert ? "type" : "delete");
     sync();
     const list = e.insert === " " ? listTyped(now, caret) : null;
     if (list) {
@@ -79,6 +84,7 @@ export function words(o: WordsOptions): Words {
   };
   const onLost = (since: number) => {
     rev = since;
+    part = null;
     mirror = o.drawn();
     sent++;
     unseen = [];

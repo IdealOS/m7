@@ -5,7 +5,7 @@
 // paragraph}, order: [id]}`, saved as it's typed: paragraphs are kept by id, so edits on
 // two devices merge paragraph by paragraph (model.ts, store.ts). What's placed on the
 // pages is in `placed` and `stack` (placed.ts), and `sheets` is how many pages there are
-// when no text flows on them. `opening` is its first
+// when no text flows on them. `tables` is how each table looks (tables.ts). `opening` is its first
 // words, for the list to know an untitled one by.
 
 import style from "./style.css";

@@ -28,6 +28,13 @@ export interface Picture {
 export type Align = "left" | "center" | "right" | "justify";
 export type ListKind = "bullet" | "number";
 
+/** Which cell of a table a paragraph is in (see tables.ts). */
+export interface Cell {
+  readonly table: string;
+  readonly row: string;
+  readonly column: string;
+}
+
 /** What an edit goes by: the text area's paragraphs have it too (see mirror.ts). */
 export interface Flowing<L> {
   readonly runs: readonly Run<L>[];
@@ -37,6 +44,7 @@ export interface Flowing<L> {
   /** The paper from it on, if that's another: it starts a page too. */
   readonly section?: unknown;
   readonly picture?: Picture;
+  readonly cell?: Cell;
 }
 export interface Para extends Flowing<Look> {
   readonly section?: Page;
@@ -181,9 +189,48 @@ export function splice<L, P extends Flowing<L>>(paras: readonly P[], s: Splice, 
   return [...paras.slice(0, i), ...out, ...paras.slice(j + 1)];
 }
 
+/** Whether two paragraphs are in the same cell, or neither is in one. */
+export const together = (a: Flowing<unknown> | undefined, b: Flowing<unknown> | undefined): boolean =>
+  a?.cell?.table === b?.cell?.table && a?.cell?.row === b?.cell?.row && a?.cell?.column === b?.cell?.column;
+
+/** Edit `s` as edits that each leave a table's cells apart, in the order to make them, the
+ * last being the one that types. A cell it's all of is left empty, and a table goes only if
+ * it's all of that and there's more on both sides. The text area does the same
+ * (`Rich::apart` in flow.rs). */
+export function split(paras: Paras, s: Splice): Splice[] {
+  const [i] = place(paras, s.at);
+  const [j, end] = place(paras, s.at + s.remove);
+  if (paras.slice(i, j + 1).every((p) => together(p, paras[i]))) return [s];
+  const goes = (k: number) => {
+    const { table } = paras[k]!.cell!;
+    let [a, b] = [k, k];
+    while (paras[a - 1]?.cell?.table === table) a--;
+    while (paras[b + 1]?.cell?.table === table) b++;
+    return b < j && (a > i || (a === i && s.at === startOf(paras, i)));
+  };
+  const known = new Map<string, boolean>();
+  const parts: { of: Para | undefined; from: number; to: number }[] = [];
+  let at = startOf(paras, i);
+  for (let k = i; k <= j; k++) {
+    const p = paras[k]!;
+    if (p.cell && !known.has(p.cell.table)) known.set(p.cell.table, goes(k));
+    const of = p.cell && !known.get(p.cell.table) ? p : undefined;
+    const to = k === j ? at + end : at + lengthOf(p);
+    const last = parts.at(-1);
+    if (last && together(last.of, of)) last.to = to;
+    else parts.push({ of, from: Math.max(at, s.at), to });
+    at += lengthOf(p) + 1;
+  }
+  return parts.map((x, k) => ({ at: x.from, remove: x.to - x.from, insert: k === 0 ? s.insert : "" })).filter((x) => x.remove > 0 || x.insert !== "").reverse();
+}
+
 /** The same with a document's own rules: each paragraph has an id, a new one after a
- * heading isn't one, and a picture stays in a paragraph of its own. */
+ * heading isn't one, a picture stays in a paragraph of its own, and so does what's in each
+ * cell of a table. */
 export function edit(paras: Paras, s: Splice, look: Look): Paras {
+  return split(paras, s).reduce((now, one) => editOne(now, one, look), paras);
+}
+function editOne(paras: Paras, s: Splice, look: Look): Paras {
   const [i, from] = place(paras, s.at);
   const [j] = place(paras, s.at + s.remove);
   const [first, last] = [paras[i]!, paras[j]!];
@@ -304,7 +351,7 @@ export function inStyle(p: Para, style: StyleId): Para {
 }
 
 /** `p` without what `keys` names, and with `more`. */
-export function but(p: Para, keys: readonly ("align" | "list" | "level" | "line" | "break" | "section")[], more: Partial<Para> = {}): Para {
+export function but(p: Para, keys: readonly ("align" | "list" | "level" | "line" | "break" | "section" | "cell")[], more: Partial<Para> = {}): Para {
   return { ...(Object.fromEntries(Object.entries(p).filter(([k]) => !(keys as readonly string[]).includes(k))) as unknown as Para), ...more };
 }
 export function atLevel(p: Para, by: number): Para {
@@ -331,7 +378,8 @@ export function pasted(paras: Paras, from: number, to: number, bits: Paras): [Pa
   const [i, off] = place(were, from);
   const p = were[i]!;
   const [head, tail] = [cutRuns(p.runs, 0, off), cutRuns(p.runs, off)];
-  const put = bits.map((b) => ({ ...b, id: newId() }));
+  // They're where they're put: in that cell, if it is one, and out of any they were in.
+  const put = bits.map((b): Para => (p.cell ? { ...but(b, ["break", "section"]), id: newId(), cell: p.cell } : { ...but(b, ["cell"]), id: newId() }));
   if (p.picture) {
     // It stays by itself, and they go before or after it.
     const k = off > 0 ? i + 1 : i;
@@ -424,6 +472,11 @@ function readLook(v: unknown): Look {
     link: address(v.link) ?? undefined,
   }) as Look;
 }
+function readCell(v: unknown): Cell | undefined {
+  if (!isObject(v)) return undefined;
+  const { table, row, column } = v;
+  return typeof table === "string" && typeof row === "string" && typeof column === "string" && table && row && column ? { table, row, column } : undefined;
+}
 function readPara(id: string, v: unknown): Para | null {
   if (!isObject(v)) return null;
   const pic = isObject(v.picture) && isObject(v.picture.blob) ? v.picture : undefined;
@@ -435,13 +488,14 @@ function readPara(id: string, v: unknown): Para | null {
     ? [{ text: PICTURE, look: PLAIN }]
     : tidy(said.map((r) => ({ text: String(r.text ?? "").replace(/[\r\n]/g, " ").replaceAll(PICTURE, ""), look: readLook(r) })));
   const [align, list] = [one(v.align, ["center", "right", "justify"]), one(v.list, ["bullet", "number"])];
+  const cell = readCell(v.cell);
   const [level, line] = [within(v.level, 0, MAX_LEVEL), within(v.line, 0.5, 5)];
   return {
     id, runs,
     style: one(v.style, Object.keys(STYLES) as StyleId[]) ?? "body",
     end: v.end === undefined ? (runs.at(-1)?.look ?? PLAIN) : readLook(v.end),
     ...(align ? { align } : {}), ...(list ? { list } : {}), ...(level ? { level: Math.round(level) } : {}),
-    ...(line ? { line } : {}), ...(v.break === true ? { break: true } : {}), ...(isObject(v.section) ? { section: readPage(v.section) } : {}), ...(picture ? { picture } : {}),
+    ...(line ? { line } : {}), ...(cell ? { cell } : {}), ...(v.break === true && !cell ? { break: true } : {}), ...(isObject(v.section) && !cell ? { section: readPage(v.section) } : {}), ...(picture ? { picture } : {}),
   };
 }
 /** A Writing document's paragraphs, `{blocks: {id: paragraph}, order: [id]}`: always one

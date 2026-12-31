@@ -2026,9 +2026,10 @@ impl Flow {
         if let Some((a, b)) = selected {
             let ((pa, _), (pb, _)) = (self.byte(a), self.byte(b));
             let mut at = start;
+            let over = self.rich.cell(pa).is_none() || self.rich.cell(pa) != self.rich.cell(pb);
             // The rows of a table it's all of are marked whole.
             for g in &self.grids {
-                for r in g.rows.iter().filter(|_| self.rich.cell(pa) != self.rich.cell(pb)) {
+                for r in g.rows.iter().filter(|_| over) {
                     let placed = self.placed_of(r.paras.clone());
                     if r.paras.start < pa
                         || r.paras.end > pb + 1
@@ -2049,11 +2050,10 @@ impl Flow {
                 }
             }
             let whole = |f: &Flow, i: usize| {
-                f.rich.cell(pa) != f.rich.cell(pb)
-                    && f.grid_of(f.placed[i].para).is_some_and(|(g, r)| {
-                        let r = &g.rows[r].paras;
-                        r.start >= pa && r.end <= pb + 1
-                    })
+                over && f.grid_of(f.placed[i].para).is_some_and(|(g, r)| {
+                    let r = &g.rows[r].paras;
+                    r.start >= pa && r.end <= pb + 1
+                })
             };
             while at < end {
                 let mut to = at + 1;
@@ -2447,6 +2447,11 @@ mod tests {
         assert!(lines >= 2.0, "the narrow one wraps");
         assert!((low.1 - one.1 - lines * one.2 - 2.0 * CELL_PAD.1).abs() < 0.1);
         assert!((after.1 - second.1 - second.2 - CELL_PAD.1 - TABLE_GAP).abs() < 0.1);
+        // Selected with what's round it, its rows are marked whole.
+        let all = f.rich.text().chars().count();
+        let shown = f.frame(&mut fonts, 0.0, 600.0, Some((0, all)), &|_| false).0;
+        let wide = |r: &&Value| r[2].as_f64() == Some(600.0);
+        assert_eq!(shown["sel"].as_array().unwrap().iter().filter(wide).count(), 2);
         // Its lines, and nothing behind its first row.
         let shown = f.frame(&mut fonts, 0.0, 600.0, None, &|_| false).0;
         assert_eq!(shown["under"].as_array().unwrap().len(), 2 * (2 + 3));
