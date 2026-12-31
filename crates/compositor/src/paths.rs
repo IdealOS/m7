@@ -23,7 +23,7 @@ use std::sync::Arc;
 
 use kurbo::{BezPath, PathEl, Shape};
 
-use crate::curves::Outline;
+use crate::outlines::Outline;
 use crate::scene::Rect;
 
 /// Most bytes of path data a `d` prop takes.
@@ -112,7 +112,7 @@ fn filled(path: BezPath, key: u64) -> Result<Geometry, String> {
     if !(bounds.x.is_finite() && bounds.y.is_finite() && bounds.w.is_finite() && bounds.h.is_finite()) {
         return Err("path data has a coordinate out of range".into());
     }
-    let outline = crate::curves::from_curves(curves, MAX_BANDS).map(Arc::new);
+    let outline = crate::outlines::from_curves(curves, MAX_BANDS).map(Arc::new);
     Ok(Geometry { key, outline, bounds, unit: unit as f32, at: (bounds.x, bounds.y), path })
 }
 

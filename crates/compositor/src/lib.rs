@@ -67,6 +67,7 @@ pub mod night;
 pub mod node_drag;
 pub mod objects;
 pub mod occlusion;
+pub mod outlines;
 pub mod overlay;
 pub mod pacing;
 pub mod panel;
