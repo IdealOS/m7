@@ -51,3 +51,7 @@ it. Take turns on it with a lease, which is kept on the Pi itself:
 4. Say in your notes what you left on the Pi: binaries pushed to
    `/opt/moxon`, files under `/data`, a changed `/data/session.conf`, and
    anything still running.
+5. Don't copy `/data/dev-overlay` aside before a deploy: each copy fills 0.9 GB of
+   a 12 GB partition. `tools/deploy-to-pi` keeps the last five versions on the Mac as
+   differences. `node tools/pi-versions.ts list HOST` shows them, and
+   `node tools/pi-versions.ts go-back HOST VERSION` puts one back.

@@ -17,15 +17,15 @@
 //! The budget can't stop a page that's open from growing, and one did: to 900 MB,
 //! which froze a 2 GB Pi for five minutes before the kernel stopped browser-host
 //! (#1473). So there's a limit above the budget too (half as much again, or
-//! `BROWSER_HOST_MEMORY_LIMIT_MB`): over it, browser-host exits, and session starts
-//! a fresh one. That loses the pages that are open, as the kernel stopping it
-//! would, but minutes sooner, before anything else is short of memory. Nothing
-//! less gives the memory back for certain: Servo runs every page in this one
-//! process, can't say which page holds what, and doesn't return all of a closed
-//! page's memory.
+//! `BROWSER_HOST_MEMORY_LIMIT_MB`): over it, the page that grew most is stopped
+//! ([`crate::stop`]), and its app told. If that isn't enough, or memory is about to run
+//! out before it could be ([`Budget::desperate`]), browser-host exits, and session
+//! starts a fresh one. That loses the pages that are open, as the kernel stopping it
+//! would, but minutes sooner, before anything else is short of memory.
 //!
 //! What pages hold on the GPU has a budget and a limit of its own, which work the
-//! same way: `BROWSER_HOST_GPU_MB` (300 by default) and `BROWSER_HOST_GPU_LIMIT_MB`
+//! same way, but no page is stopped for it, as nothing says whose it is:
+//! `BROWSER_HOST_GPU_MB` (300 by default) and `BROWSER_HOST_GPU_LIMIT_MB`
 //! (half as much again). On a Pi it's the system's own memory, but it isn't
 //! resident, so the other budget doesn't see it.
 
@@ -42,8 +42,15 @@ const DEFAULT_GPU_MB: u64 = 300;
 /// for one heavy page, and some left for everything else.
 const SYSTEM_MIN: u64 = 300 << 20;
 
+/// With less than this available in the whole system, over the limit, there's no time
+/// to stop a page.
+const SYSTEM_LEAST: u64 = 120 << 20;
+
 /// How often resident memory is read while pages are open.
 const CHECK_EVERY: Duration = Duration::from_secs(2);
+
+/// How often the memory held is read for the limit: a page can take 100 MB in a second.
+const CHECK_LIMIT_EVERY: Duration = Duration::from_millis(250);
 
 /// Two amounts of one kind of memory, in bytes.
 pub struct Part {
@@ -60,6 +67,11 @@ impl Part {
     /// budget unless given, and never under it.
     fn new(limit: u64, hard: Option<u64>) -> Part {
         Part { limit, hard: hard.unwrap_or(limit + limit / 2).max(limit), over: false }
+    }
+
+    /// Whether it was over the budget at the last check.
+    pub fn is_over(&self) -> bool {
+        self.over
     }
 
     /// Whether `held` is the first found over the budget since it was under.
@@ -135,12 +147,12 @@ impl Budget {
         self.trim_gpu_at.is_none().then(crate::gpu::held)?
     }
 
-    /// Read the memory held every [`CHECK_EVERY`]: how much when it's over the
+    /// Read the memory held every [`CHECK_LIMIT_EVERY`]: how much when it's over the
     /// limit, even after handing back what's free. Memory that was swapped out
     /// counts: under pressure that's where a growing page's memory goes, and
     /// resident memory alone would say all is well just as the system thrashes.
     pub fn over_limit(&mut self) -> Option<Over> {
-        if self.checked_hard.is_some_and(|t| t.elapsed() < CHECK_EVERY) {
+        if self.checked_hard.is_some_and(|t| t.elapsed() < CHECK_LIMIT_EVERY) {
             return None;
         }
         self.checked_hard = Some(Instant::now());
@@ -150,9 +162,26 @@ impl Budget {
         if held()? <= self.memory.hard {
             return None;
         }
+        self.over_now()
+    }
+
+    /// How much is held, if it's over the limit now, after handing back what's free.
+    pub fn over_now(&self) -> Option<Over> {
         crate::malloc::trim();
         let held = held().filter(|h| *h > self.memory.hard)?;
         Some(Over { gpu: false, held, allowed: self.memory.hard })
+    }
+
+    /// Over the limit, and too far to wait for a page to stop: by a fifth, or with the
+    /// system almost out of memory.
+    pub fn desperate(&self) -> Option<Over> {
+        let held = held()?;
+        let short = available().is_some_and(|a| a < SYSTEM_LEAST);
+        is_desperate(held, short, self.memory.hard).then_some(Over {
+            gpu: false,
+            held,
+            allowed: self.memory.hard,
+        })
     }
 
     /// Whether a new page may open now, from what's in use at this moment: not
@@ -196,6 +225,10 @@ impl Budget {
         }
         self.memory.went_over(held).then_some(Over { gpu: false, held, allowed: self.memory.limit })
     }
+}
+
+fn is_desperate(held: u64, short: bool, limit: u64) -> bool {
+    held > limit + limit / 5 || (held > limit && short)
 }
 
 /// Whether a page fits with `resident` bytes held here, of a budget of `limit`,
@@ -288,6 +321,14 @@ mod tests {
         assert!(b.over_limit().is_some(), "still over: said again");
         let mut roomy = budget(u64::MAX / 2);
         assert!(roomy.over_limit().is_none());
+    }
+
+    #[test]
+    fn it_cant_wait_far_over_the_limit_or_with_the_system_short() {
+        assert!(!is_desperate(800 * MB, false, 750 * MB), "time to stop a page");
+        assert!(is_desperate(901 * MB, false, 750 * MB));
+        assert!(is_desperate(751 * MB, true, 750 * MB));
+        assert!(!is_desperate(700 * MB, true, 750 * MB), "something else has the memory");
     }
 
     #[test]

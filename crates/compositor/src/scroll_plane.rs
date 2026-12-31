@@ -25,11 +25,10 @@ use rustc_hash::FxHashMap as HashMap;
 
 use protocol::NodeId;
 
-use crate::canvas_plane::{Lift, under};
 use crate::damage::layer_bounds;
-use crate::scene::{DrawList, Layer, Node, Rect, Rgba, Scene, num};
+use crate::scene::{Layer, Node, Rect, Rgba, Scene, num};
 use crate::style::Style;
-use crate::transform::Affine;
+use crate::under::under;
 
 /// The smallest view worth a plane, logical px of area: about 2 ms of a Pi 4's GPU
 /// time to draw at 3440x1440. Smaller ones are quick enough drawn whole.
@@ -214,34 +213,6 @@ pub(crate) fn paints_over(l: &Layer, inner: Rect) -> bool {
         || l.texts.iter().any(|t| over(t.rect.intersect(&t.clip)))
         || l.images.iter().any(|i| over(i.rect.intersect(&i.clip)))
         || l.paths.iter().any(|p| over(p.rect.intersect(&p.clip)))
-}
-
-/// The scroll view scrolled last, `node`, as `list` has it for a plane to show, or
-/// why the GPU draws it (`None`: it isn't on screen). `list` needs no change: the
-/// plane covers what it draws there.
-pub fn lift(list: &DrawList, node: NodeId) -> Result<Lift, Option<&'static str>> {
-    let (at, part) = list
-        .layers
-        .iter()
-        .enumerate()
-        .find_map(|(i, l)| l.scroll.as_ref().filter(|s| s.node == node).map(|s| (i, s)))
-        .ok_or(None)?;
-    if list.particles.is_some() {
-        return Err(Some("snow falls over windows"));
-    }
-    let window = list.layers[at].key.0;
-    if list.layers.iter().any(|l| l.key.0 == window && l.effect.is_some()) {
-        return Err(Some("its window is animating"));
-    }
-    if list.layers[at + 1..].iter().any(|l| paints_over(l, part.inner)) {
-        return Err(Some("something is drawn over it"));
-    }
-    let whole = |v: f32| (v - v.round()).abs() < 1e-3;
-    if ![part.inner.x, part.inner.y].into_iter().all(whole) {
-        return Err(Some("its window is between pixels"));
-    }
-    let view = Affine::translate(part.corner.0, part.corner.1);
-    Ok(Lift::whole(node, part.picture.to_vec(), view, part.inner, part.fill, part.height))
 }
 
 #[cfg(test)]

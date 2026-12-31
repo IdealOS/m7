@@ -32,7 +32,7 @@ use crate::apps::{Apps, Asked, Reply};
 use crate::background::{self, Background};
 use crate::cursor::Shape;
 use crate::demo::{DESKTOP, DESKTOP_PHOTO, TOP_BAR};
-use crate::input::{Effect, Input, Key, Mods, Seat, Typing};
+use crate::input::{Input, Key, Mods, Typing};
 use crate::layout::{DIVIDER, Layout};
 use crate::media;
 use crate::node_drag::{self, Moving, NodeDrag};
@@ -41,6 +41,7 @@ use crate::prompt;
 use crate::reorder::{self, Reorder};
 use crate::scene::{ROOT, Rect, Scene, num};
 use crate::scrub::{self, Scrub};
+use crate::seat::{Effect, Seat};
 use crate::selection::{self, Selection};
 use crate::sharing::Sharing;
 use crate::shell::{self, BAR_HEIGHT, WORKSPACES};
@@ -1345,6 +1346,8 @@ pub struct Desktop {
     pointer_motion: crate::input::PointerMotion,
     /// The actions held, by the keys down for them (see `holds`).
     holds: Vec<holds::Hold>,
+    /// The keys down in surfaces, which hear when they come up.
+    surface_keys: Vec<(NodeId, Key)>,
     shown_prompt: Option<prompt::Shown>,
     allow_focused: bool,
     /// Terminal nodes' screens and sessions.
@@ -1479,6 +1482,7 @@ impl Desktop {
             selects_told: HashMap::new(),
             pages_told: HashMap::new(),
             holds: Vec::new(),
+            surface_keys: Vec::new(),
             drag: None,
             settling: None,
             exports: Vec::new(),

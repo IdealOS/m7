@@ -1693,7 +1693,10 @@ export type Drive = {
   bytes: number;
   /** Free space, in bytes, when last looked at. */
   free: number;
-  /** Whether it's a backup drive (it holds an `idealos-backup` folder). */
+  /**
+   * Whether it's a backup drive (it holds a `moxon-backup` folder, or an older drive's
+   * `idealos-backup`).
+   */
   set_up: boolean;
   /** This device's newest backup on it. */
   last?: BackupInfo | null;
@@ -3236,7 +3239,11 @@ export type NodeKind =
    * Ctrl+scroll zoom it about the pointer. The compositor does both with no
    * app round trip and sends a `view` event, `{x, y, zoom}`: the document
    * point at the canvas's top left, and the zoom. Setting `view` moves it
-   * there; `zoom_min` and `zoom_max` (default 0.1 and 32) bound the zoom.
+   * there; `zoom_min` and `zoom_max` (default 0.1 and 32) bound the zoom, and
+   * `bounds: [w, h]` the pan, to an area that size from the document's origin.
+   * Canvases of a window with the same `link_x` pan sideways as one, and those
+   * with the same `link_y` up and down; each sends its own `view`.
+   * Setting `reveal: [x, y, w, h]` scrolls it, once, as little as shows that.
    * With `page: [w, h]` it shows that page instead, scaled to fit and
    * centred, clipped to it, and doesn't pan or zoom. Children wholly out of
    * view aren't drawn.
@@ -3593,6 +3600,11 @@ export type PageEvent =
    * loaded again yet: `reload` tries again. `load` events say when it's back.
    */
   | { event: "no_room" }
+  /**
+   * The page took too much memory, so it was stopped, for the others' sake:
+   * `reload` loads it again.
+   */
+  | { event: "stopped" }
   /** The page's content process failed; the stream ends after this. */
   | { event: "crashed"; reason: string };
 

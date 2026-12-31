@@ -21,7 +21,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use computer_link::client::{Listener, Speaker, connect};
-use computer_link::{Identity, MDNS_SERVICE, PING_EVERY, Request};
+use computer_link::{Identity, MDNS_SERVICES, PING_EVERY, Request};
 use mdns::browse::Browse;
 use serde::{Deserialize, Serialize};
 
@@ -77,17 +77,28 @@ pub type Find = Box<dyn Fn() -> Vec<Near> + Send + Sync>;
 
 /// Those on the home network.
 pub fn find() -> Vec<Near> {
-    let what = Browse { services: &[MDNS_SERVICE], txt: true, wait: LOOK };
+    let what = Browse { services: &MDNS_SERVICES, txt: true, wait: LOOK };
     let found = mdns::browse::browse(what).unwrap_or_else(|e| {
         log::info!("control: looking for devices: {e}");
         Vec::new()
     });
+    nearby(found)
+}
+
+/// The devices among `found`, each once though it's found under two names.
+fn nearby(found: Vec<mdns::browse::Found>) -> Vec<Near> {
     let near = found.into_iter().filter_map(|f| {
         let key = f.txt.get("key").filter(|k| k.len() == 64)?.to_lowercase();
         let name = f.txt.get("name").cloned().unwrap_or(f.name);
         Some(Near { device: Device { key, name }, at: (f.address?, f.port).into() })
     });
-    near.collect()
+    let mut once: Vec<Near> = Vec::new();
+    for n in near {
+        if !once.iter().any(|o| o.device.key == n.device.key) {
+            once.push(n);
+        }
+    }
+    once
 }
 
 /// What the user chose, kept in `control.json` beside the database.
@@ -535,4 +546,25 @@ pub fn identity(core: &Core) -> Result<Identity, String> {
     let me = Identity::generate();
     secrets.save(IDENTITY_SECRET, &me.to_hex())?;
     Ok(me)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_device_found_under_both_its_names_is_one() {
+        let at = |service: &str, n: u8| mdns::browse::Found {
+            name: format!("moxon-{n}"),
+            service: service.into(),
+            host: format!("moxon-{n}.local"),
+            port: 7381,
+            address: Some([192, 168, 1, n].into()),
+            txt: [("key".into(), format!("{n:064x}")), ("name".into(), format!("Desk {n}"))].into(),
+        };
+        let [new, old] = MDNS_SERVICES;
+        // One device answers to both names, another only to the one from before the rename.
+        let near = nearby(vec![at(old, 1), at(old, 2), at(new, 1)]);
+        assert_eq!(near.iter().map(|n| n.device.name.as_str()).collect::<Vec<_>>(), ["Desk 1", "Desk 2"]);
+    }
 }

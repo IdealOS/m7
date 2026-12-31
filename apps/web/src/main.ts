@@ -93,6 +93,7 @@ const pages = opening<web.Page>({
         on.ready();
       },
       onNoRoom: on.noRoom,
+      onStopped: on.stopped,
     }),
   onPage: (p) => {
     setPage(p);

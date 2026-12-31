@@ -269,8 +269,20 @@ same steps again on the Pi:
 | then cnn | 542, 542 |
 | theverge, then cnn, then Back, which loads theverge again | 735 |
 
-Back came that close to the limit because what a page leaves behind isn't given back to
-the system when another takes over, only when a page closes or is hidden.
+Back came that close to the limit because what a page left behind wasn't given back to
+the system when another took over, only when a page closed or was hidden. Now it is, 2
+seconds after the new page takes over and again once it has loaded, which took up to 26
+ms. Recorded sites in one view in the build VM, whose software GL adds to every number:
+
+| | Before both changes: peak, then held (MB) | Now (MB) |
+| --- | --: | --: |
+| arstechnica | 258, 258 | 252, 246 |
+| then theverge | 710, 705 | 645, 613 |
+| then cnn | 1,016, 1,016 | 772, 676 |
+| then Back | 1,020, 1,020 | 881, 719 |
+| then independent | 1,030, 1,030 | 728, 587 |
+
+On the Pi, theverge, then cnn, then Back peaked at 589 MB, where it reached 735 before.
 
 In four windows on the Pi (extra copies of Web: it has one window of its own), three
 pages fitted, at 557 MB, and the fourth window said there wasn't enough memory. With two
@@ -279,6 +291,34 @@ both again loaded them with no look at the budget: 754 MB, and every window clos
 a dropped page loads again only if there's room. If there isn't within 8 seconds, or at
 once if nothing could make any, the window says so, with Try Again. On the Pi, all four
 windows stayed, at 655 MB, two of them saying so; with two closed, Try Again loaded one.
+
+## One page that keeps growing
+
+Over the limit, browser-host used to exit, and every page went with it. Now it stops one
+page, and exits only if that doesn't help (`crates/browser-host/src/stop.rs`). Servo's
+memory report says what each page holds, though not all of it. In the build VM, with two
+small pages open and one grown to about 660 MB:
+
+| What it grew by | Report took (s) | It shows of the page (MB) | Held once stopped (MB) |
+| --- | --: | --: | --: |
+| script objects | 0.2 | 603 | 92 |
+| large buffers | 0.1 | 49, however many it holds | 91 |
+| elements | 0.5 | 288 | 126, after 3 s |
+| pictures and canvases | 0.1 | 169 | 113 |
+| a script that never ends | no answer | | |
+
+So the page stopped is the one that grew most since a report made when pages went over the
+budget, if it accounts for a third of the growth; otherwise the last that loaded. If memory
+isn't coming back after that, the next one is stopped.
+
+On the Pi, with arstechnica and slate open, a page leaking 40 MB of buffers a second was
+stopped at 757 MB, and 430 MB was held afterwards, with both sites still open. A first
+version went by the report alone, and stopped slate.
+
+An old page that leaks large buffers can still take others with it, as they loaded later.
+A script that never ends can't be stopped, so browser-host still exits then, as it does if
+memory grows a fifth past the limit, or the system has under 120 MB left, before a page can
+be stopped. What pages hold on the GPU isn't told apart, so over that limit it exits too.
 
 ## Pictures, decoded at the size they're shown
 

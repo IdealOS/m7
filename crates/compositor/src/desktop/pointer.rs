@@ -1644,13 +1644,77 @@ impl Desktop {
             return;
         }
         let now = crate::canvas::view(p, rect.w, rect.h);
-        let next = to(now);
+        let next = crate::canvas::within_bounds(to(now), p, rect.w, rect.h);
         if next == now {
             return;
         }
-        let value = next.to_value();
+        self.show_view(id, next);
+        for (other, v) in self.linked_views(id, next) {
+            self.show_view(other, v);
+        }
+    }
+
+    /// Move canvas `id`'s view as little as shows `[x, y, w, h]` of its document: of
+    /// something larger than it, the start.
+    pub(super) fn reveal_on_canvas(&mut self, id: NodeId, of: &Value) {
+        let Some(rect) = self.scene.layout_rect(id).or_else(|| self.scene.local_rect(id)) else { return };
+        let n = |i: usize| of.get(i).and_then(Value::as_f64).map(|n| n as f32);
+        let (Some(x), Some(y), Some(w), Some(h)) = (n(0), n(1), n(2), n(3)) else { return };
+        let keep = |at: f32, from: f32, size: f32, shown: f32| at.max(from + size - shown).min(from);
+        self.move_canvas(id, rect, |v| View {
+            x: keep(v.x, x, w, rect.w / v.zoom),
+            y: keep(v.y, y, h, rect.h / v.zoom),
+            ..v
+        });
+    }
+
+    /// Have canvas `id` look at `v`, and tell its app.
+    fn show_view(&mut self, id: NodeId, v: View) {
+        let value = v.to_value();
         self.set(id, json!({"_view": value.clone()}));
         self.apps.reported(id, value.clone());
         self.event(id, "view", value);
+    }
+
+    /// The canvases that move with `id`, which now looks at `v`, and where each looks
+    /// then: those in its window with its `link_x` go sideways with it, and those with
+    /// its `link_y` up and down. Either way they zoom with it.
+    fn linked_views(&self, id: NodeId, v: View) -> Vec<(NodeId, View)> {
+        let link = |n: NodeId, k: &str| self.prop(n, k).and_then(Value::as_str);
+        let (x, y) = (link(id, "link_x"), link(id, "link_y"));
+        if x.is_none() && y.is_none() {
+            return Vec::new();
+        }
+        let mut root = id;
+        while let Some(p) = self.scene.parent(root).filter(|&p| p != ROOT) {
+            root = p;
+        }
+        let mut left = vec![root];
+        let mut found = Vec::new();
+        while let Some(n) = left.pop() {
+            let Some(node) = self.scene.node(n) else { continue };
+            if node.kind != NodeKind::Canvas {
+                left.extend(&node.children);
+                continue;
+            }
+            // What's on a canvas isn't looked through: a grid's cells are many.
+            let (with_x, with_y) =
+                (x.is_some() && link(n, "link_x") == x, y.is_some() && link(n, "link_y") == y);
+            if n == id || !(with_x || with_y) {
+                continue;
+            }
+            let Some(rect) = self.scene.layout_rect(n).or_else(|| self.scene.local_rect(n)) else { continue };
+            let was = crate::canvas::view(&node.props, rect.w, rect.h);
+            let to = View {
+                x: if with_x { v.x } else { was.x },
+                y: if with_y { v.y } else { was.y },
+                zoom: v.zoom,
+            };
+            let to = crate::canvas::within_bounds(to, &node.props, rect.w, rect.h);
+            if to != was {
+                found.push((n, to));
+            }
+        }
+        found
     }
 }

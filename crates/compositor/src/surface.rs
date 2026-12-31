@@ -25,6 +25,7 @@ use std::os::fd::OwnedFd;
 use std::os::unix::fs::FileExt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 use protocol::surface::{
     COLUMN, Colour, DRM_FORMAT_ABGR8888, DRM_FORMAT_MOD_LINEAR, DRM_FORMAT_MOD_Y_TILED, DRM_FORMAT_NV12,
@@ -63,7 +64,25 @@ pub struct View {
     pub visible: bool,
     /// Frames shown of a surface the app draws itself, which numbers them here.
     pub drawn: u64,
+    /// The latest of those, for a plane.
+    moving: Option<Moving>,
 }
+
+/// A frame of a surface the app draws itself, as [`crate::overlay`] sees it.
+#[derive(Debug, Clone, Copy)]
+struct Moving {
+    /// As [`SharedBuffer::id`], and never the same as one.
+    id: u64,
+    opaque: bool,
+    at: Instant,
+    /// How long after the one before it came.
+    gap: Duration,
+}
+
+/// Frames this close together are an animation, which a plane is for...
+const MOVING_GAP: Duration = Duration::from_millis(100);
+/// ...until this long after the last one.
+const STILL_AFTER: Duration = Duration::from_secs(1);
 
 #[derive(Debug)]
 enum Buffers {
@@ -218,7 +237,26 @@ impl View {
             shown: None,
             visible: true,
             drawn: 0,
+            moving: None,
         }
+    }
+
+    /// The app drew `image`, at `now`.
+    pub fn drew(&mut self, image: &Image, now: Instant) {
+        let gap = self.moving.map_or(Duration::MAX, |m| now.saturating_duration_since(m.at));
+        let opaque = gap <= MOVING_GAP && image.rgba.as_chunks::<4>().0.iter().all(|p| p[3] == 255);
+        let id = NEXT_BUFFER.fetch_add(1, Ordering::Relaxed);
+        self.moving = Some(Moving { id, opaque, at: now, gap });
+    }
+
+    /// The id of the frame shown at `now`, if it's one of an animation the app draws
+    /// itself, and hides all that's under it: it may go on a plane. A still picture is
+    /// better off in its window, as there's one plane for these and it's in the way of
+    /// others.
+    pub fn moving(&self, now: Instant) -> Option<u64> {
+        let m = self.moving?;
+        let lately = now.saturating_duration_since(m.at) < STILL_AFTER;
+        (m.opaque && m.gap <= MOVING_GAP && lately).then_some(m.id)
     }
 
     /// Whether the app draws it itself, rather than a service.
@@ -451,6 +489,25 @@ mod tests {
         std::fs::remove_file(&path).unwrap();
         f.write_all(bytes).unwrap();
         f.into()
+    }
+
+    #[test]
+    fn only_an_opaque_animation_may_go_on_a_plane() {
+        let mut v = View::new(String::new(), "screen".into(), Some("app".into()));
+        let image = |a| Image { width: 2, height: 1, rgba: vec![1, 2, 3, 255, 1, 2, 3, a] };
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        v.drew(&image(255), at(0));
+        assert_eq!(v.moving(at(0)), None, "one frame is a picture");
+        v.drew(&image(255), at(28));
+        let first = v.moving(at(28)).expect("an animation");
+        v.drew(&image(255), at(56));
+        assert!(v.moving(at(56)).is_some_and(|id| id != first), "each frame has its own id");
+        assert_eq!(v.moving(at(2000)), None, "it stopped");
+        v.drew(&image(255), at(2000));
+        assert_eq!(v.moving(at(2000)), None, "one more, long after");
+        v.drew(&image(254), at(2028));
+        assert_eq!(v.moving(at(2028)), None, "what's under it shows");
     }
 
     #[test]

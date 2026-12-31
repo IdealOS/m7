@@ -9,6 +9,7 @@ mod js;
 pub mod logline;
 pub mod modules;
 pub mod runtime;
+mod sound;
 mod surface;
 pub mod temporal;
 mod wasm;

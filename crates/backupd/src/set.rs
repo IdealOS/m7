@@ -1,4 +1,4 @@
-//! A drive's `idealos-backup` folder: writing backups into it, listing and pruning
+//! A drive's `moxon-backup` folder: writing backups into it, listing and pruning
 //! them, and bringing one back. Blocking file work; the service runs it off the
 //! bus's thread.
 //!
@@ -22,7 +22,7 @@ use db::Points;
 use db::export::Reader;
 use db::points::to_prune;
 use db::sha256::Sha256;
-use protocol::backup::{BackupInfo, FOLDER};
+use protocol::backup::{BackupInfo, FOLDER, OLD_FOLDER};
 
 use crate::offsite::run::Source;
 
@@ -64,7 +64,8 @@ pub struct Written {
     pub bytes_copied: u64,
 }
 
-/// The `idealos-backup` folder on a mounted drive.
+/// The `moxon-backup` folder on a mounted drive, or the `idealos-backup` one of a drive
+/// that was set up before the rename.
 pub struct BackupSet {
     root: PathBuf,
 }
@@ -72,13 +73,13 @@ pub struct BackupSet {
 impl BackupSet {
     /// The backup folder on the drive mounted at `mount`, if it has one.
     pub fn open(mount: &Path) -> Option<BackupSet> {
-        let root = mount.join(FOLDER);
-        root.is_dir().then_some(BackupSet { root })
+        let root = [FOLDER, OLD_FOLDER].map(|f| mount.join(f)).into_iter().find(|r| r.is_dir())?;
+        Some(BackupSet { root })
     }
 
     /// Make the drive mounted at `mount` a backup drive (harmless if it is one).
     pub fn create(mount: &Path) -> Result<BackupSet> {
-        let root = mount.join(FOLDER);
+        let root = BackupSet::open(mount).map_or_else(|| mount.join(FOLDER), |set| set.root);
         std::fs::create_dir_all(root.join("blobs")).map_err(|e| io(&root, e))?;
         let readme = root.join("README.txt");
         if !readme.exists() {
@@ -607,6 +608,24 @@ mod tests {
         fn name(&self) -> String {
             device_name(self.store.peer())
         }
+    }
+
+    #[test]
+    fn a_drive_from_before_the_rename_goes_on_in_its_folder() {
+        let tmp = Tmp::new("renamed");
+        let mut d = Device::new(tmp.0.join("device"));
+        d.add(b"a picture");
+        // A drive set up earlier, with a backup on it.
+        let (old, new) = (tmp.0.join("old"), tmp.0.join("new"));
+        std::fs::create_dir_all(old.join(OLD_FOLDER)).unwrap();
+        d.back_up(&BackupSet::create(&old).unwrap(), NOW).unwrap();
+        d.back_up(&BackupSet::open(&old).unwrap(), NOW + DAY).unwrap();
+        assert_eq!(BackupSet::open(&old).unwrap().list(&d.name()).unwrap().len(), 2);
+        assert!(!old.join(FOLDER).exists(), "it has one folder");
+
+        assert!(BackupSet::open(&new).is_none());
+        BackupSet::create(&new).unwrap();
+        assert!(new.join(FOLDER).is_dir() && !new.join(OLD_FOLDER).exists());
     }
 
     const DAY: i64 = db::retention::DAY_MS;

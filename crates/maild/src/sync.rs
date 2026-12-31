@@ -1193,12 +1193,18 @@ impl<D: Docs> Engine<D> {
             subject: text(e, "subject").unwrap_or_default().to_owned(),
         });
         let thread = original.as_ref().and_then(|e| text(e, "threadId")).map(str::to_owned);
-        let message_id = format!("<{}@idealos>", doc.id);
+        let message_id = format!("<{}@moxon>", doc.id);
 
         let mut sent = None;
         if is_true(doc, "sendStarted") {
-            let q = format!("rfc822msgid:{message_id}");
-            sent = self.call(move |g| g.list(None, 1, Some(&q))).await?.ids.into_iter().next();
+            // It may have gone before the rename to Moxon, under the name of then (#1598).
+            for id in [message_id.clone(), format!("<{}@idealos>", doc.id)] {
+                let q = format!("rfc822msgid:{id}");
+                sent = self.call(move |g| g.list(None, 1, Some(&q))).await?.ids.into_iter().next();
+                if sent.is_some() {
+                    break;
+                }
+            }
         }
         let gmail_id = match sent {
             Some(id) => id,
@@ -1705,20 +1711,24 @@ mod tests {
         assert_eq!(fake.messages().len(), before, "nor does it go again until asked");
 
         // Gmail took one, but maild stopped before it heard: found by its Message-ID.
-        let id = app_send(&e, json!({"to": [{"address": "rosa@example.com"}], "subject": "Hi", "text": "Hello", "threadId": "outbox-2"})).await;
-        let outgoing = Outgoing {
-            to: vec![message::Address { name: None, address: "rosa@example.com".into() }],
-            subject: "Hi".into(),
-            ..Default::default()
-        };
-        let raw = message::compose("you@example.com", &outgoing, None, "d", &format!("<{id}@idealos>"));
-        fake.send(&raw, None).unwrap();
-        let started = json!({"sendStarted": true}).as_object().cloned().unwrap();
-        e.docs.update(&id, started).await.unwrap();
-        e.push().await.unwrap();
-        assert_eq!(fake.messages().len(), before + 1, "sent once");
-        let doc = e.one(EMAIL, json!({"$id": id})).await.unwrap().unwrap();
-        assert!(doc.data["gmailId"].is_string() && doc.data.get("outbox").is_none());
+        // Also when that was before the rename to Moxon.
+        for (n, domain) in ["moxon", "idealos"].into_iter().enumerate() {
+            let thread = format!("outbox-{}", n + 2);
+            let id = app_send(&e, json!({"to": [{"address": "rosa@example.com"}], "subject": "Hi", "text": "Hello", "threadId": thread})).await;
+            let outgoing = Outgoing {
+                to: vec![message::Address { name: None, address: "rosa@example.com".into() }],
+                subject: "Hi".into(),
+                ..Default::default()
+            };
+            let raw = message::compose("you@example.com", &outgoing, None, "d", &format!("<{id}@{domain}>"));
+            fake.send(&raw, None).unwrap();
+            let started = json!({"sendStarted": true}).as_object().cloned().unwrap();
+            e.docs.update(&id, started).await.unwrap();
+            e.push().await.unwrap();
+            assert_eq!(fake.messages().len(), before + 1 + n, "sent once");
+            let doc = e.one(EMAIL, json!({"$id": id})).await.unwrap().unwrap();
+            assert!(doc.data["gmailId"].is_string() && doc.data.get("outbox").is_none());
+        }
     }
 
     #[tokio::test]

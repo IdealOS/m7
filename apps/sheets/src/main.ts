@@ -1,0 +1,258 @@
+// Sheets: spreadsheets.
+//
+// On the left the spreadsheets there are, most recently changed first. The one open has
+// its tools and the bar for what's in a cell over its grid (grid.ts). It's a Spreadsheet
+// document, `{title, sheets: {main: {cells: {B7: …}, looks: {B7: …}, widths: {B: …}}}}`,
+// saved as it's changed: each cell is a field of its own, so edits on two devices merge
+// cell by cell (sheet.ts, store.ts). A cell is a number, a yes or no, or text, which
+// starting with `=` is a formula (formula.ts, functions.ts, calc.ts).
+
+import style from "./style.css";
+import {
+  agoText, button, colorPicker, db, dialog, each, effect, hstack, installedPalettes, label, listStatus, memo, menu, onCleanup, opens, openWindow, select, signal, split, textField, untrack, virtualList, vstack, windowsKept,
+  type AppAction, type Doc,
+} from "moxonkit";
+import { type Grid, grid } from "./grid.ts";
+import { asData, empty } from "./sheet.ts";
+import { SPREADSHEET, type Store, store } from "./store.ts";
+import type { Format } from "./values.ts";
+
+const WIDTH = 1180;
+const HEIGHT = 780;
+/** The list's share of the window. */
+const LIST = 0.17;
+
+/** How a number can be shown, by what the menu calls it. */
+const FORMATS: readonly { name: string; format?: Format; symbol?: string }[] = [
+  { name: "General" },
+  { name: "1,000", format: "number" },
+  { name: "Dollars", format: "money", symbol: "$" },
+  { name: "Euros", format: "money", symbol: "€" },
+  { name: "Pounds", format: "money", symbol: "£" },
+  { name: "Yen", format: "money", symbol: "¥" },
+  { name: "Percent", format: "percent" },
+  { name: "Date", format: "date" },
+];
+const ALIGNS = [
+  { align: "left", icon: "align-left", name: "Align Left" },
+  { align: "center", icon: "align-center", name: "Center" },
+  { align: "right", icon: "align-right", name: "Align Right" },
+] as const;
+
+const [openId, setOpenId] = signal<string | null>(null);
+const [now, setNow] = signal<{ store: Store; grid: Grid } | null>(null);
+/** The window's size, once it has one. */
+const [room, setRoom] = signal({ width: WIDTH, height: HEIGHT });
+let actions = (): AppAction[] => [];
+/** One opened in the app, or open before a restart, comes before the last changed. */
+let chosen = false;
+const open = (id: string | null) => {
+  chosen = true;
+  setOpenId(id);
+};
+const titleOf = (data: Record<string, unknown>) => (typeof data["title"] === "string" && data["title"].trim() ? data["title"] : "Untitled");
+const lines = (n: number, what: string) => (n === 1 ? what : `${n.toLocaleString("en")} ${what}s`);
+
+const kept = (await windowsKept())[0];
+if (typeof kept === "string") open(kept);
+
+const main = await openWindow(
+  {
+    title: "Sheets",
+    width: WIDTH,
+    height: HEIGHT,
+    style,
+    keep: () => openId() ?? undefined,
+    menu: [{ action: "new-document" }, { action: "sheets.total" }, { action: "sheets.fill-down" }, { action: "sheets.fill-right" }, { action: "sheets.row-above" }, { action: "sheets.row-below" }, { action: "sheets.column-left" }, { action: "sheets.column-right" }, { action: "sheets.delete-rows" }, { action: "sheets.delete-columns" }, { action: "sheets.plain" }, { action: "sheets.delete" }],
+    actions: () => [...actions(), ...editing()],
+    onClose: () => {
+      const e = now();
+      e?.grid.commit();
+      if (!e?.store.unsaved()) return;
+      void e.store.flush().finally(() => main.close());
+      return false;
+    },
+  },
+  () => {
+    const all = db.live({ type: SPREADSHEET, orderBy: [["$updated", "desc"]], limit: 2000, fields: ["title"] });
+    onCleanup(() => all.close());
+    const [problem, setProblem] = signal("");
+    const [confirming, setConfirming] = signal(false);
+    const [time, setTime] = signal(Date.now());
+    const clock = setInterval(() => setTime(Date.now()), 60_000);
+    onCleanup(() => clearInterval(clock));
+    const fail = (e: Error) => setProblem(e.message);
+    const picker = colorPicker({ palettes: installedPalettes() });
+
+    const current = memo(() => all().find((d) => d.id === openId()));
+    effect(() => {
+      if (!chosen && all.ready()) open(all()[0]?.id ?? null);
+    });
+    const create = async () => open((await db.put(SPREADSHEET, { title: "", ...asData(empty()) })).id);
+    const remove = async () => {
+      setConfirming(false);
+      const id = openId();
+      if (!id) return;
+      open(all().find((d) => d.id !== id)?.id ?? null);
+      await db.remove(id);
+    };
+    actions = () => [
+      { id: "new-document", label: "New Spreadsheet", run: () => void create().catch(fail) },
+      { id: "sheets.delete", label: "Delete Spreadsheet…", enabled: current() !== undefined, run: () => setConfirming(true) },
+    ];
+
+    const row = (i: number) => {
+      const d = () => all()[i];
+      const text = (of: (d: Doc) => string) => () => (d() ? of(d()!) : "");
+      return vstack(
+        { gap: 1, padding: [5, 12], hidden: () => d() === undefined },
+        label({ text: text((x) => titleOf(x.data)), truncate: true }),
+        label({ text: text((x) => agoText(x.updated, time())), size: 12, color: "$muted", truncate: true }),
+      );
+    };
+    const list = vstack(
+      { grow: 1, class: "side" },
+      hstack({ gap: 8, padding: [8, 10, 8, 12], align: "center" }, label({ text: "Spreadsheets", weight: "bold", grow: 1 }), button({ icon: "plus", class: "primary", onClick: () => void create().catch(fail) })),
+      listStatus({ loading: all.loading, empty: () => (all.ready() && all().length === 0 ? "No spreadsheets yet." : ""), padding: [4, 12] }),
+      virtualList(
+        {
+          count: () => all().length,
+          rowHeight: 44,
+          grow: 1,
+          selectable: "single",
+          selected: () => {
+            const i = all().findIndex((d) => d.id === openId());
+            return i >= 0 ? [i] : [];
+          },
+          onSelectionChange: (rows) => {
+            const d = all()[rows[0] ?? -1];
+            if (d && d.id !== openId()) open(d.id);
+          },
+        },
+        row,
+      ),
+    );
+
+    /** The one open, once it's here. */
+    const [loaded, setLoaded] = signal<Doc | null>(null);
+    effect(() => {
+      const id = openId();
+      if (!id) return setLoaded(null);
+      db.get(id).then((d) => untrack(openId) === id && setLoaded(d), fail);
+    });
+    const one = (doc: Doc) => {
+      setProblem("");
+      const s = store(doc, setProblem);
+      const g = grid({ store: s, picker, room, onProblem: setProblem });
+      const mine = { store: s, grid: g };
+      setNow(mine);
+      setTimeout(g.focus, 0);
+      onCleanup(() => {
+        g.commit();
+        setNow((was) => (was === mine ? null : was));
+      });
+      const look = memo(g.look);
+      const then = (does: () => void) => () => (does(), g.focus());
+      const flat = (icon: string, does: () => void) => button({ icon, class: "flat", onClick: does });
+      const tool = (icon: string, on: () => boolean, does: () => void) => button({ icon, class: () => (on() ? "tool on" : "tool"), onClick: then(does) });
+      const { rows, cols } = { rows: () => g.counts().rows, cols: () => g.counts().cols };
+      const LINES: readonly { name: () => string; run: () => void }[] = [
+        { name: () => `Insert ${lines(rows(), "Row")} Above`, run: () => g.insert("row", false) },
+        { name: () => `Insert ${lines(rows(), "Row")} Below`, run: () => g.insert("row", true) },
+        { name: () => `Insert ${lines(cols(), "Column")} Left`, run: () => g.insert("col", false) },
+        { name: () => `Insert ${lines(cols(), "Column")} Right`, run: () => g.insert("col", true) },
+        { name: () => `Delete ${lines(rows(), "Row")}`, run: () => g.removeLines("row") },
+        { name: () => `Delete ${lines(cols(), "Column")}`, run: () => g.removeLines("col") },
+      ];
+      const paints = (icon: string, what: "color" | "fill") => menu({ icon, options: ["Colour…", "None"], onChoose: (c) => g.paint(what, c !== "None") });
+      return vstack(
+        { grow: 1 },
+        hstack({ padding: [6, 10, 0, 10], gap: 2, align: "center", class: "bar" }, textField({ bind: { doc: doc.id, path: "title" }, placeholder: "Untitled", class: "title", grow: 1 })),
+        hstack(
+          { gap: 2, padding: [6, 10], align: "center", class: "bar line-under", wrap: true },
+          button({ icon: "undo-2", class: () => (s.canUndo() ? "flat" : "flat spent"), onClick: then(g.undo) }),
+          button({ icon: "redo-2", class: () => (s.canRedo() ? "flat" : "flat spent"), onClick: then(g.redo) }),
+          select({
+            w: 108, options: FORMATS.map((f) => f.name), value: () => FORMATS.find((f) => f.format === look().format && f.symbol === look().symbol)?.name ?? "General",
+            onChange: (n) => {
+              const f = FORMATS.find((x) => x.name === n)!;
+              g.format(f.format, f.symbol);
+              g.focus();
+            },
+          }),
+          flat("decimals-arrow-left", then(() => g.places(-1))),
+          flat("decimals-arrow-right", then(() => g.places(1))),
+          tool("bold", () => look().bold === true, () => g.toggle("bold")),
+          tool("italic", () => look().italic === true, () => g.toggle("italic")),
+          ...ALIGNS.map((a) => tool(a.icon, () => look().align === a.align, () => g.align(a.align))),
+          paints("baseline", "color"),
+          paints("paint-bucket", "fill"),
+          button({ icon: "sigma", label: "Total", class: "flat", onClick: g.total }),
+          menu({ label: "Rows & Columns", options: () => LINES.map((x) => x.name()), onChoose: (n) => LINES.find((x) => untrack(x.name) === n)?.run() }),
+        ),
+        g.bar,
+        g.node,
+        hstack(
+          { padding: [4, 12], gap: 12, align: "center", class: "bar status" },
+          label({ text: () => problem() || g.hint(), class: () => (problem() ? "err" : "hint"), truncate: true, grow: 1 }),
+          label({ text: g.totals, class: "hint" }),
+          button({ label: "Dismiss", hidden: () => problem() === "", onClick: () => setProblem("") }),
+        ),
+      );
+    };
+    const right = vstack(
+      { grow: 1 },
+      each(() => (loaded() && current()?.id === loaded()!.id ? [loaded()!] : []), (d) => d.id, (d) => one(untrack(d)), { grow: 1, hidden: () => current() === undefined }),
+      vstack(
+        { grow: 1, align: "center", justify: "center", gap: 12, hidden: () => current() !== undefined || !all.ready() },
+        label({ text: "Add up a budget, plan a trip, or keep the scores.", color: "$muted" }),
+        button({ icon: "plus", label: "New Spreadsheet", class: "primary", onClick: () => void create().catch(fail) }),
+        label({ text: problem, class: "err", hidden: () => problem() === "" }),
+      ),
+    );
+    const confirm = dialog(
+      { hidden: () => !confirming(), onCancel: () => setConfirming(false), gap: 14, padding: 20, w: 400 },
+      label({ text: () => `Delete “${titleOf(current()?.data ?? {})}”?`, size: 18, weight: "bold" }),
+      hstack(
+        { gap: 8, justify: "end" },
+        button({ label: "Cancel", onClick: () => setConfirming(false) }),
+        button({ label: "Delete", class: "danger", onClick: () => void remove().catch(fail) }),
+      ),
+    );
+    return vstack({ grow: 1 }, split({ ratio: LIST, grow: 1 }, list, right), confirm, picker.node);
+  },
+);
+effect(() => setRoom(main.size()));
+
+/** What can be done to the spreadsheet open. */
+function editing(): AppAction[] {
+  const e = now();
+  if (!e) return [];
+  const { store: s, grid: g } = e;
+  return [
+    { id: "undo", enabled: s.canUndo(), run: g.undo },
+    { id: "redo", enabled: s.canRedo(), run: g.redo },
+    { id: "select-all", run: g.selectAll },
+    { id: "sheets.bold", label: "Bold", run: () => g.toggle("bold") },
+    { id: "sheets.italic", label: "Italic", run: () => g.toggle("italic") },
+    ...ALIGNS.map((a) => ({ id: `sheets.${a.align}`, label: a.name, run: () => g.align(a.align) })),
+    { id: "sheets.money", label: "Show as Money", run: () => g.format("money", "$") },
+    { id: "sheets.percent", label: "Show as a Percentage", run: () => g.format("percent") },
+    { id: "sheets.plain", label: "Clear Formatting", run: g.plainLook },
+    { id: "sheets.total", label: "Total", run: g.total },
+    { id: "sheets.fill-down", label: "Fill Down", run: () => g.fill(false) },
+    { id: "sheets.fill-right", label: "Fill Right", run: () => g.fill(true) },
+    { id: "sheets.row-above", label: "Insert Row Above", run: () => g.insert("row", false) },
+    { id: "sheets.row-below", label: "Insert Row Below", run: () => g.insert("row", true) },
+    { id: "sheets.column-left", label: "Insert Column Left", run: () => g.insert("col", false) },
+    { id: "sheets.column-right", label: "Insert Column Right", run: () => g.insert("col", true) },
+    { id: "sheets.delete-rows", label: "Delete Rows", run: () => g.removeLines("row") },
+    { id: "sheets.delete-columns", label: "Delete Columns", run: () => g.removeLines("col") },
+  ];
+}
+
+opens.onOpen((doc, type) => {
+  if (type !== SPREADSHEET) return;
+  open(doc);
+  void main.raise();
+});

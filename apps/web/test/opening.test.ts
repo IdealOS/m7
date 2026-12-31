@@ -88,6 +88,16 @@ test("a page let go while hidden, with no room to load it again, is said and tri
   assert.equal(t.reloads(), 2, "nothing to try again");
 });
 
+test("a page stopped for the memory it took is said, and loaded again on request", async () => {
+  const t = setup([null]);
+  await t.o.start("https://servo.org");
+  t.news().stopped();
+  assert.match(t.said.at(-1)?.title ?? "", /too much memory/);
+  t.o.retry();
+  t.news().loading();
+  assert.deepEqual([t.reloads(), t.said.at(-1)], [1, null]);
+});
+
 test("the address asked for while there's no page is the one tried again", async () => {
   const t = setup([noMemory(), noMemory(), null]);
   await t.o.start("https://servo.org");

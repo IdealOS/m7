@@ -169,15 +169,27 @@ fn a_surface_attaches_as_its_app_shows_frames_and_gets_input() {
     assert!(events[1..].iter().all(|e| near(e, "x", 20.0) && near(e, "y", 40.0) && e["button"] == "left"));
 
     // Keys go to it, down then up; Command shortcuts stay the system's.
-    let out = d.input(Input::Key { key: Key::Enter, mods: Mods::default() }).1;
-    let keys: Vec<Value> = to_web(&out, "input").into_iter().map(|p| p["event"].clone()).collect();
-    assert_eq!(
-        keys,
-        [
-            json!({"kind": "key", "key": "Enter", "pressed": true, "mods": {}}),
-            json!({"kind": "key", "key": "Enter", "pressed": false, "mods": {}})
-        ]
-    );
+    let sent = |out: &[Out]| -> Vec<Value> {
+        to_web(out, "input").into_iter().map(|p| p["event"].clone()).collect()
+    };
+    let key = |key: &str, pressed: bool| json!({"kind": "key", "key": key, "pressed": pressed, "mods": {}});
+    let press = |key| Input::Key { key, mods: Mods::default() };
+    assert_eq!(sent(&d.input(press(Key::Enter)).1), [key("Enter", true)]);
+    assert_eq!(sent(&d.input(press(Key::Enter)).1), [key("Enter", true)], "a repeat");
+    assert_eq!(sent(&d.input(press(Key::Up)).1), [key("ArrowUp", true)], "two at once");
+    assert_eq!(sent(&d.input(Input::KeyUp { key: Key::Enter }).1), [key("Enter", false)]);
+    assert!(sent(&d.input(Input::KeyUp { key: Key::Enter }).1).is_empty(), "it's up already");
+    // The keyboard going elsewhere lets go of the rest.
+    assert_eq!(sent(&d.input(Input::KeysUp).1), [key("ArrowUp", false)]);
+    assert!(sent(&d.input(Input::KeyUp { key: Key::Up }).1).is_empty());
+    // So does the surface losing the focus.
+    d.input(press(Key::Left));
+    d.set_focus(None);
+    assert_eq!(sent(&d.drain()), [key("ArrowLeft", false), json!({"kind": "focus", "on": false})]);
+    // The app can ask for it back (a game, as it opens).
+    let ops = json!([{"op": "set", "id": 2, "props": {"focus": true}}]);
+    let out = call(&mut d, 3, "commit", json!({"window": window, "ops": ops}), false);
+    assert_eq!(sent(&out), [json!({"kind": "focus", "on": true})]);
     let out = d.input(Input::Key { key: Key::Char('q'), mods: Mods { logo: true, ..Mods::default() } }).1;
     assert!(to_web(&out, "input").is_empty());
 
@@ -369,7 +381,7 @@ fn a_web_pages_copy_and_paste_go_through_the_compositors_clipboard() {
         .input(Input::Key { key: Key::Char('c'), mods: Mods { ctrl: true, shift: true, ..Mods::default() } })
         .1;
     assert!(edits(&out).is_empty());
-    assert_eq!(to_web(&out, "input").len(), 2, "down and up");
+    assert_eq!(to_web(&out, "input").len(), 1, "down");
 }
 
 #[test]

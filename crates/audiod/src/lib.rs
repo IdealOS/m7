@@ -19,12 +19,12 @@ pub mod chime;
 pub mod decode;
 pub mod gain;
 pub mod output;
+pub mod pipe;
 pub mod player;
 pub mod priority;
 pub mod queue;
 pub mod resample;
 pub mod sound;
-pub mod synth;
 
 use std::collections::VecDeque;
 use std::fs::File;
@@ -91,6 +91,8 @@ pub struct Engine {
     chime: rtrb::Producer<f32>,
     /// Where synthd's sound is written, to play over the rest.
     synth: rtrb::Producer<f32>,
+    /// Where apps' own sound is written, a ring for each stream of it.
+    apps: Vec<rtrb::Producer<f32>>,
     config: Config,
     /// The output asked for (`config.device`) couldn't be opened, so this is
     /// another one.
@@ -157,7 +159,7 @@ impl Engine {
                 }
             }
         };
-        let output::Producers { music: producer, sound: sound_producer, chime, synth } =
+        let output::Producers { music: producer, sound: sound_producer, chime, synth, apps } =
             ring.lock().unwrap().take().expect("the output made the rings");
         let (cmds, cmd_rx) = std::sync::mpsc::channel();
         let (event_tx, events) = tokio::sync::mpsc::unbounded_channel();
@@ -178,6 +180,7 @@ impl Engine {
             sound_events,
             chime,
             synth,
+            apps,
             config: config.clone(),
             fallback,
         })
@@ -253,7 +256,11 @@ struct Service {
     /// chime is, so the service is `Sync`).
     synth_ring: Mutex<Option<rtrb::Producer<f32>>>,
     /// The `synth` stream from synthd, and the thread reading its pipe.
-    synth: Option<synth::Link>,
+    synth: Option<pipe::Link>,
+    /// The rings for apps' own sound that no `samples` stream has.
+    app_rings: Mutex<Vec<rtrb::Producer<f32>>>,
+    /// The `samples` streams, and the threads reading their pipes.
+    apps: Vec<pipe::Link>,
 }
 
 /// What the decoder threads say: the music's, and the video sound's.
@@ -272,7 +279,7 @@ const HEADSETS_EVERY: Duration = Duration::from_secs(2);
 /// Serve `engine` on `bus`, which must already have claimed `audio`.
 pub async fn serve(bus: Client, engine: Engine) -> Result<(), String> {
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };
-    let Engine { output, shared, cmds, events, sound, sound_events, chime, synth, config, .. } = engine;
+    let Engine { output, shared, cmds, events, sound, sound_events, chime, synth, apps, config, .. } = engine;
     let mut events = Events { music: events, sound: sound_events };
     let (settings_tx, mut settings) = tokio::sync::mpsc::unbounded_channel();
     tokio::spawn(follow_settings(bus.clone(), settings_tx));
@@ -316,6 +323,8 @@ pub async fn serve(bus: Client, engine: Engine) -> Result<(), String> {
         chime: Mutex::new(chime),
         synth_ring: Mutex::new(Some(synth)),
         synth: None,
+        app_rings: Mutex::new(apps),
+        apps: Vec::new(),
     };
     let mut output = Some(output);
     let mut tick = tokio::time::interval(TICK);
@@ -330,6 +339,7 @@ pub async fn serve(bus: Client, engine: Engine) -> Result<(), String> {
                     s.watchers.retain(|w| *w != id);
                     s.sound_cancelled(id);
                     s.synth_cancelled(id).await;
+                    s.samples_cancelled(id).await;
                 }
                 None => break,
             },
@@ -394,6 +404,12 @@ impl Service {
         }
         if method == method::SYNTH {
             if let Err(e) = self.open_synth(id, from.as_ref(), stream, fds).await {
+                let _ = self.bus.respond(id, Err(e)).await;
+            }
+            return;
+        }
+        if method == method::SAMPLES {
+            if let Err(e) = self.open_samples(id, stream, fds).await {
                 let _ = self.bus.respond(id, Err(e)).await;
             }
             return;
@@ -763,15 +779,16 @@ impl Service {
         *events = Events { music: engine.events, sound: engine.sound_events };
         self.voice = engine.sound;
         self.chime = Mutex::new(engine.chime);
-        // synthd's sound goes on at the new output's rate: its stream ends, and
-        // synthd opens another.
-        if let Some(link) = self.synth.take() {
+        // synthd's sound and apps' go on at the new output's rate: their streams
+        // end, and they open others.
+        for link in self.synth.take().into_iter().chain(std::mem::take(&mut self.apps)) {
             let stream = link.stream;
             let _ = tokio::task::spawn_blocking(move || link.stop()).await;
             let e = error(code::OUTPUT_CHANGED, "the sound output changed");
             let _ = self.bus.respond(stream, Err(e)).await;
         }
         *self.synth_ring.lock().unwrap() = Some(engine.synth);
+        *self.app_rings.lock().unwrap() = engine.apps;
         if let (Some(s), Some(at)) = (&mut self.sound, sound_at) {
             s.moved(at, &self.voice);
         }
@@ -1194,7 +1211,7 @@ impl Service {
         let opened = protocol::audio::SynthOpened { rate: self.rate };
         let _ = self.bus.stream(id, to_value(opened)).await;
         log::info!("audiod: synth stream open at {} Hz", self.rate);
-        self.synth = Some(synth::Link::spawn(id, pipe, ring, self.rate));
+        self.synth = Some(pipe::Link::spawn(id, pipe, ring, 4 * self.rate));
         Ok(())
     }
 
@@ -1205,6 +1222,37 @@ impl Service {
             if let Ok(ring) = tokio::task::spawn_blocking(move || link.stop()).await {
                 *self.synth_ring.lock().unwrap() = Some(ring);
             }
+        }
+    }
+
+    /// `samples`: mix what an app writes to the pipe in `fds`.
+    async fn open_samples(
+        &mut self,
+        id: u64,
+        stream: bool,
+        fds: Vec<std::os::fd::OwnedFd>,
+    ) -> Result<(), BusError> {
+        if !stream {
+            return Err(bad_request("samples must be sent as a streamed request"));
+        }
+        let Ok([pipe]) = <[_; 1]>::try_from(fds) else {
+            return Err(bad_request("samples takes one descriptor: the pipe"));
+        };
+        let Some(ring) = self.app_rings.lock().unwrap().pop() else {
+            return Err(error(code::TOO_MANY, "too many apps are playing their own sound"));
+        };
+        let opened = protocol::audio::SamplesOpened { rate: self.rate };
+        let _ = self.bus.stream(id, to_value(opened)).await;
+        self.apps.push(pipe::Link::spawn(id, pipe, ring, 2 * self.rate));
+        Ok(())
+    }
+
+    /// An app closed its `samples` stream, or ended: stop reading its pipe.
+    async fn samples_cancelled(&mut self, id: u64) {
+        let Some(at) = self.apps.iter().position(|l| l.stream == id) else { return };
+        let link = self.apps.swap_remove(at);
+        if let Ok(ring) = tokio::task::spawn_blocking(move || link.stop()).await {
+            self.app_rings.lock().unwrap().push(ring);
         }
     }
 

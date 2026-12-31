@@ -125,7 +125,7 @@ Plug the stick into a blue USB 3 port. Within 5 s, `osctl backup status` should
 list it (as `sda1`), with its size and free space and `set_up: false`.
 
 Then in **Settings > Backup**, choose **Use for backups**. That only creates the
-`idealos-backup` folder; backupd's next look (within 5 s) finds a backup drive
+`moxon-backup` folder; backupd's next look (within 5 s) finds a backup drive
 with no backup of this device and starts the first one on its own. Record from
 the page and the log:
 
@@ -134,8 +134,8 @@ the page and the log:
 - the log's `backed up to sda1: …` line (blobs and bytes copied);
 - how long it took (log timestamps).
 
-On the stick there should now be `idealos-backup/52323ae8650e73f1/backup-<ms>-<change set>.db`
-and `idealos-backup/blobs/`. Run `osctl backup status` again for its free space.
+On the stick there should now be `moxon-backup/52323ae8650e73f1/backup-<ms>-<change set>.db`
+and `moxon-backup/blobs/`. Run `osctl backup status` again for its free space.
 
 If it fails, the log line from backupd says why; note the error code
 (`not_found`, `busy`, `not_set_up`, `failed`) and whether a `.incoming-…` file

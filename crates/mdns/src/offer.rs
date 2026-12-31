@@ -1,7 +1,7 @@
 //! Offering a service on the home network: answering those who browse for it.
 //!
-//! It answers questions for the one service it offers and nothing else, always with
-//! everything about it (PTR, SRV, TXT and A records), so one answer is enough. Those
+//! It answers questions for what it offers and nothing else, always with everything
+//! about it (PTR, SRV, TXT and A records), so one answer is enough. Those
 //! asking from an ordinary port, as [`crate::browse`] does, get theirs straight back
 //! (RFC 6762 §6.7); the rest hear it in the group. Nothing is announced unasked.
 
@@ -25,8 +25,9 @@ const TYPE_ANY: u16 = 255;
 /// What's offered.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Offer {
-    /// Its type: "_idealos-control._tcp.local".
-    pub service: String,
+    /// Its type, "_moxon-control._tcp.local", and any other it also goes by: someone
+    /// asking for one of them hears of that one.
+    pub services: Vec<String>,
     /// This one's name, unlike any other's on the network. No longer than 63 bytes,
     /// letters, digits and hyphens.
     pub instance: String,
@@ -39,24 +40,35 @@ impl Offer {
     /// The answer to `query`, which came from `from`, saying this computer is at `me`.
     /// None if it asks about something else.
     pub fn answer(&self, query: &[u8], from: SocketAddr, me: Ipv4Addr) -> Option<Vec<u8>> {
-        let service = self.service.to_ascii_lowercase();
-        let instance = format!("{}.{service}", self.instance.to_ascii_lowercase());
         let host = format!("{}.local", self.instance.to_ascii_lowercase());
+        // Each service, and this one's name in it.
+        let mut named_in: Vec<(String, String)> = self
+            .services
+            .iter()
+            .map(|s| s.to_ascii_lowercase())
+            .map(|s| (s.clone(), format!("{}.{s}", self.instance.to_ascii_lowercase())))
+            .collect();
         let asked = questions(query)?;
-        let ours = |(name, rtype): &&(String, u16)| {
-            let is = |t: &[u16]| *rtype == TYPE_ANY || t.contains(rtype);
-            (*name == service && is(&[TYPE_PTR]))
-                || (*name == instance && is(&[TYPE_SRV, TYPE_TXT]))
-                || (*name == host && is(&[TYPE_A]))
+        let is = |rtype: u16, t: &[u16]| rtype == TYPE_ANY || t.contains(&rtype);
+        let about = |(name, rtype): &(String, u16), (service, instance): &(String, String)| {
+            (name == service && is(*rtype, &[TYPE_PTR]))
+                || (name == instance && is(*rtype, &[TYPE_SRV, TYPE_TXT]))
         };
-        let (name, rtype) = asked.iter().find(ours)?;
+        let host_asked = |(name, rtype): &(String, u16)| *name == host && is(*rtype, &[TYPE_A]);
+        let (name, rtype) = asked.iter().find(|q| host_asked(q) || named_in.iter().any(|n| about(q, n)))?;
+        // Those asked about, or the first for a question about the host alone.
+        if named_in.iter().any(|n| asked.iter().any(|q| about(q, n))) {
+            named_in.retain(|n| asked.iter().any(|q| about(q, n)));
+        } else {
+            named_in.truncate(1);
+        }
 
         let direct = from.port() != GROUP.port();
         let mut p = Vec::with_capacity(256);
         // Who asks from an ordinary port expects its own id and question back.
         p.extend_from_slice(if direct { &query[..2] } else { &[0, 0] });
         p.extend_from_slice(&[0x84, 0]); // an authoritative answer
-        p.extend_from_slice(&[0, direct.into(), 0, 4, 0, 0, 0, 0]);
+        p.extend_from_slice(&[0, direct.into(), 0, 3 * named_in.len() as u8 + 1, 0, 0, 0, 0]);
         if direct {
             write_name(&mut p, name);
             p.extend_from_slice(&rtype.to_be_bytes());
@@ -76,16 +88,18 @@ impl Offer {
             write_name(&mut v, name);
             v
         };
-        record(&service, TYPE_PTR, true, &named(&instance));
         let srv = [&[0, 0, 0, 0], &self.port.to_be_bytes()[..], &named(&host)].concat();
-        record(&instance, TYPE_SRV, false, &srv);
         let txt: Vec<u8> = self
             .txt
             .iter()
             .filter(|s| s.len() <= 255)
             .flat_map(|s| [&[s.len() as u8], s.as_bytes()].concat())
             .collect();
-        record(&instance, TYPE_TXT, false, if txt.is_empty() { &[0] } else { &txt });
+        for (service, instance) in &named_in {
+            record(service, TYPE_PTR, true, &named(instance));
+            record(instance, TYPE_SRV, false, &srv);
+            record(instance, TYPE_TXT, false, if txt.is_empty() { &[0] } else { &txt });
+        }
         record(&host, TYPE_A, false, &me.octets());
         Some(p)
     }
@@ -174,8 +188,8 @@ mod tests {
 
     fn offer() -> Offer {
         Offer {
-            service: "_idealos-control._tcp.local".into(),
-            instance: "idealos-a1b2c3".into(),
+            services: vec!["_moxon-control._tcp.local".into(), "_old-control._tcp.local".into()],
+            instance: "moxon-a1b2c3".into(),
             port: 7381,
             txt: vec!["name=Kitchen".into()],
         }
@@ -187,24 +201,26 @@ mod tests {
         let ask =
             |name: &str, rtype| offer().answer(&query(7, name, rtype), "10.0.0.2:5353".parse().unwrap(), me);
         assert!(ask("_smb._tcp.local", TYPE_PTR).is_none());
-        assert!(ask("_idealos-control._tcp.local", TYPE_A).is_none());
+        assert!(ask("_moxon-control._tcp.local", TYPE_A).is_none());
         assert!(offer().answer(&[1, 2, 3], "10.0.0.2:5353".parse().unwrap(), me).is_none());
         for (name, rtype) in [
-            ("_IdealOS-control._tcp.local", TYPE_PTR),
-            ("idealos-a1b2c3._idealos-control._tcp.local", TYPE_SRV),
-            ("idealos-a1b2c3.local", TYPE_A),
+            ("_Moxon-control._tcp.local", TYPE_PTR),
+            ("moxon-a1b2c3._moxon-control._tcp.local", TYPE_SRV),
+            ("_old-control._tcp.local", TYPE_PTR),
+            ("moxon-a1b2c3._old-control._tcp.local", TYPE_TXT),
+            ("moxon-a1b2c3.local", TYPE_A),
         ] {
             let answer = ask(name, rtype).unwrap();
             assert_eq!(answer[..2], [0, 0], "to the group");
             let said: Vec<Data> = records(&answer).unwrap().into_iter().map(|r| r.data).collect();
-            assert_eq!(said[1], Data::Srv { port: 7381, target: "idealos-a1b2c3.local".into() });
+            assert_eq!(said[1], Data::Srv { port: 7381, target: "moxon-a1b2c3.local".into() });
             assert_eq!((said.len(), &said[3]), (4, &Data::A(me)));
             assert!(questions(&answer).is_none(), "an answer isn't a question");
         }
     }
 
     #[test]
-    fn browsing_finds_it() {
+    fn browsing_finds_it_under_each_name() {
         // Without the group, which a test machine may not have.
         let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
         let at = socket.local_addr().unwrap();
@@ -217,14 +233,15 @@ mod tests {
                 }
             }
         });
-        let what = Browse {
-            services: &["_idealos-control._tcp.local"],
-            txt: true,
-            wait: Duration::from_millis(500),
-        };
-        let found = browse_at(what, at).unwrap();
-        assert_eq!(found.len(), 1);
-        assert_eq!((found[0].name.as_str(), found[0].port), ("idealos-a1b2c3", 7381));
-        assert_eq!((found[0].address, found[0].txt["name"].as_str()), (Some(Ipv4Addr::LOCALHOST), "Kitchen"));
+        let (new, old) = ("_moxon-control._tcp.local", "_old-control._tcp.local");
+        for services in [&[new][..], &[old], &[new, old]] {
+            let what = Browse { services, txt: true, wait: Duration::from_millis(500) };
+            let found = browse_at(what, at).unwrap();
+            assert_eq!(found.iter().map(|f| f.service.as_str()).collect::<Vec<_>>(), services);
+            for f in found {
+                assert_eq!((f.name.as_str(), f.port), ("moxon-a1b2c3", 7381));
+                assert_eq!((f.address, f.txt["name"].as_str()), (Some(Ipv4Addr::LOCALHOST), "Kitchen"));
+            }
+        }
     }
 }

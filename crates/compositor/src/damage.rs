@@ -884,7 +884,7 @@ mod tests {
         d.quads[0].color = Rgba([colour, 0, 0, 255]);
         DrawList {
             layers: vec![d, window(5, 300.0, 200.0)],
-            particles: particles.map(|time| crate::background::Particles { time, per_megapixel: 100.0 }),
+            particles: particles.map(|time| crate::scene::Particles { time, per_megapixel: 100.0 }),
             backdrop_damage: Some(vec![
                 rect(0.0, 0.0, 1000.0, 200.0),
                 rect(0.0, 280.0, 1000.0, 520.0),

@@ -406,3 +406,32 @@ fn an_app_hears_the_pointer_come_onto_a_node_and_leave_it() {
     assert_eq!(to(40.0), vec![over(3, false), over(4, true)], "the one on top");
     assert_eq!(to(150.0), vec![over(4, false)]);
 }
+
+#[test]
+fn a_field_over_a_node_that_is_dragged_keeps_its_presses() {
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "group", "props": {"w": 300, "h": 200}},
+            {"op": "create", "id": 3, "type": "rect", "props": {"w": 300, "h": 200}},
+            {"op": "create", "id": 4, "type": "text_field", "props": {"x": 50, "y": 50, "w": 100, "h": 30}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+            {"op": "insert", "parent": 2, "child": 4, "index": 1},
+            {"op": "listen", "id": 3, "events": ["track"]}
+        ]),
+    );
+    d.relayout();
+    let (area, field) = (global(&d, w, 3), global(&d, w, 4));
+    let r = d.scene.screen_rects()[&area].0;
+    let mut press = |x, y| {
+        d.input(Input::MotionTo { x: r.x + x, y: r.y + y });
+        let out = d.input(Input::Button { pressed: true }).1;
+        d.input(Input::Button { pressed: false });
+        (events(&out).iter().any(|(_, e, _)| e == "track"), d.focus)
+    };
+    assert_eq!(press(10.0, 10.0), (true, Some(area)));
+    assert_eq!(press(70.0, 65.0), (false, Some(field)));
+}

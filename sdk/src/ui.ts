@@ -435,7 +435,7 @@ export interface Common {
    * The pointer pressed the node and, until it's let go, where it goes: to make
    * a control of your own that's dragged, such as a dial. The node holds the
    * pointer meanwhile, off its edges too. A node over it that takes clicks keeps
-   * its own presses; other widgets in it don't get theirs. Dragging needs a
+   * its own presses, as does a field to type in; other widgets in it don't get theirs. Dragging needs a
    * pointer, so take the arrow keys too (`onKey` with `focusable`: pressing the
    * node focuses it), or offer a field for the same value.
    */
@@ -456,6 +456,12 @@ export interface Common {
   onHover?: (over: boolean) => void;
   /** With `onKey`: whether Tab stops at the node, so the keyboard can get back to it. */
   focusable?: Prop<boolean>;
+  /**
+   * With `onKey`: Tab and Shift-Tab come to it as keys (`"Tab"`) while it, or a text
+   * field in it, has the focus, for a grid whose cells they go between. The keymap's
+   * other keys for the next control (Ctrl-Tab at first) still leave it.
+   */
+  tabKey?: Prop<boolean>;
   /**
    * Lets a node that hears clicks (`onClick`) be dragged: pressed and moved, it
    * takes the nodes of its `group` of the same `rank` or higher with it (a card
@@ -1034,6 +1040,9 @@ class Control implements TextControl {
     this.focus();
     this.select(0, ALL_TEXT);
   }
+  reveal(x: number, y: number, w: number, h: number) {
+    this.send({ reveal: [x, y, w, h] });
+  }
   addUndo(changeSets: number[]) {
     if (changeSets.length > 0) this.send({ undo_group: changeSets });
   }
@@ -1046,6 +1055,19 @@ class Control implements TextControl {
 }
 
 export function textControl(): TextControl {
+  return new Control();
+}
+
+/** Focuses and scrolls, from code, the {@link canvas} it's given to as `control`. */
+export interface CanvasControl {
+  /** Take the keyboard focus (only within the frontmost window). */
+  focus(): void;
+  /** Scroll as little as shows this part of its document, and those linked to it along
+   * with it. Of a part larger than the canvas, its start is shown. */
+  reveal(x: number, y: number, w: number, h: number): void;
+}
+
+export function canvasControl(): CanvasControl {
   return new Control();
 }
 
@@ -2637,6 +2659,19 @@ export interface CanvasProps extends Common {
   /** How far it zooms in (32 unless set). */
   zoom_max?: Prop<number>;
   /**
+   * How large what's on it is, `[w, h]` from its origin: it scrolls as far as the edges
+   * of that and no further.
+   */
+  bounds?: Prop<readonly [number, number]>;
+  /**
+   * Canvases in a window with the same `link_x` scroll sideways as one, whichever the
+   * pointer's over: a spreadsheet's column letters over its cells. Each hears its own
+   * `onView`. A `view` the app sets moves only the canvas it's set on.
+   */
+  link_x?: Prop<string>;
+  /** As `link_x`, up and down: row numbers beside cells. */
+  link_y?: Prop<string>;
+  /**
    * The hand tool: a drag anywhere on it moves the view, and nothing on it hears the
    * press, or is selected by it with `edit`. Turned off mid-drag, the drag ends. For
    * a key that pans while it's held, turn it on and off from an action's `hold`.
@@ -2650,8 +2685,8 @@ export interface CanvasProps extends Common {
   page?: Prop<readonly [number, number] | null>;
   /** The view moved: scrolled, pinched or Ctrl+scrolled. */
   onView?: (view: CanvasView) => void;
-  /** Focuses it from code: a {@link textControl}, of which it has only `focus`. */
-  control?: Pick<TextControl, "focus">;
+  /** Focuses and scrolls it from code: a {@link canvasControl}. */
+  control?: Pick<CanvasControl, "focus">;
 }
 
 /** A pannable, zoomable area with document coordinates of its own, for

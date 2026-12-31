@@ -216,13 +216,17 @@ impl Desktop {
             Asked::Find { text, at } => return self.find_in_page(node, text, at),
             Asked::Rich(v) => return self.change_document(node, &v),
             Asked::Typing(v) => return self.type_as(node, &v),
+            Asked::Reveal(v) => return self.reveal_on_canvas(node, &v),
             other => other,
         };
         let keyed_list = asked == Asked::Focus && (self.scroll_keys(node) || self.selectable(node).is_some());
         let canvas = asked == Asked::Focus && self.kind(node) == Some(NodeKind::Canvas);
+        let surface =
+            asked == Asked::Focus && self.kind(node) == Some(NodeKind::Surface) && !self.inert(node);
         if !matches!(self.kind(node), Some(NodeKind::TextField | NodeKind::TextArea))
             && !keyed_list
             && !canvas
+            && !surface
         {
             return;
         }
@@ -236,7 +240,7 @@ impl Desktop {
                 });
             }
             Asked::Undoable(sets) => self.histories.entry(node).or_default().add(sets),
-            Asked::Find { .. } | Asked::Rich(_) | Asked::Typing(_) => {}
+            Asked::Find { .. } | Asked::Rich(_) | Asked::Typing(_) | Asked::Reveal(_) => {}
             Asked::Focus => {
                 let mut at = Some(node);
                 while let Some(n) = at {
@@ -606,6 +610,15 @@ impl Desktop {
             Value::String(s) if !s.is_empty() && s.chars().all(|c| c == ' ' || c == '\t') => Some(s.clone()),
             _ => None,
         }
+    }
+
+    /// Whether Tab pressed on `node` goes to its app as a key: the nearest node
+    /// listening for its keys says so with `tabKey`.
+    pub(super) fn hears_tab(&self, node: NodeId) -> bool {
+        self.kind(node) != Some(NodeKind::TextArea)
+            && self
+                .listener(Some(node), |d, n| d.apps.listens_for_key(n))
+                .is_some_and(|n| self.prop(n, "tabKey") == Some(&Value::Bool(true)))
     }
 
     /// The focused text area, if it's code (it types indents, with `tabs`).

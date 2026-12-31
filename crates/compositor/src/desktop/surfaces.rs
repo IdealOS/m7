@@ -110,8 +110,21 @@ impl Desktop {
         let buffers = SurfacePart::Buffers { width, height, stride, count: 1, dmabuf: None };
         view.take(json!(buffers), fds)?;
         let frame = view.take(json!(SurfacePart::Frame { buffer: 0, seq: view.drawn }), Vec::new())?;
+        if let surface::Got::Frame { image, .. } = &frame {
+            view.drew(image, Instant::now());
+        }
         self.show_frame(node, frame);
         Ok(())
+    }
+
+    /// The surfaces apps are drawing animations on, each with the id of its frame, for
+    /// [`crate::overlay::take`]. None while a window is dragged, which wants the plane.
+    pub fn moving_surfaces(&self) -> HashMap<NodeId, u64> {
+        if self.wm.dragged().is_some() {
+            return HashMap::new();
+        }
+        let now = Instant::now();
+        self.surfaces.iter().filter_map(|(&node, view)| Some((node, view.moving(now)?))).collect()
     }
 
     /// Tell whoever draws surface node `node` about it: its service, by request
@@ -337,13 +350,25 @@ impl Desktop {
         self.surface_input(node, protocol::surface::SurfaceInput::Edit { action, text });
     }
 
-    /// A key typed into focused surface node `node`: down, then up (the
-    /// backends report presses only).
+    /// A key went down, or repeated, in focused surface node `node`. It hears of
+    /// the release too, whatever has the keyboard by then.
     pub(super) fn surface_key(&mut self, node: NodeId, key: Key, mods: Mods) {
+        if !self.surface_keys.contains(&(node, key)) {
+            self.surface_keys.push((node, key));
+        }
         let (key, mods) = (surface::key_name(key), surface::mods(mods));
-        for pressed in [true, false] {
-            let event = protocol::surface::SurfaceInput::Key { key: key.clone(), pressed, mods };
-            self.surface_input(node, event);
+        self.surface_input(node, protocol::surface::SurfaceInput::Key { key, pressed: true, mods });
+    }
+
+    /// Tell surfaces that the keys down in them that `which` picks were let go.
+    pub(super) fn release_surface_keys(&mut self, which: impl Fn(NodeId, Key) -> bool) {
+        let mods = surface::mods(self.seat.mods());
+        let (gone, down) =
+            std::mem::take(&mut self.surface_keys).into_iter().partition(|&(n, k)| which(n, k));
+        self.surface_keys = down;
+        for (node, key) in gone {
+            let key = surface::key_name(key);
+            self.surface_input(node, protocol::surface::SurfaceInput::Key { key, pressed: false, mods });
         }
     }
 

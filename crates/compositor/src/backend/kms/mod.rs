@@ -18,7 +18,7 @@
 //! [`crate::backend::RenderHeight`]). That's off by default: text comes out fuzzy.
 //!
 //! Input comes from libinput ([`input`]), with keymaps from xkbcommon, and feeds the
-//! same [`crate::input::Seat`] as the hosted backend. The pointer is drawn on the
+//! same [`crate::seat::Seat`] as the hosted backend. The pointer is drawn on the
 //! display's cursor plane, so moving it costs no redraw, and a thread of its own moves it
 //! ([`reader`]), so nothing the frame loop does holds it up. While it drags something,
 //! the cursor moves with the frames instead of with input, so it stays on what it

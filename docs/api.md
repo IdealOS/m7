@@ -195,7 +195,7 @@ and restores them; and backs them up, encrypted, to a backup server
 | `offsite_check_code` | `{recovery_code}` | null: it's this vault's, and can reset the password vault's passphrase (`failed` says what's wrong with it) |
 | `offsite_settings` | `{leave_out_mail?, limit?}` | the `offsite` status |
 
-A drive (`sda1`) is a backup drive once it holds an `idealos-backup` folder. It
+A drive (`sda1`) is a backup drive once it holds a `moxon-backup` folder (or `idealos-backup`, on one set up before the rename). It
 gets a backup when it's set up, whenever it's plugged in and its newest backup
 is over an hour old, and daily while it stays in. A backup is a restore point (see
 `db`) in a file of its own: every document but mail Gmail holds, plus the
@@ -218,8 +218,8 @@ back too (`passwords: {brought_back, problem?}` in the result; see passwordsd's
 `restore`), and undoing leaves them.
 Error codes: `not_found`, `busy`, `not_set_up`, `failed`.
 
-On the drive: `idealos-backup/<device>/backup-<ms>-<change set>.docs` and
-`idealos-backup/blobs/ab/cdef…`. Backups used to be whole databases (`.db`); those
+On the drive: `moxon-backup/<device>/backup-<ms>-<change set>.docs` and
+`moxon-backup/blobs/ab/cdef…`. Backups used to be whole databases (`.db`); those
 still restore, without their mail. Beside each, `.passwords` holds the password vault as
 passwordsd keeps it, sealed under its passphrase. Secrets and Wi-Fi passwords aren't
 backed up, and nothing else on the drive is encrypted.
@@ -381,6 +381,13 @@ the same way, over everything, at the volume: synthd opens a `synth` stream
 it at the rate the stream's first part, `{rate}`, says. audiod reads only as fast
 as it plays (keeping about 60 ms queued), and the stream ends with
 `output_changed` when the output changes, for synthd to open another.
+
+An app that makes its own sound as it goes, such as a game, opens a `samples` stream
+the same way: its pipe carries stereo `f32` frames (left then right, each -1 to 1) at
+the stream's `rate`. It's mixed over the music at the volume, and ducks under alarms.
+What doesn't come in time is silence. Up to 4 play at once (`too_many`), and one ends
+with `output_changed` as `synth` does. A WebAssembly app has this from its host, as
+`sound` and `play` in [app.wit](../sdk/wit/app.wit), with no pipe to see to.
 
 Shorthands: `osctl audio status`, `watch`, `play ID... | --album NAME [--artist
 NAME] [--start N]`, `enqueue ID... [--next yes]`, `pause`, `resume`, `toggle`,
@@ -611,7 +618,7 @@ Each computer is allowed one or the other (`permission`: `control`, unless it sa
 `messages`), and `control` and `messages` in the list say whether it is, if it asked.
 
 While either is on it listens on TCP port 7381, to addresses of a home network only, and
-answers those looking for `_idealos-control._tcp` over Bonjour. The connection is
+answers those looking for `_moxon-control._tcp` (or `_idealos-control._tcp`, its name before the rename) over Bonjour. The connection is
 `crates/computer-link`'s: Noise (`XXpsk0`), whose shared key comes from the vault's,
 so a computer that doesn't sync with this one is refused at its first message. One
 that does is listed under its own key, and waits until the user allows it: in a prompt
@@ -1090,7 +1097,7 @@ fetches pages itself, so they need no network grant.
 
 | method | params | result |
 | --- | --- | --- |
-| `open` | `{url?}`, streamed | `{event: "opened", id}`, then `url`, `title`, `load` (`started`, `parsed`, `complete`), `history` (`{back, forward}`), `no_room` (it was let go while hidden, and there isn't memory to load it again: `reload` tries) and `crashed` events |
+| `open` | `{url?}`, streamed | `{event: "opened", id}`, then `url`, `title`, `load` (`started`, `parsed`, `complete`), `history` (`{back, forward}`), `no_room` (it was let go while hidden, and there isn't memory to load it again: `reload` tries), `stopped` (it took too much memory: `reload` loads it again) and `crashed` events |
 | `navigate` | `{id, url}` | null (an address without a scheme gets `https://`) |
 | `back`, `forward`, `reload` | `{id}` | null |
 | `logins` | `{id, unlock?}` | `{origin?, form, locked, logins: [{id, title, username, site?}]}`: the vault's logins for the page's origin, then those for other addresses of its site (`site` says which), and whether it has a field to fill; `unlock` asks for the passphrase first |
@@ -1125,7 +1132,8 @@ Sizes and positions are in the surface's pixels; `scale` is how many make one of
 the screen's logical pixels (a page's CSS pixel). Buffers are 8-bit RGBA, top row
 first. Input events: `move {x, y}`, `button {x, y, button, pressed}`, `wheel {x,
 y, dx, dy, mods}` (positive `dy` goes down the page), `key {key, pressed, mods}`
-(`key` as the web's `KeyboardEvent.key`), `focus {on}` and `edit {action,
+(`key` as the web's `KeyboardEvent.key`; a held key is pressed again as it repeats,
+and is always let go, just before `focus` goes if it's still down), `focus {on}` and `edit {action,
 text}`. `mods` are the modifier keys held: `{shift?, ctrl?, alt?, logo?}`. An `edit` is the person's Copy, Cut, Paste or Select All (`action`
 `copy`, `cut`, `paste`, `select_all`), from Command or Ctrl with C, X, V or A
 or from the Edit menu, sent to `web` surfaces instead of those keys; a paste
@@ -1139,7 +1147,7 @@ An app can also draw a surface itself: a `surface` node with an `id` and no
 | method | params | result |
 | --- | --- | --- |
 | `offer_surface` | `{id}`, streamed | what happens to it: `{kind: "size", width, height, scale}` once a node shows it and when that changes, `{kind: "visible", visible}`, `{kind: "input", event}` |
-| `draw_surface` | `{id, width, height}` with a shared-memory descriptor | null, once the frame is copied out and the memory may be drawn into again. It's stretched to the node's size |
+| `draw_surface` | `{id, width, height}` with a shared-memory descriptor | null, once the frame is copied out and the memory may be drawn into again. It's stretched to the node's size: on a Pi 4, by the display hardware while the frames keep coming (10 or more a second), are opaque, and have nothing over them, so a small frame shown big costs no more |
 
 app-host does this for apps: `ownSurface(name, onEvent)` in the SDK, `surface` and
 `draw` in `sdk/wit/app.wit` for WebAssembly. It adds a `{kind: "drawn"}` event

@@ -855,7 +855,7 @@ pub struct Renderer {
     /// the KMS backend shows it on a plane of its own under the frame (#715).
     transparent_backdrop: bool,
     /// Groups with effects (see [`crate::groups`]).
-    pub(crate) groups: crate::groups::Groups,
+    pub(crate) groups: crate::group_draw::Groups,
     /// The next [`Renderer::draw_to`] that draws over its target clears it first: a
     /// group's texture.
     pub(crate) fresh: bool,
@@ -1537,7 +1537,7 @@ impl Renderer {
             backdrop_cache: BackdropCache::default(),
             cache_backdrop: true,
             transparent_backdrop: false,
-            groups: crate::groups::Groups::default(),
+            groups: crate::group_draw::Groups::default(),
             fresh: false,
             particles_pipeline,
             particles_uniform,
