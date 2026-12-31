@@ -530,9 +530,9 @@ search find it. There's nothing for the app to do: `print` resolves with `undefi
 there's no job, and `printing.status()` says it was saved for a moment. If it couldn't be,
 `print` rejects with `not_saved`. The app isn't given the document.
 
-### SVG, PDF and JPEG files
+### SVG, PDF, JPEG and PNG files
 
-`window.exportCanvas(canvas, { format })` writes a canvas as a `"pdf"`, `"svg"` or `"jpeg"` file
+`window.exportCanvas(canvas, { format })` writes a canvas as a `"pdf"`, `"svg"`, `"jpeg"` or `"png"` file
 that looks as it does on screen, and `importSvg` reads an SVG file as nodes to put on
 one:
 
@@ -543,9 +543,10 @@ const { blob, left_out } = await main.exportCanvas(slide, { format: "pdf", title
 await db.put("Document", { type: "application/pdf", title: "Slide", blob: { $blob: blob } });
 ```
 
-A JPEG has a pixel for each of the canvas's own, so its `page` says how large it is, at
+A JPEG or a PNG has a pixel for each of the canvas's own, so its `page` says how large it is, at
 most 4096 each way. To put one in Photos, make an `Image` document of it
-(`{ blob: { $blob: blob }, type: "image/jpeg", width, height }`).
+(`{ blob: { $blob: blob }, type: "image/jpeg", width, height }`). A JPEG suits photos; a PNG keeps every pixel, so
+the words in a screenshot stay sharp.
 
 A list of canvases makes a PDF with a page each. To put several on one sheet of paper,
 such as business cards or the sides of a card that folds, give the `sheets` too:

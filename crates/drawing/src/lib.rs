@@ -1,4 +1,4 @@
-//! Vector pages and their writers: [`svg`], [`pdf`] and [`jpeg`].
+//! Vector pages and their writers: [`svg`], [`pdf`], [`jpeg`] and [`png`].
 //!
 //! A [`Page`] is shapes, text and pictures in the order they're drawn, in units
 //! from its top left with y down. The compositor makes one from what it draws of a
@@ -8,8 +8,8 @@
 //! no conic gradients, PDF no blur, neither a repeating radial gradient that starts
 //! away from its middle.
 
+mod bitmap;
 pub mod gradient;
-mod jpeg;
 mod pdf;
 mod raster;
 mod svg;
@@ -18,8 +18,8 @@ use std::sync::Arc;
 
 use kurbo::{Affine, BezPath, Rect, Shape as _};
 
+pub use crate::bitmap::{jpeg, png};
 pub use crate::gradient::{Along, Gradient, Stop};
-pub use crate::jpeg::jpeg;
 pub use crate::pdf::pdf;
 pub use crate::svg::svg;
 

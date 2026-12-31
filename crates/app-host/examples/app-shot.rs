@@ -86,7 +86,9 @@ struct Args {
 /// beside the setup file, stands for `"blob"`, its hash: a document in `docs` must hold
 /// the same file, so db has it), `{"hover": "..."}` leaves the pointer over the text that
 /// says it, last of all; `{"menu": "..."}` right-clicks the text that says it, opening
-/// its context menu, whose items the next steps can click;
+/// its context menu, whose items the next steps can click; `{"drag": [40, 90, 200, 150]}`
+/// presses there, from the window's top left, and lets go at the second point (the same
+/// one, for a click on something that has no text);
 /// `{"open": "..."}`, last of all too, clicks it and leaves what that opens (a
 /// select's menu) open.
 ///
@@ -201,6 +203,8 @@ enum Step {
     Press(Key),
     /// Right-click the text that says it.
     Menu(String),
+    /// Drag from a point of the window to another.
+    Drag([f32; 4]),
     /// Put this on the clipboard, and paste it.
     Paste(protocol::Clipboard),
     /// Leave the pointer over the text that says it, to show a hover look.
@@ -274,10 +278,13 @@ impl Setup {
                 _ if v.get("menu").and_then(Value::as_str).is_some() => {
                     Ok(Step::Menu(v["menu"].as_str().unwrap_or_default().to_owned()))
                 }
+                _ if v.get("drag").is_some() => serde_json::from_value(v["drag"].clone())
+                    .map(Step::Drag)
+                    .map_err(|e| at(&format!("a drag is [x1, y1, x2, y2]: {e}"))),
                 _ if v.get("open").and_then(Value::as_str).is_some() => {
                     Ok(Step::Open(v["open"].as_str().unwrap_or_default().to_owned()))
                 }
-                _ => Err(at(&"a step is text to click, {\"type\": \"...\"}, {\"key\": \"...\"}, {\"menu\": \"...\"}, {\"paste\": {...}}, {\"hover\": \"...\"} or {\"open\": \"...\"}")),
+                _ => Err(at(&"a step is text to click, {\"type\": \"...\"}, {\"key\": \"...\"}, {\"menu\": \"...\"}, {\"drag\": [...]}, {\"paste\": {...}}, {\"hover\": \"...\"} or {\"open\": \"...\"}")),
             })
             .collect::<Result<_, _>>()?;
         let mail = match file.get("mail") {
@@ -563,6 +570,21 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
                 ] {
                     bridge.send(desktop.input(input).1);
                 }
+            }
+            Step::Drag([x1, y1, x2, y2]) => {
+                let window =
+                    desktop.apps.windows().filter(|w| !others.contains(w)).max().ok_or("no window")?;
+                let frame = desktop.apps.frame_of(window).ok_or("the window closed")?;
+                let r = desktop.scene.local_rect(frame).ok_or("the window closed")?;
+                let at =
+                    |k: f32| Input::MotionTo { x: r.x + x1 + (x2 - x1) * k, y: r.y + y1 + (y2 - y1) * k };
+                for input in [at(0.0), Input::Button { pressed: true }, at(0.25), at(0.5), at(0.75), at(1.0)]
+                {
+                    bridge.send(desktop.input(input).1);
+                    // The app hears each move before the next, as it would a hand's.
+                    serve_for(&mut desktop, &bridge, Duration::from_millis(30));
+                }
+                bridge.send(desktop.input(Input::Button { pressed: false }).1);
             }
             // Last of all, once the window has its final size.
             Step::Hover(label) => hover = Some(label),

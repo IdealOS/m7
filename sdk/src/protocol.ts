@@ -1766,7 +1766,7 @@ export type EraseResult = {
 export type ExportCanvasParams = {
   window: number;
   /**
-   * The canvas nodes, by the app's ids: one for an SVG or a JPEG, a page each in a PDF. A
+   * The canvas nodes, by the app's ids: one for an SVG, a JPEG or a PNG, a page each in a PDF. A
    * canvas with a `page` is exported as that, any other as all that's on it.
    */
   canvases: number[];
@@ -1799,7 +1799,12 @@ export type ExportFormat =
    * One canvas, a pixel to each of its own, at most 4096 each way. What nothing is
    * drawn on is white.
    */
-  | "jpeg";
+  | "jpeg"
+  /**
+   * As a JPEG, but with every pixel as it's drawn, so words stay sharp. What nothing
+   * is drawn on is see-through.
+   */
+  | "png";
 
 /** A sheet of paper with pages placed on it. Lengths are in CSS pixels, 96 to an inch. */
 export type ExportSheet = {

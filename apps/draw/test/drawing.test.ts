@@ -3,11 +3,11 @@ import { test } from "node:test";
 
 
 import { importSvg, parsePath, pathBox } from "../../../sdk/src/svg.ts";
-import { pen, pencil } from "../src/curve.ts";
+import { pen, pencil } from "../../../sdk/src/curve.ts";
 import { edited, joined, redo, start, undo } from "../src/history.ts";
 import { fitText, grouped, pathShape, type Point, restacked, type Shape } from "../src/shapes.ts";
 import { fromSvg, isSvg, toSvg } from "../src/svg.ts";
-import { drawn, FIRST_LOOK, fitView, gridLines, penned, snapped, toDrawing, zoomed } from "../src/tools.ts";
+import { drawn, FIRST_LOOK, fitView, gridLines, penned, snapped, toDrawing, zoomed } from "../../../sdk/src/shapetools.ts";
 
 const rect = (id: string, x = 0, y = 0, w = 10, h = 10): Shape => ({ id, kind: "rect", x, y, w, h });
 const box = (d: string) => pathBox(parsePath(d));

@@ -1,0 +1,16 @@
+/* Markup's look: Draw's flat tools, the chosen one in the accent. */
+.bar { background: var(--surface); }
+.options { border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.status { border-top: 1px solid var(--border); }
+.board { background: var(--surface-alt); border-color: transparent; }
+.tool, .flat { background: transparent; border-color: transparent; }
+.tool:hover, .flat:hover { background: var(--control-hover); }
+.tool:pressed, .flat:pressed { background: var(--control-pressed); }
+.on, .on:hover, .on:pressed { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.swatch { border: 1px solid var(--control-border); border-radius: 11px; }
+.swatch:hover { border-color: var(--accent); }
+.picked, .picked:hover { border: 3px solid var(--accent); }
+.muted { color: var(--muted); }
+.hint { font-size: 12px; color: var(--muted); }
+.err { font-size: 12px; color: var(--danger); }
+.words { font-family: "Inter Variable"; }

@@ -39,6 +39,7 @@ fn opened(app: &Path) -> Vec<(String, Option<(String, Value)>)> {
             "FeedItem" => json!({"feed": {"$link": "f1"}, "key": "k1", "title": "News"}),
             // The file's hash goes in once it's stored.
             "Document" => json!({"title": "A file", "type": "application/pdf", "blob": null}),
+            "Image" => json!({"type": "image/png", "width": 1, "height": 1, "blob": null}),
             "Video" => json!({"title": "A film", "type": "video/mp4", "video": null}),
             _ => json!({"title": "A document", "name": "a document"}),
         };

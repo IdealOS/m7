@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ASCENT, CAPITAL, captionsOf, FIRST, lookedAt, nudged, pageOf, pictureOf, placed, restored, saved, titleOf, viewOf, widthOf, withPicture, wrapped, type Meme } from "../src/meme.ts";
+import { ASCENT, CAPITAL, captionsOf, FIRST, lookedAt, nudged, pageOf, placed, restored, saved, titleOf, viewOf, widthOf, withPicture, wrapped, type Meme } from "../src/meme.ts";
+import { pictureOf } from "../../../sdk/src/picture.ts";
 
 const HASH = "ab".repeat(32);
 const cat = { blob: HASH, w: 1280, h: 960, turn: 0 };

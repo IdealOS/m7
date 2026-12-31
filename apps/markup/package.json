@@ -1,0 +1,25 @@
+{
+  "name": "@moxon/app-markup",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "moxon": {
+    "id": "org.moxon-os.markup",
+    "name": "Markup",
+    "category": "Media",
+    "autostart": false,
+    "permissions": [
+      { "type": "Markup", "access": ["read", "write", "create"] },
+      { "type": "Image", "access": ["read", "create"] },
+      { "capability": "service:session" }
+    ],
+    "opens": ["Image"]
+  },
+  "scripts": {
+    "build": "node ../../tools/build-app.ts .",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "typescript": "~5.9.0"
+  }
+}

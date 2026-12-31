@@ -1,12 +1,15 @@
 // The dialog that takes a picture from Photos: the newest, as thumbnails.
 
-import { button, db, dialog, eachInRow, hstack, image, label, pressable, scroll, signal, type Doc, type UiNode } from "moxonkit";
-import { pictureOf, type Picture } from "./meme.ts";
+import * as db from "./db.ts";
+import type { Doc } from "./protocol.ts";
+import { pictureOf, type Picture } from "./picture.ts";
+import { signal } from "./signals.ts";
+import { button, dialog, eachInRow, hstack, image, label, pressable, scroll, type UiNode } from "./ui.ts";
 
 const MOST = 60;
 const TILE = 118;
 
-export function libraryPicker(o: { onPick: (p: Picture) => void; fail: (e: Error) => void }): { node: UiNode; show: () => void } {
+export function photoPicker(o: { onPick: (p: Picture, doc: Doc) => void; fail: (e: Error) => void }): { node: UiNode; show: () => void } {
   const [shown, setShown] = signal(false);
   const [photos, setPhotos] = signal<Doc[] | null>(null);
   const show = () => {
@@ -30,7 +33,7 @@ export function libraryPicker(o: { onPick: (p: Picture) => void; fail: (e: Error
         onClick: () => {
           const p = picture();
           setShown(false);
-          if (p) o.onPick(p);
+          if (p) o.onPick(p, d());
         },
       },
       image({ blob: () => thumb() ?? picture()?.blob ?? "", turn: () => picture()?.turn ?? 0, w: TILE, h: TILE, fit: "cover", radius: 6 }),

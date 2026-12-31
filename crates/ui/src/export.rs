@@ -1,4 +1,4 @@
-//! A canvas as an SVG, PDF or JPEG file (#103).
+//! A canvas as an SVG, PDF, JPEG or PNG file (#103).
 //!
 //! What's exported is what's drawn: [`Scene::sheet`] draws the canvas into layers
 //! as a frame does, but all of it, at its own size and without selection handles;
@@ -192,7 +192,7 @@ fn arrange(pages: &[Page], sheets: &[ExportSheet]) -> Vec<Page> {
     sheets.iter().map(on).collect()
 }
 
-/// `sheets` as one file: an SVG or a JPEG is one of them, a PDF has a page for each, or they're
+/// `sheets` as one file: an SVG, a JPEG or a PNG is one of them, a PDF has a page for each, or they're
 /// placed on the sheets of `on`, if there are any.
 /// `pictures` are the files of those on them, by hash.
 pub fn write(
@@ -240,7 +240,10 @@ pub fn write(
     let bytes = match (format, &pages[..]) {
         (Format::Svg, [page]) => drawing::svg(page, title).into_bytes(),
         (Format::Jpeg, [page]) => drawing::jpeg(page)?,
-        (Format::Svg | Format::Jpeg, _) => return Err("an SVG or a JPEG is one canvas".into()),
+        (Format::Png, [page]) => drawing::png(page)?,
+        (Format::Svg | Format::Jpeg | Format::Png, _) => {
+            return Err("an SVG, a JPEG or a PNG is one canvas".into());
+        }
         (Format::Pdf, []) => return Err("no canvas to export".into()),
         (Format::Pdf, _) => drawing::pdf(&pages, title)?,
     };

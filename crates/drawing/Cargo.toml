@@ -1,6 +1,6 @@
 [package]
 name = "drawing"
-description = "Vector pages, written as SVG, PDF and JPEG: what a canvas is exported as."
+description = "Vector pages, written as SVG, PDF, JPEG and PNG: what a canvas is exported as."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -14,7 +14,7 @@ jpeg-encoder = { version = "0.7", default-features = false, features = ["std"] }
 krilla = { version = "0.8", default-features = false, features = ["raster-images"] }
 kurbo.workspace = true
 png.workspace = true
-# Draws the SVG for a JPEG.
+# Draws the SVG for a JPEG or a PNG.
 resvg = { version = "0.51", default-features = false, features = ["raster-images"] }
 
 [dev-dependencies]

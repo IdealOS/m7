@@ -1,0 +1,17 @@
+{
+  "Space": "markup.pan",
+  "V": "markup.select",
+  "C": "markup.crop",
+  "B": "markup.pencil",
+  "H": "markup.highlighter",
+  "L": "markup.line",
+  "A": "markup.arrow",
+  "R": "markup.rect",
+  "O": "markup.ellipse",
+  "T": "markup.text",
+  "X": "markup.blur",
+  "Backspace": "markup.delete",
+  "Delete": "markup.delete",
+  "Mod+D": "markup.duplicate",
+  "Mod+S": "markup.save"
+}

@@ -2,9 +2,9 @@
 
 import { batch, memo, signal, untrack, type CanvasView, type TrackEvent } from "moxonkit";
 import type { Box } from "../../../sdk/src/svg.ts";
-import type { Anchor } from "./curve.ts";
+import type { Anchor } from "../../../sdk/src/curve.ts";
 import { newId, type Point, type Shape } from "./shapes.ts";
-import { drawn, FIRST_LOOK, type Look, penned, snapped, type Tool, toDrawing } from "./tools.ts";
+import { drawn, FIRST_LOOK, type Look, penned, snapped, type Tool, toDrawing } from "../../../sdk/src/shapetools.ts";
 
 /** How near the pen's first point closes its path, in screen px. */
 const NEAR = 10;

@@ -5,7 +5,7 @@ import {
   button, buttonGroup, hstack, label, scroll, select, slider, textArea, vstack, type ColorPicker, type TextControl, type UiNode,
 } from "moxonkit";
 import { type Align, type Arrow, type Dash, open, type Shape, type Side, type Where } from "./shapes.ts";
-import type { Look } from "./tools.ts";
+import type { Look } from "../../../sdk/src/shapetools.ts";
 
 /** Colours a click away: greys, then a pale and a strong one of each hue. */
 const PALE = ["none", "#ffffff", "#e9ecef", "#ffc9c9", "#ffec99", "#b2f2bb", "#a5d8ff", "#d0bfff"];
