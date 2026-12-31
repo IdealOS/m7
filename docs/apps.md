@@ -76,7 +76,7 @@ The built-in desktop widgets: clocks, weather, today's tasks, now playing, unrea
 
 ### Sheets
 
-Spreadsheets. Formulas are written as Excel writes them, and changes from another device come in cell by cell. Excel and CSV files open in it from Files and Mail, and it says what of an Excel file it left out. Save as CSV makes one, kept in the database.
+Spreadsheets. Formulas are written as Excel writes them, and changes from another device come in cell by cell. Excel and CSV files open in it from Files and Mail, and it says what of an Excel file it left out. Save as Excel and Save as CSV make a file, kept in the database.
 
 <img src="screenshots/apps/sheets.png" alt="Sheets" width="2428" height="1642" loading="lazy">
 

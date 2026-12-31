@@ -1,12 +1,13 @@
-// Excel files, coming in. crates/xlsx reads one, and gives each cell what it had: a
+// Excel files, in and out. crates/xlsx reads one, and gives each cell what it had: a
 // formula comes with the answer Excel had for it, so one that can't be worked out here, or
 // would come to something else, is that answer instead of a wrong one.
 
 import { countText } from "../../../sdk/src/count.ts";
 import { COLUMNS, placeOf, ROWS } from "./address.ts";
-import { Calc, type Cell } from "./calc.ts";
+import { Calc, type Cell, constant, isFormula } from "./calc.ts";
 import { copied, FormulaError, read } from "./formula.ts";
-import { asData, type Fields, readSheet, type Sheet } from "./sheet.ts";
+import { inkOn } from "./layout.ts";
+import { asData, type Fields, type Look, readSheet, type Sheet } from "./sheet.ts";
 import { isFault, type Scalar } from "./values.ts";
 
 type Answer = string | number | boolean;
@@ -70,6 +71,21 @@ export function fromExcel(data: Fields): { sheet: Sheet; answers: number } {
   const { looks, widths } = data;
   const main = fields(fields(asData({ cells, looks: new Map(), widths: new Map() })["sheets"])["main"]);
   return { sheet: readSheet({ sheets: { main: { ...main, looks, widths } } }), answers };
+}
+
+const WHITE = "#ffffff";
+/** What crates/xlsx makes an Excel file of: each cell, and what a formula comes to, which
+ * programs that don't work them out show. */
+export function toExcel(s: Sheet, value: (name: string) => Scalar): Fields {
+  const cells = [...s.cells].map(([name, cell]) => {
+    if (!isFormula(cell)) return [name, { v: constant(cell) }] as const;
+    const v = value(name);
+    return [name, { ...(v === null ? {} : { v: isFault(v) ? v.code : v }), f: cell }] as const;
+  });
+  // Sheets has white text on a dark cell without being told. Others don't.
+  const inked = (look: Look): Look => (look.fill && !look.color && inkOn(look.fill) === WHITE ? { ...look, color: WHITE } : look);
+  const looks = [...s.looks].map(([name, look]) => [name, inked(look)] as const);
+  return { name: "", cells: Object.fromEntries(cells), looks: Object.fromEntries(looks), widths: Object.fromEntries(s.widths) };
 }
 
 const THINGS: readonly (readonly [kind: string, one: string, many: string])[] = [

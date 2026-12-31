@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { Calc } from "../src/calc.ts";
-import { fromExcel, missing } from "../src/excel.ts";
+import { Calc, type Cell } from "../src/calc.ts";
+import { fromExcel, missing, toExcel } from "../src/excel.ts";
 
 const cells = (given: Record<string, unknown>): Record<string, unknown> => {
   const { sheet, answers } = fromExcel({ cells: given });
@@ -44,4 +44,24 @@ test("what isn't here is said", () => {
   assert.equal(missing({}, 0), "");
   assert.equal(missing({ left_out: { sheet: 2, picture: 1, comment: 3 } }, 0), "Left out of this copy: 2 other sheets, 1 picture and 3 comments.");
   assert.equal(missing({ left_out: { merged: 1 } }, 2), "Merged cells are separate. 2 formulas that would come out differently here are only their answers.");
+});
+
+test("a sheet goes out with its answers, and comes back the same", () => {
+  const sheet = {
+    cells: new Map<string, Cell>([["A1", 2], ["A2", "'=text"], ["A3", true], ["B1", "=A1*2"], ["B2", "=1/0"], ["B3", "=Z9"], ["B4", "''quoted"]]),
+    looks: new Map([["A1", { bold: true, format: "money", symbol: "£", places: 2 }]] as const),
+    widths: new Map([["B", 140]]),
+  };
+  const calc = new Calc(sheet.cells);
+  const out = toExcel(sheet, (n) => calc.value(n));
+  assert.deepEqual(out["cells"], {
+    A1: { v: 2 }, A2: { v: "=text" }, A3: { v: true }, B1: { v: 4, f: "=A1*2" }, B2: { v: "#DIV/0!", f: "=1/0" }, B3: { v: 0, f: "=Z9" }, B4: { v: "'quoted" },
+  });
+  assert.deepEqual(fromExcel(out), { sheet, answers: 0 });
+
+  // Text Sheets shows in white says so, for programs that wouldn't.
+  const looks = new Map([["A1", { fill: "#223962" }], ["B1", { fill: "#ffe08a" }], ["C1", { fill: "#223962", color: "#ffcc00" }]]);
+  assert.deepEqual(toExcel({ cells: new Map(), looks, widths: new Map() }, () => null)["looks"], {
+    A1: { fill: "#223962", color: "#ffffff" }, B1: { fill: "#ffe08a" }, C1: { fill: "#223962", color: "#ffcc00" },
+  });
 });

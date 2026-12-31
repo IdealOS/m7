@@ -8,7 +8,7 @@
   "properties": {
     "title": { "type": "string", "description": "The spreadsheet's title when it was saved.", "examples": ["Garden budget"] },
     "blob": { "x-kind": "blob" },
-    "type": { "type": "string", "description": "The kind of file.", "examples": ["text/csv"] },
+    "type": { "type": "string", "description": "The kind of file.", "examples": ["text/csv", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"] },
     "size": { "type": "integer", "minimum": 0, "description": "In bytes." },
     "spreadsheet": { "x-kind": "link", "description": "The Spreadsheet it was made of." }
   }
