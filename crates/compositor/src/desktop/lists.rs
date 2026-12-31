@@ -358,13 +358,14 @@ impl Desktop {
     /// A key for focused list `list`: arrows, Page Up and Down, Home and End
     /// move through it (with Shift, selecting as they go), Command-A selects
     /// every row, and Enter activates the row the keyboard is on. In a `tree`
-    /// list, Left and Right ask the app to close or open that row.
-    pub(super) fn list_key(&mut self, list: NodeId, key: Key, typing: Typing) {
+    /// list, Left and Right ask the app to close or open that row. Returns whether
+    /// it's a key lists use: any other goes on to the app (see `unused_key`).
+    pub(super) fn list_key(&mut self, list: NodeId, key: Key, typing: Typing) -> bool {
         use selection::Nav;
         if self.scroll_keys(list) {
             return self.scroll_key(list, key);
         }
-        let Some((s, count, mode)) = self.list_selection(list) else { return };
+        let Some((s, count, mode)) = self.list_selection(list) else { return false };
         let nav = match key {
             // In a tree, Right opens the row the keyboard is on and Left closes
             // it: the app knows the tree, so it hears `[row, open]` and decides
@@ -373,12 +374,12 @@ impl Desktop {
                 if let Some(c) = s.cursor.filter(|&c| c < count) {
                     self.event(list, "expand", json!([c, key == Key::Right]));
                 }
-                return;
+                return true;
             }
             // Left and Right scroll a table whose columns don't fit.
             Key::Left | Key::Right => {
                 self.scroll_x_by(list, if key == Key::Right { 48.0 } else { -48.0 });
-                return;
+                return true;
             }
             Key::Up => Nav::Up,
             Key::Down => Nav::Down,
@@ -390,11 +391,11 @@ impl Desktop {
                 if let Some(c) = s.cursor.filter(|&c| c < count) {
                     self.event(list, "activate", json!(c));
                 }
-                return;
+                return true;
             }
-            _ => return,
+            _ => return false,
         };
-        let Some(view) = self.scene.screen_rects().get(&list).map(|r| r.0) else { return };
+        let Some(view) = self.scene.screen_rects().get(&list).map(|r| r.0) else { return true };
         let p = &self.scene.node(list).expect("has a rect").props;
         let row = num(p, "row_height", 28.0).max(1.0);
         let page = (table::body(view, p, self.scene.table_metrics(list)).h / row).floor().max(1.0) as usize;
@@ -405,6 +406,7 @@ impl Desktop {
                 self.scroll_to_row(list, c);
             }
         }
+        true
     }
 
     /// Select every row of list `list`. False if it doesn't select several.
@@ -417,9 +419,9 @@ impl Desktop {
     /// A key for focused list `list`, which has no selection: arrows scroll a
     /// little (Left and Right sideways, if its rows are wider than it), Page Up
     /// and Down (and Space, Shift-Space) a view's height, Home and End to either
-    /// end.
-    pub(super) fn scroll_key(&mut self, list: NodeId, key: Key) {
-        let Some(view) = self.scene.screen_rects().get(&list).map(|r| r.0) else { return };
+    /// end. Returns whether it's one of those.
+    pub(super) fn scroll_key(&mut self, list: NodeId, key: Key) -> bool {
+        let Some(view) = self.scene.screen_rects().get(&list).map(|r| r.0) else { return false };
         let page = table::body(
             view,
             &self.scene.node(list).expect("has a rect").props,
@@ -430,7 +432,8 @@ impl Desktop {
         let extent = self.scroll_extent(list);
         let dy = match key {
             Key::Left | Key::Right => {
-                return self.scroll_x_by(list, if key == Key::Right { SCROLL_STEP } else { -SCROLL_STEP });
+                self.scroll_x_by(list, if key == Key::Right { SCROLL_STEP } else { -SCROLL_STEP });
+                return true;
             }
             Key::Up => -SCROLL_STEP,
             Key::Down => SCROLL_STEP,
@@ -438,9 +441,10 @@ impl Desktop {
             Key::PageDown | Key::Char(' ') => page,
             Key::Home => -extent,
             Key::End => extent,
-            _ => return,
+            _ => return false,
         };
         self.scroll_by(list, dy);
+        true
     }
 
     /// Scroll list `list` just enough to show row `row` whole.

@@ -199,7 +199,7 @@ app's own actions, named after the last part of its id (`videos.` for
 Such a key is typing first: it does nothing where the focus is in a text field or
 area, a terminal or a view an app draws itself, and a focused widget that uses the
 key keeps it (a button its `Space` and `Enter`, a slider its arrows and `Home`, a
-list all of them). Only a key the focused widget passes on asks for the action,
+list the ones that move through it). Only a key the focused widget passes on asks for the action,
 before the app's `onKey` hears it. Menus show it beside the action while that's so.
 
 ### Held actions

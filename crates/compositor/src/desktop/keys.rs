@@ -103,10 +103,8 @@ impl Desktop {
                 true
             }
             Some(NodeKind::Canvas) => self.canvas_key(node, key, mods),
-            Some(NodeKind::Vlist) => {
-                self.list_key(node, key, typing);
-                true
-            }
+            // Mod+A is a list's own, whether or not it selects several rows.
+            Some(NodeKind::Vlist) => self.list_key(node, key, typing) || chord.mod_key,
             // A one-line field has no lines to move between: plain Up and Down go
             // on to a listener, so a search field can move through its results. (In
             // a number field they step it.)

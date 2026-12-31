@@ -1,6 +1,6 @@
 {
   "mail": true,
-  "docs": [
+  "docs": [ { "type": "Setting", "data": { "key": "mail.gmailKeys", "value": true } },
     { "type": "Setting", "data": { "key": "mail.openLinksIn", "value": "web-lite" } },
     { "type": "Setting", "data": { "key": "mail.pictureSenders", "value": ["news@tram.example", "rosa@example.com"] } }
   ],
