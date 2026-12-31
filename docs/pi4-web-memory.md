@@ -241,6 +241,45 @@ The Guardian in the Web app, live, with the budget set to 250 MB:
 | Window minimized, and a small page opened, which waited 3 s | 147 | 6 | 892 |
 | Shown again | 300 | 84 | 670 |
 
+## Several heavy pages, at the normal limits
+
+On the Pi, live, in the Web app, one site after another in one window. Going to another
+page isn't refused, however much is held:
+
+| | Held (MB) |
+| --- | --: |
+| arstechnica | 250 |
+| then theguardian | 378 |
+| then theverge | 616 |
+| then cnn | 787: over the limit of 750, so browser-host exited and the window closed |
+| cnn alone | 452 |
+| theverge, then cnn, with the page before kept for Back | 624 |
+| theverge, then cnn, with none kept | 479 |
+
+So the page before is kept only while less than half of each budget is in use
+(`Budget::room_for_past`); otherwise Back loads it again. Servo goes by the setting as
+the next page takes over, so a page kept while there was room stays until then. The
+same steps again on the Pi:
+
+| | Peak, then held (MB) |
+| --- | --: |
+| arstechnica | 208, 208 |
+| then theguardian | 373, 373 |
+| then theverge | 373, 348 |
+| then cnn | 542, 542 |
+| theverge, then cnn, then Back, which loads theverge again | 735 |
+
+Back came that close to the limit because what a page leaves behind isn't given back to
+the system when another takes over, only when a page closes or is hidden.
+
+In four windows on the Pi (extra copies of Web: it has one window of its own), three
+pages fitted, at 557 MB, and the fourth window said there wasn't enough memory. With two
+windows minimized their pages were dropped and the fourth loaded, at 468 MB. Showing
+both again loaded them with no look at the budget: 754 MB, and every window closed. Now
+a dropped page loads again only if there's room. If there isn't within 8 seconds, or at
+once if nothing could make any, the window says so, with Try Again. On the Pi, all four
+windows stayed, at 655 MB, two of them saying so; with two closed, Try Again loaded one.
+
 ## Pictures, decoded at the size they're shown
 
 An `html` node (Web Lite's pages, Mail's and Feeds') used to have each

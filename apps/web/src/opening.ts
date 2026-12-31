@@ -8,6 +8,7 @@ import { gate, type Gate } from "./ready.ts";
 /** What opening needs of a page (the SDK's `web.Page`). */
 export interface Navigable {
   navigate(url: string): Promise<void>;
+  reload(): Promise<void>;
 }
 
 /** Why there's no page, in words for the person. */
@@ -16,12 +17,21 @@ export interface Refusal {
   text: string;
 }
 
+/** What an open page's events mean for the refusal shown. */
+export interface PageNews {
+  ready(): void;
+  noRoom(): void;
+  loading(): void;
+}
+
 export interface OpeningOptions<P extends Navigable> {
-  /** Open a page at `url`; it calls `ready` once the page says anything. */
-  open(url: string, ready: () => void): Promise<P>;
+  /** Open a page at `url`; it calls `on.ready` once the page says anything,
+   * `on.noRoom` if it was let go while hidden and can't be loaded again yet, and
+   * `on.loading` when it loads. */
+  open(url: string, on: PageNews): Promise<P>;
   /** The page opened. */
   onPage(page: P): void;
-  /** There's no page, and why; null once there is one. */
+  /** There's no page to show, and why; null once there is one. */
   onRefused(why: Refusal | null): void;
   /** An open page couldn't go to `url`. */
   onFailed(url: string, error: unknown): void;
@@ -40,15 +50,15 @@ export interface Opening {
   retry(): void;
 }
 
+const NO_ROOM: Refusal = {
+  title: "There isn’t enough memory for another web page",
+  text: "Close another web page or app, then try again.",
+};
+
 const isRefusal = (e: unknown) => (e as Partial<RequestError> | null)?.code === "limit_exceeded";
 
 export function refusal(e: unknown): Refusal {
-  if (isRefusal(e)) {
-    return {
-      title: "There isn’t enough memory for another web page",
-      text: "Close another web page or app, then try again.",
-    };
-  }
+  if (isRefusal(e)) return NO_ROOM;
   return { title: "Couldn’t open the page", text: e instanceof Error ? e.message : String(e) };
 }
 
@@ -57,13 +67,23 @@ export function opening<P extends Navigable>(o: OpeningOptions<P>): Opening {
   let addresses: Gate | undefined;
   let wanted = "";
   let busy = false;
+  let letGo = false;
+  const loading = () => {
+    if (!letGo) return;
+    letGo = false;
+    o.onRefused(null);
+  };
+  const noRoom = () => {
+    letGo = true;
+    o.onRefused(NO_ROOM);
+  };
 
   const attempt = async () => {
     const url = wanted;
     busy = true;
     try {
       const g = gate((to) => void page?.navigate(to).catch((e: unknown) => o.onFailed(to, e)), o.fallbackMs, o.timer);
-      page = await o.open(url, g.ready);
+      page = await o.open(url, { ready: g.ready, noRoom, loading });
       addresses = g;
       o.onRefused(null);
       o.onPage(page);
@@ -74,6 +94,7 @@ export function opening<P extends Navigable>(o: OpeningOptions<P>): Opening {
     }
   };
   const retry = () => {
+    if (letGo) void page?.reload().catch((e: unknown) => o.onFailed(wanted, e));
     if (page || busy) return;
     attempt().catch((e: unknown) => o.onRefused(refusal(e)));
   };

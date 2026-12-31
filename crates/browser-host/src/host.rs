@@ -118,6 +118,8 @@ struct Page {
     saving: Option<Saving>,
     /// Not to be asked before this.
     ask_after: Option<Instant>,
+    /// Dropped, and wanted again, but there's no room: given up at this time.
+    wanted: Option<Instant>,
     /// Its window has the keyboard.
     focused: bool,
     surface: Option<Surface>,
@@ -261,6 +263,11 @@ pub struct Host {
     /// When to look whether to drop a page, and to try `waiting` again.
     look_at: Instant,
     open_at: Instant,
+    /// How many past pages a view keeps while there's room ([`crate::prefs`]), whether
+    /// it does now, and when to look again.
+    past_pages: i64,
+    keeps_past: bool,
+    past_at: Instant,
     /// The modifier keys Servo takes to be held: one state for all its pages.
     held: Modifiers,
     /// Keeps adverts and trackers out of every page.
@@ -277,6 +284,7 @@ impl Host {
             log::warn!("browser-host: {e}; using Servo's own preferences");
             servo::Preferences::default()
         });
+        let past_pages = prefs.session_history_max_length;
         let servo = ServoBuilder::default().preferences(prefs).event_loop_waker(Box::new(waker)).build();
         let filter = Filter::default();
         servo.set_delegate(Rc::new(filter.clone()));
@@ -302,6 +310,9 @@ impl Host {
             waiting: Vec::new(),
             look_at: Instant::now(),
             open_at: Instant::now(),
+            past_pages,
+            keeps_past: true,
+            past_at: Instant::now(),
             held: Modifiers::empty(),
             filter,
         }
@@ -342,6 +353,7 @@ impl Host {
                 }
                 page.hidden = (!p.visible).then(Instant::now);
                 page.saving = None;
+                page.wanted = None;
                 log::info!("browser-host: page {} {}", p.id, if p.visible { "shown" } else { "hidden" });
                 if p.visible {
                     // Whatever changed while hidden, drawn now.
@@ -350,7 +362,7 @@ impl Host {
                     }
                     match &page.live {
                         Some(live) => live.view.show(),
-                        None => drop(self.live(caller, &p.id)?),
+                        None => self.want(&p.id),
                     }
                 } else if let Some(live) = &page.live {
                     live.view.hide();
@@ -409,7 +421,7 @@ impl Host {
                     page.trail.keep(&old.into_iter().chain([url]).collect::<Vec<_>>(), 1);
                     page.trail.moved(2);
                     page.saved = None;
-                    self.live(caller, &p.id)?;
+                    self.want(&p.id);
                 } else {
                     self.live(caller, &p.id)?.view.load(url);
                 }
@@ -445,8 +457,9 @@ impl Host {
     /// `logins`: what the vault has for the page's origin, which is ours to say.
     fn logins(&mut self, req: u64, caller: &str, params: Value) -> Result<(), BusError> {
         let p: LoginsParams = parse(params)?;
-        let page = self.live(caller, &p.id)?;
-        let Some(origin) = page.view.url().as_ref().and_then(crate::fill::origin_of) else {
+        // A dropped page has no form, and isn't loaded again to look for one.
+        let live = self.page(caller, &p.id)?.live.as_ref();
+        let Some(origin) = live.and_then(|l| l.view.url()).as_ref().and_then(crate::fill::origin_of) else {
             self.respond(req, Ok(json!(PageLogins::default())));
             return Ok(());
         };
@@ -584,8 +597,11 @@ impl Host {
         let page = self.pages.get_mut(id).expect("just found");
         // Someone wants it: not the time to drop it.
         page.saving = None;
+        page.wanted = None;
         if page.live.is_none() {
             log::info!("browser-host: page {id} loaded again");
+            // If its app shows it only once it loads, it hasn't been hidden for long.
+            page.hidden = page.hidden.map(|_| Instant::now());
             if let Some((part, fds)) = revive(&self.servo, &self.filter, page)?
                 && let Some(s) = &page.surface
             {
@@ -595,8 +611,82 @@ impl Host {
         Ok(page.live.as_mut().expect("made if it wasn't there"))
     }
 
+    /// Load dropped page `id` again once there's room, in [`Host::load_wanted`].
+    fn want(&mut self, id: &str) {
+        let Some(page) = self.pages.get_mut(id) else { return };
+        page.wanted = Some(Instant::now() + OPEN_WAIT);
+        self.open_at = Instant::now();
+    }
+
+    /// Load the dropped pages that are wanted again, if there's room. If there isn't,
+    /// wait a while for hidden ones to go, then tell the app.
+    fn load_wanted(&mut self) {
+        let now = Instant::now();
+        let wanted: Vec<(String, String, Instant)> = self
+            .pages
+            .iter()
+            .filter_map(|(pid, p)| Some((pid.clone(), p.owner.clone(), p.wanted?)))
+            .collect();
+        for (pid, owner, until) in wanted {
+            let Err(why) = self.budget.room() else {
+                if let Err(e) = self.live(&owner, &pid) {
+                    log::warn!("browser-host: page {pid} didn't load again: {}", e.message);
+                }
+                // One at a time: what it takes shows only as it loads.
+                self.open_at = now + LOOK_EVERY;
+                return;
+            };
+            // Memory on its way back, or that could be.
+            let hope = self.trim_at.is_some()
+                || self.pages.values().any(|p| p.saving.is_some())
+                || self.droppable(Duration::ZERO).is_some();
+            if hope && now < until {
+                continue;
+            }
+            log::warn!("browser-host: page {pid} isn't loaded again: {why}");
+            let page = self.pages.get_mut(&pid).expect("just listed");
+            page.wanted = None;
+            let open = page.open;
+            self.send(open, PageEvent::NoRoom);
+        }
+    }
+
+    /// Have views keep the page they leave, for Back, only while there's room. Servo
+    /// goes by this as the next page takes over.
+    fn keep_past(&mut self) {
+        let now = Instant::now();
+        if now < self.past_at {
+            return;
+        }
+        self.past_at = now + LOOK_EVERY;
+        let room = self.budget.room_for_past();
+        if room == self.keeps_past {
+            return;
+        }
+        self.keeps_past = room;
+        let pages = if room { self.past_pages } else { 0 };
+        self.servo.set_preference("session_history_max_length", servo::PrefValue::Int(pages));
+    }
+
     /// Back, forward or reload.
     fn go(&mut self, caller: &str, id: &str, method: &str) -> Result<(), BusError> {
+        let page = self.page(caller, id)?;
+        if page.live.is_none() {
+            let here = page.url.clone();
+            let there = match method {
+                web::method::BACK => page.trail.back(here),
+                web::method::FORWARD => page.trail.forward(here),
+                _ => None,
+            };
+            if there.is_some() {
+                page.url = there;
+                page.saved = None;
+            } else if method != web::method::RELOAD {
+                return Ok(());
+            }
+            self.want(id);
+            return Ok(());
+        }
         let view = self.live(caller, id)?.view.clone();
         let there = match method {
             web::method::BACK if view.can_go_back() => return Ok(drop(view.go_back(1))),
@@ -660,7 +750,7 @@ impl Host {
         }
         self.look_at = now + LOOK_EVERY;
         let Some(pid) =
-            self.droppable(if self.waiting.is_empty() { dropped::HIDDEN_FOR } else { Duration::ZERO })
+            self.droppable(if self.is_waited_for() { Duration::ZERO } else { dropped::HIDDEN_FOR })
         else {
             return;
         };
@@ -690,12 +780,21 @@ impl Host {
         dropped::pick(hidden, now, least).map(str::to_owned)
     }
 
-    /// Try the `open`s waiting for memory again.
+    /// Whether a page waits for the memory hidden ones hold.
+    fn is_waited_for(&self) -> bool {
+        !self.waiting.is_empty() || self.pages.values().any(|p| p.wanted.is_some())
+    }
+
+    /// Try the `open`s waiting for memory again, and the dropped pages that are.
     fn open_waiting(&mut self) {
-        if self.waiting.is_empty() || Instant::now() < self.open_at {
+        if !self.is_waited_for() || Instant::now() < self.open_at {
             return;
         }
         self.open_at = Instant::now() + OPEN_EVERY;
+        self.load_wanted();
+        if self.open_at > Instant::now() + OPEN_EVERY {
+            return;
+        }
         for w in std::mem::take(&mut self.waiting) {
             if let Err(e) = self.open_by(w.req, &w.caller, w.params, w.until) {
                 self.respond(w.req, Err(e));
@@ -752,6 +851,7 @@ impl Host {
                 saved: None,
                 saving: None,
                 ask_after: None,
+                wanted: None,
                 focused: false,
                 surface: None,
                 stats: FrameStats::new(),
@@ -782,11 +882,15 @@ impl Host {
         let p: AttachParams = parse(params)?;
         let (w, h, scale) = checked(p.width, p.height, p.scale).map_err(|e| error(code::BAD_REQUEST, e))?;
         let page = self.page(caller, &p.id)?;
-        let Some(req) = page.surface.as_ref().map(|s| s.req) else {
+        let Some(surface) = &mut page.surface else {
             return Err(error(code::BAD_REQUEST, "that page isn't attached"));
         };
-        self.live(caller, &p.id)?;
-        let page = self.page(caller, &p.id)?;
+        let req = surface.req;
+        if page.live.is_none() {
+            // For when it's loaded again.
+            (surface.width, surface.height, surface.scale) = (w, h, scale);
+            return Ok(Value::Null);
+        }
         let (part, fds) = size(page, w, h, scale)?;
         let _ = self.out.send(Out::Part { id: req, data: part, fds });
         Ok(Value::Null)
@@ -846,6 +950,7 @@ impl Host {
             crate::malloc::trim();
         }
         self.budget.trim_gpu();
+        self.keep_past();
         self.drop_hidden();
         self.open_waiting();
         if !self.pages.is_empty()
@@ -1171,6 +1276,10 @@ fn input(event: SurfaceInput) -> Steer {
         },
     })
 }
+
+#[cfg(test)]
+#[path = "host_short.rs"]
+mod short;
 
 #[cfg(test)]
 mod tests {
