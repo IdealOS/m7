@@ -240,6 +240,7 @@ pub const EXTENSIONS: &[(Kind, &[&str])] = &[
     (Kind::Image, &["png", "jpg", "jpeg", "gif", "heic", "heif", "webp"]),
     (Kind::Audio, &["mp3", "flac", "m4a", "aac", "ogg", "oga", "opus", "wav", "aiff", "aif", "alac"]),
     (Kind::Pdf, &["pdf"]),
+    (Kind::Word, &["docx", "docm", "doc"]),
     (Kind::Video, &["mp4", "m4v", "mov", "mkv"]),
 ];
 
@@ -575,6 +576,8 @@ pub enum Kind {
     Audio,
     /// `.pdf`: a `Document`, and a `DocumentText` per page with text.
     Pdf,
+    /// `.docx`: a `Writing`, one of Writer's documents. `.doc` too, which is refused.
+    Word,
     /// `.mp4`, `.m4v`, `.mov` and `.mkv`: a `Video`.
     Video,
     /// Anything else, not imported.

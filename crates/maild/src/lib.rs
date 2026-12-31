@@ -607,12 +607,16 @@ impl Shared {
 const OPEN_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 
 /// An attachment's name, with the extension that says its kind if it lacks
-/// one (importd goes by the name): a PDF sent as "invoice" is "invoice.pdf", and a CSV
-/// file "invoice.csv".
+/// one (importd goes by the name): a PDF sent as "invoice" is "invoice.pdf", a Word file
+/// "invoice.docx", and a CSV file "invoice.csv".
 fn named(name: &str, mime: &str) -> String {
     let lower = name.to_ascii_lowercase();
+    const WORD: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
     if mime.eq_ignore_ascii_case("application/pdf") && !lower.ends_with(".pdf") {
         return format!("{name}.pdf");
+    }
+    if mime.eq_ignore_ascii_case(WORD) && ![".docx", ".docm"].iter().any(|e| lower.ends_with(e)) {
+        return format!("{name}.docx");
     }
     if mime.eq_ignore_ascii_case("text/csv") && !lower.ends_with(".csv") {
         return format!("{name}.csv");
@@ -841,6 +845,20 @@ mod tests {
 
     fn err(code: &str) -> Result<Value, CallError> {
         Err(CallError::Bus(BusError { code: code.into(), message: "x".into() }))
+    }
+
+    #[test]
+    fn an_attachments_name_says_its_kind() {
+        let word = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        for (name, mime, is) in [
+            ("invoice", "application/pdf", "invoice.pdf"),
+            ("Invoice.PDF", "application/pdf", "Invoice.PDF"),
+            ("letter", word, "letter.docx"),
+            ("Letter.docm", word, "Letter.docm"),
+            ("ridge.jpg", "image/jpeg", "ridge.jpg"),
+        ] {
+            assert_eq!(named(name, mime), is);
+        }
     }
 
     #[test]

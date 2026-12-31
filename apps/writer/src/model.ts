@@ -54,6 +54,8 @@ export interface Para extends Flowing<Look> {
   readonly list?: ListKind;
   /** How far in it is, or how deep in its list. */
   readonly level?: number;
+  /** Its list's numbers go on from those of the one before. */
+  readonly goesOn?: boolean;
   /** The height of its lines, if not its style's. */
   readonly line?: number;
 }
@@ -494,7 +496,7 @@ function readPara(id: string, v: unknown): Para | null {
     id, runs,
     style: one(v.style, Object.keys(STYLES) as StyleId[]) ?? "body",
     end: v.end === undefined ? (runs.at(-1)?.look ?? PLAIN) : readLook(v.end),
-    ...(align ? { align } : {}), ...(list ? { list } : {}), ...(level ? { level: Math.round(level) } : {}),
+    ...(align ? { align } : {}), ...(list ? { list } : {}), ...(list && v.goesOn === true ? { goesOn: true } : {}), ...(level ? { level: Math.round(level) } : {}),
     ...(line ? { line } : {}), ...(cell ? { cell } : {}), ...(v.break === true && !cell ? { break: true } : {}), ...(isObject(v.section) && !cell ? { section: readPage(v.section) } : {}), ...(picture ? { picture } : {}),
   };
 }

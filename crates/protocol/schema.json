@@ -6063,6 +6063,11 @@
           "type": "string"
         },
         {
+          "const": "word",
+          "description": "`.docx`: a `Writing`, one of Writer's documents. `.doc` too, which is refused.",
+          "type": "string"
+        },
+        {
           "const": "video",
           "description": "`.mp4`, `.m4v`, `.mov` and `.mkv`: a `Video`.",
           "type": "string"

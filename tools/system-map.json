@@ -42,6 +42,7 @@
     "osfonts": "library",
     "pages": "library",
     "passwordsd": "program",
+    "docx": "library",
     "pdf": "library",
     "pdf-bench": "tool",
     "pdfd": "program",

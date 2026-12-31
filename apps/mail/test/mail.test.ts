@@ -386,11 +386,13 @@ test("a summary reads the subject, then the text, cut to what's sent", () => {
   assert.match(summaryFailure("failed", "boom"), /couldn't be summarized: boom/);
 });
 
-test("PDF and CSV attachments open, by their type or their name", () => {
+test("PDF, Word and CSV attachments open, by their type or their name", () => {
   assert.equal(opensHere({ name: "menu.pdf", type: "application/pdf", size: 5120 }), true);
   assert.equal(opensHere({ name: "Invoice.PDF", type: "application/octet-stream", size: 9 }), true);
   assert.equal(opensHere({ name: "Budget.csv", type: "application/vnd.ms-excel", size: 9 }), true);
   assert.equal(opensHere({ name: "budget", type: "text/csv", size: 9 }), true);
+  assert.equal(opensHere({ name: "Letter.DOCX", type: "application/octet-stream", size: 9 }), true);
+  assert.equal(opensHere({ name: "letter", type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", size: 9 }), true);
   assert.equal(opensHere({ name: "ridge.jpg", type: "image/jpeg", size: 9 }), false);
   assert.match(openFailure("menu.pdf", "busy", "an import is already running"), /while an import is running/);
   assert.equal(openFailure("menu.pdf", undefined, "boom"), "menu.pdf couldn't be opened: boom");

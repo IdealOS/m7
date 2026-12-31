@@ -9,7 +9,8 @@
 //! blob) for a picture, a `Track` for music (its tags read by [`audio`], its
 //! cover art stored as a blob of its own, shared by tracks with the same picture),
 //! a `Document` for a PDF (its bytes and a thumbnail as blobs) with a
-//! `DocumentText` for each page that has text, a `Video` for a video (its size,
+//! `DocumentText` for each page that has text, a `Writing` for a Word file (what it says,
+//! as Writer keeps it, and its pictures as blobs), a `Video` for a video (its size,
 //! length and a poster frame from videod). Each file's SHA-256 goes in its document's `source`, so a
 //! file imported before is found and skipped, and a blob already stored isn't sent
 //! again. A file that can't be read or stored fails alone; the import carries on.
@@ -24,7 +25,7 @@
 //! same for pictures imported before, from their stored blobs, in one change set.
 //!
 //! importd runs as root (mounting needs it), so it never decodes a file itself:
-//! music tags, pictures and PDFs are read by `import-reader`, sandboxed, from
+//! music tags, pictures, PDFs and Word files are read by `import-reader`, sandboxed, from
 //! descriptors importd opens ([`reader`]); videos by videod, which plays them
 //! anyway. Files are opened with openat2, so no
 //! symbolic link on the share can lead importd anywhere else.
@@ -1203,6 +1204,21 @@ impl Service {
                 page_text = pdf.text;
                 data
             }
+            Kind::Word => {
+                let found = self.read(opened, file, Ask::Word).await?;
+                if let Some(e) = found.problem {
+                    return Err(e);
+                }
+                let mut word = found.word.ok_or("import-reader read no Word file")?;
+                let mut blobs = Vec::new();
+                for image in &word.images {
+                    blobs.push(self.store_bytes(&image.bytes).await?);
+                }
+                word.title.get_or_insert_with(|| stem(name).to_owned());
+                let mut data = word.data(&blobs);
+                data[SOURCE_FIELD] = json!(origin);
+                data
+            }
             Kind::Video => {
                 let (found, poster) = self.probe(opened, file).await?;
                 self.store_blob(opened, file, &hash).await?;
@@ -1635,6 +1651,7 @@ fn doc_type(kind: Kind) -> Option<&'static str> {
         Kind::Image => Some("Image"),
         Kind::Audio => Some("Track"),
         Kind::Pdf => Some("Document"),
+        Kind::Word => Some("Writing"),
         Kind::Video => Some("Video"),
         Kind::Folder | Kind::Other => None,
     }

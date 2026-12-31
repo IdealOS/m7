@@ -6,7 +6,7 @@
 // anything: make new paragraphs, and `edit`.
 
 import {
-  button, canvasEach, type CanvasEditEvent, checkbox, db, dialog, each, effect, hstack, label, memo, menu, onCleanup, opens, type Pin, pinned, type PlaceOn, printing, richText, scroll, select, signal, spelling, type Stored, textControl, textField, untrack, vstack,
+  button, canvasEach, type CanvasEditEvent, checkbox, db, dialog, each, effect, hstack, icon, label, memo, menu, onCleanup, opens, type Pin, pinned, type PlaceOn, printing, richText, scroll, select, signal, spelling, type Stored, textControl, textField, untrack, vstack,
   type AppAction, type ColorPicker, type Doc, type ExportSheet, type ObjectChange, type ParagraphKey, type PasteEvent, setClipboard, type UiNode,
 } from "moxonkit";
 import { canHaveBacks, canMark, cardPage, CARDS, cardText, kindsFor, pagesOf, sheetsOf, sideName, sidesOf } from "./cards.ts";
@@ -24,6 +24,7 @@ import { anchors, boxable, boxesIn, dropped, kept, made, NEW, type NewShape, typ
 import { languageFor, languageName, type Range, speller, wordIn } from "./spelling.ts";
 import { address, type Link, linkAt, linked, shownAddress } from "./links.ts";
 import { type Changed, columnAdded, columnsRemoved, type Held, held, lifted, MOST, MOST_COLUMNS, put as putTabled, resized, restyled, rowAdded, rowsRemoved, shownTables, tabbed, type Tabled, type Tables, tableAdded, tableRemoved } from "./tables.ts";
+import { importedText } from "./imported.ts";
 import { store } from "./store.ts";
 import { sheetPicture } from "./sheets.ts";
 import { type Card, type CardId, lengthText, margined, MARGINS, onPaper, type Page, PAPERS, readLength, readPage, room, sheet, sized, type Unit } from "./paper.ts";
@@ -1326,6 +1327,14 @@ export function editor(o: EditorOptions): Editor {
     ),
   );
 
-  const node = vstack({ grow: 1, h: "fill" }, top, bar, thingBar, pageBar, findBar, printing.status(), text, status, setupDialog, linkDialog, tableDialog, spellingDialog, pictures.node);
+  // What the Word file it's a copy of had that it hasn't.
+  const imported = memo(() => importedText(s.doc()?.data.imported));
+  const importedBar = hstack(
+    { gap: 8, padding: [6, 12], align: "center", hidden: () => imported() === "" },
+    icon({ name: "info", color: "$muted" }),
+    label({ text: imported, size: 12, color: "$muted", grow: 1 }),
+    button({ label: "Dismiss", onClick: () => void db.update(o.doc.id, { imported: null }).catch((e: Error) => setProblem(e.message)) }),
+  );
+  const node = vstack({ grow: 1, h: "fill" }, top, bar, thingBar, pageBar, findBar, importedBar, printing.status(), text, status, setupDialog, linkDialog, tableDialog, spellingDialog, pictures.node);
   return { node, actions, unsaved: s.unsaved, flush: s.flush, focus: back };
 }

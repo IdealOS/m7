@@ -82,7 +82,7 @@ Spreadsheets. Formulas are written as Excel writes them, and changes from anothe
 
 ### Writer
 
-A word processor, with documents laid out on real pages. It underlines misspelled words, and a right-click suggests what was meant. Links open with a Command-click, and work in the PDFs it makes. It makes business cards, labels and folded greeting cards too, put together on the sheet when they're printed.
+A word processor, with documents laid out on real pages. It underlines misspelled words, and a right-click suggests what was meant. Links open with a Command-click, and work in the PDFs it makes. It makes business cards, labels and folded greeting cards too, put together on the sheet when they're printed. A Word file opened from Files or Mail becomes a document of its own here, which says what of the file it left out.
 
 <img src="screenshots/apps/writer.png" alt="Writer" width="2508" height="1762" loading="lazy">
 

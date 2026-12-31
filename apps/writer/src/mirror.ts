@@ -47,13 +47,15 @@ function roman(n: number): string {
   for (const [v, r] of all) for (; n >= v; n -= v) s += r;
   return s;
 }
-/** Each paragraph's bullet or number, or "". A list goes on through what's deeper in it. */
+/** Each paragraph's bullet or number, or "". A list goes on through what's deeper in it, and
+ * past what isn't in it if it says so. */
 export function markers(paras: Paras): string[] {
   const open: { kind: ListKind; n: number }[] = [];
   return paras.map((p, i) => {
-    // Each cell of a table has its own.
-    if (!p.list || !together(p, paras[i - 1])) open.length = 0;
     if (!p.list) return "";
+    // Each cell of a table has its own.
+    const was = paras[i - 1];
+    if (!p.goesOn && !(was?.list && together(p, was))) open.length = 0;
     const level = p.level ?? 0;
     open.length = Math.min(open.length, level + 1);
     const n = open[level]?.kind === p.list ? open[level]!.n + 1 : 1;
