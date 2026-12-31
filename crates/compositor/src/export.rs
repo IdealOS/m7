@@ -624,7 +624,7 @@ impl Maker<'_> {
         } else {
             Paragraphs::styled(fonts, &t.text, &t.font, width, align, t.highlight)
         };
-        let shown = crate::render::text_bounds(t);
+        let shown = crate::scene::text_bounds(t);
         let from = (shown.y - t.rect.y).max(0.0);
         paras.show(fonts, from, shown.h.max(0.0));
         let at = (f64::from(t.rect.x), f64::from(t.rect.y + from));
