@@ -769,6 +769,8 @@ struct Row {
 
 /// How wide the text column of some paper is, and how tall.
 type Room = (f32, f32);
+/// A paragraph with nothing beside it, and the room it's in: what its rows go by.
+type Whole = (Piece, Room);
 
 /// Where a paragraph starts: its page, and how far down that page's text.
 type Top = (usize, f32);
@@ -987,7 +989,7 @@ pub struct Flow {
     /// The room across, at the document's size.
     width: f32,
     /// Each paragraph's rows, by its id, and the room on a page they're broken for.
-    rows: HashMap<u32, ((Piece, Room), Arc<[Row]>)>,
+    rows: HashMap<u32, (Whole, Arc<[Row]>)>,
     /// The rows of pieces that aren't the whole of one, by its id too.
     pieces: HashMap<(u32, PieceKey), Arc<[Row]>>,
     /// The rows of the paragraphs that aren't in one piece, by which they are.
