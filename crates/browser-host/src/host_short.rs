@@ -2,7 +2,7 @@
 //! server of our own. It needs a GPU (or Mesa's software one, with
 //! `EGL_PLATFORM=surfaceless`), so it's run by hand on Linux, each test by itself, as a
 //! process can have only one Servo: `cargo test -- --ignored short_of_memory`, and
-//! `short_by_one_page`.
+//! `short_by_one_page` and `short_by_an_old_page`.
 
 use std::io::{Read, Write};
 
