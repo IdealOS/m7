@@ -7,7 +7,7 @@ use std::io::Cursor;
 use std::ops::Range;
 use std::path::Path;
 
-use mp4::{Format, Kind, Movie, Track, Writer, cut, h264};
+use mp4::{Format, Kind, Movie, Part, Run, Sample, Track, Writer, cut, h264, join};
 
 /// 4 s at 30 a second, a keyframe every 10, no B-frames, and AAC.
 const LONG: &str = "clip-long.mp4";
@@ -101,6 +101,52 @@ fn a_part_must_be_between_keyframes() {
     for parts in [vec![], vec![5..20], vec![10..25], vec![20..20], vec![0..130], vec![130..140]] {
         assert!(cut_up(&old, &parts).is_err(), "{parts:?}");
     }
+}
+
+#[test]
+fn a_part_can_start_with_pictures_coded_anew_and_end_anywhere() {
+    let old = film(LONG);
+    let was = read(&old);
+    let from = &was.tracks[0];
+    let ticks = from.samples[0].ticks;
+    // Frames 17, 18 and 19, in a file of their own: a keyframe and two others.
+    let coded: [&[u8]; 3] = [&[0, 0, 0, 1, 0x67, 9], &[0, 0, 0, 1, 0x41, 1], &[0, 0, 0, 1, 0x41, 2]];
+    let mut made = Vec::new();
+    let new = coded.iter().enumerate().map(|(i, unit)| {
+        let data = h264::with_sets(unit);
+        let at = made.len() as u64;
+        made.extend_from_slice(&data);
+        Sample { at, size: data.len() as u32, time: 0, ticks, after: 0, sync: i == 0 }
+    });
+    let new = new.collect();
+    let parts = [
+        Part { from: from.when(&from.samples[0]), runs: vec![Run::Copied(0..10)] },
+        Part { from: from.when(&from.samples[17]), runs: vec![Run::Made(new), Run::Copied(20..34)] },
+    ];
+    let joined = join(&mut Cursor::new(&old), &was, &mut Cursor::new(&made), &parts, Cursor::new(Vec::new()));
+    let joined = joined.unwrap().into_inner();
+    let now = read(&joined);
+    let to = &now.tracks[0];
+    assert_eq!(to.samples.len(), 10 + 3 + 14);
+    assert_eq!(bytes(&joined, to, 0), bytes(&old, from, 0), "nothing's added before the first new one");
+    assert_eq!(bytes(&joined, to, 10), [0, 0, 0, 2, 0x67, 9]);
+    assert_eq!(bytes(&joined, to, 12), [0, 0, 0, 2, 0x41, 2]);
+    // From there on a keyframe has its own parameter sets.
+    let sets = h264::sets(&from.format.entry).unwrap();
+    for (i, k) in (13..27).zip(20..) {
+        let keyframe = [sets.as_slice(), bytes(&old, from, k)].concat();
+        let same = if k % 10 == 0 { keyframe } else { bytes(&old, from, k).to_vec() };
+        assert_eq!(bytes(&joined, to, i), same, "picture {i}");
+        assert_eq!(to.when(&to.samples[i]), i as i64 * 1_000_000_000 / 30);
+    }
+    assert!((seconds(&now.tracks[1]) - 27.0 / 30.0).abs() < 0.022);
+
+    // A copied run can't start between keyframes, nor a new one without one.
+    let not = |runs: Vec<Run>| {
+        let parts = [Part { from: 0, runs }];
+        join(&mut Cursor::new(&old), &was, &mut Cursor::new(&made), &parts, Cursor::new(Vec::new())).is_err()
+    };
+    assert!(not(vec![Run::Copied(5..10)]) && not(vec![Run::Made(Vec::new())]) && not(Vec::new()));
 }
 
 #[test]

@@ -4,7 +4,8 @@
 //! at a time, each written as it comes, so a recording of any length takes little
 //! memory. [`Movie`] reads a file's sample tables: where each sample is, how long it
 //! lasts and which are keyframes. [`cut`] puts the two together: parts of a file, from
-//! keyframe to keyframe, copied into a new one just as they're coded.
+//! keyframe to keyframe, copied into a new one just as they're coded. [`join`] does it
+//! with some of the pictures coded anew, for a part that starts between keyframes.
 //!
 //! Files are ordinary ones, not fragmented: until [`Writer::finish`] writes the tables
 //! at the end, there's nothing a player can open.
@@ -15,7 +16,7 @@ pub mod h264;
 mod read;
 mod write;
 
-pub use cut::cut;
+pub use cut::{Part, Run, cut, join};
 pub use read::{Movie, Sample, Track};
 pub use write::Writer;
 
