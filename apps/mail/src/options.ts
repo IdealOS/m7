@@ -9,7 +9,7 @@ export const PICTURE_SENDERS_KEY = "mail.pictureSenders";
 /** The setting for the app web links open in: "web-lite", or else Web. */
 export const LINKS_KEY = "mail.openLinksIn";
 /** The app a link opens in when that's Web Lite. */
-const WEB_LITE = "org.idealos.web-lite";
+const WEB_LITE = "org.moxon-os.web-lite";
 
 const bare = (address: string) => address.trim().toLowerCase();
 

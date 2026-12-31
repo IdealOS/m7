@@ -7,7 +7,7 @@
 //! unless `--covers` is given.
 //!
 //! USB drives and shares are mounted under `DIR` while in use
-//! (`/run/idealos/import`). `--drive` makes a folder stand in for one USB drive
+//! (`/run/moxon/import`). `--drive` makes a folder stand in for one USB drive
 //! (serial number 0000-0000), for development. `--dir`
 //! lets `dir:` sources import from folders inside `ROOT` on this machine, for
 //! development; without it, only shares can be imported from. Music and pictures
@@ -37,7 +37,7 @@ fn main() {
     let args = Args::from_env(&SPEC);
     let socket = args.socket();
     let beside = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("import-reader")));
-    let mounts = args.path("--mounts").unwrap_or_else(|| "/run/idealos/import".into());
+    let mounts = args.path("--mounts").unwrap_or_else(|| "/run/moxon/import".into());
     // --covers names where covers come from, or turns them off; either way nothing
     // is then asked of the archive.
     let (covers, archive) = match args.value("--covers") {

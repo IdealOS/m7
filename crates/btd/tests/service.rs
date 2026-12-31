@@ -23,7 +23,7 @@ async fn settings_can_pair_headphones_and_hear_the_change() {
     let svc = bus.system().await;
     svc.claim("bluetooth").await.unwrap();
     tokio::spawn(btd::serve(svc, btd::Backend::Fake(btd::fake::Fake::default())));
-    let settings = bus.app("org.idealos.settings").await;
+    let settings = bus.app("org.moxon-os.settings").await;
 
     let first = status(settings.request("bluetooth", "status", json!(null)).await.unwrap());
     assert!(first.present && first.powered && !first.scanning);

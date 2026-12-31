@@ -16,7 +16,7 @@ async fn settings_can_join_wifi_and_hear_the_change() {
     let svc = bus.system().await;
     svc.claim("net").await.unwrap();
     tokio::spawn(netd::serve(svc, netd::Backend::Fake(netd::fake::Fake::default()), netd::ssh::Ssh::None));
-    let settings = bus.app("org.idealos.settings").await;
+    let settings = bus.app("org.moxon-os.settings").await;
 
     let status: NetStatus =
         serde_json::from_value(settings.request("net", "status", json!(null)).await.unwrap()).unwrap();
@@ -96,7 +96,7 @@ async fn only_an_app_granted_remote_login_turns_ssh_on() {
     svc.claim("net").await.unwrap();
     let ssh = netd::ssh::Ssh::Fake(Default::default());
     tokio::spawn(netd::serve(svc, netd::Backend::None, ssh));
-    let settings = bus.app("org.idealos.settings").await;
+    let settings = bus.app("org.moxon-os.settings").await;
     let other = bus.app("org.example.wifi").await;
 
     for method in ["ssh_status", "ssh_on", "ssh_off"] {
@@ -104,7 +104,7 @@ async fn only_an_app_granted_remote_login_turns_ssh_on() {
         assert_eq!(e.code(), "permission_denied", "{method}, before it's granted");
     }
     let grants = json!({"version": 1, "grants": [
-        {"id": 1, "app": "org.idealos.settings", "capability": "remote_login", "granted": 0, "by": "t"}
+        {"id": 1, "app": "org.moxon-os.settings", "capability": "remote_login", "granted": 0, "by": "t"}
     ]});
     perm.publish(protocol::perm::GRANTS_TOPIC, grants).await.unwrap();
     let mut state = None;

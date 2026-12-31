@@ -1,5 +1,5 @@
 #!/bin/sh
-# Try "Allow SSH" (usr/libexec/idealos/ssh-login) with a release image's own files, on an
+# Try "Allow SSH" (usr/libexec/moxon/ssh-login) with a release image's own files, on an
 # ARM Linux machine: in a chroot of the image's root filesystem, turn it on with a
 # password, sign in from outside, start it again as at boot, and turn it off.
 # Needs sudo (it mounts the image), sshpass and an ssh client, and port 22 free or the
@@ -13,7 +13,7 @@ PASSWORD=test-pass-word-1234
 work=$(mktemp -d)
 root=$work/root
 mkdir "$root"
-login=/usr/libexec/idealos/ssh-login
+login=/usr/libexec/moxon/ssh-login
 
 inside() { # inside COMMANDS: run them in the image, in a network and mounts of its own
 	# Both at once: `ip netns exec` makes a new mount namespace, which loses $work/mnt.

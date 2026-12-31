@@ -5,7 +5,7 @@
 # `osctl screenshot --drawn` does anywhere).
 # Usage: tools/pi-shot HOST OUT.png [APP] [PORT]
 #   Pi:   tools/pi-shot 192.168.1.50 desk.png
-#         tools/pi-shot 192.168.1.50 editor.png org.idealos.editor
+#         tools/pi-shot 192.168.1.50 editor.png org.moxon-os.editor
 #   QEMU: tools/pi-shot localhost shot.png "" 2222
 set -eu
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -20,6 +20,6 @@ case "$APP" in
 esac
 # A deployed osctl (in the dev overlay) knows screenshot; a plain ssh command's PATH
 # finds only the image's.
-remote "PATH=/opt/idealos/bin:\$PATH osctl screenshot /tmp/pi-shot.png ${APP:+--app $APP} >&2 && cat /tmp/pi-shot.png && rm -f /tmp/pi-shot.png" > "$OUT.part"
+remote "PATH=/opt/moxon/bin:\$PATH osctl screenshot /tmp/pi-shot.png ${APP:+--app $APP} >&2 && cat /tmp/pi-shot.png && rm -f /tmp/pi-shot.png" > "$OUT.part"
 mv "$OUT.part" "$OUT"
 echo "pi-shot: $OUT"

@@ -17,7 +17,7 @@ const hit = (id: string, type: string, title: string, extra: Partial<Hit> = {}):
   ...extra,
 });
 
-const mail: Match = { app: { id: "org.idealos.mail", name: "Mail" }, score: 900 };
+const mail: Match = { app: { id: "org.moxon-os.mail", name: "Mail" }, score: 900 };
 
 test("documents are searched from the second letter", () => {
   assert.equal(searchesDocs("m"), false);
@@ -50,7 +50,7 @@ test("apps come first, then documents grouped by kind in a fixed order, a few of
 
 test("headings aren't chosen", () => {
   const list = rows([mail], NO_ACTIONS, [hit("c1", "Contact", "Marta")], new Map(), NOW);
-  assert.deepEqual(choosable(list).map((r) => r.key), ["a:org.idealos.mail", "d:c1"]);
+  assert.deepEqual(choosable(list).map((r) => r.key), ["a:org.moxon-os.mail", "d:c1"]);
   assert.deepEqual(rows([], NO_ACTIONS, [], new Map(), NOW), []);
 });
 
@@ -74,9 +74,9 @@ test("a document's context is its snippet, or else when it changed", () => {
 
 test("the app that opens a type is the first by id, as session picks", () => {
   const openers = openersOf([
-    { data: { id: "org.idealos.reader", name: "Reader", opens: ["Document"] } },
-    { data: { id: "org.idealos.editor", name: "Editor", opens: ["TextDocument", "Document"] } },
-    { data: { id: "org.idealos.mail", name: "Mail" } },
+    { data: { id: "org.moxon-os.reader", name: "Reader", opens: ["Document"] } },
+    { data: { id: "org.moxon-os.editor", name: "Editor", opens: ["TextDocument", "Document"] } },
+    { data: { id: "org.moxon-os.mail", name: "Mail" } },
   ]);
   assert.deepEqual([...openers], [
     ["TextDocument", "Editor"],
@@ -115,7 +115,7 @@ test("searches run one at a time, and only the newest waiting one runs next", as
 test("the window's actions come after the apps, under its title, with their keys", () => {
   const actions = [{ action: "mail.archive", label: "Archive", keys: "⇧⌘A", enabled: true }, { action: "x.y", label: "Arrange", enabled: true }];
   const list = rows([mail], { title: "Mail", actions }, [hit("c1", "Contact", "Arne")], new Map(), NOW);
-  assert.deepEqual(list.map((r) => r.key), ["h:apps", "a:org.idealos.mail", "h:actions", "x:mail.archive", "x:x.y", "h:Contact", "d:c1"]);
+  assert.deepEqual(list.map((r) => r.key), ["h:apps", "a:org.moxon-os.mail", "h:actions", "x:mail.archive", "x:x.y", "h:Contact", "d:c1"]);
   assert.deepEqual(list[2], { kind: "heading", key: "h:actions", text: "Mail" });
   assert.deepEqual(list[3], { kind: "action", key: "x:mail.archive", id: "mail.archive", title: "Archive", keys: "⇧⌘A" });
 });

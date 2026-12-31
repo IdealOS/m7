@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "moxon": {
-    "id": "org.idealos.browser",
+    "id": "org.moxon-os.browser",
     "name": "Database",
     "category": "Utilities",
     "autostart": false,
@@ -12,7 +12,7 @@
       { "capability": "service:session" },
       { "capability": "service:model" },
       { "type": "*", "access": ["read"] },
-      { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["org.idealos.browser.queries"] } } }
+      { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["org.moxon-os.browser.queries"] } } }
     ]
   },
   "scripts": {

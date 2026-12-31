@@ -409,7 +409,7 @@ fn pretty(v: &Value) -> String {
     serde_json::to_string_pretty(v).expect("serializes")
 }
 
-/// `window 3 "Music" (org.idealos.music) 0,30 1280×760, workspace 1, active;
+/// `window 3 "Music" (org.moxon-os.music) 0,30 1280×760, workspace 1, active;
 /// 412 nodes, buffer 8.0 MB, images 1.2 MB` (bytes left out where there are none,
 /// and all of it from a compositor that doesn't count: a window has a node at least).
 fn window_line(w: &InspectWindow) -> String {
@@ -603,7 +603,7 @@ mod tests {
     fn a_window_line_says_what_the_window_takes() {
         let mut w = InspectWindow {
             window: 3,
-            owner: Some("org.idealos.music".into()),
+            owner: Some("org.moxon-os.music".into()),
             title: "Music".into(),
             rect: InspectRect { x: 0.0, y: 30.0, w: 1280.0, h: 760.0 },
             workspace: 1,
@@ -612,7 +612,7 @@ mod tests {
         };
         assert_eq!(
             window_line(&w),
-            "window 3 \"Music\" (org.idealos.music) 0,30 1280×760, workspace 1, active; 412 nodes, buffer 8.0 MB, images 1.5 KB"
+            "window 3 \"Music\" (org.moxon-os.music) 0,30 1280×760, workspace 1, active; 412 nodes, buffer 8.0 MB, images 1.5 KB"
         );
         w.memory = Default::default();
         assert!(window_line(&w).ends_with("workspace 1, active"), "not counted: nothing said");
@@ -683,9 +683,9 @@ mod tests {
             Inspect::Tree { params: InspectTreeParams { window: Some(3), app: None }, json: false }
         );
         assert_eq!(
-            parse("tree", &[], &flags(&[("app", "org.idealos.music"), ("json", "yes")])).unwrap(),
+            parse("tree", &[], &flags(&[("app", "org.moxon-os.music"), ("json", "yes")])).unwrap(),
             Inspect::Tree {
-                params: InspectTreeParams { window: None, app: Some("org.idealos.music".into()) },
+                params: InspectTreeParams { window: None, app: Some("org.moxon-os.music".into()) },
                 json: true
             }
         );
@@ -711,7 +711,7 @@ mod tests {
 
     #[test]
     fn set_takes_a_node_and_props_reading_numbers_only_where_props_are_numbers() {
-        let flags = vec![("app".to_owned(), "org.idealos.music".to_owned())];
+        let flags = vec![("app".to_owned(), "org.moxon-os.music".to_owned())];
         let Inspect::Set { params, json } = parse(
             "set",
             &args("#12 text=42 icon=pause size=20 hidden=true w=fill padding=[4,8] label=null"),
@@ -723,7 +723,7 @@ mod tests {
         assert!(!json);
         assert_eq!(
             (params.window, params.app.as_deref(), params.node),
-            (None, Some("org.idealos.music"), 12)
+            (None, Some("org.moxon-os.music"), 12)
         );
         assert_eq!(
             Value::Object(params.props),
@@ -780,7 +780,7 @@ mod tests {
     #[test]
     fn a_tree_prints_as_a_tree_with_sizes_classes_layout_props_and_clipping() {
         let r: InspectTreeResult = serde_json::from_value(json!({
-            "window": {"window": 2, "owner": "org.idealos.notes", "title": "Notes",
+            "window": {"window": 2, "owner": "org.moxon-os.notes", "title": "Notes",
                        "rect": {"x": 10, "y": 40, "w": 400, "h": 300}, "workspace": 1, "active": true},
             "root": {
                 "id": 1, "type": "vstack", "props": {"padding": 12, "gap": 8},
@@ -808,7 +808,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             format_tree(&r),
-            "window 2 \"Notes\" (org.idealos.notes) 10,40 400×300, workspace 1, active\n\
+            "window 2 \"Notes\" (org.moxon-os.notes) 10,40 400×300, workspace 1, active\n\
              vstack #1  10,72 400×268  padding=12 gap=8\n\
              ├─ button #2 \"Save\"  22,84 72.5×32  .primary .wide\n\
              └─ scroll #3  22,124 376×204  grow=1\n\

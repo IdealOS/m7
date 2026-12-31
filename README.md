@@ -8,8 +8,8 @@ message bus that brokers permissions, a CRDT document database, and TypeScript a
 Targets: Raspberry Pi 4 (the baseline is the 2 GB model with a 16 GB SD card) and an
 aarch64 QEMU VM on Apple Silicon.
 
-Moxon was called IdealOS until December 2026. System folders and app ids still use
-`idealos` for now; [#1602](https://github.com/moxonhq/moxon-os/issues/1602) tracks changing them.
+Moxon was called IdealOS until December 2026. Some names
+inside the code still say `idealos`; [#1602](https://github.com/moxonhq/moxon-os/issues/1602) tracks changing them.
 
 - [docs/feature-list.md](docs/feature-list.md): vision, decisions, architecture, risks
 - [docs/implementation-plan.md](docs/implementation-plan.md): milestones M0–M14
@@ -146,8 +146,8 @@ written byte by byte and the Markdown lives in `crates/demo-content/content/`.
 So the repository holds no media files, and the whole library is CC0 (its
 `LICENSE.md` says so). It's imported the way a USB drive would be: on the Mac,
 `make demo` runs importd with `--dir target/demo-content` and imports it into a
-fresh `target/hosted-demo`; a demo image carries it in `/usr/share/idealos/demo`
-and imports it on the first boot (`usr/libexec/idealos/import-demo`; `rm
+fresh `target/hosted-demo`; a demo image carries it in `/usr/share/moxon/demo`
+and imports it on the first boot (`usr/libexec/moxon/import-demo`; `rm
 /data/demo-imported` and reboot to import it again).
 
 ### Mail, contacts and calendars from Google
@@ -288,7 +288,7 @@ From a terminal (over ssh to a Pi, or `--socket target/hosted/bus.sock` for `mak
 
 ```sh
 osctl inspect windows                 # the app windows, frontmost first, with what each takes
-osctl inspect tree --app org.idealos.music   # a window's nodes, where each is, its layout props
+osctl inspect tree --app org.moxon-os.music   # a window's nodes, where each is, its layout props
 osctl inspect at 400 300              # the nodes under a point, outermost first
 osctl inspect overlay hover on flash on      # the overlay, as the keys do (overlay off: all off)
 ```
@@ -307,15 +307,15 @@ and the app's own process isn't counted here.
 desktop as a person would, through the window manager like real input. The
 compositor takes them only when started with `--inject`: `make mac` does; on a
 Pi, add it to the compositor's line in a dev `/data/session.conf` (copy
-`/etc/idealos/session.conf` first) and restart session. The image never turns it
+`/etc/moxon/session.conf` first) and restart session. The image never turns it
 on, apps can't send it whatever they're granted, and it's refused while a prompt
 waits for the person.
 
 ```sh
 osctl inspect drag 300 12 700 200     # drag a title bar
-osctl inspect click --text New --app org.idealos.editor
+osctl inspect click --text New --app org.moxon-os.editor
 osctl inspect action next-window      # Alt+Tab, whatever its keys are
-osctl inspect action mail.archive --app org.idealos.mail
+osctl inspect action mail.archive --app org.moxon-os.mail
 ```
 
 `action` asks for an [action](docs/keymap.md) by name, so a script keeps working when
@@ -333,7 +333,7 @@ to `openWindow` have no name. A `debug: "Name"` prop names a node by hand, and
 `--window N` or `--app ID`), and exits 1 if it finds any:
 
 ```
-window 5 "Music" (org.idealos.music) 252,124 1120×776, workspace 1, active
+window 5 "Music" (org.moxon-os.music) 252,124 1120×776, workspace 1, active
   warning  overflow      button #8 "Smart" sticks out of hstack #9 by 25 at the right
 ```
 
@@ -350,7 +350,7 @@ window 5 "Music" (org.idealos.music) 252,124 1120×776, workspace 1, active
 the number `inspect tree` gives it, and `osctl inspect reset` puts it back:
 
 ```sh
-osctl inspect set 12 text="Hello there" --app org.idealos.editor
+osctl inspect set 12 text="Hello there" --app org.moxon-os.editor
 osctl inspect set 34 icon=pause size=20      # in the frontmost window
 osctl inspect reset 12 text                  # just that prop; no node: the whole window
 ```
@@ -372,7 +372,7 @@ so that's the place itself), and writes the new value there:
 ```sh
 node tools/ui-save.ts apps/editor --dry-run          # what it would change
 node tools/ui-save.ts apps/editor                    # --window N for an app run by hand
-ssh pi osctl inspect tree --app org.idealos.editor --json yes | node tools/ui-save.ts apps/editor --tree -
+ssh pi osctl inspect tree --app org.moxon-os.editor --json yes | node tools/ui-save.ts apps/editor --tree -
 ```
 
 ```
@@ -612,7 +612,7 @@ seconds each hour, screen dark, to look. One wrong reading does nothing: see
 A long image build is best given its own copy of the source in the VM, as every
 checkout otherwise shares `~/idealos`: `VM_IMAGE_SRC=idealos-pc tools/build-image x86_64`.
 
-The image doesn't answer mDNS, so `idealos.local` doesn't resolve: use the Pi's
+The image doesn't answer mDNS, so `moxon.local` doesn't resolve: use the Pi's
 address, which Settings → Network shows (or `ip -4 addr` in Terminal).
 
 To reach a new Pi without Ethernet, preset Wi-Fi on the card: `tools/sd-wifi`
@@ -627,8 +627,8 @@ means an open network).
 `tools/build-image` makes an SSH key, `image/output/dev-key`, and bakes its public
 half into dev images as root's only login. `make deploy` uses it, so reflash after
 deleting `image/output`. Deploy builds with the image's own Buildroot toolchain
-(`make device-bins`), copies every service binary to the writable `/opt/idealos/bin`
-overlay and every app bundle to `/opt/idealos/apps`, and sends `session` SIGTERM.
+(`make device-bins`), copies every service binary to the writable `/opt/moxon/bin`
+overlay and every app bundle to `/opt/moxon/apps`, and sends `session` SIGTERM.
 init restarts it; session and its services prefer the overlay's binaries, and at
 boot `install-apps` installs the overlay's bundles over the image's. The overlay
 lives on `/data`, so it survives reboots, and documents are untouched.
@@ -655,7 +655,7 @@ kms-probe with two and three buffers (Spikes A/B), runs the compositor flat out 
 on the device in `/data/reports`.
 
 To see what a running device is doing, run `make pi-state`, or `system-state` at its
-console (`/usr/libexec/idealos`). It changes nothing. It shows:
+console (`/usr/libexec/moxon`). It changes nothing. It shows:
 
 - the board, CPU clock, temperature and any undervoltage;
 - memory and storage;
@@ -741,7 +741,7 @@ docs/               feature list, implementation plan, architecture.html (an int
 
 | Item | State |
 | --- | --- |
-| `busd` broker | **Works** on macOS and in the QEMU image, where session starts it on `/run/idealos/bus.sock` and `make smoke-qemu` sends a request through it. Routes requests by service name and rewrites request ids, so two clients can both use id 1. A request ends with exactly one answer: the service's, a broker `timeout` (default 30 s, or `timeout_ms`), `service_gone`, or nothing after the caller cancels. Also handles pub/sub with `prefix.*` wildcards, and stamps every message with its sender (a client's own `from` is dropped). Each connection's outgoing queue is bounded at 4096 frames, 16 MiB and 256 descriptors; a connection that stops reading is dropped, except a tap, which just misses trace messages. Each connection may also have at most 1,024 requests waiting for answers, 256 subscriptions and 64 names (past them the broker answers `limit_exceeded`), and a request waits at most an hour. A **streamed request** (`"stream": true`) instead gets any number of `stream` frames from the service before its response, has no timeout, and ends when the service responds, the caller cancels, or either side disconnects (each connection may have 256 open, apart from the 1,024). It raises its own open-descriptor limit at startup (the default is 1,024). The permission hook follows the grants permd publishes (M6, below). |
+| `busd` broker | **Works** on macOS and in the QEMU image, where session starts it on `/run/moxon/bus.sock` and `make smoke-qemu` sends a request through it. Routes requests by service name and rewrites request ids, so two clients can both use id 1. A request ends with exactly one answer: the service's, a broker `timeout` (default 30 s, or `timeout_ms`), `service_gone`, or nothing after the caller cancels. Also handles pub/sub with `prefix.*` wildcards, and stamps every message with its sender (a client's own `from` is dropped). Each connection's outgoing queue is bounded at 4096 frames, 16 MiB and 256 descriptors; a connection that stops reading is dropped, except a tap, which just misses trace messages. Each connection may also have at most 1,024 requests waiting for answers, 256 subscriptions and 64 names (past them the broker answers `limit_exceeded`), and a request waits at most an hour. A **streamed request** (`"stream": true`) instead gets any number of `stream` frames from the service before its response, has no timeout, and ends when the service responds, the caller cancels, or either side disconnects (each connection may have 256 open, apart from the 1,024). It raises its own open-descriptor limit at startup (the default is 1,024). The permission hook follows the grants permd publishes (M6, below). |
 | Who may connect | Through the socket: only the broker's own user or root, checked with peer credentials, in an owner-only directory; these connections are trusted (they may claim service names and tap the bus). **Identity by construction:** session starts `busd` with session's own connection already in place (`bus=broker` in `session.conf`), and for each `bus=system` or `bus=app:ID` service makes a socket pair, gives the service one end (`IDEALOS_BUS_FD`) and hands the broker the other with `adopt`, which only session may call. An app's messages are stamped with its app id; it can't claim names or tap. If `busd` dies, session restarts it and the services that had connections. An app can't reach the socket itself: its sandbox (M6) allows it no new sockets. |
 | File descriptors | Requests, responses and publishes can carry up to 16 (`SCM_RIGHTS`), declared as `"fds": n`; each subscriber gets its own copies. A message whose descriptors didn't arrive drops the connection. |
 | `bus-client` | Async Rust client: typed `hello`, `list`, `claim` and `release`, requests (dropping one before it finishes cancels it), streamed requests (dropping the stream cancels it), subscriptions (dropping the last one on a pattern unsubscribes), publishing, serving claimed names (and streaming answers), and descriptors on all of them. It refuses to send a message over the broker's 4 MiB frame limit (`limit_exceeded`) rather than lose the connection. Uses the connection session handed over when there is one. |
@@ -756,7 +756,7 @@ docs/               feature list, implementation plan, architecture.html (an int
 | --- | --- |
 | Document store (`crates/db`) | **Works** on macOS. Each document is a Loro document; one SQLite transaction (WAL) per change writes its snapshot or incremental update, a JSON copy for queries and an FTS5 row for search, as Spike C measured. Updates are JSON merge patches that write only what changed; updates are folded into the snapshot every 64. Every change belongs to a change set recording when and who. Deleting keeps the state for history. Documents are at most 1 MiB of JSON. |
 | Queries | A Mongo-style filter (`$eq`, `$ne`, `$gt`/`$gte`/`$lt`/`$lte`, `$in`, `$nin`, `$exists`, `$contains`, `$and`, `$or`, `$not`, and the link operators below) compiled to SQL. Field paths are validated and inlined so expression indexes match (a test checks the query plan); values are always bound. Comparisons are typed. A reference evaluator agrees with the SQL on random documents and filters (100,000 filters pass). Search matches every word, with FTS5 syntax treated as text. |
-| `dbd` (the `db` service) | Serves documents, queries, search, history, `watch`, links, snapshots and blobs on the bus; records each change under the caller's stamped identity. Session starts it as a system service; on the device the database is `/data/db/idealos.db`, with `snapshots/` and `blobs/` beside it. `make db` runs it on the Mac. |
+| `dbd` (the `db` service) | Serves documents, queries, search, history, `watch`, links, snapshots and blobs on the bus; records each change under the caller's stamped identity. Session starts it as a system service; on the device the database is `/data/db/moxon.db` (`idealos.db` on one from before the rename), with `snapshots/` and `blobs/` beside it. `make db` runs it on the Mac. |
 | History and undo | Every change set's effect on each document is kept as Loro versions. `history` lists a document's changes, `at` reads it as of any of them (even after compaction), and `diff` lists the fields that differ between two. `undo` reverts a change set with a new one, so the undo is in history too and undoing it redoes: an update's fields go back (later changes to other fields stay), a create is deleted, a delete restored. A randomized test checks this against a model (1,000 seeds pass). |
 | Live queries | `watch` takes a query as a streamed request. The first part is the result; each later part is a diff (`added`, `changed`, `removed`, and the full `order` whenever something was added or moved). A lone write is shown at once; while writes keep coming they collect for 16 ms after each re-run, so a burst is a few parts, not one per write. Then a live query re-runs only if a changed document was in its last result or matches its filter now, checked with the query's own SQL limited to the changed rows (queries with an offset always re-run): in the benchmark, 2,036 of 2,500 candidate re-runs were skipped, and refreshing 20 live queries after a write fell from 126 ms to under 1.5 ms on the Mac. Cancelling or disconnecting stops it; dbd keeps at most 4,096. A randomized test applies every part to a client's copy and checks it against running the query again (2,000 seeds pass, including offsets, and planted bugs in the diff and in the skip rule are caught). Not yet: sharing one run between identical queries. |
 | Links | A field whose value is `{"$link": "<id>"}` links to that document. Links live in the document's data, so history, undo and sync carry them; each write also rewrites the document's rows in a `links` table (schema version 3), so they're followed both ways: `links` lists a document's links out and in (and whether each target exists), and filters match `{"from": {"$link": id}}` (that field, a field under it or an item of it), `{"$linksTo": id}` and `{"$linkedFrom": id}`. Targets may be missing; a deleted document's links leave until it's restored. A randomized test checks the table always matches the documents through creates, updates, deletes and undos. Graph queries are one hop for now. |
@@ -786,7 +786,7 @@ docs/               feature list, implementation plan, architecture.html (an int
 | `app-host` | One process per app: QuickJS (rquickjs) runs the app's TypeScript sources, an ES module per file, after a prelude that provides `console`, timers and `__moxon` (requests, streamed requests and cancels on the bus). Everything runs on one thread; JavaScript and Rust exchange only ids and JSON. It ends when the app exits or has nothing left to wait for; errors in callbacks are logged and the app carries on. 256 MB heap limit. An app whose code is a WebAssembly component (`app.wasm`) runs in Wasmtime instead, on the same timers and bus: it's built against `sdk/wit/app.wit`, gets clocks, randomness and printing from WASI but no files or sockets, and is held to 256 MB and 10 seconds a call. It can hand jobs to workers, more instances of itself on threads of their own (`src/workers.rs`), to compute on every core. |
 | `moxonkit` | `request`/`stream`; `db` (`query`, `get`, `put`, `update`, `remove`, `search`, and `live`, a signal that follows `watch`); SolidJS-style `signal`, `effect`, `memo`, `batch`, `root`; `openWindow`, `vstack`, `hstack`, `label`, `button`, `rect`, and `each` for keyed lists. UI is built once; function-valued props are reactive, only changed values are sent, and ops go out as one commit per microtask. Tested against a fake app-host (`sdk/check`). |
 | Apps | Counter and Notes (a live list of Notes that can add one), now test apps in `fixtures/apps`: only the QEMU image carries them, for its smoke test. Apps run from their TypeScript: `tools/build-app.ts` gathers an app's files, as written, into `dist/sources.json` beside `dist/manifest.json`, and `app-host` strips the types as each loads (`crates/app-host/src/modules.rs`); [loading](docs/app-loading.md) has what that costs. An app in Rust has a `Cargo.toml` instead of `src/main.ts` and is compiled to `dist/app.wasm`: Mandelbrot (`apps/mandelbrot`) is the first, and draws its map's pixels itself, on every core. |
-| Installing and launching | An installed app is an `App` document whose bundle is a blob. `osctl app install DIR [--watch]` builds, installs and asks session to `launch` it; session runs `app-host --app ID` with an `app:ID` bus connection and restarts it if it crashes, but not when it quits (its last window closed: app-host exits cleanly) until it is launched again (`stop` and `apps` too; only trusted connections may call them). The image ships the apps under `/usr/share/idealos/apps`; `app-host --install` puts them in the database at boot and launches the autostart ones. |
+| Installing and launching | An installed app is an `App` document whose bundle is a blob. `osctl app install DIR [--watch]` builds, installs and asks session to `launch` it; session runs `app-host --app ID` with an `app:ID` bus connection and restarts it if it crashes, but not when it quits (its last window closed: app-host exits cleanly) until it is launched again (`stop` and `apps` too; only trusted connections may call them). The image ships the apps under `/usr/share/moxon/apps`; `app-host --install` puts them in the database at boot and launches the autostart ones. |
 | Tests | An end-to-end test runs a real broker, dbd, the compositor's bus bridge and an app in app-host, clicks the app's button through the compositor's input path and reads the result off the scene. Visual check: `compositor --screenshot out.png --serve-for N --click LABEL` serves app windows on the bus, presses buttons and renders. The QEMU smoke test checks that session runs both apps and that they opened their windows under their own app ids. |
 | Not done | Memory per app process on the Pi (no Pi yet). App bundles aren't signed. |
 
@@ -834,7 +834,7 @@ apps (busd, dbd and app-host running) and played clicks, typing and scrolling:
 | Enforcement | The broker, dbd, the compositor and session each follow the newest table they've seen, so nothing waits on permd per message; until a table arrives, apps have no grants. **busd** lets an app send requests only to `db`, `compositor`, `perm` and `secrets` (which check requests themselves) and to services it holds `service:NAME` for, and publish or subscribe only under `app.<its id>`. **dbd** ANDs the app's read filter (`{$or: [{$createdBy: app}, ...grant filters]}`) into every query, search and live query, refuses other reads, and checks writes before they apply and again inside their transaction, rolling back a write that would move a document out of the app's reach. When an app's grants change, its live queries re-run at once, so revoking takes effect immediately. `$createdBy` matches the creator dbd recorded (a new `creator` column, filled in for existing documents by migration 4). |
 | The compositor acting for apps | It reads and writes bound text fields, and fetches images' blobs, *as the app* whose window they're in (`"as": "<app id>"`, which dbd accepts only from system services and records as the app), so a window can't reach documents its app can't. Decoded images are shared, but an app's image shows only once dbd let that app read its blob, and the cache keeps at most 128 MiB of images no window shows. |
 | Prompts | `permissions.request(rules, reason)` in the SDK asks permd, which asks the compositor to `prompt` the user. The prompt is drawn over everything, the top bar included, which it dims, so no app window can cover or imitate it; it takes all input until answered. The app's name and reason appear as quotes beside its app id. "Don't allow" has the focus, so a stray Enter refuses; Escape refuses too. Apps can't ask for `permissions`, and have one prompt waiting at a time. |
-| Sandboxes | session starts each app inside layers set up between fork and exec: a **network namespace** with only loopback unless the app holds `network` (read at start, so a new network grant takes effect when the app restarts); **a root of its own** (a mount namespace) holding only the system's program and library directories, read-only, and the app's runtime directory (`/run/idealos-apps/<id>`), so `/data`, `/proc` and the broker's socket aren't there at all; **its own Unix user** (worked out from its id, above 1,000,000,000) with **no capabilities**, so it isn't root and busd won't take it as a system connection; **Landlock**, allowing reads and execution only of those directories and writing only in the runtime directory, and no TCP without `network`; and **seccomp**, refusing new sockets (only IPv4 and IPv6 with `network`; never Unix sockets, which could reach the broker's socket), io_uring (which makes sockets seccomp can't see), and calls such as `ptrace`, `mount`, `unshare`, `bpf` and `keyctl`. Each layer stands alone. On a kernel without Landlock session doesn't start apps (`IDEALOS_NO_SANDBOX=1` runs them unsandboxed, for debugging). Tests in the Linux VM run a sandboxed process that can't read `/etc`, make sockets (directly or through io_uring), ptrace or make namespaces, but can write its own directory; as root, one sees only `lo`, isn't root, holds no capabilities and can't see files outside its root. The same code (the `sandbox` crate) holds importd's `import-reader` tighter: no directory it may write, its own Unix user, and limits on memory, open files and file size. |
+| Sandboxes | session starts each app inside layers set up between fork and exec: a **network namespace** with only loopback unless the app holds `network` (read at start, so a new network grant takes effect when the app restarts); **a root of its own** (a mount namespace) holding only the system's program and library directories, read-only, and the app's runtime directory (`/run/moxon-apps/<id>`), so `/data`, `/proc` and the broker's socket aren't there at all; **its own Unix user** (worked out from its id, above 1,000,000,000) with **no capabilities**, so it isn't root and busd won't take it as a system connection; **Landlock**, allowing reads and execution only of those directories and writing only in the runtime directory, and no TCP without `network`; and **seccomp**, refusing new sockets (only IPv4 and IPv6 with `network`; never Unix sockets, which could reach the broker's socket), io_uring (which makes sockets seccomp can't see), and calls such as `ptrace`, `mount`, `unshare`, `bpf` and `keyctl`. Each layer stands alone. On a kernel without Landlock session doesn't start apps (`IDEALOS_NO_SANDBOX=1` runs them unsandboxed, for debugging). Tests in the Linux VM run a sandboxed process that can't read `/etc`, make sockets (directly or through io_uring), ptrace or make namespaces, but can write its own directory; as root, one sees only `lo`, isn't root, holds no capabilities and can't see files outside its root. The same code (the `sandbox` crate) holds importd's `import-reader` tighter: no directory it may write, its own Unix user, and limits on memory, open files and file size. |
 | `secretsd` | Secrets (`put`, `get`, `delete`, `list`) belong to the service or app that stored them, by the identity the broker stamped. Each is sealed with XChaCha20-Poly1305 (the `chacha20poly1305` crate) under a device key, with the owner and name as associated data, in an SQLite file outside the database. |
 | Not done | The key for secrets is a file on the device: with no login yet, there's no passphrase to derive it from. The QEMU smoke test checks permd, secretsd, notes' grant and the notes app's namespace and seccomp filter, but nothing has run on a Pi. A search from an app is filtered after it runs, so it may return fewer than `limit`. Filters can follow links (`$linksTo`, `$linkedFrom`), which can reveal that a document an app can't read links to one it can. Apps still run as the same Unix user as the services; the sandbox is what keeps them apart. |
 

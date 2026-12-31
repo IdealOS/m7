@@ -20,11 +20,11 @@ const GOOD = [
   "session: started shell (pid 183)",
   "session: started bus (pid 184)",
   "session: started compositor (pid 185)",
-  "[2026-11-21T10:00:00Z INFO  busd] busd: listening on /run/idealos/bus.sock",
+  "[2026-11-21T10:00:00Z INFO  busd] busd: listening on /run/moxon/bus.sock",
   "[2026-11-21T10:00:00Z INFO  compositor::backend::kms::run] kms: virtio_gpu (virtio GPU) on Virtual-1 at 1280x800 @ 75 Hz; adapter llvmpipe (LLVM 22.1.8, 128 bits) (Vulkan)",
   "[2026-11-21T10:00:00Z INFO  compositor::backend::kms::run] kms: first frame on screen",
   "# echo SMOKE hostname $(hostname)",
-  "SMOKE hostname idealos\r",
+  "SMOKE hostname moxon\r",
   "SMOKE data rw",
   "SMOKE overlay ok",
   "SMOKE vulkan-loader ok",
@@ -32,11 +32,11 @@ const GOOD = [
   "SMOKE compositor-pid 185",
   "SMOKE console-keyboard The keyboard is in off mode",
   "SMOKE shader-cache-files 3",
-  "SMOKE bus-socket /run/idealos/bus.sock",
+  "SMOKE bus-socket /run/moxon/bus.sock",
   "SMOKE bus-session 1",
   'SMOKE bus-call {"n":1}',
   "SMOKE bus-bench BENCH size=64 rtt_p50_us=180.2 rtt_p99_us=410.0 requests_per_s=21000 publishes_per_s=90000",
-  "SMOKE db-file /data/db/idealos.db",
+  "SMOKE db-file /data/db/moxon.db",
   "SMOKE db-roundtrip 1",
   'SMOKE db-undo "v":1',
   'SMOKE db-watch "kind":"initial" "kind":"diff"',
@@ -81,8 +81,8 @@ const GOOD = [
   "SMOKE clock-saved ok",
   "SMOKE session-log ok",
   "SMOKE console-tty ok",
-  '[2026-11-21T10:00:05Z INFO  compositor::desktop] apps: opened a window for App { app: "org.idealos.counter", conn: 9 }: "Counter" as window 3001 at (40, 60), 320x240',
-  '[2026-11-21T10:00:05Z INFO  compositor::desktop] apps: opened a window for App { app: "org.idealos.notes", conn: 10 }: "Notes" as window 3011 at (380, 60), 400x300',
+  '[2026-11-21T10:00:05Z INFO  compositor::desktop] apps: opened a window for App { app: "org.moxon-os.counter", conn: 9 }: "Counter" as window 3001 at (40, 60), 320x240',
+  '[2026-11-21T10:00:05Z INFO  compositor::desktop] apps: opened a window for App { app: "org.moxon-os.notes", conn: 10 }: "Notes" as window 3011 at (380, 60), 400x300',
   "SMOKE end",
 ].join("\n");
 
@@ -93,7 +93,7 @@ test("a healthy boot passes every check", () => {
 
 test("the echoed command line is not read as a result", () => {
   // The shell echoes "# echo SMOKE hostname $(hostname)"; only real output counts.
-  assert.equal(facts(GOOD).get("hostname"), "idealos");
+  assert.equal(facts(GOOD).get("hostname"), "moxon");
   assert.equal(facts("# echo SMOKE data rw\n").has("data"), false);
 });
 
@@ -132,8 +132,8 @@ test("the compositor's adapter and mode are reported", () => {
 });
 
 test("an unset hostname fails", () => {
-  const log = GOOD.replace("SMOKE hostname idealos", "SMOKE hostname (none)");
-  const check = evaluate(log).find((c) => c.name === "hostname is idealos");
+  const log = GOOD.replace("SMOKE hostname moxon", "SMOKE hostname (none)");
+  const check = evaluate(log).find((c) => c.name === "hostname is moxon");
   assert.equal(check?.ok, false);
   assert.equal(check?.detail, "(none)");
 });
@@ -147,7 +147,7 @@ const DEPLOYED = [
   "[2026-11-21T10:01:00Z INFO  compositor::backend::kms::run] kms: first frame on screen",
 ].join("\n");
 const DEPLOY_PROBE = [
-  ...DEPLOYED_SERVICES.map((b) => `exe-${b} /opt/idealos/bin/${b}`),
+  ...DEPLOYED_SERVICES.map((b) => `exe-${b} /opt/moxon/bin/${b}`),
   "old-shell gone",
   "apps-running 2",
   "apps-overlay 6/6",
@@ -171,7 +171,7 @@ test("an orphaned old shell fails the deploy", () => {
 });
 
 test("still running the image's session fails the deploy", () => {
-  const probe = DEPLOY_PROBE.replaceAll("/opt/idealos/bin/", "/usr/bin/");
+  const probe = DEPLOY_PROBE.replaceAll("/opt/moxon/bin/", "/usr/bin/");
   const failed = evaluateDeploy(DEPLOYED, 1, probe)
     .filter((c) => !c.ok)
     .map((c) => c.name);
@@ -186,8 +186,8 @@ test("still running the image's session fails the deploy", () => {
 test("a service still running the image's copy fails the deploy", () => {
   // Regression: deploy-to-pi pushed only the M1 binaries, so permd, secretsd, ptyd
   // and netd kept running the flashed versions next to a new session.
-  const probe = DEPLOY_PROBE.replace("exe-ptyd /opt/idealos/bin/ptyd", "exe-ptyd /usr/bin/ptyd").replace(
-    "exe-netd /opt/idealos/bin/netd\n",
+  const probe = DEPLOY_PROBE.replace("exe-ptyd /opt/moxon/bin/ptyd", "exe-ptyd /usr/bin/ptyd").replace(
+    "exe-netd /opt/moxon/bin/netd\n",
     "exe-netd\n",
   );
   const checks = evaluateDeploy(DEPLOYED, 0, probe).filter((c) => !c.ok);
@@ -263,7 +263,7 @@ test("the input plan grabs the Counter window's title bar", () => {
 });
 
 test("there's no input plan until the Counter window opens", () => {
-  assert.equal(inputPlan(1280, 800, GOOD.replace(/.*org\.idealos\.counter.*\n/, "")), undefined);
+  assert.equal(inputPlan(1280, 800, GOOD.replace(/.*org\.moxon-os\.counter.*\n/, "")), undefined);
   // A narrow window is grabbed in the middle of its title bar.
   const narrow = GOOD.replace("320x240", "200x150");
   assert.deepEqual(inputPlan(1280, 800, narrow)?.drop, { id: 3001, x: 140, y: 140 });
@@ -369,14 +369,14 @@ test("a report that leaves the compositor off fails", () => {
 // --- Bus ---
 
 test("a missing broker is reported", () => {
-  const log = GOOD.replace("[2026-11-21T10:00:00Z INFO  busd] busd: listening on /run/idealos/bus.sock\n", "")
-    .replace("SMOKE bus-socket /run/idealos/bus.sock", "SMOKE bus-socket ls: /run/idealos/bus.sock: No such file or directory")
-    .replace('SMOKE bus-call {"n":1}', "SMOKE bus-call osctl: connect to the bus at /run/idealos/bus.sock: No such file or directory")
+  const log = GOOD.replace("[2026-11-21T10:00:00Z INFO  busd] busd: listening on /run/moxon/bus.sock\n", "")
+    .replace("SMOKE bus-socket /run/moxon/bus.sock", "SMOKE bus-socket ls: /run/moxon/bus.sock: No such file or directory")
+    .replace('SMOKE bus-call {"n":1}', "SMOKE bus-call osctl: connect to the bus at /run/moxon/bus.sock: No such file or directory")
     .replace(/SMOKE bus-bench .*/, "SMOKE bus-bench ")
     .replace("SMOKE bus-session 1", "SMOKE bus-session 0");
   const failed = evaluate(log).filter((c) => !c.ok).map((c) => c.name);
   assert.deepEqual(failed, [
-    "session started busd on /run/idealos/bus.sock",
+    "session started busd on /run/moxon/bus.sock",
     "session has its own connection to busd",
     "a request went through the bus and back",
     "bus benchmark ran",
@@ -384,7 +384,7 @@ test("a missing broker is reported", () => {
 });
 
 test("a missing database service is reported", () => {
-  const log = GOOD.replace("SMOKE db-file /data/db/idealos.db", "SMOKE db-file ls: /data/db/idealos.db: No such file or directory")
+  const log = GOOD.replace("SMOKE db-file /data/db/moxon.db", "SMOKE db-file ls: /data/db/moxon.db: No such file or directory")
     .replace("SMOKE db-roundtrip 1", "SMOKE db-roundtrip 0")
     .replace('SMOKE db-undo "v":1', "SMOKE db-undo")
     .replace('SMOKE db-watch "kind":"initial" "kind":"diff"', 'SMOKE db-watch "kind":"initial"')
@@ -421,7 +421,7 @@ test("the bus benchmark's numbers are shown", () => {
 });
 
 test("a report without the bus benchmark is reported", () => {
-  const report = REPORT.replace(/BENCH size=4096 .*/, "osctl: connect to the bus at /run/idealos/bus.sock: Connection refused");
+  const report = REPORT.replace(/BENCH size=4096 .*/, "osctl: connect to the bus at /run/moxon/bus.sock: Connection refused");
   const failed = evaluateReport(report, 0, RESTORED, 1, "session-conf absent").filter((c) => !c.ok).map((c) => c.name);
   assert.deepEqual(failed, ["report tools all ran", "benchmarks produced tables"]);
 });

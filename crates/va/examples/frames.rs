@@ -1,14 +1,16 @@
-//! Decode a raw H.264 file (Annex B) with this machine's graphics, and print each frame's
+//! Decode a raw H.264 or H.265 file (Annex B) with this machine's graphics, and print each frame's
 //! checksum in the order they're shown, as ffmpeg does. Nothing goes on the display, so
 //! it runs beside the session.
 //!
-//! `frames FILE.h264` prints an Adler-32 a line, of the frame as NV12, to compare with
+//! `frames FILE` prints an Adler-32 a line, of the frame as NV12, to compare with
 //!
 //! ```text
-//! ffmpeg -i FILE.h264 -fps_mode passthrough -pix_fmt nv12 -f framecrc - | grep -v '^#' | sed 's/.*, *//'
+//! ffmpeg -i FILE -fps_mode passthrough -pix_fmt nv12 -f framecrc - | grep -v '^#' | sed 's/.*, *//'
 //! ```
 //!
-//! `frames --time FILE.h264` only decodes, and says how long it took.
+//! A name ending in `.h265` or `.hevc` is H.265.
+//!
+//! `frames --time FILE` only decodes, and says how long it took.
 
 #[cfg(not(target_os = "linux"))]
 fn main() {
@@ -24,7 +26,7 @@ fn main() {
         args.remove(0);
     }
     let [path] = args.as_slice() else {
-        eprintln!("usage: frames [--time] FILE.h264");
+        eprintln!("usage: frames [--time] FILE.h264|FILE.h265");
         std::process::exit(2);
     };
     if let Err(e) = linux::run(path, time) {
@@ -35,18 +37,34 @@ fn main() {
 
 #[cfg(target_os = "linux")]
 mod linux {
+    use std::ops::Range;
     use std::os::fd::{AsRawFd, OwnedFd};
     use std::time::{Duration, Instant};
 
     use va::decoder::{Decoder, Layout};
+    use va::fill::Codec;
 
     pub fn run(path: &str, time: bool) -> Result<(), String> {
         let data = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
-        let units = v4l2::annexb::access_units(&data);
-        let mut stream = h264::Sequence::new();
-        let first = &data[units.first().ok_or("no pictures in it")?.clone()];
-        for unit in hevc::nal::in_stream(first) {
-            stream.parameters(&first[unit]).map_err(|e| e.to_string())?;
+        if path.ends_with(".h265") || path.ends_with(".hevc") {
+            decode::<hevc::Sequence>(&data, &hevc::nal::pictures(&data), time)
+        } else {
+            let units: Vec<_> = v4l2::annexb::access_units(&data)
+                .into_iter()
+                .map(|u| {
+                    let inside = hevc::nal::in_stream(&data[u.clone()]);
+                    inside.into_iter().map(|n| n.start + u.start..n.end + u.start).collect()
+                })
+                .collect();
+            decode::<h264::Sequence>(&data, &units, time)
+        }
+    }
+
+    /// `units` are each picture's NAL units in `data`.
+    fn decode<C: Codec>(data: &[u8], units: &[Vec<Range<usize>>], time: bool) -> Result<(), String> {
+        let mut stream = C::new();
+        for unit in units.first().ok_or("no pictures in it")? {
+            stream.parameters(&data[unit.clone()])?;
         }
         let mut dec = Decoder::open(stream)?;
         eprintln!("{}", dec.vendor());
@@ -56,8 +74,7 @@ mod linux {
         let (mut fed, mut shown) = (0, 0);
         while !dec.finished() {
             while let Some(unit) = units.get(fed) {
-                let unit = &data[unit.clone()];
-                if !dec.feed(unit, &hevc::nal::in_stream(unit), fed as u64)? {
+                if !dec.feed(data, unit, fed as u64)? {
                     break;
                 }
                 fed += 1;

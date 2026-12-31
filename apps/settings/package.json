@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "moxon": {
-    "id": "org.idealos.settings",
+    "id": "org.moxon-os.settings",
     "name": "Settings",
     "category": "System",
     "autostart": false,

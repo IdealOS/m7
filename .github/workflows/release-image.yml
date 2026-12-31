@@ -1,5 +1,5 @@
 # Builds the Raspberry Pi 4 image people download: a release image, with no
-# development SSH key, SSH server or /opt/idealos overlay (docs/releases.md).
+# development SSH key, SSH server or /opt/moxon overlay (docs/releases.md).
 #
 # Run it by hand from the Actions tab ("Release image", "Run workflow") with a
 # version such as 0.1.0-beta.1. The image, its SHA256SUMS and manifest.json are kept

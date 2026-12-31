@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "moxon": {
-    "id": "org.idealos.chat",
+    "id": "org.moxon-os.chat",
     "name": "Chat",
     "autostart": false,
     "permissions": [

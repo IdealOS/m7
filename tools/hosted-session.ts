@@ -61,13 +61,13 @@ export function sessionConf(repo: string, dir: string, node: string = process.ex
     `feed        always  bus=system  ${bin}/feedd`,
     // The weather, fetched by the same net-fetch.
     `weather     always  bus=system  ${bin}/weatherd`,
-    // Offline wikis: the ZIM archives put in ~/.local/share/idealos/zim (with
+    // Offline wikis: the ZIM archives put in ~/.local/share/moxon/zim (with
     // none there, the Wiki app says how to add one).
     `zim         always  bus=system  ${bin}/zimd`,
     // Simple web pages, for the Web Lite app.
     `weblite     always  bus=system  ${bin}/weblited`,
     // Text to speech, with the voices tools/install-voices --local put in
-    // ~/.local/share/idealos/voices (it lists none installed without them).
+    // ~/.local/share/moxon/voices (it lists none installed without them).
     `speech      always  bus=system  ${bin}/speechd`,
     // Synthesized sounds, played through audiod.
     `synth       always  bus=system  ${bin}/synthd`,
@@ -81,7 +81,7 @@ export function sessionConf(repo: string, dir: string, node: string = process.ex
     // turning it on with. Kept in DIR/computers.
     `computers   always  bus=system  ${bin}/computersd --state ${join(dir, "computers")}`,
     // On-device models: OCR for scanned PDFs by its ocr-worker, beside it, with the
-    // models tools/install-ocr-models --local put in ~/.local/share/idealos/models
+    // models tools/install-ocr-models --local put in ~/.local/share/moxon/models
     // (without them, scans wait); chat with the language model in its llm/
     // directory, through llm-worker and the libidealos-llm run-hosted builds.
     `model       always  bus=system  ${bin}/modeld`,
@@ -97,7 +97,7 @@ export function sessionConf(repo: string, dir: string, node: string = process.ex
     ...(web ? [`web         always  bus=system  ${web}`] : []),
     // Imports, and the computers and shares Files shows, mounted with this
     // Mac's own SMB client. Shares and scratch files (thumbnails on their way
-    // to the database) go in DIR: the default, /run/idealos/import, can't be
+    // to the database) go in DIR: the default, /run/moxon/import, can't be
     // made on a Mac. Demo mode also imports from the demo library's folder;
     // its music is made up, so no covers are looked up online.
     demo

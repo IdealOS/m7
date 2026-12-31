@@ -341,7 +341,7 @@ export const activityProgress = (a: Activity): Progress => a.progress ?? { done:
 /** The tab's label: "Activity", with how many are running. */
 export const activityTab = (n: number): string => (n > 0 ? `Activity (${n})` : "Activity");
 
-/** Who set a wakeup, in a word: the last part of an app's id ("org.idealos.clock"
+/** Who set a wakeup, in a word: the last part of an app's id ("org.moxon-os.clock"
  * is "Clock"); a tool's or service's own (`conn:4`, `service:printd`) as it is. */
 export function wakeupOwner(app: string | null | undefined): string {
   if (!app) return "";

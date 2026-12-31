@@ -914,8 +914,12 @@ mod tests {
         );
         assert_eq!(parse_str("db put-blob /tmp/x").unwrap().1, Command::PutBlob { file: "/tmp/x".into() });
         assert_eq!(
-            parse_str("screenshot s.png --app org.idealos.editor").unwrap().1,
-            Command::Screenshot { out: "s.png".into(), app: Some("org.idealos.editor".into()), drawn: false }
+            parse_str("screenshot s.png --app org.moxon-os.editor").unwrap().1,
+            Command::Screenshot {
+                out: "s.png".into(),
+                app: Some("org.moxon-os.editor".into()),
+                drawn: false
+            }
         );
         assert_eq!(
             parse_str("screenshot s.png --drawn").unwrap().1,
@@ -929,8 +933,8 @@ mod tests {
         );
         assert_eq!(parse_str("app list").unwrap().1, Command::AppList);
         assert_eq!(
-            parse_str("app stop org.idealos.notes").unwrap().1,
-            Command::AppControl { method: "stop", id: "org.idealos.notes".into() }
+            parse_str("app stop org.moxon-os.notes").unwrap().1,
+            Command::AppControl { method: "stop", id: "org.moxon-os.notes".into() }
         );
         assert_eq!(parse_str("app open d1").unwrap().1, Command::AppOpen { doc: "d1".into() });
         assert_eq!(
@@ -944,12 +948,12 @@ mod tests {
         );
         assert!(parse_str("app stop a.b --yes yes").is_err(), "only uninstall asks");
         assert_eq!(
-            parse_str("app logs org.idealos.notes").unwrap().1,
-            Command::AppLogs { id: "org.idealos.notes".into(), follow: false }
+            parse_str("app logs org.moxon-os.notes").unwrap().1,
+            Command::AppLogs { id: "org.moxon-os.notes".into(), follow: false }
         );
         assert_eq!(
-            parse_str("app logs org.idealos.notes --follow yes").unwrap().1,
-            Command::AppLogs { id: "org.idealos.notes".into(), follow: true }
+            parse_str("app logs org.moxon-os.notes --follow yes").unwrap().1,
+            Command::AppLogs { id: "org.moxon-os.notes".into(), follow: true }
         );
         assert!(parse_str("app logs a.b --follow maybe").is_err());
         assert!(parse_str("app list --follow yes").is_err(), "only logs follows");
@@ -1026,8 +1030,8 @@ mod tests {
         assert_eq!(parse_str("style get").unwrap().1, Command::StyleGet { target: "system".into() });
         assert_eq!(parse_str("style get builtin").unwrap().1, Command::StyleGet { target: "builtin".into() });
         assert_eq!(
-            parse_str("style set app:org.idealos.notes -").unwrap().1,
-            Command::StyleSet { target: Some("app:org.idealos.notes".into()), file: "-".into() }
+            parse_str("style set app:org.moxon-os.notes -").unwrap().1,
+            Command::StyleSet { target: Some("app:org.moxon-os.notes".into()), file: "-".into() }
         );
         assert_eq!(
             parse_str("style reset system").unwrap().1,

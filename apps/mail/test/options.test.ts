@@ -25,6 +25,6 @@ test("pictures show unasked from a chosen sender, whatever the case, but never i
 });
 
 test("links open in Web unless Web Lite was chosen", () => {
-  assert.equal(linkApp("web-lite"), "org.idealos.web-lite");
+  assert.equal(linkApp("web-lite"), "org.moxon-os.web-lite");
   for (const v of [undefined, null, "web", "org.x.other", 1]) assert.equal(linkApp(v), undefined);
 });

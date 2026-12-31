@@ -867,7 +867,7 @@ fn photos(d: &mut Desktop, dir: &str) {
         .collect();
     let content = json!({"type": "scroll", "props": {"grow": 1}, "children": [vstack(rows)]});
     open(d, 4, "Photos", (1040, 700), (40.0, 60.0), content);
-    let app = Some("org.idealos.bench4".to_string());
+    let app = Some("org.moxon-os.bench4".to_string());
     for (i, f) in files.iter().enumerate() {
         let bytes = std::fs::read(f).unwrap_or_else(|e| usage(&format!("--photos: {e}")));
         d.call(Call::Blob { hash: hash(i), app: app.clone(), result: Ok(bytes) });
@@ -888,7 +888,7 @@ const BUSY_LABEL: u64 = 3;
 
 /// App number `n`, as the bus says who a request is from.
 fn bench_app(n: u64) -> Option<Sender> {
-    Some(Sender::App { app: format!("org.idealos.bench{n}"), conn: n })
+    Some(Sender::App { app: format!("org.moxon-os.bench{n}"), conn: n })
 }
 
 /// A vertical stack of `children`, padded, as an app's window content.

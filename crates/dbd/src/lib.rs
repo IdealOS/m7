@@ -193,7 +193,7 @@ fn check_erase(store: &Store, scope: &Scope, id: &str) -> Result<(), BusError> {
     if live {
         return check(store, scope, id, true);
     }
-    let own = store.creator(id).map_err(err)?.as_deref() == Some(scope.app.as_str());
+    let own = store.creator(id).map_err(err)?.is_some_and(|by| scope.made_by(&by));
     if own || scope.write(&doc_type).is_empty() {
         Ok(())
     } else {
@@ -293,17 +293,17 @@ fn handle_app(store: &mut Store, scope: &Scope, method: &str, params: Value) -> 
         method::CHANGES => {
             // Only the app's own.
             let mut sets: ChangesResult = from_value(handle_system(store, app, method, params)?);
-            sets.change_sets.retain(|c| c.origin == app);
+            sets.change_sets.retain(|c| scope.made_by(&c.origin));
             Ok(to_value(sets))
         }
         method::UNDO => {
             let p: UndoParams = parse(params.clone())?;
             let set = store.change_set(p.change_set).map_err(err)?;
-            if set.origin != app {
+            if !scope.made_by(&set.origin) {
                 return Err(denied(format!("{app} may undo only its own changes")));
             }
             for id in &set.docs {
-                let own = store.creator(id).map_err(err)?.as_deref() == Some(app);
+                let own = store.creator(id).map_err(err)?.is_some_and(|by| scope.made_by(&by));
                 if !own && check(store, scope, id, true).is_err() {
                     return Err(denied(format!("{app} may no longer change {id}")));
                 }

@@ -28,7 +28,7 @@ use serde::{Deserialize, Serialize};
 pub const SERVICE: &str = "passwords";
 
 /// The one app that may manage the vault.
-pub const APP: &str = "org.idealos.passwords";
+pub const APP: &str = "org.moxon-os.passwords";
 
 /// The service that fills and saves passwords in web pages (browser-host).
 pub const WEB: &str = "web";

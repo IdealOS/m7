@@ -10,8 +10,8 @@
 # The page stays in the browsers' history.
 set -u
 URL="$1"
-O=/opt/idealos/bin/osctl
-APP=org.idealos.web-lite
+O=/opt/moxon/bin/osctl
+APP=org.moxon-os.web-lite
 doc=
 opened=
 was_open=

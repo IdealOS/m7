@@ -9,7 +9,7 @@
 #   tools/pi-html-bench 192.168.86.51 --threads 3   (adds the threading prototypes, #480)
 #
 # It builds this checkout's html-bench in the build VM (as tools/deploy-one does)
-# and pushes it to /data/<branch>/bin, not /opt/idealos/bin, so it replaces
+# and pushes it to /data/<branch>/bin, not /opt/moxon/bin, so it replaces
 # nobody's binary, then runs it once over SSH beside whatever is running (it
 # draws offscreen, so session and the compositor are left alone; the drawing
 # column then shares the GPU with the screen). It leaves

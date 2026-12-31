@@ -519,7 +519,7 @@ mod tests {
 
     #[test]
     fn an_about_has_only_its_ok_button() {
-        let t = Text::about("Notes", Some("org.idealos.notes"), Some("0.3.1"));
+        let t = Text::about("Notes", Some("org.moxon-os.notes"), Some("0.3.1"));
         assert_eq!((t.title.as_str(), t.asks[0].as_str()), ("About Notes", "Version 0.3.1"));
         let (ops, shown) = ops(&t, 1280.0, 800.0, true);
         let labels: Vec<&str> = ops
@@ -537,7 +537,7 @@ mod tests {
     #[test]
     fn a_passphrase_shows_bullets_and_its_fields_take_presses() {
         let status = Some(("They don't match.".into(), true));
-        let t = Text::passphrase("org.idealos.passwords", Vault::SetUp, [5, 0, 0], 0, status, None);
+        let t = Text::passphrase("org.moxon-os.passwords", Vault::SetUp, [5, 0, 0], 0, status, None);
         let (drawn, shown) = ops(&t, 1280.0, 800.0, false);
         let texts: Vec<&str> = drawn
             .iter()
