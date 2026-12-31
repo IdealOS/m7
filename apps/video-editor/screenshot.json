@@ -73,71 +73,44 @@
           "from": "screen",
           "imported": 1796310000003
         }
+      },
+      "as": "inbox"
+    },
+    {
+      "type": "VideoEdit",
+      "data": {
+        "video": "01960000-0000-7000-8000-000000000003",
+        "pieces": [
+          {
+            "from": 0,
+            "to": 120,
+            "kept": false
+          },
+          {
+            "from": 120,
+            "to": 330,
+            "kept": true
+          },
+          {
+            "from": 330,
+            "to": 450,
+            "kept": false
+          },
+          {
+            "from": 450,
+            "to": 630,
+            "kept": true
+          },
+          {
+            "from": 630,
+            "to": 720,
+            "kept": true
+          }
+        ]
       }
     }
   ],
   "steps": [
-    "Sorting the inbox",
-    {
-      "key": "right"
-    },
-    {
-      "key": "right"
-    },
-    {
-      "key": "right"
-    },
-    {
-      "key": "right"
-    },
-    {
-      "type": "i"
-    },
-    {
-      "key": "right"
-    },
-    {
-      "key": "right"
-    },
-    {
-      "key": "right"
-    },
-    {
-      "key": "right"
-    },
-    {
-      "key": "right"
-    },
-    {
-      "key": "right"
-    },
-    {
-      "key": "right"
-    },
-    {
-      "type": "s"
-    },
-    {
-      "key": "right"
-    },
-    {
-      "key": "right"
-    },
-    {
-      "key": "right"
-    },
-    {
-      "key": "right"
-    },
-    {
-      "type": "s"
-    },
-    {
-      "key": "left"
-    },
-    {
-      "key": "left"
-    },
-    "Remove Piece"
+    "Sorting the inbox"
   ]
 }

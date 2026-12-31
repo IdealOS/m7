@@ -41,7 +41,7 @@ const main = await openWindow(
     height: HEIGHT,
     style,
     keep: () => openId() ?? undefined,
-    menu: [{ action: "video-editor.save" }],
+    menu: [{ action: "videos-editor.save" }],
     actions: (): AppAction[] => now()?.actions() ?? [],
   },
   () => {
@@ -61,7 +61,7 @@ const main = await openWindow(
           (hash) => image({ blob: hash(), ...thumb, fit: "cover", radius: 4 }),
           { ...thumb, hidden: () => c()?.poster === undefined },
         ),
-        rect({ ...thumb, radius: 4, color: "#202020", hidden: () => c()?.poster !== undefined }),
+        rect({ ...thumb, min_w: thumb.w, radius: 4, color: "#202020", hidden: () => c()?.poster !== undefined }),
         vstack(
           { gap: 2, grow: 1 },
           label({ text: () => c()?.title ?? "", truncate: true }),

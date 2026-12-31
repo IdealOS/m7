@@ -2,7 +2,7 @@
 // out. videod plays the original; when playing reaches the end of a part that's kept,
 // this has it go on from the next.
 
-import { signal, video } from "moxonkit";
+import { signal, untrack, video } from "moxonkit";
 import { type Pieces, playsFrom } from "./pieces.ts";
 
 export interface Player {
@@ -32,7 +32,8 @@ function why(e: unknown): string {
 
 export function player(doc: string, pieces: () => Pieces): Player {
   const [session, setSession] = signal<video.VideoSession | null>(null);
-  const [frame, setFrame] = signal(0);
+  // From the first part that's kept.
+  const [frame, setFrame] = signal(untrack(() => playsFrom(pieces(), 0)?.from ?? 0));
   const [playing, setPlaying] = signal(false);
   const [problem, setProblem] = signal("");
   let closed = false;

@@ -83,3 +83,13 @@ test("a video opened from elsewhere plays in Videos, not here", () => {
   const id = (app: string) => JSON.parse(readFileSync(new URL(`../../${app}/package.json`, import.meta.url), "utf8")).moxon.id as string;
   assert.ok(id("videos") < id("video-editor"));
 });
+
+test("the keys ask for the app's own actions, named after its id", () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+  const name = (JSON.parse(read("../package.json")) as { moxon: { id: string } }).moxon.id.split(".").at(-1);
+  const declared = [...read("../src/editor.ts").matchAll(/\{ id: "([^"]+)"/g)].map((m) => m[1]);
+  for (const id of Object.values(JSON.parse(read("../keymap.json")) as Record<string, string>)) {
+    assert.ok(id.startsWith(`${name}.`), id);
+    assert.ok(declared.includes(id), `${id} is declared`);
+  }
+});
