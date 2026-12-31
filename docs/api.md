@@ -88,9 +88,11 @@ lives in blobs, named by their SHA-256.
 
 `go_back`, `compact` and `load` are for system services and tools (an app may `pin`
 versions of documents it may change); `stats` and
-the restore point methods need the `storage` capability. `timeline`, `deleted`, `put_back`
-and `undo_edits` need the `history` capability, with which an app may also use `history`,
-`at`, `diff`, `pin`, `changes` and `undo` on what any app did (the History app).
+the restore point methods need the `storage` capability. `timeline` and `undo_edits` need
+the `history` capability, with which an app may also use `deleted`, `put_back`, `history`,
+`at`, `diff`, `pin`, `changes` and `undo` on what any app did (the History app). Without it,
+an app may list the `deleted` documents of a `type` it may change all of, see what one held
+(`at`) and `put_back` one, as the Notes app does; and `put_back` those it made.
 
 **Queries** look like `{"type": "Email", "where": {"from.address": "a@x"},
 "orderBy": [["date", "desc"]], "limit": 50}`. Filters use `$eq`, `$ne`, `$gt`,

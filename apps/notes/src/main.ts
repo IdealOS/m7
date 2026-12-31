@@ -3,14 +3,16 @@
 // On the left the notes, most recently changed first, with a search (every word
 // must match, in the title, text or tags) and a filter by tag. On the right the
 // one chosen: its title, tags and text. The title and text are bound to the
-// document, so there's no Save, and what's typed on two devices is merged.
+// document, so there's no Save, and what's typed on two devices is merged. A Markdown
+// note can be shown as it reads instead (the Editor's preview), and the list can be
+// collapsed to a strip.
 //
 // An archived note leaves the list, its search and the system's; the archive has a
 // list and a search of its own. A deleted one is gone but for the database's history:
-// Undo brings it back at once, and the History app later.
+// Undo brings it back at once, and the Deleted list later.
 //
 // They're the documents that the Editor writes (notes.ts says which), so one can
-// be open in both. The Editor has more for writing: a preview, history, find and
+// be open in both. The Editor has more for writing: history, find and
 // replace. Vault sync takes notes to other devices; the app does nothing for it.
 
 import style from "./style.css";
@@ -30,9 +32,11 @@ import {
   memo,
   onCleanup,
   openWindow,
+  scroll,
   select,
   signal,
   split,
+  stored,
   textArea,
   textControl,
   textField,
@@ -40,14 +44,25 @@ import {
   virtualList,
   vstack,
   type AppAction,
+  type DeletedDoc,
   type Doc,
   type UiNode,
 } from "moxonkit";
 import { formatNamed, formatName, formatOf, isCode, nextAfter, syntaxOf } from "../../editor/src/library.ts";
+import { preview } from "../../editor/src/preview.ts";
 import { allTags, parseTags, tagsOf } from "../../editor/src/tags.ts";
-import { archiving, changedTags, findNotes, isArchived, newNote, NOTE, noteFormats, noteSnippet, noteTagLine, noteTitle, suggestedTags, typedTags } from "./notes.ts";
+import { archiving, changedTags, deletedTitle, findNotes, isArchived, isServerFile, newNote, NOTE, noteField, noteFormats, noteSnippet, noteTagLine, noteTitle, suggestedTags, typedTags } from "./notes.ts";
 
 const ANY_TAG = "Any tag";
+/** The lists of notes there are, as in the Companion. */
+const PLACES = [
+  ["notes", "Notes"],
+  ["archive", "Archived"],
+  ["deleted", "Deleted"],
+] as const;
+type Place = (typeof PLACES)[number][0];
+/** The most deleted notes to list, as in the Companion. */
+const MOST_DELETED = 200;
 /** A row's height: its title and the start of its text, and its tags when any note shown has some. */
 const ROW = 48;
 const ROW_WITH_TAGS = 66;
@@ -60,7 +75,7 @@ await openWindow({
   width: 980,
   height: 680,
   style,
-  menu: [{ action: "new-document" }, { action: "find" }, { action: "toggle-checkbox" }, { action: "notes.archive" }, { action: "delete" }],
+  menu: [{ action: "new-document" }, { action: "find" }, { action: "toggle-checkbox" }, { action: "notes.preview" }, { action: "notes.toggle-list" }, { action: "notes.archive" }, { action: "delete" }],
   actions: () => actions(),
 }, () => {
   const notes = db.live({ type: NOTE, where: { remote: { $exists: false } }, orderBy: [["$updated", "desc"]], limit: 10_000 });
@@ -71,7 +86,19 @@ await openWindow({
   const [openId, setOpenId] = signal<string | null>(null);
   const [problem, setProblem] = signal("");
   const [confirming, setConfirming] = signal(false);
-  const [inArchive, setInArchive] = signal(false);
+  const [place, setPlace] = signal<Place>("notes");
+  const inArchive = () => place() === "archive";
+  /** Markdown notes are shown as they read, one after another, until the user wants to write. */
+  const [previewing, setPreviewing] = signal(false);
+  // Whether the list is there, kept between runs.
+  const listStore = stored("notes.list", (v) => v !== false);
+  const [listNow, setListNow] = signal<boolean | null>(null);
+  const listShown = () => listNow() ?? listStore.value();
+  const showList = (on: boolean) => {
+    if (on === untrack(listShown)) return;
+    setListNow(on);
+    listStore.save(on);
+  };
   /** What was just done, and what takes it back. */
   const [done, setDone] = signal<{ text: string; undo: () => Promise<unknown> } | null>(null);
   const [now, setNow] = signal(Date.now());
@@ -80,7 +107,7 @@ await openWindow({
   const fail = (e: Error) => setProblem(e.message);
 
   /** The notes in the list there is now, before a search or a tag narrows it. */
-  const listed = memo(() => notes().filter((d) => isArchived(d) === inArchive()));
+  const listed = memo(() => (place() === "deleted" ? [] : notes().filter((d) => isArchived(d) === inArchive())));
   const tags = memo(() => allTags(listed()));
   // Every note, once none has the tag any more.
   const tag = () => {
@@ -102,20 +129,27 @@ await openWindow({
   effect(() => {
     if (!chosen && notes.ready()) open(listed()[0]?.id ?? null);
   });
-  /** Show the archive, or the other notes, and one of them. */
-  const showArchive = (on: boolean) => {
-    if (on === untrack(inArchive)) return;
-    setInArchive(on);
+  /** Show another list, and the first note in it. */
+  const go = (to: Place) => {
+    if (to === untrack(place)) return;
+    setPlace(to);
     setSearch("");
     setPicked(null);
     open(untrack(listed)[0]?.id ?? null);
+  };
+  /** Show note `id`, which another links to, and the list it's in. */
+  const follow = (id: string) => {
+    const d = untrack(notes).find((n) => n.id === id);
+    if (d) go(isArchived(d) ? "archive" : "notes");
+    open(id);
   };
 
   /** The note just made, whose title is ready to type. */
   let made: string | null = null;
   const create = async () => {
     const d = await db.put(NOTE, newNote());
-    setInArchive(false);
+    setPlace("notes");
+    setPreviewing(false);
     setSearch("");
     setPicked(null);
     made = d.id;
@@ -159,12 +193,59 @@ await openWindow({
     setDone(null);
     await d?.undo();
   };
+
+  // The deleted notes, asked for again when the notes there are change: a delete, here or
+  // on another device, takes one away, and bringing one back adds it.
+  const [deleted, setDeleted] = signal<DeletedDoc[] | null>(null);
+  /** Whether each one looked at was a file on a server, by its id and when it was deleted. */
+  const serverFiles = new Map<string, boolean>();
+  const isNote = async (d: DeletedDoc) => {
+    const key = `${d.id} ${d.change_set}`;
+    if (!serverFiles.has(key)) {
+      // One that can't be read can't be brought back either.
+      serverFiles.set(key, await db.at(d.id, d.change_set).then((data) => isServerFile({ data }), () => true));
+    }
+    return !serverFiles.get(key);
+  };
+  let asked = 0;
+  const loadDeleted = async () => {
+    const mine = ++asked;
+    const { docs } = await db.deleted({ type: NOTE, system: true, limit: MOST_DELETED });
+    const keep: DeletedDoc[] = [];
+    for (const d of docs) if (await isNote(d)) keep.push(d);
+    if (mine === asked) setDeleted(keep);
+  };
+  effect(() => {
+    notes();
+    if (place() === "deleted") loadDeleted().catch(fail);
+  });
+  const putBack = async (d: DeletedDoc) => {
+    // Undoing the delete would be putting it back again.
+    setDone(null);
+    try {
+      await db.putBack(d.id, d.change_set);
+    } finally {
+      await loadDeleted();
+    }
+  };
+
   const archived = () => note() !== undefined && isArchived(note()!);
+
+  /** Whether the note open can be shown as it reads, and whether it is. */
+  const canPreview = () => note() !== undefined && formatOf(note()!) === "markdown";
+  const reading = () => canPreview() && previewing();
 
   const searchField = textControl();
   actions = (): AppAction[] => [
     { id: "new-document", label: "New Note", run: () => void create().catch(fail) },
-    findAction(searchField, "Find Note"),
+    findAction(searchField, "Find Note", {
+      show: () => {
+        showList(true);
+        if (untrack(place) === "deleted") go("notes");
+      },
+    }),
+    { id: "notes.preview", label: reading() ? "Edit Note" : "Preview Note", enabled: canPreview(), run: () => setPreviewing(!previewing()) },
+    { id: "notes.toggle-list", label: listShown() ? "Hide List of Notes" : "Show List of Notes", run: () => showList(!listShown()) },
     { id: "notes.archive", label: archived() ? "Take Out of Archive" : "Archive Note", enabled: note() !== undefined, run: () => void archive().catch(fail) },
     { id: "delete", label: "Delete Note…", enabled: note() !== undefined, run: () => setConfirming(true) },
   ];
@@ -183,36 +264,49 @@ await openWindow({
     );
   };
   const emptiness = () => {
+    if (place() === "deleted") return deleted()?.length === 0 ? "Nothing has been deleted." : "";
     if (!notes.ready() || shown().length > 0) return "";
     if (search().trim() !== "" || tag() !== null) return "No notes found.";
     return inArchive() ? "Nothing is archived." : "No notes yet.";
   };
+  const deletedRow = (d: () => DeletedDoc): UiNode =>
+    hstack(
+      { gap: 8, padding: [6, 12], align: "center" },
+      vstack(
+        { gap: 2, grow: 1 },
+        label({ text: () => deletedTitle(d()), weight: "bold", truncate: true }),
+        label({ text: () => `Deleted ${agoText(d().at, now())}`, size: 12, color: "$muted", truncate: true }),
+      ),
+      button({ label: "Put Back", onClick: () => void putBack(d()).catch(fail) }),
+    );
+  const inDeleted = () => place() === "deleted";
   const list = vstack(
-    { grow: 1 },
+    { grow: 1, hidden: () => !listShown() },
     hstack(
       { gap: 8, padding: 10, align: "center" },
       label({ text: "Notes", size: 20, weight: "bold", grow: 1 }),
+      button({ icon: "panel-left-close", label: "", class: "flat-icon", onClick: () => showList(false) }),
       button({ icon: "square-pen", label: "New", class: "primary", onClick: () => void create().catch(fail) }),
     ),
     hstack(
       { padding: [0, 10, 6, 10] },
       buttonGroup(
         {},
-        { label: "Notes", class: () => (inArchive() ? "" : "primary"), onClick: () => showArchive(false) },
-        { label: "Archived", class: () => (inArchive() ? "primary" : ""), onClick: () => showArchive(true) },
+        ...PLACES.map(([id, name]) => ({ label: name, class: () => (place() === id ? "primary" : ""), onClick: () => go(id) })),
       ),
     ),
-    hstack({ padding: [0, 10, 6, 10] }, textField({ search: true, placeholder: () => (inArchive() ? "Search the archive" : "Search"), control: searchField, value: search, onChange: setSearch, grow: 1 })),
+    hstack({ padding: [0, 10, 6, 10], hidden: inDeleted }, textField({ search: true, placeholder: () => (inArchive() ? "Search the archive" : "Search"), control: searchField, value: search, onChange: setSearch, grow: 1 })),
     hstack(
       { padding: [0, 10, 6, 10], hidden: () => tags().length === 0 },
       select({ options: () => [ANY_TAG, ...tags()], value: () => tag() ?? ANY_TAG, onChange: (t) => setPicked(t === ANY_TAG ? null : t), grow: 1 }),
     ),
-    listStatus({ loading: notes.loading, empty: emptiness, padding: [4, 12] }),
+    listStatus({ loading: () => (inDeleted() ? deleted() === null : notes.loading()), empty: emptiness, padding: [4, 12] }),
     virtualList(
       {
         count: () => shown().length,
         rowHeight: () => (tagged() ? ROW_WITH_TAGS : ROW),
         grow: 1,
+        hidden: inDeleted,
         selectable: "single",
         selected: () => {
           const i = shown().findIndex((d) => d.id === openId());
@@ -225,6 +319,13 @@ await openWindow({
       },
       row,
     ),
+    scroll({ grow: 1, hidden: () => !inDeleted() }, each(() => deleted() ?? [], (d) => d.id, deletedRow)),
+  );
+  /** What's left of the list when it's hidden. */
+  const strip = vstack(
+    { gap: 6, padding: [10, 6], align: "center", hidden: listShown },
+    button({ icon: "panel-left-open", label: "", class: "flat-icon", onClick: () => showList(true) }),
+    button({ icon: "square-pen", label: "", class: "flat-icon", onClick: () => void create().catch(fail) }),
   );
 
   // --- The note ------------------------------------------------------------------
@@ -311,6 +412,7 @@ await openWindow({
             if (f && f !== untrack(format)) void db.update(id, { format: f }).catch(fail);
           },
         }),
+        button({ icon: "eye", label: "Preview", class: () => (reading() ? "primary" : ""), hidden: () => !canPreview(), onClick: () => setPreviewing(!previewing()) }),
         button({ icon: () => (archived() ? "archive-restore" : "archive"), label: () => (archived() ? "Unarchive" : "Archive"), onClick: () => void archive().catch(fail) }),
         button({ icon: "trash-2", label: "Delete", onClick: () => setConfirming(true) }),
       ),
@@ -324,7 +426,10 @@ await openWindow({
         emoji: () => !isCode(format()),
         h: "fill",
         grow: 1,
+        // It stays, with its undo history and its place.
+        hidden: reading,
       }),
+      preview({ id, hidden: () => !reading(), text: () => (note() ? noteField(note()!, "body") : ""), doc: note, docs: notes, open: follow, fail, fill: true }),
     );
   };
 
@@ -356,7 +461,7 @@ await openWindow({
   const confirm = dialog(
     { hidden: () => !confirming(), onCancel: () => setConfirming(false), gap: 14, padding: 20, w: 400 },
     label({ text: () => `Delete “${note() ? noteTitle(note()!) : "this note"}”?`, size: 18, weight: "bold" }),
-    label({ text: "It's deleted from your other devices too. You can bring it back from History." }),
+    label({ text: "It's deleted from your other devices too. You can put it back from Deleted." }),
     hstack(
       { gap: 8, justify: "end" },
       button({ label: "Cancel", onClick: () => setConfirming(false) }),
@@ -364,5 +469,5 @@ await openWindow({
     ),
   );
 
-  return vstack({ grow: 1 }, split({ ratio: 0.32, grow: 1 }, list, right), confirm);
+  return vstack({ grow: 1 }, hstack({ grow: 1, align: "stretch" }, strip, split({ ratio: 0.32, grow: 1 }, list, right)), confirm);
 });

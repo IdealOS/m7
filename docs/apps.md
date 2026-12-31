@@ -52,7 +52,7 @@ A place to write text, Markdown and code. There's no Save button: every keystrok
 
 ### Notes
 
-The same notes as the Mac's Companion app, with search and tags. What's typed on two devices is merged.
+The same notes as the Mac's Companion app, with search and tags. What's typed on two devices is merged. A Markdown note has a preview, and a deleted note can be put back.
 
 <img src="screenshots/apps/notes.png" alt="Notes" width="2028" height="1482" loading="lazy">
 

@@ -99,13 +99,14 @@ export function diff(id: string, from: number, to: number): Promise<FieldChangeI
 }
 
 /** Every app's change sets, newest first, a page at a time. Needs the `history`
- * capability, as do `deleted`, `putBack` and `undoEdits`; with it, `undo`,
- * `history`, `at` and `diff` take any app's changes and documents. */
+ * capability, as does `undoEdits`; with it, `undo`, `history`, `at`, `diff`, `deleted`
+ * and `putBack` take any app's changes and documents. */
 export function timeline(params: TimelineParams = {}): Promise<TimelineResult> {
   return request<TimelineResult>("db", "timeline", params);
 }
 
-/** Deleted documents, the latest deleted first. */
+/** Deleted documents, the latest deleted first. Without the `history` capability, only
+ * of a `type` that the app may change all of. */
 export function deleted(params: Partial<DeletedParams> = {}): Promise<DeletedResult> {
   return request<DeletedResult>("db", "deleted", params);
 }

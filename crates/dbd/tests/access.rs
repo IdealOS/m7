@@ -301,6 +301,66 @@ async fn an_app_erases_only_what_it_may_delete() {
 }
 
 #[tokio::test]
+async fn an_app_lists_and_brings_back_deleted_documents_of_a_type_it_may_change() {
+    let s = Setup::start("deleted").await;
+    let tool = s.bus.system().await;
+    let app = s.bus.app("org.example.notes").await;
+    let gone = |c: Client, p: Value| async move { call(&c, "deleted", p).await };
+    let note = create(&tool, "Note", json!({"title": "a", "mood": "mine"})).await.unwrap().id;
+    let song = create(&tool, "Song", json!({"title": "b"})).await.unwrap().id;
+    for id in [&note, &song] {
+        call(&tool, "delete", json!({"id": id})).await.unwrap();
+    }
+    let notes = json!({"type": "Note", "system": true});
+    let set = gone(tool.clone(), notes.clone()).await.unwrap()["docs"][0]["change_set"].clone();
+    let then = json!({"id": note, "change_set": set});
+
+    // Reading them isn't enough, nor is changing some of them.
+    let mut some = Rule::data("Note", &[Access::Read, Access::Write]);
+    let Rule::Data(rule) = &mut some else { panic!("a data rule") };
+    rule.filter = json!({"mood": "mine"}).as_object().unwrap().clone();
+    for rule in [Rule::data("Note", &[Access::Read, Access::Create]), some] {
+        s.grant(&[("org.example.notes", rule)]).await;
+        assert!(denied(gone(app.clone(), notes.clone()).await));
+        assert!(denied(call(&app, "at", then.clone()).await));
+        assert!(denied(call(&app, "put_back", then.clone()).await));
+    }
+
+    s.grant(&[("org.example.notes", Rule::data("Note", &[Access::Read, Access::Write]))]).await;
+    let mine = gone(app.clone(), notes.clone()).await.unwrap();
+    assert_eq!(mine["docs"].as_array().unwrap().len(), 1);
+    assert_eq!(mine["docs"][0]["id"], json!(note));
+    assert_eq!(call(&app, "at", then.clone()).await.unwrap()["data"]["title"], "a");
+    // Only of that type.
+    assert!(denied(gone(app.clone(), json!({"type": "Song", "system": true})).await));
+    assert!(denied(gone(app.clone(), json!({"system": true})).await));
+    let other = json!({"id": song, "change_set": set});
+    assert!(denied(call(&app, "at", other.clone()).await));
+    assert!(denied(call(&app, "put_back", other).await));
+
+    call(&app, "put_back", then).await.unwrap();
+    assert_eq!(call(&app, "get", json!({"id": note})).await.unwrap()["data"]["title"], "a");
+    assert_eq!(gone(app.clone(), notes).await.unwrap()["docs"], json!([]));
+}
+
+#[tokio::test]
+async fn putting_back_a_version_cant_take_a_document_out_of_an_apps_reach() {
+    let s = Setup::start("put-back-guard").await;
+    let tool = s.bus.system().await;
+    let app = s.bus.app("org.example.notes").await;
+    let mut some = Rule::data("Note", &[Access::Read, Access::Write]);
+    let Rule::Data(rule) = &mut some else { panic!("a data rule") };
+    rule.filter = json!({"mood": "mine"}).as_object().unwrap().clone();
+    s.grant(&[("org.example.notes", some)]).await;
+    let note = create(&tool, "Note", json!({"title": "a", "mood": "theirs"})).await.unwrap().id;
+    let first =
+        call(&tool, "history", json!({"id": note})).await.unwrap()["versions"][0]["change_set"].clone();
+    call(&tool, "update", json!({"id": note, "patch": {"mood": "mine"}})).await.unwrap();
+    assert!(denied(call(&app, "put_back", json!({"id": note, "change_set": first})).await));
+    assert_eq!(call(&app, "get", json!({"id": note})).await.unwrap()["data"]["mood"], "mine");
+}
+
+#[tokio::test]
 async fn cached_blobs_are_readable_through_their_document_and_cleared_by_settings() {
     use std::io::Write;
     let s = Setup::start("cache").await;
@@ -623,7 +683,7 @@ async fn the_history_capability_sees_and_undoes_what_every_app_did() {
     call(&app, "undo_edits", json!({"id": note.id, "from": edit, "to": edit})).await.unwrap();
     assert!(denied(call(&app, "update", json!({"id": note.id, "patch": {"title": "x"}})).await));
 
-    for method in ["timeline", "deleted", "put_back", "undo_edits"] {
+    for method in ["timeline", "deleted", "undo_edits"] {
         let p = json!({"id": note.id, "change_set": sets[2], "from": edit, "to": edit});
         assert!(denied(call(&maker, method, p).await), "{method} without the capability");
     }

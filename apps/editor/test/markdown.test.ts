@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { blobImages, blobRefs, htmlToMarkdown, imageLine, inlineHtml, parse, placedHref, saysTitle, toHtml } from "../src/markdown.ts";
-import { docTarget, followIn } from "../src/links.ts";
+import { docTarget, followIn, isWebAddress } from "../src/links.ts";
 
 const ID = "01a21a7a-007e-74b5-9e52-44e947d4b90a";
 const HASH = "a".repeat(64);
@@ -146,4 +146,9 @@ test("pasted HTML can't bring scripts, styles or odd links along", () => {
   assert.equal(htmlToMarkdown("<p>&#60;tag&#x3e; &amp;amp; &bogus; &#0;</p>"), "\\<tag\\> &amp; &bogus;");
   assert.equal(htmlToMarkdown("<p><b> </b>x</p>"), "x", "no empty bold");
   assert.equal(htmlToMarkdown(""), "");
+});
+
+test("a link to the web or an address opens in another app", () => {
+  for (const href of ["https://carris.pt", "HTTP://x.example/a", "mailto:rosa@example.com"]) assert.equal(isWebAddress(href), true, href);
+  for (const href of [`doc:${ID}`, "javascript:alert(1)", "file:///etc/passwd", "carris.pt"]) assert.equal(isWebAddress(href), false, href);
 });

@@ -139,9 +139,9 @@ a { color: #0969da; }
 `;
 
 /** `md` as an HTML page for the preview; the places its links name go in
- * `places`, for `placedHref`. */
-export function toHtml(md: string, places: string[] = []): string {
-  const out: string[] = [`<style>${STYLE}</style>`];
+ * `places`, for `placedHref`. A `clear` one has the window's background, not its own. */
+export function toHtml(md: string, places: string[] = [], clear = false): string {
+  const out: string[] = [`<style>${STYLE}${clear ? "body { background: transparent; }" : ""}</style>`];
   // Open lists: each one's tag, the innermost last.
   const lists: string[] = [];
   const close = (depth: number) => {

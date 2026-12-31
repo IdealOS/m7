@@ -664,7 +664,8 @@ pub struct TimelineResult {
 }
 
 /// Params of `deleted`: deleted documents, the latest deleted first. For whom
-/// `timeline` is.
+/// `timeline` is; an app without the `history` capability may ask for those of a type
+/// it may change all of.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DeletedParams {
@@ -710,7 +711,9 @@ pub struct DeletedResult {
 }
 
 /// Params of `put_back`: make document `id` what it was just after change set
-/// `change_set`, bringing it back if it's deleted. For whom `timeline` is.
+/// `change_set`, bringing it back if it's deleted. For whom `timeline` is; an
+/// app without the `history` capability may for a document it may change, or that's
+/// deleted and of a type it may change all of.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PutBackParams {

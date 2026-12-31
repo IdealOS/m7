@@ -1,10 +1,12 @@
-// A Markdown document's preview, beside its text: the Markdown as an HTML page
-// in an `html` node, with inline marks and links in place, and the documents
-// that link to it ("Linked from") at the end. Following a `doc:` link opens that
-// document (a note here; a PDF in the Reader, at the page and text it names); pictures stored as blobs (`blob:<sha-256>`) are drawn from the blob.
+// A Markdown document's preview, beside its text or (in Notes) in place of it: the
+// Markdown as an HTML page in an `html` node, with inline marks and links in place, and
+// the documents that link to it ("Linked from") at the end. Following a `doc:` link
+// opens that document (a note here; a PDF in the Reader, at the page and text it
+// names), and a web or email address opens in the app for it. Pictures stored as blobs
+// (`blob:<sha-256>`) are drawn from the blob.
 
 import { appHost, button, db, each, effect, html, label, onCleanup, opens, scroll, signal, vstack, type Doc, type UiNode } from "moxonkit";
-import { docTarget, followIn } from "./links.ts";
+import { docTarget, followIn, isWebAddress } from "./links.ts";
 import { blobImages, placedHref, toHtml } from "./markdown.ts";
 import { titleOf, TYPE } from "./library.ts";
 
@@ -16,15 +18,17 @@ export interface PreviewProps {
   docs: () => Doc[];
   open: (id: string) => void;
   fail: (e: Error) => void;
+  /** Take the space there is, on the window's own background, rather than a column beside the text. */
+  fill?: boolean;
 }
 
 /** Markdown's HTML as a page for an `html` node: normalized by app-host, as
  * first-party content (the Editor wrote all of its HTML; the note's own text is
  * escaped into it). */
-export function page(md: string, places: string[] = []): Promise<unknown> {
+export function page(md: string, places: string[] = [], clear = false): Promise<unknown> {
   const h = appHost() as { htmlString?(html: string): Promise<unknown> } | undefined;
   if (!h?.htmlString) return Promise.reject(new Error("the preview needs app-host"));
-  return h.htmlString(toHtml(md, places));
+  return h.htmlString(toHtml(md, places, clear));
 }
 
 export function preview(p: PreviewProps): UiNode {
@@ -45,7 +49,7 @@ export function preview(p: PreviewProps): UiNode {
       () => {
         const n = ++asked;
         const named: string[] = [];
-        page(text, named).then((t) => {
+        page(text, named, p.fill).then((t) => {
           if (n !== asked) return;
           places = named;
           setTree(t);
@@ -72,7 +76,7 @@ export function preview(p: PreviewProps): UiNode {
   };
 
   return scroll(
-    { gap: 10, w: 380, hidden: p.hidden },
+    { gap: 10, ...(p.fill ? { grow: 1 } : { w: 380 }), hidden: p.hidden },
     html({
       doc: tree,
       // The Editor's own HTML, normalized as first-party by htmlString.
@@ -84,7 +88,10 @@ export function preview(p: PreviewProps): UiNode {
       // from the Reader names) in its own app.
       onLink: (l) => {
         const link = docTarget(placedHref(l.href, places));
-        if (!link) return;
+        if (!link) {
+          if (isWebAddress(l.href)) opens.openUrl(l.href).catch(p.fail);
+          return;
+        }
         const notes = new Set(p.docs().map((d) => d.id));
         if (followIn(link, notes) === "editor") p.open(link.id);
         else opens.open(link.id, link.at).catch(p.fail);
