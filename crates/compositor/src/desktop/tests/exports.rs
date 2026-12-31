@@ -221,7 +221,7 @@ fn a_png_keeps_every_pixel_of_the_picture_on_it() {
     let ops = json!([
         {"op": "create", "id": 2, "type": "canvas", "props": {"w": 80, "h": 40, "page": [20, 10]}},
         {"op": "create", "id": 3, "type": "image", "props": {"blob": blob, "x": -3, "y": -2, "w": w, "h": h}},
-        {"op": "create", "id": 4, "type": "rect", "props": {"x": 5, "y": 4, "w": 6, "h": 3, "color": "#ff0000"}},
+        {"op": "create", "id": 4, "type": "path", "props": {"x": 5, "y": 4, "d": "M0 0H6V3H0Z", "fill": "#ff0000"}},
         {"op": "insert", "parent": 2, "child": 3, "index": 0},
         {"op": "insert", "parent": 2, "child": 4, "index": 1},
         {"op": "insert", "parent": 1, "child": 2, "index": 0},

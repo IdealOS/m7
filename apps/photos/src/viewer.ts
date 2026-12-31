@@ -32,6 +32,8 @@ import { clipItem, positionText, shownBlob, sizeText, takenText, type Photo } fr
 
 /** The toolbar's height, which the photo leaves room for. */
 const BAR = 48;
+/** The line that says what went wrong. */
+const PROBLEM = 32;
 /** The app that crops photos and draws on them. */
 const EDITOR = "org.moxon-os.markup";
 /** The info panel's width. */
@@ -81,7 +83,9 @@ export function viewer(lib: Library, size: () => { width: number; height: number
   const photo = () => lib.current();
   const count = () => lib.photos().length;
   const shownW = () => Math.max(1, size().width - (info() ? INFO : 0));
-  const shownH = () => Math.max(1, size().height - BAR - printRows() * printing.STATUS_ROW);
+  // Something the toolbar's buttons couldn't do.
+  const [problem, setProblem] = signal("");
+  const shownH = () => Math.max(1, size().height - BAR - printRows() * printing.STATUS_ROW - (problem() ? PROBLEM : 0));
   // The photo shown, on the clipboard: from Copy, Command-C or the Edit menu.
   const copy = () => {
     const p = photo();
@@ -92,8 +96,6 @@ export function viewer(lib: Library, size: () => { width: number; height: number
     const p = photo();
     if (p) lib.turn(p, by);
   };
-  // Something the toolbar's buttons couldn't do.
-  const [problem, setProblem] = signal("");
   const edit = () => {
     const p = photo();
     if (!p) return;
@@ -129,7 +131,7 @@ export function viewer(lib: Library, size: () => { width: number; height: number
         min: 0,
         max: () => Math.max(1, count() - 1),
         step: 1,
-        w: 200,
+        w: 130,
         hidden: () => count() < 2,
         onChange: (v) => lib.open(Math.round(v)),
       }),
@@ -183,7 +185,6 @@ export function viewer(lib: Library, size: () => { width: number; height: number
       }),
       button({ icon: "pencil", label: "Edit", hidden: () => !photo(), onClick: edit }),
       button({ icon: "copy", label: "Copy", hidden: () => !photo() || clipItem(photo()!) === null, onClick: copy }),
-      label({ text: problem, size: 12, class: "err", hidden: () => problem() === "" }),
       button({ icon: "printer", label: "Print", onClick: print }),
       button({
         icon: "image",
@@ -208,6 +209,7 @@ export function viewer(lib: Library, size: () => { width: number; height: number
       button({ icon: "x", label: "Close", onClick: () => lib.close() }),
     ),
     printing.status(setPrintRows),
+    hstack({ hidden: () => problem() === "", h: PROBLEM, padding: 8, align: "center", class: "info" }, label({ text: problem, size: 12, class: "err", truncate: true, grow: 1 })),
     hstack(
       { grow: 1, gap: 0 },
       // A new image node for each photo, decoded no bigger than it's shown.
