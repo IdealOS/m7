@@ -746,13 +746,76 @@ test("each keeps rows in step with a list: added, kept, reordered, removed", asy
   assert.ok(update.some((op) => op.op === "set" && op.id === bId && op.props.text === "B2"), "b's row is kept and updated");
   assert.ok(update.some((op) => op.op === "create" && op.type === "label"), "c gets a new row");
   const inserts = update.filter((op) => op.op === "insert").map((op) => op.op === "insert" && op.index);
-  assert.deepEqual(inserts, [0, 1]);
+  assert.deepEqual(inserts, [1], "only c is put in: b is where it was");
 
   // The same keys in the same order: only the changed text goes out.
   host.requests.length = 0;
   setItems([{ id: "b", t: "B3" }, { id: "c", t: "C" }]);
   await tick();
   assert.deepEqual(ops(), [{ op: "set", id: bId, props: { text: "B3" } }]);
+});
+
+test("each puts in only what's new, unless rows change places", async () => {
+  const host = fresh();
+  const [items, setItems] = signal([..."abcdef"]);
+  const opened = openWindow({ title: "List" }, () => canvasEach(items, (i) => i, (item) => label({ text: item })));
+  host.streams[0].part({ kind: "opened", window: 1, width: 360, height: 240 });
+  await opened;
+  await tick();
+  const list = host.commits().flat().find((op) => op.op === "create" && op.type === "canvas") as { id: number };
+  // What the compositor would have after these ops.
+  const texts = new Map<number, unknown>();
+  let shown: number[] = [];
+  const follow = () => {
+    let inserts = 0;
+    for (const op of host.commits().flat()) {
+      if (op.op === "set" && "text" in op.props) texts.set(op.id, op.props.text);
+      if (op.op === "destroy") shown = shown.filter((id) => id !== op.id);
+      if (op.op === "insert" && op.parent === list.id) {
+        inserts++;
+        shown = shown.filter((id) => id !== op.child);
+        shown.splice(op.index, 0, op.child);
+      }
+    }
+    host.requests.length = 0;
+    return inserts;
+  };
+  follow();
+  const to = async (next: string) => {
+    setItems([...next]);
+    await tick();
+    const inserts = follow();
+    assert.equal(shown.map((id) => texts.get(id)).join(""), next);
+    return inserts;
+  };
+  assert.equal(await to("cdefgh"), 2, "scrolled on: two gone from the front, two new at the end");
+  assert.equal(await to("cxdefyh"), 2, "two new in the middle, and one gone");
+  assert.equal(await to("cdeh"), 0, "only gone");
+  assert.equal(await to("hcde"), 4, "one moved: all put in again");
+  let seed = 7;
+  const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+  for (let i = 0; i < 200; i++) {
+    const some = [..."abcdefghijkl"].filter(() => random(3) > 0);
+    if (random(3) === 0) some.push(...some.splice(random(some.length + 1), 1 + random(2)));
+    await to(some.join(""));
+  }
+});
+
+test("a new node's reactive props go together, after it's made", async () => {
+  const host = fresh();
+  const [x, setX] = signal(1);
+  const opened = openWindow({ title: "Node" }, () => label({ x, text: () => `at ${x()}`, size: 12 }));
+  host.streams[0].part({ kind: "opened", window: 1, width: 360, height: 240 });
+  await opened;
+  await tick();
+  const made = host.commits().flat().find((op) => op.op === "create" && op.type === "label") as { id: number; props: Record<string, unknown> };
+  const sets = () => host.commits().flat().flatMap((op) => (op.op === "set" && op.id === made.id ? [op.props] : []));
+  assert.equal(made.props.size, 12);
+  assert.deepEqual(sets(), [{ x: 1, text: "at 1" }]);
+  host.requests.length = 0;
+  setX(2);
+  await tick();
+  assert.deepEqual(sets(), [{ x: 2 }, { text: "at 2" }]);
 });
 
 test("canvasEach puts each item on the canvas itself, in order, and a control focuses it", async () => {

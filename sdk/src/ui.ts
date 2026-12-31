@@ -300,6 +300,10 @@ export function node(kind: NodeKind, props: Record<string, unknown> = {}, childr
     else fixed[name] = v;
   }
   w.send({ op: "create", id, type: kind, props: fixed });
+  // What the reactive ones are to begin with goes in one `set`, and not in the
+  // `create`: setting some props (a field's value, a list's selection) does more.
+  const first: Record<string, unknown> = {};
+  let making = true;
   for (const [k, fn] of reactive) {
     // Only send a value that differs from the last one sent.
     let last: unknown = undefined;
@@ -310,9 +314,12 @@ export function node(kind: NodeKind, props: Record<string, unknown> = {}, childr
       if (sent && Object.is(seen, last)) return;
       last = seen;
       sent = true;
-      w.send({ op: "set", id, props: { [k]: value } });
+      if (making) first[k] = value;
+      else w.send({ op: "set", id, props: { [k]: value } });
     });
   }
+  making = false;
+  if (Object.keys(first).length > 0) w.send({ op: "set", id, props: first });
   for (const [event, handler] of handlers) w.on(id, event, handler);
   // Clicks and selections are only reported to apps that listen; the rest always are.
   const listened = handlers.map(([event]) => event).filter((e) => LISTENED.has(e));
@@ -2787,11 +2794,17 @@ function keyed<T>(list: UiNode, items: () => T[], key: (item: T) => string, rend
           w.send({ op: "destroy", id: row.node.id });
           rows.delete(k);
         }
-        // Insert every row in order when the order changed (insert moves a node).
-        if (keys.length !== order.length || keys.some((k, i) => k !== order[i])) {
-          keys.forEach((k, index) => w.send({ op: "insert", parent: list.id, child: rows.get(k)!.node.id, index }));
-          order = keys;
-        }
+        // Those that stay are where they were, unless they've changed places. Then the
+        // new ones go in between, first to last, so each is put where it ends up. If
+        // any changed places, every row is inserted in order (insert moves a node).
+        const had = new Set(order);
+        const stayed = order.filter((k) => keep.has(k));
+        let i = 0;
+        const placed = keys.every((k) => !had.has(k) || k === stayed[i++]);
+        keys.forEach((k, index) => {
+          if (!placed || !had.has(k)) w.send({ op: "insert", parent: list.id, child: rows.get(k)!.node.id, index });
+        });
+        order = keys;
       } finally {
         building = previous;
       }
