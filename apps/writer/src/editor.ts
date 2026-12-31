@@ -23,6 +23,7 @@ import { picturePicker } from "./pictures.ts";
 import { anchors, boxable, boxesIn, dropped, kept, made, NEW, type NewShape, type Placed, pageAdded, pageRemoved, placedPicture, pagesFor, pinnedTo, roomFor, textBox, type Things, unflowed, type Wrap } from "./placed.ts";
 import { languageFor, languageName, type Range, speller, wordIn } from "./spelling.ts";
 import { address, type Link, linkAt, linked, shownAddress } from "./links.ts";
+import { type Changed, columnAdded, columnsRemoved, type Held, held, MOST, MOST_COLUMNS, rowAdded, rowsRemoved, shownTables, tabbed, type Tabled, tableAdded, tableRemoved } from "./tables.ts";
 import { store } from "./store.ts";
 import { sheetPicture } from "./sheets.ts";
 import { type Card, type CardId, lengthText, margined, MARGINS, onPaper, type Page, PAPERS, readLength, readPage, room, sheet, sized, type Unit } from "./paper.ts";
@@ -219,6 +220,9 @@ export function editor(o: EditorOptions): Editor {
   };
   const onParagraph = ({ key, at }: ParagraphKey) => {
     const now = untrack(typed);
+    if (now[place(now, at)[0]]?.cell) {
+      if (key === "indent" || key === "outdent") return tab(at, key === "indent" ? 1 : -1);
+    }
     if (key === "indent" || key === "outdent") return indent(key === "indent" ? 1 : -1);
     change(reshaped(now, at, at, (p) => {
       if (key === "enter") return p.level ? atLevel(p, -1) : but(p, ["list"]);
@@ -293,11 +297,13 @@ export function editor(o: EditorOptions): Editor {
   const pageBreak = then(() => {
     if (untrack(box)) return;
     if (untrack(bare)) return addPage();
+    if (untrack(here).cell) return tell("A page can’t start inside a table.");
     newPage({ break: true });
   });
   /** Pages from the caret on that have a size and margins of their own, to choose now. */
   const newSection = () => {
     if (untrack(box) || untrack(bare) || untrack(card)) return;
+    if (untrack(here).cell) return tell("A section can’t start inside a table.");
     const { facing: _, ...own } = untrack(pageHere);
     newPage({ section: own });
     setSetup(true);
@@ -330,6 +336,72 @@ export function editor(o: EditorOptions): Editor {
   const resize = (percent: number) => {
     const w = (room(untrack(pageHere)).w * percent) / 100;
     shape((p) => (p.picture ? { ...p, picture: { ...p.picture, w, h: (p.picture.h * w) / p.picture.w } } : p));
+  };
+
+  // --- Tables ---------------------------------------------------------------------------
+
+  /** The rows and columns of a table that what's selected is in. */
+  const inTable = memo((): Held | null => (box() || bare() ? null : held(paras(), ...selection())), (a, b) => JSON.stringify(a) === JSON.stringify(b));
+  const tabled = (): Tabled => ({ paras: untrack(paras), tables: untrack(s.now).tables });
+  /** Make `to`, a change to a table; null is one that would make it too large. */
+  const retable = (to: Changed | null) => {
+    if (!to) return tell(`A table can have up to ${MOST.toLocaleString()} cells, and ${MOST_COLUMNS} columns.`);
+    const was = tabled();
+    main.want(to.to);
+    if (to.paras === was.paras) s.select({ selection: to.to });
+    else s.edit({ paras: to.paras, tables: to.tables, placed: kept(untrack(placed), was.paras, to.paras), selection: to.to, box: undefined });
+    main.sync();
+  };
+  const tab = (at: number, by: 1 | -1) => {
+    const [now, to] = [tabled(), tabbed(tabled(), at, by)];
+    // There's nowhere before the first cell.
+    if (to || by > 0) retable(to && to.paras === now.paras ? { ...now, to: to.to } : to);
+  };
+  const TABLE = {
+    "Row Above": (on: Held) => rowAdded(tabled(), on, false),
+    "Row Below": (on: Held) => rowAdded(tabled(), on, true),
+    "Column Left": (on: Held) => columnAdded(tabled(), on, false),
+    "Column Right": (on: Held) => columnAdded(tabled(), on, true),
+    "Delete Row": (on: Held) => rowsRemoved(tabled(), on),
+    "Delete Column": (on: Held) => columnsRemoved(tabled(), on),
+    "Delete Table": (on: Held) => tableRemoved(tabled(), on),
+  };
+  type TableCommand = keyof typeof TABLE;
+  const COMMANDS = Object.keys(TABLE) as TableCommand[];
+  /** Selecting over cells takes whole rows, so then no one column is meant. */
+  const canTable = (what: TableCommand) => {
+    const on = inTable();
+    return on !== null && (!what.includes("Column") || on.columns.length === 1);
+  };
+  const doTable = (what: TableCommand) => {
+    const on = untrack(inTable);
+    if (on && untrack(() => canTable(what))) retable(TABLE[what](on));
+    back();
+  };
+  /** The Insert Table dialog's rows and columns, as typed. */
+  const [newTable, setNewTable] = signal<{ rows: string; columns: string } | null>(null);
+  const rowsField = textControl();
+  const canInsertTable = () => !bare() && !box() && !card() && !here().cell;
+  const askTable = () => {
+    if (!untrack(canInsertTable)) return tell("A table can’t go there.");
+    setNewTable({ rows: "3", columns: "3" });
+    rowsField.focusAll();
+  };
+  const closeTable = () => {
+    setNewTable(null);
+    back();
+  };
+  /** The size typed, if a table may be that. */
+  const tableSize = (): [number, number] | null => {
+    const [r, c] = [newTable()?.rows, newTable()?.columns].map((x) => (/^\s*\d{1,4}\s*$/.test(x ?? "") ? Number(x) : 0)) as [number, number];
+    return r > 0 && c > 0 && c <= MOST_COLUMNS && r * c <= MOST ? [r, c] : null;
+  };
+  const insertTable = () => {
+    const size = untrack(tableSize);
+    if (!size) return;
+    setNewTable(null);
+    retable(tableAdded(tabled(), range()[1], ...size));
+    back();
   };
 
   // --- Links ----------------------------------------------------------------------------
@@ -908,6 +980,8 @@ export function editor(o: EditorOptions): Editor {
     { id: "writer.number", label: "Numbered List", run: list("number") },
     { id: "writer.picture", label: "Insert Picture…", run: () => pick(false) },
     { id: "writer.placed-picture", label: "Insert Picture on Page…", run: () => pick(true) },
+    { id: "writer.table", label: "Insert Table…", enabled: canInsertTable(), run: askTable },
+    ...COMMANDS.map((what) => ({ id: `writer.${what.toLowerCase().replace(" ", "-")}`, label: what.startsWith("Delete") ? what : `Add ${what}`, enabled: canTable(what), run: () => doTable(what) })),
     { id: "writer.text-box", label: "Insert Text Box", run: insertBox },
     ...NEW.map((what) => ({ id: `writer.${what.toLowerCase()}`, label: `Insert ${what}`, run: () => insertShape(what) })),
     { id: "writer.next-object", label: "Select Next Object", enabled: placed().length > 0, run: nextThing },
@@ -934,6 +1008,8 @@ export function editor(o: EditorOptions): Editor {
   const top = hstack(
     { padding: [6, 10, 0, 10], gap: 2, align: "center", class: "bar" },
     textField({ bind: { doc: id, path: "title" }, placeholder: "Untitled", class: "title", grow: 1 }),
+    // Here it takes no room from the tools, which would move the page under a click in a table.
+    menu({ label: "Table", options: () => COMMANDS.filter(canTable), hidden: () => inTable() === null, onChoose: (what) => doTable(what as TableCommand) }),
     flat("undo-2", () => step(s.undo)),
     flat("redo-2", () => step(s.redo)),
     flat("search", () => (setFinding(true), field.focusAll())),
@@ -942,7 +1018,7 @@ export function editor(o: EditorOptions): Editor {
     flat("printer", print),
     flat("trash-2", o.onDelete),
   );
-  const INSERT = ["Picture…", "Picture on Page…", "Text Box", ...NEW, "Page Break", "Section…"];
+  const INSERT = ["Picture…", "Picture on Page…", "Table…", "Text Box", ...NEW, "Page Break", "Section…"];
   const INSERT_BARE = ["Picture…", "Text Box", ...NEW, "Page"];
   const insert = () =>
     menu({
@@ -953,6 +1029,7 @@ export function editor(o: EditorOptions): Editor {
         else if (what === "Text Box") insertBox();
         else if (what === "Page Break" || what === "Page") pageBreak();
         else if (what === "Section…") newSection();
+        else if (what === "Table…") askTable();
         else pick(what === INSERT[1]);
       },
     });
@@ -1057,6 +1134,7 @@ export function editor(o: EditorOptions): Editor {
     ...main.props, onSelect, onParagraph, zoom,
     onPages: setAt,
     pages: () => ({ ...sheet(page()), least: Math.max(s.now().sheets ?? 1, pagesFor(placed())), bare: bare() }),
+    tables: () => shownTables(s.now().tables),
     avoid: () => (bare() ? [] : placed().filter((t) => t.wrap).map((t) => roomFor(shown(t)))),
     onParas: (at) => {
       parasAt = at;
@@ -1179,6 +1257,22 @@ export function editor(o: EditorOptions): Editor {
     ),
   );
 
+  const counts = (k: "rows" | "columns", more: object = {}) =>
+    textField({ w: 80, value: () => newTable()?.[k] ?? "", onChange: (v) => setNewTable((t) => t && { ...t, [k]: v }), onSubmit: insertTable, ...more });
+  const tableDialog = dialog(
+    { hidden: () => newTable() === null, onCancel: closeTable, gap: 12, padding: 20, w: 360 },
+    label({ text: "Insert Table", size: 18, weight: "bold" }),
+    line("Rows", counts("rows", { control: rowsField })),
+    line("Columns", counts("columns")),
+    label({ text: () => (tableSize() ? "The first row is a heading. Tab goes to the next cell." : `Up to ${MOST_COLUMNS} columns, and ${MOST.toLocaleString()} cells in all.`), class: () => (tableSize() ? "hint" : "err") }),
+    hstack(
+      { gap: 8 },
+      label({ text: "", grow: 1 }),
+      button({ label: "Cancel", onClick: closeTable }),
+      button({ label: "Insert", class: "primary", onClick: insertTable }),
+    ),
+  );
+
   const NOT_CHECKED = "Not checked";
   const calledIn = (tag: string | null) => (tag === null ? NOT_CHECKED : languageName(tag));
   /** A row for each word, with a way to take it out. */
@@ -1206,6 +1300,6 @@ export function editor(o: EditorOptions): Editor {
     ),
   );
 
-  const node = vstack({ grow: 1, h: "fill" }, top, bar, thingBar, pageBar, findBar, printing.status(), text, status, setupDialog, linkDialog, spellingDialog, pictures.node);
+  const node = vstack({ grow: 1, h: "fill" }, top, bar, thingBar, pageBar, findBar, printing.status(), text, status, setupDialog, linkDialog, tableDialog, spellingDialog, pictures.node);
   return { node, actions, unsaved: s.unsaved, flush: s.flush, focus: back };
 }

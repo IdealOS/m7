@@ -32,8 +32,20 @@ vm_require() {
 # output tree remembers the folder it was configured from.
 VM_IMAGE_SRC="${VM_IMAGE_SRC:-idealos}"
 
+# Stop unless $REPO is a checkout of this repo. It's worked out from $0, the script that
+# sourced this. Sourced any other way (sh -c '. tools/_vm.sh') it can be the folder all
+# the checkouts are in, and syncing that once copied 13 GB, private keys included, and
+# all but filled the VM's disk.
+vm_check_repo() {
+	[ -e "$REPO/.git" ] && [ -f "$REPO/image/external.desc" ] && [ -f "$REPO/tools/_vm.sh" ] && return
+	echo "$REPO isn't a checkout of this repo, so it isn't copied to the build VM." >&2
+	echo "Source tools/_vm.sh only from a script in tools/." >&2
+	exit 1
+}
+
 # Copy the repo to ~/$VM_IMAGE_SRC inside the VM.
 vm_sync() {
+	vm_check_repo
 	# The source synced has no .git, so say which branch and commit it is for the
 	# build stamp each binary carries (crates/protocol/build.rs reads these; the
 	# Buildroot package passes them to cargo).
@@ -87,6 +99,7 @@ vm_cargo_shared() {
 
 # Copy the repo to ~/$VM_SRC inside the VM.
 vm_sync_src() {
+	vm_check_repo
 	vm_run "mkdir -p ~/src"
 	rsync -a --delete -e "ssh -F $SSH_CONFIG" \
 		--exclude target --exclude node_modules --exclude image/output --exclude .git \

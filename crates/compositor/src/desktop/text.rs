@@ -115,8 +115,12 @@ impl Desktop {
         origin: (usize, usize),
     ) {
         let (a, b) = self.text_unit_at(node, rect, x, y, unit);
+        let document = self.layout.flow(node).is_some();
         self.edit(node, |e| {
             match unit {
+                // From where it started, whatever was selected since: in a table that's whole
+                // rows as soon as it's in two cells.
+                Unit::Char if document => e.select_range(origin.0, a),
                 Unit::Char => e.move_caret(Move::To(a), true),
                 _ if a < origin.0 => e.select_range(origin.1, a),
                 _ => e.select_range(origin.0, b.max(origin.1)),

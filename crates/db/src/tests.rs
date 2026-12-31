@@ -2012,15 +2012,16 @@ fn search_returns_titles_and_snippets_and_the_fields_asked_for() {
     assert_eq!(Value::Object(hits[0].data.clone()), json!({"x y": 1}));
 }
 
-/// An installed app's `schemes`: web addresses, and `settings:` (which
+/// An installed app's `schemes`: web and mail addresses, and `settings:` (which
 /// app-host lets only Settings list). Nothing else.
 #[test]
-fn an_apps_schemes_are_web_and_settings_addresses() {
+fn an_apps_schemes_are_web_mail_and_settings_addresses() {
     let mut s = Store::open_in_memory().unwrap();
     let app =
         |schemes: Value| obj(json!({"id": "org.moxon-os.settings", "name": "Settings", "schemes": schemes}));
     s.create("App", &app(json!(["settings"])), "t").unwrap();
     s.create("App", &app(json!(["https", "http"])), "t").unwrap();
+    s.create("App", &app(json!(["mailto"])), "t").unwrap();
     assert!(matches!(s.create("App", &app(json!(["file"])), "t"), Err(Error::Invalid(_))));
 }
 
