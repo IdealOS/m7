@@ -18,17 +18,17 @@ export interface PreviewProps {
   docs: () => Doc[];
   open: (id: string) => void;
   fail: (e: Error) => void;
-  /** Take the space there is, rather than a column beside the text. */
+  /** Take the space there is, on the window's own background, rather than a column beside the text. */
   fill?: boolean;
 }
 
 /** Markdown's HTML as a page for an `html` node: normalized by app-host, as
  * first-party content (the Editor wrote all of its HTML; the note's own text is
  * escaped into it). */
-export function page(md: string, places: string[] = []): Promise<unknown> {
+export function page(md: string, places: string[] = [], clear = false): Promise<unknown> {
   const h = appHost() as { htmlString?(html: string): Promise<unknown> } | undefined;
   if (!h?.htmlString) return Promise.reject(new Error("the preview needs app-host"));
-  return h.htmlString(toHtml(md, places));
+  return h.htmlString(toHtml(md, places, clear));
 }
 
 export function preview(p: PreviewProps): UiNode {
@@ -49,7 +49,7 @@ export function preview(p: PreviewProps): UiNode {
       () => {
         const n = ++asked;
         const named: string[] = [];
-        page(text, named).then((t) => {
+        page(text, named, p.fill).then((t) => {
           if (n !== asked) return;
           places = named;
           setTree(t);
