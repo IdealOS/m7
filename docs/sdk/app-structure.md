@@ -141,7 +141,7 @@ Links out of help open what they name, if the app has `service:session`:
 
 | link | opens |
 |---|---|
-| `<a href="app:terminal">` | the app `org.idealos.terminal` |
+| `<a href="app:terminal">` | the app `org.moxon-os.terminal` |
 | `<a href="settings:bluetooth">` | Settings at that section (its name in lower case, words joined by hyphens: `settings:date-time`) |
 | `<a href="https://...">` | the page in Web |
 

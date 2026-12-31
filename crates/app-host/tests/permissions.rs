@@ -352,25 +352,29 @@ async fn a_renamed_system_app_is_there_once() {
         )
         .unwrap()
     };
-    let add = async |id: &str, system: bool| {
+    let code = async |id: &str| {
         let dir = s.dir.join(id);
         std::fs::create_dir_all(&dir).unwrap();
         let code = dir.join("app.js");
         std::fs::write(&code, format!("__moxon.exit(0); // {id}")).unwrap();
-        let m = manifest(id);
-        match system {
-            true => install::install_from_system(&tool, &m, &code).await.unwrap(),
-            false => install::install(&tool, &m, &code).await.unwrap(),
-        };
-        install::grant(&tool, &m).await.unwrap();
+        code
     };
-    add("org.idealos.mail", true).await;
-    add("org.idealos.notes", true).await;
-    add("org.idealos.passwords", false).await;
-    add("org.moxon-os.passwords", true).await;
+    let add = async |id: &str| {
+        install::install_from_system(&tool, &manifest(id), &code(id).await).await.unwrap();
+    };
+    // As the system before the rename left them: no installer takes those ids now.
+    let before = async |id: &str, system: bool| {
+        let data = json!({"id": id, "name": id, "system": system});
+        tool.request("db", "create", json!({"type": "App", "data": data})).await.unwrap();
+        install::grant(&tool, &manifest(id)).await.unwrap();
+    };
+    before("org.idealos.mail", true).await;
+    before("org.idealos.notes", true).await;
+    before("org.idealos.passwords", false).await;
+    add("org.moxon-os.passwords").await;
     assert!(install::remove_renamed(&tool).await.unwrap().is_empty(), "none is there under both");
 
-    add("org.moxon-os.mail", true).await;
+    add("org.moxon-os.mail").await;
     assert_eq!(install::remove_renamed(&tool).await.unwrap(), ["org.idealos.mail"]);
     let left = install::installed(&tool).await.unwrap();
     let mut left: Vec<&str> = left.iter().map(|d| d.data["id"].as_str().unwrap()).collect();
@@ -382,4 +386,9 @@ async fn a_renamed_system_app_is_there_once() {
     let held = tool.request("perm", "grants", json!({"app": "org.idealos.mail"})).await.unwrap();
     assert_eq!(held["grants"].as_array().unwrap().len(), 1, "kept, for going back");
     assert!(install::remove_renamed(&tool).await.unwrap().is_empty());
+
+    // What Passwords was allowed is still there under its old id: nobody gets it.
+    let (was, is) = ("org.idealos.passwords", "org.moxon-os.passwords");
+    let why = install::install(&tool, &manifest(was), &code(was).await).await.unwrap_err().to_string();
+    assert!(why.contains(was) && why.contains(is), "{why}");
 }

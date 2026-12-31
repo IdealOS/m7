@@ -100,7 +100,7 @@ test("undo takes back what was done on the page and in the text, and not what ca
   h = edited(h, { ...h.now, placed: [a, b] });
   const theirs = { ...a, x: 900 };
   // Elsewhere, "b" was deleted and the first thing moved.
-  h = joined(h, { paras: DOC, placed: [a] }, { paras: [DOC[0]!, DOC[2]!], placed: [theirs] });
+  h = joined(h, { paras: DOC, tables: {}, placed: [a] }, { paras: [DOC[0]!, DOC[2]!], tables: {}, placed: [theirs] });
   assert.deepEqual(h.now.placed, [theirs, { ...b, on: { para: "a" } }]);
   assert.deepEqual(undo(h).now.placed, [theirs]);
 });
@@ -186,7 +186,7 @@ test("pages are put in and taken out with what's on them", () => {
 });
 
 test("having no flowing text can be undone, and is merged", () => {
-  const base = { paras: DOC, placed: [], sheets: undefined };
+  const base = { paras: DOC, placed: [], tables: {}, sheets: undefined };
   let h = start(DOC);
   h = edited(h, { ...h.now, sheets: 2 });
   assert.equal(undo(h).now.sheets, undefined);

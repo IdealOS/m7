@@ -1,4 +1,4 @@
-// The image's grow-data script (usr/libexec/idealos/grow-data), run against a fake
+// The image's grow-data script (usr/libexec/moxon/grow-data), run against a fake
 // /sys/class/block with stand-in blkid, sfdisk, partx and resize2fs, so nothing
 // touches a real disk.
 import { test } from "node:test";
@@ -8,7 +8,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, sy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const SCRIPT = new URL("../image/board/common/rootfs-overlay/usr/libexec/idealos/grow-data", import.meta.url).pathname;
+const SCRIPT = new URL("../image/board/common/rootfs-overlay/usr/libexec/moxon/grow-data", import.meta.url).pathname;
 
 interface Part {
   name: string;

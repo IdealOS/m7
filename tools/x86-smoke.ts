@@ -46,7 +46,7 @@ const IMAGE = join(OUT, "idealos-x86_64.img");
 const SERIAL = join(OUT, "smoke-serial.log");
 const BOOT_MS = 10 * 60_000;
 /** Apps opened to see that they run: plain ones, a WebAssembly one, and the browser. */
-const APPS = ["org.idealos.settings", "org.idealos.files", "org.idealos.notes", "org.idealos.web"];
+const APPS = ["org.moxon-os.settings", "org.moxon-os.files", "org.moxon-os.notes", "org.moxon-os.web"];
 const MB = 1024 * 1024;
 const SECTOR = 512;
 
@@ -361,7 +361,7 @@ async function sleepsUntilAlarm(size: { w: number; h: number }): Promise<void> {
   const had = plain(await sessionLog()).length;
   // The machine is to wake 60 s before it. One within 3 minutes it would wait for awake.
   const at = Number(await guest("date +%s")) * 1000 + 225_000;
-  const app = "org.idealos.clock";
+  const app = "org.moxon-os.clock";
   await guest(`osctl bus call sched set '${JSON.stringify({ as: app, key: "smoke", at, note: null })}'`);
   // Up from the menu's last item, past Restart.
   for (const e of [key("esc"), pointer(24, 12, size), button(true), button(false)]) {

@@ -68,22 +68,22 @@ measure)
 		./wasm-app-wasm --native-bench" 2>&1 | tee "$OUT/measure.txt"
 	;;
 sandbox)
-	remote "PATH=/opt/idealos/bin:\$PATH; cd $DIR && b=/opt/idealos/bin/app-host
+	remote "PATH=/opt/moxon/bin:\$PATH; cd $DIR && b=/opt/moxon/bin/app-host
 		[ -f \$b ] && [ ! -f app-host.saved ] && cp -p \$b $DIR/app-host.saved
 		cp wasm-app-wasm \$b.new && chmod 755 \$b.new && mv \$b.new \$b
-		./wasm-app-wasm --install-wasm org.idealos.wasmspike 'Wasm Spike' $DIR/app.cwasm | tee installed.txt
-		osctl app launch org.idealos.wasmspike
+		./wasm-app-wasm --install-wasm org.moxon-os.wasmspike 'Wasm Spike' $DIR/app.cwasm | tee installed.txt
+		osctl app launch org.moxon-os.wasmspike
 		sleep 4
-		p=\$(ps -o pid,args | awk '/[a]pp-host --app org.idealos.wasmspike/ { print \$1; exit }')
+		p=\$(ps -o pid,args | awk '/[a]pp-host --app org.moxon-os.wasmspike/ { print \$1; exit }')
 		echo \"pid \$p\"; grep -E 'Uid|Seccomp:|NoNewPrivs' /proc/\$p/status
 		grep -E 'Rss|^Pss:|Anonymous' /proc/\$p/smaps_rollup
 		grep r-xp /proc/\$p/maps
-		osctl app logs org.idealos.wasmspike 2>&1 | tail -8" 2>&1 | tee "$OUT/sandbox.txt"
+		osctl app logs org.moxon-os.wasmspike 2>&1 | tail -8" 2>&1 | tee "$OUT/sandbox.txt"
 	echo "Now take a picture (tools/pi-shot), then: spike-wasm restore $HOST"
 	;;
 restore)
-	remote "PATH=/opt/idealos/bin:\$PATH; cd $DIR && b=/opt/idealos/bin/app-host
-		osctl app stop org.idealos.wasmspike
+	remote "PATH=/opt/moxon/bin:\$PATH; cd $DIR && b=/opt/moxon/bin/app-host
+		osctl app stop org.moxon-os.wasmspike
 		osctl db delete \$(sed -n 's/.*as document \([^ ]*\) .*/\1/p' installed.txt)
 		if [ -f app-host.saved ]; then cp -p app-host.saved \$b.new && mv \$b.new \$b; else rm -f \$b; fi
 		ls -l \$b"

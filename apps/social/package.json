@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "moxon": {
-    "id": "org.idealos.social",
+    "id": "org.moxon-os.social",
     "name": "Social",
     "category": "Internet",
     "autostart": false,

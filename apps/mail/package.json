@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "moxon": {
-    "id": "org.idealos.mail",
+    "id": "org.moxon-os.mail",
     "name": "Mail",
     "category": "Internet",
     "autostart": false,

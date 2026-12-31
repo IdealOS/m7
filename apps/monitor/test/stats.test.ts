@@ -187,7 +187,7 @@ test("the GPU tile says plainly what can't be measured", () => {
 });
 
 test("apps are listed by id, other processes by program", () => {
-  assert.equal(processName({ pid: 1, name: "app-host", app: "org.idealos.notes", cpu: 0, memory: 0, threads: 1 }), "org.idealos.notes");
+  assert.equal(processName({ pid: 1, name: "app-host", app: "org.moxon-os.notes", cpu: 0, memory: 0, threads: 1 }), "org.moxon-os.notes");
   assert.equal(processName({ pid: 2, name: "compositor", cpu: 0, memory: 0, threads: 4 }), "compositor");
 });
 
@@ -231,7 +231,7 @@ test("background work reads by service, with something to show even without prog
 const plain = (s: string) => s.replace(/\u202f/g, " ");
 
 test("wakeups read as who set them, when, and how soon", () => {
-  assert.equal(wakeupOwner("org.idealos.clock"), "Clock");
+  assert.equal(wakeupOwner("org.moxon-os.clock"), "Clock");
   assert.equal(wakeupOwner("conn:4"), "conn:4");
   assert.equal(wakeupOwner(undefined), "");
 

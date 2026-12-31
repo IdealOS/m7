@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "moxon": {
-    "id": "org.idealos.music",
+    "id": "org.moxon-os.music",
     "name": "Music",
     "category": "Media",
     "autostart": false,

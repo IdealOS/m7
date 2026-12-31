@@ -1,4 +1,4 @@
-// The image's boot-disk script (usr/libexec/idealos/boot-disk), which finds /data and
+// The image's boot-disk script (usr/libexec/moxon/boot-disk), which finds /data and
 // the boot partition at startup, run against a fake /sys with a stand-in blkid. What
 // matters most: a PC started from a USB drive never gets a partition of its own
 // internal disk back.
@@ -9,7 +9,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync }
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const SCRIPT = new URL("../image/board/common/rootfs-overlay/usr/libexec/idealos/boot-disk", import.meta.url).pathname;
+const SCRIPT = new URL("../image/board/common/rootfs-overlay/usr/libexec/moxon/boot-disk", import.meta.url).pathname;
 
 /** Each disk's partitions by name, with the label blkid finds on each. */
 type Disks = Record<string, Record<string, string>>;

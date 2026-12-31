@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { ChangeKind, TimelineEntry, VersionInfo } from "moxonkit";
 import { appNames, aroundChange, changesOf, deletionOf, detail, fieldRows, headline, makerName, merged, RUN_GAP, typeName, valueText, versionBefore, versionsOf } from "../src/changes.ts";
 
-const NOTES = "org.idealos.notes";
+const NOTES = "org.moxon-os.notes";
 const entry = (id: number, at: number, more: Partial<TimelineEntry> & { doc?: string; kind?: ChangeKind } = {}): TimelineEntry => {
   const { doc = "a", kind = "update", ...rest } = more;
   return { id, at, origin: NOTES, docs: [{ id: doc, type: "Note", title: `Note ${doc}`, kind }], count: 1, ...rest };

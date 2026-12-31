@@ -417,6 +417,10 @@ impl Desktop {
                         self.drag = Some(Drag::Scrub(Scrub { node, from: (x, y), text, active: false }));
                         return Effect::default();
                     }
+                    if let Some(edge) = self.table_edge(node, rect, x, y) {
+                        self.drag = Some(Drag::TableEdge { node, edge, from: x, moved: false });
+                        return Effect::default();
+                    }
                     if let Some(at) = self.task_at(node, rect, x, y) {
                         self.press_task(node, at);
                         return Effect::default();
@@ -599,6 +603,15 @@ impl Desktop {
             Some(Drag::ThumbX { node, .. }) => {
                 if self.scene.node(node).is_some() {
                     self.set(node, json!({"_thumb_x": Value::Null}));
+                }
+                self.hover();
+                Effect::default()
+            }
+            Some(Drag::TableEdge { node, edge, from, moved }) => {
+                if moved && self.scene.node(node).is_some() {
+                    let zoom = self.layout.flow(node).map_or(1.0, |f| f.zoom());
+                    let columns = edge.moved((self.local(node, x, y).0 - from) / zoom);
+                    self.event(node, "table", json!({"table": &*edge.table, "columns": columns}));
                 }
                 self.hover();
                 Effect::default()
@@ -837,7 +850,7 @@ impl Desktop {
             Drag::Nodes(_) => "drag",
             Drag::Canvas(_) => "edit",
             Drag::Pan { .. } => "pan",
-            Drag::Column { .. } => "column",
+            Drag::Column { .. } | Drag::TableEdge { .. } => "column",
             Drag::Header { .. } => "header",
         })
     }
@@ -848,7 +861,7 @@ impl Desktop {
         }
         match &self.drag {
             Some(Drag::Resize { edges, .. }) => edges.cursor(),
-            Some(Drag::Column { .. } | Drag::Scrub(_)) => Shape::ResizeEw,
+            Some(Drag::Column { .. } | Drag::TableEdge { .. } | Drag::Scrub(_)) => Shape::ResizeEw,
             Some(Drag::Pan { .. }) => Shape::Hand,
             Some(Drag::Text { .. } | Drag::ReadText { link: None, .. }) => Shape::Text,
             Some(Drag::Split(n)) => {
@@ -936,6 +949,9 @@ impl Desktop {
                     if at >= 0.0 && pos >= start + at - 2.0 && pos <= start + at + DIVIDER + 2.0 {
                         return Over::Divider(id, vertical);
                     }
+                }
+                Some(NodeKind::TextArea) if self.table_edge(id, rect, x, y).is_some() => {
+                    return Over::Column(id);
                 }
                 Some(NodeKind::TextArea) if self.task_at(id, rect, x, y).is_some() => {
                     return Over::Control(id);
@@ -1305,6 +1321,16 @@ impl Desktop {
                     }
                 }
                 Drag::ThumbX { node, grab }
+            }
+            Drag::TableEdge { node, edge, from, mut moved } => {
+                if self.scene.node(node).is_some() {
+                    let by = self.local(node, x, y).0 - from;
+                    moved = moved || by != 0.0;
+                    if moved {
+                        self.move_table_edge(node, &edge, Some(by));
+                    }
+                }
+                Drag::TableEdge { node, edge, from, moved }
             }
             Drag::Column { list, col, from, start, width } => {
                 if self.scene.node(list).is_some() {

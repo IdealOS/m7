@@ -51,6 +51,10 @@ const PIECES: usize = 512;
 const MARKER_GAP: f32 = 8.0;
 /// Round the text of a table's cell: at its sides, and over and under it.
 const CELL_PAD: (f32, f32) = (7.0, 4.0);
+/// How near a line between columns takes the pointer, and how narrow dragging one makes a
+/// column.
+const EDGE: f32 = 4.0;
+const NARROW_COLUMN: f32 = 28.0;
 /// Over and under a table, at least.
 const TABLE_GAP: f32 = 8.0;
 /// A table's lines, and what's behind its heading row.
@@ -825,6 +829,33 @@ impl TableLook {
     }
 }
 
+/// The line between columns `left` and the next of a table, and each one's id and width.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ColumnEdge {
+    pub table: Arc<str>,
+    pub left: usize,
+    pub widths: Vec<(Arc<str>, f32)>,
+}
+
+impl ColumnEdge {
+    /// The columns, as an app says them, with the line `by` px further right: the two
+    /// beside it share the room they had.
+    pub fn moved(&self, by: f32) -> Value {
+        let (a, b) = (self.widths[self.left].1, self.widths[self.left + 1].1);
+        // Neither gets narrower than that, unless it was.
+        let least = NARROW_COLUMN.min(a).min(b);
+        let to = (a + by).clamp(least, a + b - least);
+        let wide = |i: usize, w: f32| match i {
+            _ if i == self.left => to,
+            _ if i == self.left + 1 => a + b - to,
+            _ => w,
+        };
+        let round = |w: f32| f64::from((w * 10.0).round()) / 10.0;
+        let columns = self.widths.iter().enumerate();
+        columns.map(|(i, (id, w))| json!({"id": &**id, "w": round(wide(i, *w))})).collect()
+    }
+}
+
 /// A table where it goes.
 #[derive(Debug, Clone, Default)]
 struct Grid {
@@ -1087,6 +1118,24 @@ impl Flow {
             self.tables = tables;
             self.stale = true;
         }
+    }
+
+    /// The line between two columns of a table at (`x`, `y`), from the text's top left as
+    /// shown: the table, the column left of it, and how wide each is, in px.
+    pub fn edge_at(&self, x: f32, y: f32) -> Option<ColumnEdge> {
+        let (x, y) = (x / self.zoom, y / self.zoom);
+        let at = self.placed.partition_point(|p| p.span.0 <= y).checked_sub(1)?;
+        let (grid, row) = self.grid_of(self.placed[at].para)?;
+        let is = |p: &&(f32, f32)| (p.0..p.1).contains(&y);
+        let part = grid.rows[row].parts.iter().find(is)?;
+        let x = x - self.left(part.0);
+        let near = EDGE / self.zoom;
+        let inner = 1..grid.edges.len().saturating_sub(1);
+        let left = inner.min_by(|&a, &b| (grid.edges[a] - x).abs().total_cmp(&(grid.edges[b] - x).abs()))?;
+        let table = self.rich.cell(grid.paras.start)?.table.clone();
+        let ids = self.tables.get(&table)?.columns.iter().map(|c| c.0.clone());
+        let widths = ids.zip(grid.edges.windows(2).map(|e| e[1] - e[0])).collect();
+        ((grid.edges[left] - x).abs() <= near).then_some(ColumnEdge { table, left: left - 1, widths })
     }
 
     fn forget(&mut self) {
@@ -2026,9 +2075,10 @@ impl Flow {
         if let Some((a, b)) = selected {
             let ((pa, _), (pb, _)) = (self.byte(a), self.byte(b));
             let mut at = start;
+            let over = self.rich.cell(pa).is_none() || self.rich.cell(pa) != self.rich.cell(pb);
             // The rows of a table it's all of are marked whole.
             for g in &self.grids {
-                for r in g.rows.iter().filter(|_| self.rich.cell(pa) != self.rich.cell(pb)) {
+                for r in g.rows.iter().filter(|_| over) {
                     let placed = self.placed_of(r.paras.clone());
                     if r.paras.start < pa
                         || r.paras.end > pb + 1
@@ -2049,11 +2099,10 @@ impl Flow {
                 }
             }
             let whole = |f: &Flow, i: usize| {
-                f.rich.cell(pa) != f.rich.cell(pb)
-                    && f.grid_of(f.placed[i].para).is_some_and(|(g, r)| {
-                        let r = &g.rows[r].paras;
-                        r.start >= pa && r.end <= pb + 1
-                    })
+                over && f.grid_of(f.placed[i].para).is_some_and(|(g, r)| {
+                    let r = &g.rows[r].paras;
+                    r.start >= pa && r.end <= pb + 1
+                })
             };
             while at < end {
                 let mut to = at + 1;
@@ -2447,6 +2496,11 @@ mod tests {
         assert!(lines >= 2.0, "the narrow one wraps");
         assert!((low.1 - one.1 - lines * one.2 - 2.0 * CELL_PAD.1).abs() < 0.1);
         assert!((after.1 - second.1 - second.2 - CELL_PAD.1 - TABLE_GAP).abs() < 0.1);
+        // Selected with what's round it, its rows are marked whole.
+        let all = f.rich.text().chars().count();
+        let shown = f.frame(&mut fonts, 0.0, 600.0, Some((0, all)), &|_| false).0;
+        let wide = |r: &&Value| r[2].as_f64() == Some(600.0);
+        assert_eq!(shown["sel"].as_array().unwrap().iter().filter(wide).count(), 2);
         // Its lines, and nothing behind its first row.
         let shown = f.frame(&mut fonts, 0.0, 600.0, None, &|_| false).0;
         assert_eq!(shown["under"].as_array().unwrap().len(), 2 * (2 + 3));
@@ -2571,6 +2625,20 @@ mod tests {
         assert_eq!(step(&mut f, &mut fonts, low, 1), 6);
         assert_eq!(step(&mut f, &mut fonts, second, -2), 2);
         assert_eq!(step(&mut f, &mut fonts, after, -1), 3, "the cell over it");
+    }
+
+    #[test]
+    fn a_line_between_columns_is_found_and_moved() {
+        let (f, _) = tabled(small(), None, false);
+        let y = f.grids[0].rows[1].parts[0].0 + 3.0;
+        assert_eq!(f.edge_at(170.0, y), None);
+        assert_eq!((f.edge_at(1.0, y), f.edge_at(599.0, y)), (None, None), "not its sides");
+        assert_eq!(f.edge_at(150.0, 2.0), None, "not over the table");
+        let edge = f.edge_at(152.0, y).unwrap();
+        assert_eq!((edge.left, edge.widths.len()), (0, 2));
+        assert_eq!(edge.moved(50.0), json!([{"id": "a", "w": 200.0}, {"id": "b", "w": 400.0}]));
+        assert_eq!(edge.moved(-500.0)[0]["w"], json!(28.0));
+        assert_eq!(edge.moved(5000.0)[1]["w"], json!(28.0));
     }
 
     #[test]

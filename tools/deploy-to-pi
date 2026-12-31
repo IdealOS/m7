@@ -20,6 +20,13 @@ BIN="$REPO/target/device"
 . "$REPO/tools/_device.sh"
 . "$REPO/tools/_bins.sh"
 require_lease exclusive
+# The image has to know the system's folders by their names since the rename to Moxon
+# (#1597): what's pushed looks for the rest there.
+if ! remote '[ -d /usr/libexec/moxon ]' </dev/null; then
+	echo "The system on $HOST is from before its folders were renamed: programs pushed to it wouldn't find the rest."
+	echo "Update the whole system first: tools/update-pi (a Pi), tools/update-pc (a PC) or a new image (QEMU)."
+	exit 1
+fi
 
 [ -n "${NO_BUILD:-}" ] || "$REPO/tools/build-device-bins"
 
@@ -43,15 +50,15 @@ push() {
 	remote "mkdir -p \"\$(dirname '$1')\" && cat > '$1.new' && chmod $2 '$1.new' && mv '$1.new' '$1'"
 }
 
-# Everything goes to the writable /opt/idealos overlay. session and the services
+# Everything goes to the writable /opt/moxon overlay. session and the services
 # it starts (through dev-exec) prefer binaries there over the image's copies.
 for b in $DEVICE_BINS $NATIVE_BINS; do
 	[ -f "$BIN/$b" ] || { echo "No $BIN/$b. Run tools/build-device-bins."; exit 1; }
-	push "/opt/idealos/bin/$b" 755 <"$BIN/$b"
+	push "/opt/moxon/bin/$b" 755 <"$BIN/$b"
 done
 
-# Apps go to /opt/idealos/apps/NAME, the name the image uses under
-# /usr/share/idealos/apps. At boot, install-apps installs each from there in
+# Apps go to /opt/moxon/apps/NAME, the name the image uses under
+# /usr/share/moxon/apps. At boot, install-apps installs each from there in
 # preference to the image's copy.
 # The test apps in fixtures/apps (Counter and Notes) are only for an image that
 # carries them. QEMU's does, to start them at boot for its smoke test, so they go
@@ -61,13 +68,13 @@ done
 # an earlier deploy pushed are removed.
 fixtures=""
 quiet_fixtures=""
-if remote '[ -d /usr/share/idealos/apps/notes ]'; then
+if remote '[ -d /usr/share/moxon/apps/notes ]'; then
 	fixtures="$REPO/fixtures/apps/*/dist"
 	if remote "grep -qs 'Raspberry Pi' /proc/device-tree/model"; then
 		quiet_fixtures=1
 	fi
 else
-	remote 'rm -rf /opt/idealos/apps/counter /opt/idealos/apps/notes'
+	remote 'rm -rf /opt/moxon/apps/counter /opt/moxon/apps/notes'
 fi
 # An image built before apps ran from their sources has an install-apps (in the
 # read-only image, so not replaced here) that passes over a pushed folder with no
@@ -75,9 +82,9 @@ fi
 # app-host installs sources.json when a folder has both. Likewise an app.wasm, for
 # an install-apps from before WebAssembly apps.
 old_installer=""
-remote 'grep -q sources.json /usr/libexec/idealos/install-apps' || old_installer=1
+remote 'grep -q sources.json /usr/libexec/moxon/install-apps' || old_installer=1
 old_wasm_installer=""
-remote 'grep -q app.wasm /usr/libexec/idealos/install-apps' || old_wasm_installer=1
+remote 'grep -q app.wasm /usr/libexec/moxon/install-apps' || old_wasm_installer=1
 apps=0
 # shellcheck disable=SC2086 # $fixtures is a pattern to expand
 for dist in "$REPO"/apps/*/dist $fixtures; do
@@ -96,28 +103,28 @@ for dist in "$REPO"/apps/*/dist $fixtures; do
 	case "$dist" in "$REPO"/fixtures/*) quiet="$quiet_fixtures" ;; esac
 	if [ -n "$quiet" ]; then
 		sed 's/"autostart": *true/"autostart": false/' "$dist/manifest.json" |
-			push "/opt/idealos/apps/$name/manifest.json" 644
+			push "/opt/moxon/apps/$name/manifest.json" 644
 	else
-		push "/opt/idealos/apps/$name/manifest.json" 644 <"$dist/manifest.json"
+		push "/opt/moxon/apps/$name/manifest.json" 644 <"$dist/manifest.json"
 	fi
-	push "/opt/idealos/apps/$name/$code" 644 <"$dist/$code"
+	push "/opt/moxon/apps/$name/$code" 644 <"$dist/$code"
 	if [ -n "$old" ]; then
 		echo '// The app is in the file beside this: this file is for images whose install-apps looks for app.js.' |
-			push "/opt/idealos/apps/$name/app.js" 644
+			push "/opt/moxon/apps/$name/app.js" 644
 	else
 		# A bundle pushed before apps ran from their sources.
-		remote "rm -f /opt/idealos/apps/$name/app.js"
+		remote "rm -f /opt/moxon/apps/$name/app.js"
 	fi
 	# The images it ships with (see tools/build-app.ts), stored as blobs at install.
 	for asset in "$dist"/assets/*; do
 		[ -f "$asset" ] || continue
 		file="$(basename "$asset")"
-		push "/opt/idealos/apps/$name/assets/$file" 644 <"$asset"
+		push "/opt/moxon/apps/$name/assets/$file" 644 <"$asset"
 	done
 	apps=$((apps + 1))
 done
 
-# session stops its services on SIGTERM; init then respawns it from /opt/idealos/bin,
+# session stops its services on SIGTERM; init then respawns it from /opt/moxon/bin,
 # and its `apps` service installs the pushed bundles.
 # shellcheck disable=SC2016 # expanded on the device
 remote 'kill $(pidof session)'

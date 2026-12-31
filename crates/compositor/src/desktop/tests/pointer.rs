@@ -44,11 +44,11 @@ fn app_style_edits_find_windows_by_the_brokers_word_or_a_hosts_on_a_mac() {
         d.apps.content_of(window).unwrap()
     };
     // An app run by hand on a Mac connects with no identity: its host's word counts.
-    let mac = open_as(&mut d, 1, Some(Sender::Conn(9)), "org.idealos.gallery");
+    let mac = open_as(&mut d, 1, Some(Sender::Conn(9)), "org.moxon-os.gallery");
     // An app the broker knows can't claim to be another.
-    let liar = open_as(&mut d, 2, app(), "org.idealos.gallery");
+    let liar = open_as(&mut d, 2, app(), "org.moxon-os.gallery");
     d.call(Call::StyleSheets {
-        sheets: vec![("app:org.idealos.gallery".into(), ":root { --accent: #ff0000 }".into())],
+        sheets: vec![("app:org.moxon-os.gallery".into(), ":root { --accent: #ff0000 }".into())],
     });
     assert_eq!(d.scene.style(mac).var("accent"), red);
     assert_ne!(d.scene.style(liar).var("accent"), red);

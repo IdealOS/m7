@@ -7,8 +7,10 @@
 # generated music, photos, PDFs and Markdown, all CC0), imports it on the first
 # boot, and uses a pretend Gmail account (maild --fake).
 # RELEASE=0.1.0-beta.1 makes an image for people to download (docs/releases.md): it has
-# no development SSH key, SSH off until Settings turns it on, no /opt/idealos overlay, and knows its
+# no development SSH key, SSH off until Settings turns it on, no /opt/moxon overlay, and knows its
 # version. tools/deploy-to-pi can't reach a device that runs it.
+# INTEL_VIDEO=1 (x86_64 only) adds Intel's video decoder, which patents cover: see
+# BR2_PACKAGE_IDEALOS_INTEL_VIDEO.
 # BROWSER_HOST=built takes the browser-host already in ~/browser-host instead of
 # building it (the release workflow builds it in a job of its own).
 set -eu
@@ -23,6 +25,11 @@ case "$BOARD" in
 	x86_64) DEFCONFIG=x86_64_idealos_defconfig ARCH=x86_64 ;;
 	*) echo "unknown board: $BOARD"; exit 2 ;;
 esac
+
+if [ "${INTEL_VIDEO:-}" = 1 ] && [ "$BOARD" != x86_64 ]; then
+	echo "build-image: INTEL_VIDEO is for x86_64"
+	exit 2
+fi
 
 # Dev images let root log in over SSH with this key (tools/deploy-to-pi uses it).
 # The private half stays on this Mac; post-build.sh installs the public half.
@@ -89,8 +96,11 @@ vm_run "set -e
 	make -C buildroot-$BUILDROOT_VERSION O=\$HOME/out/$BOARD BR2_EXTERNAL=\$HOME/$VM_IMAGE_SRC/image $DEFCONFIG
 	if [ -n '${RELEASE:-}' ]; then
 		echo BR2_PACKAGE_IDEALOS_USERSPACE_LTO=y >>\$HOME/out/$BOARD/.config
-		make -C \$HOME/out/$BOARD olddefconfig
 	fi
+	if [ '${INTEL_VIDEO:-}' = 1 ]; then
+		echo BR2_PACKAGE_IDEALOS_INTEL_VIDEO=y >>\$HOME/out/$BOARD/.config
+	fi
+	make -C \$HOME/out/$BOARD olddefconfig
 	make -C \$HOME/out/$BOARD idealos-userspace-dirclean dropbear-dirclean skeleton-init-common-dirclean
 	make -C \$HOME/out/$BOARD $*"
 # ~/idealos is shared: another checkout's build-image (or a later one from this

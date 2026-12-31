@@ -46,10 +46,10 @@ it. Take turns on it with a lease, which is kept on the Pi itself:
 2. Keep your files under `/data/<branch>/`, with each `/` in the branch made a
    `-` (branch `claude/foo` uses `/data/claude-foo/`; `tools/pi-claim` prints
    it), not loose in `/data`.
-3. Don't overwrite another session's binaries in `/opt/idealos/bin` without an
+3. Don't overwrite another session's binaries in `/opt/moxon/bin` without an
    exclusive lease.
 4. Say in your notes what you left on the Pi: binaries pushed to
-   `/opt/idealos`, files under `/data`, a changed `/data/session.conf`, and
+   `/opt/moxon`, files under `/data`, a changed `/data/session.conf`, and
    anything still running.
 5. Don't copy `/data/dev-overlay` aside before a deploy: each copy fills 0.9 GB of
    a 12 GB partition. `tools/deploy-to-pi` keeps the last five versions on the Mac as

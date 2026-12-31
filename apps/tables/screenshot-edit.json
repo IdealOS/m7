@@ -186,7 +186,7 @@
     {
       "type": "Setting",
       "data": {
-        "key": "org.idealos.browser.queries",
+        "key": "org.moxon-os.browser.queries",
         "value": [
           {
             "name": "Books to read",

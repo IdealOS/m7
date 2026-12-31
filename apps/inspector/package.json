@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "moxon": {
-    "id": "org.idealos.inspector",
+    "id": "org.moxon-os.inspector",
     "name": "Inspector",
     "category": "Developer",
     "autostart": false,

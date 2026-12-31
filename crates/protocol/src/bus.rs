@@ -274,7 +274,7 @@ pub fn valid_pattern(pattern: &str) -> bool {
     valid_topic(body)
 }
 
-/// App ids are reverse-DNS names such as `org.idealos.mail`: at least two
+/// App ids are reverse-DNS names such as `org.moxon-os.mail`: at least two
 /// dot-separated segments of letters, digits and `-`.
 pub fn valid_app_id(id: &str) -> bool {
     id.split('.').count() >= 2
@@ -294,7 +294,7 @@ pub fn valid_topic(topic: &str) -> bool {
     !topic.is_empty() && !topic.contains('*') && topic.split('.').all(|s| !s.is_empty())
 }
 
-/// Where `busd` listens: `$IDEALOS_BUS` if set; otherwise `/run/idealos/bus.sock`
+/// Where `busd` listens: `$IDEALOS_BUS` if set; otherwise `/run/moxon/bus.sock`
 /// on the device (Linux, running as root) and a per-user directory elsewhere, so
 /// hosted development on a Mac needs no setup.
 pub fn default_socket_path() -> std::path::PathBuf {
@@ -307,7 +307,7 @@ pub fn default_socket_path() -> std::path::PathBuf {
         Err(_) => true,
     };
     if cfg!(target_os = "linux") && root {
-        return "/run/idealos/bus.sock".into();
+        return "/run/moxon/bus.sock".into();
     }
     match std::env::var_os("XDG_RUNTIME_DIR") {
         Some(dir) => std::path::PathBuf::from(dir).join("idealos").join("bus.sock"),

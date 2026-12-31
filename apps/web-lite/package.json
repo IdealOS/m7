@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "moxon": {
-    "id": "org.idealos.web-lite",
+    "id": "org.moxon-os.web-lite",
     "name": "Web Lite",
     "category": "Internet",
     "autostart": false,
