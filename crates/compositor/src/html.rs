@@ -1683,16 +1683,106 @@ pub fn draw(
     if let (true, Some(i)) = (focused, link)
         && let Some(l) = laid.links.get(i as usize)
     {
-        for r in &l.rects {
-            let ring = at(&self::rect(*r)).expand(2.0);
+        draw_link_ring(id, &l.rects, rect, shown, style, layer);
+    }
+}
+
+/// How wide a focused link's ring is.
+const RING: f32 = 2.0;
+
+/// The ring round a focused link whose boxes in the page (one a word) are
+/// `boxes`, for a page at `rect`: one round all of it. A link wrapped over
+/// lines that don't lie over each other gets one a line.
+#[cold]
+#[inline(never)]
+fn draw_link_ring(id: NodeId, boxes: &[hl::Rect], rect: Rect, shown: Rect, style: &Style, layer: &mut Layer) {
+    for lines in link_lines(boxes) {
+        if let [line] = lines[..] {
             layer.quads.push(QuadItem {
                 border_color: style.accent,
-                border_width: 2.0,
+                border_width: RING,
                 radius: 3.0,
-                ..plain(ring, Rgba::TRANSPARENT, shown)
+                ..plain(Rect { x: line.x + rect.x, y: line.y + rect.y, ..line }, Rgba::TRANSPARENT, shown)
             });
+            continue;
+        }
+        // Down the lines' right sides and back up their left, along the middle of
+        // the ring. Where two lines meet, it goes along the edge of the one that
+        // reaches further that way.
+        let mid = RING / 2.0;
+        let (first, last) = (&lines[0], &lines[lines.len() - 1]);
+        let (mut right, mut left) = (Vec::new(), Vec::new());
+        right.push((first.x + first.w - mid, first.y + mid));
+        left.push((first.x + mid, first.y + mid));
+        for two in lines.windows(2) {
+            let (over, under) = (&two[0], &two[1]);
+            let edge = |over_reaches: bool| under.y + if over_reaches { -mid } else { mid };
+            let (a, b) = (over.x + over.w, under.x + under.w);
+            right.extend([(a - mid, edge(a > b)), (b - mid, edge(a > b))]);
+            let (a, b) = (over.x, under.x);
+            left.extend([(a + mid, edge(a < b)), (b + mid, edge(a < b))]);
+        }
+        right.push((last.x + last.w - mid, last.y + last.h - mid));
+        left.push((last.x + mid, last.y + last.h - mid));
+        let points: Vec<String> =
+            right.into_iter().chain(left.into_iter().rev()).map(|(x, y)| format!("{x} {y}")).collect();
+        let Ok(geometry) = crate::paths::inline(&format!("M{}Z", points.join("L"))) else { continue };
+        let stroke =
+            crate::paths::Stroke { width: RING, join: kurbo::Join::Round, ..crate::paths::Stroke::default() };
+        let bounds = geometry.bounds;
+        layer.paths.push(crate::scene::PathItem {
+            node: id,
+            geometry,
+            origin: (rect.x, rect.y),
+            scale: 1.0,
+            color: style.accent,
+            gradient: None,
+            paint: crate::scene::Paint::Stroke(std::sync::Arc::new(stroke)),
+            rect: Rect { x: bounds.x + rect.x, y: bounds.y + rect.y, ..bounds }.expand(RING),
+            clip: shown,
+        });
+    }
+}
+
+/// A link's `boxes` (one a word, in order) as what its ring goes round: its lines,
+/// with room round them, those that lie over each other together, their edges meeting.
+fn link_lines(boxes: &[hl::Rect]) -> Vec<Vec<Rect>> {
+    let mut lines: Vec<Rect> = Vec::new();
+    for r in boxes.iter().map(|r| rect(*r)) {
+        match lines.last_mut() {
+            Some(l) if same_line(l, &r) => *l = l.union(&r),
+            _ => lines.push(r),
         }
     }
+    let mut out: Vec<Vec<Rect>> = Vec::new();
+    for r in lines.into_iter().map(|r| r.expand(RING)) {
+        if let Some(over) = out.last_mut().and_then(|g| g.last_mut()) {
+            let gap = r.y - (over.y + over.h);
+            // The ring's own width, at least, for it to go from one to the other.
+            let shared = (over.x + over.w).min(r.x + r.w) - over.x.max(r.x);
+            if shared > RING * 2.0 && r.y > over.y && r.y + r.h > over.y + over.h && gap < over.h.min(r.h) {
+                let meet = r.y - gap / 2.0;
+                over.h = meet - over.y;
+                let mut r = Rect { y: meet, h: r.y + r.h - meet, ..r };
+                // Ends a pixel or so apart line up, rather than make a notch.
+                let (a, b) = (over.x + over.w, r.x + r.w);
+                if (a - b).abs() < RING * 2.0 {
+                    (over.w, r.w) = (a.max(b) - over.x, a.max(b) - r.x);
+                }
+                out.last_mut().expect("has a line").push(r);
+                continue;
+            }
+        }
+        out.push(vec![r]);
+    }
+    out
+}
+
+/// Whether `r` goes on the line of text `l` is, no further off than a wide space.
+fn same_line(l: &Rect, r: &Rect) -> bool {
+    let shared = (l.y + l.h).min(r.y + r.h) - l.y.max(r.y);
+    let apart = (r.x - (l.x + l.w)).max(l.x - (r.x + r.w));
+    shared > l.h.min(r.h) / 2.0 && apart < l.h.max(r.h)
 }
 
 /// Page `laid`'s selected text (see [`selection`]), at `rect`. Apart from
@@ -2446,6 +2536,52 @@ mod tests {
     }
 
     #[test]
+    fn a_links_words_make_its_lines_and_lines_over_each_other_meet() {
+        let word = |x, y, w| simplehtml::layout::Rect { x, y, w, h: 16.0 };
+        // Two lines of two words, 4 px between them, then a line that's off to the side.
+        let boxes = [
+            word(50.0, 0.0, 40.0),
+            word(95.0, 0.0, 40.0),
+            word(0.0, 20.0, 30.0),
+            word(35.0, 20.0, 60.0),
+            word(300.0, 40.0, 20.0),
+        ];
+        let lines = super::link_lines(&boxes);
+        assert_eq!(lines.iter().map(Vec::len).collect::<Vec<_>>(), [2, 1]);
+        let (over, under) = (lines[0][0], lines[0][1]);
+        assert_eq!((over.x, over.y, over.w), (48.0, -2.0, 89.0));
+        assert_eq!((under.x, under.w, under.y + under.h), (-2.0, 99.0, 38.0));
+        assert_eq!((over.y + over.h, under.y), (18.0, 18.0), "they meet halfway");
+        assert!(super::link_lines(&[]).is_empty());
+    }
+
+    /// A clicked link's ring, on one line and wrapped, as a PNG in `$HTML_SHOTS`.
+    #[test]
+    #[ignore = "writes a picture to $HTML_SHOTS"]
+    fn link_ring_shots() {
+        let html = "<body style='margin:20px;font:16px sans-serif;line-height:1.5'><p>Read \
+            <a href='https://a.example/'>all of the news from the river</a> today.</p><p>Trams are back, and \
+            <a href='https://b.example/'>the whole timetable for the riverside line, with the new night \
+            service on Fridays and Saturdays, is on the operator's own page</a> now.</p>\
+            <p>It is a good day to <a href='https://c.example/'>take a tram</a>.</p></body>";
+        let doc = super::parse(serde_json::to_value(simplehtml::normalize(html)).unwrap()).unwrap();
+        let mut fonts = crate::fonts::ui_only();
+        let mut cache = super::Cache::default();
+        let laid = super::lay_out(&doc, 380.0, &|_| None, &mut fonts, &mut cache, &mut Default::default());
+        for i in 0..laid.links.len() {
+            let props = serde_json::json!({"_focus": true, "_link": i});
+            picture_with(
+                &laid,
+                props.as_object().unwrap(),
+                380.0,
+                laid.height,
+                false,
+                &format!("ring-{i}.png"),
+            );
+        }
+    }
+
+    #[test]
     fn a_page_wider_than_its_view_is_shown_smaller_to_fit() {
         let html = "<body style='margin:0'><table width='600' cellpadding='0' cellspacing='0'><tr>\
                     <td><a href='https://x.example'>A link</a> in a wide email</td></tr></table></body>";
@@ -2586,6 +2722,11 @@ mod tests {
     /// `laid` drawn `w` by `h` on white, its top or its bottom, to a PNG
     /// `name` in `$HTML_SHOTS`.
     fn picture(laid: &super::Laid, w: f32, h: f32, bottom: bool, name: &str) {
+        picture_with(laid, &protocol::Props::default(), w, h, bottom, name);
+    }
+
+    /// `picture`, of a node with props `p`.
+    fn picture_with(laid: &super::Laid, p: &protocol::Props, w: f32, h: f32, bottom: bool, name: &str) {
         let out = std::path::PathBuf::from(std::env::var("HTML_SHOTS").expect("HTML_SHOTS"));
         std::fs::create_dir_all(&out).unwrap();
         let style =
@@ -2595,7 +2736,7 @@ mod tests {
         layer.quads.push(super::plain(view, crate::scene::Rgba([255, 255, 255, 255]), view));
         let y = if bottom { h - laid.height } else { 0.0 };
         let at = crate::scene::Rect { x: 0.0, y, w, h: laid.height };
-        super::draw(1, &protocol::Props::default(), Some(laid), at, view, &style, &mut layer);
+        super::draw(1, p, Some(laid), at, view, &style, &mut layer);
         let list = crate::scene::DrawList { layers: vec![layer], ..Default::default() };
         let img = crate::headless::render(&list, w as u32, h as u32, 2.0).unwrap();
         img.save_png(&out.join(name)).unwrap();

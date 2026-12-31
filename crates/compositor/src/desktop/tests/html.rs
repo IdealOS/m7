@@ -103,6 +103,53 @@ fn clicking_a_link_tells_the_app_and_a_link_in_the_page_scrolls_there() {
     assert!(scrolled > 1900.0, "scrolled to the end: {scrolled}");
 }
 
+/// The ring round a clicked link is one round all its words; wrapped, one shape
+/// round the lines that lie over each other, and one a line where they don't.
+#[test]
+fn a_clicked_link_has_one_ring() {
+    // How many boxes and outlines a page's drawing gains when its first link is clicked.
+    let rings = |html: &str| {
+        let mut d = desk();
+        let (w, _, page) = page(&mut d);
+        commit(&mut d, 2, w, json!([{"op": "set", "id": 3, "props": {"doc": doc(html)}}]));
+        d.relayout();
+        let ringed = |d: &mut Desktop| {
+            let list = d.draw_list();
+            let accent = d.scene.sheet_style(NodeKind::Html, "").accent;
+            let boxes = list.layers.iter().flat_map(|l| &l.quads);
+            let boxes =
+                boxes.filter(|q| q.border_color == accent && q.border_width == 2.0 && q.radius == 3.0);
+            let rects: Vec<Rect> = boxes.map(|q| q.rect).collect();
+            let paths = list.layers.iter().flat_map(|l| &l.paths).filter(|p| p.color == accent).count();
+            (rects, paths)
+        };
+        let words = d.scene.html_laid(page).unwrap().links[0].rects.len();
+        assert_eq!(ringed(&mut d), (vec![], 0));
+        let at = link_point(&mut d, page, 0);
+        click(&mut d, at);
+        let (rects, paths) = ringed(&mut d);
+        (words, rects, paths)
+    };
+    let (words, rects, paths) = rings("<p>See <a href='https://e.example/'>all of the news</a> today.</p>");
+    assert!(words > 1, "a box a word: {words}");
+    assert_eq!((rects.len(), paths), (1, 0), "{rects:?}");
+    assert!(rects[0].w > 80.0, "round all of it: {rects:?}");
+    // Two links on a line stay apart.
+    let (_, rects, _) =
+        rings("<p><a href='https://a.example/'>one two</a> <a href='https://b.example/'>three</a></p>");
+    assert_eq!(rects.len(), 1);
+    // Wrapped, its lines over each other.
+    let long = "and on and on ".repeat(30);
+    let (_, rects, paths) = rings(&format!("<p><a href='https://e.example/'>{long}</a></p>"));
+    assert_eq!((rects.len(), paths), (0, 1));
+    // Its second line ends before its first starts.
+    let (_, rects, paths) = rings(
+        "<div style='width:165px'><span style='display:inline-block;width:120px'>x</span>\
+         <a href='https://e.example/'>first then</a></div>",
+    );
+    assert_eq!((rects.len(), paths), (2, 0), "{rects:?}");
+}
+
 #[test]
 fn a_page_with_other_links_has_none_focused_and_tab_starts_at_its_first() {
     let mut d = desk();
