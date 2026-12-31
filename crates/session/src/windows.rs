@@ -72,6 +72,8 @@ impl Keeper {
         });
         let written = saved.unwrap_or_default();
         let mut now = written.clone();
+        // The system's apps by the ids they have now.
+        now.layout.rename_apps();
         if now.trying {
             say!("the desktop didn't last with the apps that were open, so they stay closed");
             now = Saved::default();

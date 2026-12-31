@@ -14,7 +14,7 @@ import { activateApp, db, each, effect, hstack, label, memo, openWindow, request
 import { appEntries, matchActions, matchApps, moved } from "./match.ts";
 import { choosable, FIND_LIMIT, Latest, NO_ACTIONS, OneAtATime, openersOf, rows, searchesDocs, TYPES, type Row } from "./results.ts";
 
-const SELF = "org.idealos.assistant";
+const SELF = "org.moxon-os.assistant";
 const WIDTH = 560;
 
 const apps = db.live({ type: "App", where: {}, fields: ["id", "name", "opens"] });

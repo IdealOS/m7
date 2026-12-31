@@ -393,44 +393,44 @@ mod tests {
     #[test]
     fn an_app_opens_a_document_it_can_read_in_the_app_for_its_type() {
         let mut o = Opens::default();
-        let start = o.open(1, Some(&app("org.idealos.files")), json!({"doc": "d1"}));
+        let start = o.open(1, Some(&app("org.moxon-os.files")), json!({"doc": "d1"}));
         let answers = [
             Ok(doc("d1", "Document")),
             Ok(installed(&[
                 ("org.x.zed", &["Document"]),
-                ("org.idealos.reader", &["Document"]),
-                ("org.idealos.photos", &["Image"]),
+                ("org.moxon-os.reader", &["Document"]),
+                ("org.moxon-os.photos", &["Image"]),
             ])),
             Ok(json!({"grants": []})),
         ];
         let (todo, sent) = run(&mut o, start, &answers);
         assert_eq!(
             sent[0],
-            json!({"to": "db", "method": "get", "params": {"id": "d1", "as": "org.idealos.files"}})
+            json!({"to": "db", "method": "get", "params": {"id": "d1", "as": "org.moxon-os.files"}})
         );
         assert_eq!(sent[1]["params"], json!({"type": "App", "limit": 1000}));
         assert_eq!(
             sent[2],
-            json!({"to": "perm", "method": "grant", "params": {"app": "org.idealos.reader",
+            json!({"to": "perm", "method": "grant", "params": {"app": "org.moxon-os.reader",
                    "rules": [{"type": "Document", "access": ["read"], "filter": {"$id": "d1"}}]}})
         );
         assert_eq!(
             todo,
             [
-                Do::Launch("org.idealos.reader".into()),
-                Do::Respond { id: 1, result: Ok(json!({"app": "org.idealos.reader"})) }
+                Do::Launch("org.moxon-os.reader".into()),
+                Do::Respond { id: 1, result: Ok(json!({"app": "org.moxon-os.reader"})) }
             ]
         );
 
         // The reader starts and listens: the document is waiting for it.
-        let heard = o.listen(7, Some(&app("org.idealos.reader")), true);
+        let heard = o.listen(7, Some(&app("org.moxon-os.reader")), true);
         assert_eq!(heard, [Do::Part { id: 7, data: json!({"doc": "d1", "type": "Document"}) }]);
 
         // Opened again while it listens: straight to its stream, no launch.
         let start = o.open(2, Some(&Sender::Conn(4)), json!({"doc": "d1"}));
         let answers = [
             Ok(doc("d1", "Document")),
-            Ok(installed(&[("org.idealos.reader", &["Document"])])),
+            Ok(installed(&[("org.moxon-os.reader", &["Document"])])),
             Ok(json!({})),
         ];
         let (todo, sent) = run(&mut o, start, &answers);
@@ -439,7 +439,7 @@ mod tests {
             todo,
             [
                 Do::Part { id: 7, data: json!({"doc": "d1", "type": "Document"}) },
-                Do::Respond { id: 2, result: Ok(json!({"app": "org.idealos.reader"})) }
+                Do::Respond { id: 2, result: Ok(json!({"app": "org.moxon-os.reader"})) }
             ]
         );
 
@@ -458,32 +458,32 @@ mod tests {
         let start = o.open(3, Some(&Sender::Service("maild".into())), json!({"doc": "d2"}));
         let answers = [
             Ok(doc("d2", "Document")),
-            Ok(installed(&[("org.idealos.reader", &["Document"])])),
+            Ok(installed(&[("org.moxon-os.reader", &["Document"])])),
             Ok(json!({})),
         ];
         let (todo, _) = run(&mut o, start, &answers);
-        assert_eq!(todo[0], Do::Launch("org.idealos.reader".into()));
+        assert_eq!(todo[0], Do::Launch("org.moxon-os.reader".into()));
     }
 
     #[test]
     fn open_with_names_the_app_among_those_that_open_the_type() {
         let mut o = Opens::default();
-        let apps = installed(&[("org.idealos.reader", &["Document"]), ("org.x.annotate", &["Document"])]);
+        let apps = installed(&[("org.moxon-os.reader", &["Document"]), ("org.x.annotate", &["Document"])]);
         let start =
-            o.open(1, Some(&app("org.idealos.browser")), json!({"doc": "d1", "app": "org.x.annotate"}));
+            o.open(1, Some(&app("org.moxon-os.browser")), json!({"doc": "d1", "app": "org.x.annotate"}));
         let (todo, sent) = run(&mut o, start, &[Ok(doc("d1", "Document")), Ok(apps.clone()), Ok(json!({}))]);
         assert_eq!(sent[2]["params"]["app"], json!("org.x.annotate"));
         assert_eq!(todo[1], Do::Respond { id: 1, result: Ok(json!({"app": "org.x.annotate"})) });
 
         // An app that doesn't open the type is refused, and nothing granted.
         let start =
-            o.open(2, Some(&app("org.idealos.browser")), json!({"doc": "d1", "app": "org.idealos.mail"}));
+            o.open(2, Some(&app("org.moxon-os.browser")), json!({"doc": "d1", "app": "org.moxon-os.mail"}));
         let (todo, sent) = run(&mut o, start, &[Ok(doc("d1", "Document")), Ok(apps)]);
         assert_eq!(sent.len(), 2);
         let [Do::Respond { id: 2, result: Err(e) }] = todo.as_slice() else { panic!("{todo:?}") };
-        assert_eq!(e.message, "org.idealos.mail doesn't open Document documents");
+        assert_eq!(e.message, "org.moxon-os.mail doesn't open Document documents");
 
-        let todo = o.open(3, Some(&app("org.idealos.browser")), json!({"doc": "d1", "app": "not an id"}));
+        let todo = o.open(3, Some(&app("org.moxon-os.browser")), json!({"doc": "d1", "app": "not an id"}));
         assert!(matches!(&todo[..], [Do::Respond { result: Err(e), .. }] if e.code == "bad_request"));
     }
 
@@ -491,15 +491,15 @@ mod tests {
     fn what_cannot_be_read_or_opened_is_refused() {
         let mut o = Opens::default();
         let gone = BusError { code: "not_found".into(), message: "no document d9".into() };
-        let start = o.open(1, Some(&app("org.idealos.files")), json!({"doc": "d9"}));
+        let start = o.open(1, Some(&app("org.moxon-os.files")), json!({"doc": "d9"}));
         let (todo, sent) = run(&mut o, start, &[Err(gone.clone())]);
         assert_eq!(sent.len(), 1, "nothing granted");
         assert_eq!(todo, [Do::Respond { id: 1, result: Err(gone) }]);
 
-        let start = o.open(2, Some(&app("org.idealos.files")), json!({"doc": "d1"}));
+        let start = o.open(2, Some(&app("org.moxon-os.files")), json!({"doc": "d1"}));
         let answers = [
             Ok(doc("d1", "Track")),
-            Ok(installed(&[("org.idealos.reader", &["Document"]), ("bad id", &["Track"])])),
+            Ok(installed(&[("org.moxon-os.reader", &["Document"]), ("bad id", &["Track"])])),
         ];
         let (todo, sent) = run(&mut o, start, &answers);
         assert_eq!(sent.len(), 2, "nothing granted");
@@ -507,7 +507,7 @@ mod tests {
         assert_eq!((e.code.as_str(), e.message.as_str()), ("not_found", "no app opens Track documents"));
 
         for bad in [json!({}), json!({"doc": ""}), json!({"doc": 4}), json!({"doc": "x".repeat(200)})] {
-            let todo = o.open(3, Some(&app("org.idealos.files")), bad.clone());
+            let todo = o.open(3, Some(&app("org.moxon-os.files")), bad.clone());
             assert!(
                 matches!(&todo[..], [Do::Respond { id: 3, result: Err(e) }] if e.code == "bad_request"),
                 "{bad}"
@@ -520,7 +520,7 @@ mod tests {
         let start = o.open(5, Some(&Sender::Conn(1)), json!({"doc": "d1"}));
         let answers = [
             Ok(doc("d1", "Document")),
-            Ok(installed(&[("org.idealos.reader", &["Document"])])),
+            Ok(installed(&[("org.moxon-os.reader", &["Document"])])),
             Err(refused),
         ];
         let (todo, _) = run(&mut o, start, &answers);
@@ -575,21 +575,21 @@ mod tests {
         let mut o = Opens::default();
         let apps = json!({"docs": [
             {"id": "a1", "type": "App", "created": 1, "updated": 1,
-             "data": {"id": "org.idealos.web", "name": "Web", "schemes": ["https", "http"]}},
+             "data": {"id": "org.moxon-os.web", "name": "Web", "schemes": ["https", "http"]}},
             {"id": "a2", "type": "App", "created": 1, "updated": 1,
-             "data": {"id": "org.idealos.reader", "name": "Reader", "opens": ["Document"]}}
+             "data": {"id": "org.moxon-os.reader", "name": "Reader", "opens": ["Document"]}}
         ]});
-        let start = o.open_url(1, Some(&app("org.idealos.feeds")), json!({"url": "https://a.example/post"}));
+        let start = o.open_url(1, Some(&app("org.moxon-os.feeds")), json!({"url": "https://a.example/post"}));
         let (todo, sent) = run(&mut o, start, &[Ok(apps.clone())]);
         assert_eq!(sent, [json!({"to": "db", "method": "query", "params": {"type": "App", "limit": 1000}})]);
         assert_eq!(
             todo,
             [
-                Do::Launch("org.idealos.web".into()),
-                Do::Respond { id: 1, result: Ok(json!({"app": "org.idealos.web"})) }
+                Do::Launch("org.moxon-os.web".into()),
+                Do::Respond { id: 1, result: Ok(json!({"app": "org.moxon-os.web"})) }
             ]
         );
-        let heard = o.listen(7, Some(&app("org.idealos.web")), true);
+        let heard = o.listen(7, Some(&app("org.moxon-os.web")), true);
         assert_eq!(
             heard,
             [Do::Part { id: 7, data: json!({"doc": "", "type": "", "url": "https://a.example/post"}) }]
@@ -618,7 +618,7 @@ mod tests {
         }
         let start = o.open_url(4, Some(&app("org.x.a")), json!({"url": "MailTo:x@y.example?subject=Hi"}));
         let apps = json!({"docs": [{"id": "a1", "type": "App", "created": 1, "updated": 1,
-            "data": {"id": "org.idealos.mail", "name": "Mail", "schemes": ["mailto"]}}]});
+            "data": {"id": "org.moxon-os.mail", "name": "Mail", "schemes": ["mailto"]}}]});
         let (todo, _) = run(&mut o, start, &[Ok(apps)]);
         assert!(!matches!(&todo[..], [Do::Respond { result: Err(_), .. }]), "Mail hears of a mail address");
         // No app for the scheme: not_found.
@@ -633,20 +633,20 @@ mod tests {
         let mut o = Opens::default();
         let apps = json!({"docs": [
             {"id": "a1", "type": "App", "created": 1, "updated": 1,
-             "data": {"id": "org.idealos.settings", "name": "Settings", "schemes": ["settings"]}},
+             "data": {"id": "org.moxon-os.settings", "name": "Settings", "schemes": ["settings"]}},
             {"id": "a2", "type": "App", "created": 1, "updated": 1,
-             "data": {"id": "org.idealos.web", "name": "Web", "schemes": ["https", "http"]}}
+             "data": {"id": "org.moxon-os.web", "name": "Web", "schemes": ["https", "http"]}}
         ]});
-        let start = o.open_url(1, Some(&app("org.idealos.terminal")), json!({"url": "settings:bluetooth"}));
+        let start = o.open_url(1, Some(&app("org.moxon-os.terminal")), json!({"url": "settings:bluetooth"}));
         let (todo, _) = run(&mut o, start, &[Ok(apps)]);
         assert_eq!(
             todo,
             [
-                Do::Launch("org.idealos.settings".into()),
-                Do::Respond { id: 1, result: Ok(json!({"app": "org.idealos.settings"})) }
+                Do::Launch("org.moxon-os.settings".into()),
+                Do::Respond { id: 1, result: Ok(json!({"app": "org.moxon-os.settings"})) }
             ]
         );
-        let heard = o.listen(7, Some(&app("org.idealos.settings")), true);
+        let heard = o.listen(7, Some(&app("org.moxon-os.settings")), true);
         assert_eq!(
             heard,
             [Do::Part { id: 7, data: json!({"doc": "", "type": "", "url": "settings:bluetooth"}) }]

@@ -23,9 +23,9 @@ fn apps(loose: usize) -> Value {
     };
     let mut docs: Vec<Value> =
         (0..loose).map(|i| app(format!("org.example.a{i:02}"), format!("App {i:02}"), None)).collect();
-    docs.push(app("org.idealos.cards".into(), "Cards".into(), Some("Games")));
-    docs.push(app("org.idealos.settings".into(), "Settings".into(), Some("System")));
-    docs.push(app("org.idealos.monitor".into(), "Activity Monitor".into(), Some("System")));
+    docs.push(app("org.moxon-os.cards".into(), "Cards".into(), Some("Games")));
+    docs.push(app("org.moxon-os.settings".into(), "Settings".into(), Some("System")));
+    docs.push(app("org.moxon-os.monitor".into(), "Activity Monitor".into(), Some("System")));
     json!({ "docs": docs })
 }
 
@@ -125,7 +125,7 @@ fn a_slice_with_items_opens_them_outside_it_and_a_click_chooses() {
     assert!(d.scene.node(SUBMENU).is_none());
     move_to(&mut d, system);
     let at = label(&mut d, SUBMENU, "Settings");
-    assert_eq!(launched(&click(&mut d, at)), ["org.idealos.settings"]);
+    assert_eq!(launched(&click(&mut d, at)), ["org.moxon-os.settings"]);
 }
 
 #[test]
@@ -174,7 +174,7 @@ fn a_stroke_can_start_before_the_apps_have_come() {
     assert!(sub_labels(&d).is_some(), "System's items, as the pointer's there already");
     let item = label(&mut d, SUBMENU, "Settings");
     move_to(&mut d, item);
-    assert_eq!(launched(&d.input(Input::Secondary { pressed: false }).1), ["org.idealos.settings"]);
+    assert_eq!(launched(&d.input(Input::Secondary { pressed: false }).1), ["org.moxon-os.settings"]);
 }
 
 #[test]
@@ -201,7 +201,7 @@ fn the_arrow_keys_go_round_it() {
     key(&mut d, Key::Enter);
     assert_eq!(sub_labels(&d).map(|l| l.len()), Some(2), "System's");
     key(&mut d, Key::Left);
-    assert_eq!(launched(&key(&mut d, Key::Enter)), ["org.idealos.settings"], "round to the last");
+    assert_eq!(launched(&key(&mut d, Key::Enter)), ["org.moxon-os.settings"], "round to the last");
     // Escape closes a slice's items, then the pie.
     open_pie(&mut d, AT, 2);
     key(&mut d, Key::Right);

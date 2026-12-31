@@ -140,7 +140,7 @@ export function isCurrent(c: Clip, now: Clipboard | null): boolean {
   return c.text === now.text && (c.html ?? null) === (now.html ?? null) && (c.image?.blob ?? null) === (now.image?.blob ?? null);
 }
 
-/** App `id`'s name: from `names`, or else made from the id's last part ("org.idealos.reader" is "Reader"). */
+/** App `id`'s name: from `names`, or else made from the id's last part ("org.moxon-os.reader" is "Reader"). */
 export function appName(id: string, names: ReadonlyMap<string, string>): string {
   const known = names.get(id);
   if (known) return known;

@@ -109,7 +109,7 @@ export interface Arrangement {
 }
 
 /** The Setting keeping the arrangement (the manifest lets the app write only this one). */
-export const ARRANGEMENT_KEY = "org.idealos.videos.library";
+export const ARRANGEMENT_KEY = "org.moxon-os.videos.library";
 
 /** The orders, in words. */
 export const SORTS: readonly { sort: Arrangement["sort"]; label: string }[] = [

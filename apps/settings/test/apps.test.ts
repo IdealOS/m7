@@ -6,9 +6,9 @@ import { test } from "node:test";
 import { appDetail, appRows, removeWarning } from "../src/apps.ts";
 
 const docs = [
-  { data: { id: "org.idealos.notes", name: "Notes", version: "1.2.0", system: true } },
+  { data: { id: "org.moxon-os.notes", name: "Notes", version: "1.2.0", system: true } },
   { data: { id: "org.example.cards", name: "Cards", version: "0.1.0" } },
-  { data: { id: "org.idealos.settings", name: "Settings" } },
+  { data: { id: "org.moxon-os.settings", name: "Settings" } },
   { data: { id: "org.example.bare" } },
   { data: { name: "No id" } },
 ];

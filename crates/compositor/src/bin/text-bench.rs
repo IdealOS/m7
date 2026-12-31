@@ -144,7 +144,7 @@ const THING: (f32, f32, f32) = (280.0, 200.0, 180.0);
 /// `text` on pages, with a thing on each that it goes round if `around`: what each step
 /// costs.
 fn pages(gpu: &mut Option<Offscreen>, text: &str, around: bool) {
-    let app = Some(Sender::App { app: "org.idealos.bench".into(), conn: 1 });
+    let app = Some(Sender::App { app: "org.moxon-os.bench".into(), conn: 1 });
     let mut d = Desktop::with_fonts(W, H, compositor::fonts::ui_only());
     d.scene.apply_all(compositor::demo::build(W, H, 0));
     d.set_screen(W, H);
@@ -281,7 +281,7 @@ fn main() {
         let mut d = Desktop::with_fonts(W, H, compositor::fonts::ui_only());
         d.scene.apply_all(compositor::demo::build(W, H, 0));
         d.set_screen(W, H);
-        let app = Some(Sender::App { app: "org.idealos.bench".into(), conn: 1 });
+        let app = Some(Sender::App { app: "org.moxon-os.bench".into(), conn: 1 });
         let out = d.call(Call::Request {
             id: 1,
             from: app.clone(),

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "moxon": {
-    "id": "org.idealos.cards",
+    "id": "org.moxon-os.cards",
     "name": "Cards",
     "category": "Games",
     "autostart": false,

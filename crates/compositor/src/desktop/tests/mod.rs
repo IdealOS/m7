@@ -378,7 +378,7 @@ fn sleep_past_grace(d: &mut Desktop) {
 fn answer_apps(d: &mut Desktop, out: &[Out]) {
     let [Out::Request { token, .. }] = out else { panic!("{out:?}") };
     let docs = json!({"docs": [
-        {"id": "a", "type": "App", "created": 1, "updated": 1, "data": {"id": "org.idealos.notes", "name": "Notes"}}
+        {"id": "a", "type": "App", "created": 1, "updated": 1, "data": {"id": "org.moxon-os.notes", "name": "Notes"}}
     ]});
     d.call(Call::Reply { token: *token, result: Ok(docs) });
 }

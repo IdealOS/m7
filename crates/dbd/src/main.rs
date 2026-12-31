@@ -1,8 +1,9 @@
 //! `dbd [--db PATH] [--blobs DIR] [--no-restore-points] [--socket PATH]`: run the `db` service.
 //!
-//! The database is `/data/db/idealos.db` on the device, and otherwise
-//! `$XDG_DATA_HOME/idealos/idealos.db` (or `~/.local/share/idealos/idealos.db`).
-//! One called `moxon.db` is used where that's what is there (see `db::file_in`).
+//! The database is `/data/db/moxon.db` on the device, and otherwise
+//! `$XDG_DATA_HOME/moxon/moxon.db` (or `~/.local/share/moxon/moxon.db`). One from
+//! before the rename to Moxon keeps its name, `idealos.db`, and its folder (see
+//! `db::file_in` and `bus_client::paths`).
 //! `IDEALOS_DB` overrides that, and `--db` overrides both. Restore points and
 //! blobs go in `points/` and `blobs/` beside the database; `--blobs` moves the blobs,
 //! and `--no-restore-points` takes none (those already taken stay until deleted).
@@ -43,7 +44,19 @@ async fn run(db_path: PathBuf, config: dbd::Config, socket: Option<PathBuf>) -> 
     if let Some(dir) = db_path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
     }
-    let store = db::Store::open(&db_path).map_err(|e| format!("cannot open {}: {e}", db_path.display()))?;
+    let mut store =
+        db::Store::open(&db_path).map_err(|e| format!("cannot open {}: {e}", db_path.display()))?;
+    // Before anything can ask for it. If it fails, nothing is changed, and it's tried
+    // again at the next start.
+    match store.rename_apps() {
+        Ok(done) if done == db::RenamedApps::default() => {}
+        Ok(done) => log::info!(
+            "dbd: the system apps' new ids: {} settings, styles and widgets copied, {} sets of shortcuts",
+            done.copied,
+            done.shortcuts
+        ),
+        Err(e) => log::error!("dbd: what's kept under the system apps' old ids isn't converted: {e}"),
+    }
     let bus = service::connect_and_claim(socket, protocol::db::SERVICE).await?;
     log::info!(
         "dbd: serving {} from {} (restore points {}, blobs in {})",

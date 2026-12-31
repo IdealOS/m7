@@ -7,7 +7,7 @@
 # generated music, photos, PDFs and Markdown, all CC0), imports it on the first
 # boot, and uses a pretend Gmail account (maild --fake).
 # RELEASE=0.1.0-beta.1 makes an image for people to download (docs/releases.md): it has
-# no development SSH key, SSH off until Settings turns it on, no /opt/idealos overlay, and knows its
+# no development SSH key, SSH off until Settings turns it on, no /opt/moxon overlay, and knows its
 # version. tools/deploy-to-pi can't reach a device that runs it.
 # INTEL_VIDEO=1 (x86_64 only) adds Intel's video decoder, which patents cover: see
 # BR2_PACKAGE_IDEALOS_INTEL_VIDEO.

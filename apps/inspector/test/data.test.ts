@@ -72,7 +72,7 @@ test("only an app's window has data of its own", () => {
     active: false,
     memory: { nodes: 0, buffer: 0, images: 0, surfaces: 0 },
   });
-  assert.equal(noDataReason(w("org.idealos.notes")), "");
+  assert.equal(noDataReason(w("org.moxon-os.notes")), "");
   assert.match(noDataReason(w("conn:2")), /run by hand/);
   assert.match(noDataReason(w()), /system service/);
 });

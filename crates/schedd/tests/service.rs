@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use tokio::net::UnixListener;
 use tokio::sync::mpsc;
 
-const APP: &str = "org.idealos.clock";
+const APP: &str = "org.moxon-os.clock";
 
 fn runtime() -> (tokio::runtime::Runtime, tokio::task::LocalSet) {
     (
@@ -214,4 +214,4 @@ fn wakeups_holders_list_everyones() {
     });
 }
 
-const MONITOR: &str = "org.idealos.monitor";
+const MONITOR: &str = "org.moxon-os.monitor";

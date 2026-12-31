@@ -125,7 +125,7 @@ mod tests {
     #[test]
     fn targets_are_the_system_or_an_app() {
         assert!(valid_target("system"));
-        assert!(valid_target("app:org.idealos.notes"));
+        assert!(valid_target("app:org.moxon-os.notes"));
         for bad in ["", "app:", "app:notes", "app:org..x", "System", "app:org.x/y"] {
             assert!(!valid_target(bad), "{bad}");
         }

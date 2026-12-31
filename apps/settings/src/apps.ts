@@ -2,7 +2,7 @@
 // installed app, by name, and whether it can be removed.
 
 /** Settings' own id: it can't remove itself. */
-export const SETTINGS_APP = "org.idealos.settings";
+export const SETTINGS_APP = "org.moxon-os.settings";
 
 /** One installed app's row. */
 export type AppRow = {

@@ -233,7 +233,7 @@ pub struct BinaryInfo {
     /// Where it is; none if it isn't on this system.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
-    /// A copy deployed over the image's (`/opt/idealos/bin`).
+    /// A copy deployed over the image's (`/opt/moxon/bin`).
     #[serde(default)]
     pub deployed: bool,
     /// Its size, in bytes.
@@ -294,13 +294,13 @@ pub struct Space {
 }
 
 /// The one app that may ask session to uninstall another: Settings.
-pub const SETTINGS_APP: &str = "org.idealos.settings";
+pub const SETTINGS_APP: &str = "org.moxon-os.settings";
 
 /// Params of `launch`, `stop` and `uninstall`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AppParams {
-    /// The app id, such as `org.idealos.notes`.
+    /// The app id, such as `org.moxon-os.notes`.
     pub app: String,
 }
 
@@ -451,7 +451,7 @@ pub struct AppsResult {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct LogsParams {
-    /// The app id, such as `org.idealos.notes`.
+    /// The app id, such as `org.moxon-os.notes`.
     pub app: String,
 }
 

@@ -8,8 +8,8 @@ set -u
 DIR="$1"
 shift
 PARTS="${*:-bus db store stress input}"
-O=/opt/idealos/bin/osctl
-APP=org.idealos.gallery
+O=/opt/moxon/bin/osctl
+APP=org.moxon-os.gallery
 LOG=/data/log/session.log
 TRACE=/sys/kernel/tracing
 WORK="$DIR/latency"
@@ -184,7 +184,7 @@ stress() {
 	stop_load
 
 	# An app that floods the compositor with commits.
-	/opt/idealos/bin/app-host --source "$DIR/stress/apps/flood" >"$WORK/flood.log" 2>&1 &
+	/opt/moxon/bin/app-host --source "$DIR/stress/apps/flood" >"$WORK/flood.log" 2>&1 &
 	load="$load $!"
 	sleep 6
 	stress_drags flood

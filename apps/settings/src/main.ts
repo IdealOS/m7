@@ -1615,7 +1615,7 @@ function cacheText(c: CacheUsageResult | null): string {
 }
 
 /** Database, the app that browses the database. */
-const DATABASE_APP = "org.idealos.browser";
+const DATABASE_APP = "org.moxon-os.browser";
 
 // --- Mail ------------------------------------------------------------------------
 

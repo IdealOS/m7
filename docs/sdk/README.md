@@ -7,8 +7,8 @@ The SDK is everything you need to write one: the `moxonkit` library, a
 command line that makes, checks, builds and installs apps, templates and
 example apps, and this guide.
 
-Moxon was called IdealOS until December 2026. System folders and app ids still use
-`idealos` for now; [#1602](https://github.com/moxonhq/moxon-os/issues/1602) tracks changing them.
+Moxon was called IdealOS until December 2026. Some names
+inside the code still say `idealos`; [#1602](https://github.com/moxonhq/moxon-os/issues/1602) tracks changing them.
 
 ## What's in the download
 

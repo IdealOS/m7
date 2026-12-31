@@ -16,7 +16,7 @@ use tokio::process::Command;
 use crate::Error;
 
 /// Where the image keeps the script.
-pub const SCRIPT: &str = "/usr/libexec/idealos/ssh-login";
+pub const SCRIPT: &str = "/usr/libexec/moxon/ssh-login";
 
 /// The letters and digits of a password: none that look alike (0 o, 1 l i).
 const ALPHABET: &[u8; 31] = b"abcdefghjkmnpqrstuvwxyz23456789";

@@ -123,11 +123,11 @@ fn a_clip_keeps_files_by_their_blobs_and_bad_files_are_refused() {
     let mut d = desk();
     let blob = "cd".repeat(32);
     let file = json!({"name": "plan.pdf", "mime": "application/pdf", "size": 13, "blob": blob});
-    let out = set(&mut d, "org.idealos.files", json!({"text": "plan.pdf", "files": [file]}));
+    let out = set(&mut d, "org.moxon-os.files", json!({"text": "plan.pdf", "files": [file]}));
     assert_eq!(
         clips(&out),
         [json!({"text": "plan.pdf", "files": [{"name": "plan.pdf", "type": "application/pdf", "size": 13,
-                "blob": {"$blob": blob}}], "app": "org.idealos.files"})]
+                "blob": {"$blob": blob}}], "app": "org.moxon-os.files"})]
     );
     assert_eq!(d.clipboard.files.len(), 1);
     for bad in [

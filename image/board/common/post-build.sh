@@ -4,14 +4,24 @@ set -e
 TARGET_DIR="$1"
 BOARD_COMMON="$(dirname "$0")"
 mkdir -p "$TARGET_DIR/data"
+# The system's folders had other names before the rename to Moxon (#1597). A target
+# folder kept from a build before that has what's installed now in the old one, through
+# a link, or an old one left beside the new.
+for dir in usr/libexec etc usr/share opt; do
+	if [ -L "$TARGET_DIR/$dir/moxon" ]; then
+		rm "$TARGET_DIR/$dir/moxon"
+		[ ! -d "$TARGET_DIR/$dir/idealos" ] || mv "$TARGET_DIR/$dir/idealos" "$TARGET_DIR/$dir/moxon"
+	fi
+	rm -rf "$TARGET_DIR/$dir/idealos"
+done
 # RELEASE=VERSION tools/build-image leaves the version here (not in git) for an image
 # people download; without it this is a dev image. The marker turns on what only a dev
-# image has: the writable overlay on /opt/idealos and /data/session.conf (S05data,
+# image has: the writable overlay on /opt/moxon and /data/session.conf (S05data,
 # start-session).
 RELEASE=
 [ -f "$BOARD_COMMON/release" ] && RELEASE=$(cat "$BOARD_COMMON/release")
 if [ -n "$RELEASE" ]; then
-	rm -rf "$TARGET_DIR/etc/idealos/dev-image" "$TARGET_DIR/opt/idealos"
+	rm -rf "$TARGET_DIR/etc/moxon/dev-image" "$TARGET_DIR/opt/moxon"
 	# Buildroot writes its own os-release before this script, on every build.
 	cat >"$TARGET_DIR/usr/lib/os-release" <<EOF
 NAME="Moxon"
@@ -25,17 +35,16 @@ BUG_REPORT_URL="https://github.com/moxonhq/moxon-os/issues"
 EOF
 	ln -snf ../usr/lib/os-release "$TARGET_DIR/etc/os-release"
 else
-	mkdir -p "$TARGET_DIR/opt/idealos/bin"
-	touch "$TARGET_DIR/etc/idealos/dev-image"
+	mkdir -p "$TARGET_DIR/opt/moxon/bin"
+	touch "$TARGET_DIR/etc/moxon/dev-image"
 fi
-# When the image was built: the earliest the clock can be (see usr/libexec/idealos/clock).
-date -u +%s >"$TARGET_DIR/etc/idealos/built"
+# When the image was built: the earliest the clock can be (see usr/libexec/moxon/clock).
+date -u +%s >"$TARGET_DIR/etc/moxon/built"
 
-# The system's folders by their next names too (#1597), so that programs and scripts
-# from after they change find them on this image.
+# Links from the folders' old names: a /data/session.conf or a script on /data from
+# before the rename still finds its programs. They go two updates after it (#1597).
 for dir in usr/libexec etc usr/share opt; do
-	rm -f "$TARGET_DIR/$dir/moxon"
-	[ ! -d "$TARGET_DIR/$dir/idealos" ] || ln -s idealos "$TARGET_DIR/$dir/moxon"
+	[ ! -d "$TARGET_DIR/$dir/moxon" ] || ln -s moxon "$TARGET_DIR/$dir/idealos"
 done
 
 # The root filesystem is read-only, so Buildroot points /etc/dropbear at /var/run
@@ -117,20 +126,20 @@ fi
 # crates/demo-content; it is not in git): bake the library in, and start in demo
 # mode: a pretend Gmail account (maild --fake) and Jellyfin server (jellyfind --fake), importd allowed the library's
 # folder, and import-demo importing it on the first boot.
-CONF="$TARGET_DIR/etc/idealos/session.conf"
+CONF="$TARGET_DIR/etc/moxon/session.conf"
 if [ -d "$BOARD_COMMON/demo-content" ]; then
-	rm -rf "$TARGET_DIR/usr/share/idealos/demo"
-	mkdir -p "$TARGET_DIR/usr/share/idealos"
-	cp -R "$BOARD_COMMON/demo-content" "$TARGET_DIR/usr/share/idealos/demo"
+	rm -rf "$TARGET_DIR/usr/share/moxon/demo"
+	mkdir -p "$TARGET_DIR/usr/share/moxon"
+	cp -R "$BOARD_COMMON/demo-content" "$TARGET_DIR/usr/share/moxon/demo"
 	sed -i \
 		-e 's|dev-exec maild$|dev-exec maild --fake|' \
 		-e 's|dev-exec jellyfind$|dev-exec jellyfind --fake|' \
-		-e 's|dev-exec importd$|dev-exec importd --dir /usr/share/idealos/demo|' \
+		-e 's|dev-exec importd$|dev-exec importd --dir /usr/share/moxon/demo|' \
 		"$CONF"
 	grep -q '^demo ' "$CONF" || cat >>"$CONF" <<'EOF'
-# Demo image: imports the demo library on the first boot (usr/libexec/idealos/import-demo).
-demo           never                          /usr/libexec/idealos/import-demo
+# Demo image: imports the demo library on the first boot (usr/libexec/moxon/import-demo).
+demo           never                          /usr/libexec/moxon/import-demo
 EOF
 else
-	rm -rf "$TARGET_DIR/usr/share/idealos/demo"
+	rm -rf "$TARGET_DIR/usr/share/moxon/demo"
 fi

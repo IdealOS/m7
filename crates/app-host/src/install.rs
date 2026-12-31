@@ -28,7 +28,7 @@ use serde_json::{Value, json};
 /// `moxon` section of the app's `package.json`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Manifest {
-    /// Reverse-DNS app id, such as `org.idealos.notes`.
+    /// Reverse-DNS app id, such as `org.moxon-os.notes`.
     pub id: String,
     pub name: String,
     #[serde(default)]
@@ -69,7 +69,7 @@ pub struct WidgetKind {
 }
 
 /// Settings: the one app that may show `settings:` addresses.
-const SETTINGS_ID: &str = "org.idealos.settings";
+const SETTINGS_ID: &str = "org.moxon-os.settings";
 
 impl Manifest {
     /// Read `manifest.json`, or the `moxon` section of a `package.json`.
@@ -218,6 +218,11 @@ async fn install_as(
     bundle: &Path,
     system: bool,
 ) -> Result<Installed, CallError> {
+    // The permissions the system's apps had under their old ids are still there, for
+    // the system before this one: no app may come and take them.
+    if let Some(new) = renamed::app(&manifest.id) {
+        return Err(local(format!("{} is what {new} was called before: no app may use it", manifest.id)));
+    }
     let mut style = None;
     let entry = match bundle.file_name().and_then(|n| n.to_str()) {
         Some(SOURCES_FILE) => {
@@ -544,13 +549,13 @@ mod tests {
             std::fs::write(&path, format!(r#"{{"id": "{id}", "name": "X", "schemes": {schemes}}}"#)).unwrap();
             Manifest::read(&path)
         };
-        assert_eq!(read("org.idealos.settings", r#"["settings"]"#).unwrap().schemes, ["settings"]);
-        assert_eq!(read("org.idealos.mail", r#"["mailto"]"#).unwrap().schemes, ["mailto"]);
-        assert_eq!(read("org.idealos.web", r#"["https", "http"]"#).unwrap().schemes, ["https", "http"]);
+        assert_eq!(read("org.moxon-os.settings", r#"["settings"]"#).unwrap().schemes, ["settings"]);
+        assert_eq!(read("org.moxon-os.mail", r#"["mailto"]"#).unwrap().schemes, ["mailto"]);
+        assert_eq!(read("org.moxon-os.web", r#"["https", "http"]"#).unwrap().schemes, ["https", "http"]);
         for (id, schemes) in [
-            ("org.idealos.web", r#"["settings"]"#),
+            ("org.moxon-os.web", r#"["settings"]"#),
             ("org.example.settings", r#"["settings"]"#),
-            ("org.idealos.settings", r#"["file"]"#),
+            ("org.moxon-os.settings", r#"["file"]"#),
         ] {
             assert!(read(id, schemes).is_err(), "{id} {schemes}");
         }

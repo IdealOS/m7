@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "moxon": {
-    "id": "org.idealos.synth-lab",
+    "id": "org.moxon-os.synth-lab",
     "name": "Synth Lab",
     "category": "Developer",
     "autostart": false,

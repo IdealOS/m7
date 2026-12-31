@@ -352,8 +352,8 @@ impl Setup {
     }
 }
 
-const READER: &str = "org.idealos.reader";
-const SETTINGS: &str = "org.idealos.settings";
+const READER: &str = "org.moxon-os.reader";
+const SETTINGS: &str = "org.moxon-os.settings";
 
 async fn print_as(who: &Client, doc: &str, mut params: Value) -> Result<u64, CallError> {
     params["doc"] = json!(doc);
@@ -567,7 +567,7 @@ async fn an_app_prints_what_it_may_read_as_the_user_says() {
     let mut s = Setup::start("apps", vec![advert("a", &uri)]).await;
     let app = json!({"type": "App", "data": {"id": READER, "name": "Reader"}});
     s.tool.request("db", "create", app).await.unwrap();
-    let (reader, other) = (s.bus.app(READER).await, s.bus.app("org.idealos.other").await);
+    let (reader, other) = (s.bus.app(READER).await, s.bus.app("org.moxon-os.other").await);
     let doc = s.doc.clone();
     let ask = |who: &Client| {
         let (who, params) = (who.clone(), json!({"doc": doc, "sides": "short"}));
@@ -656,7 +656,7 @@ async fn a_picture_prints_and_a_note_doesnt() {
 async fn an_app_prints_what_has_no_pages_of_its_own() {
     let (uri, laser) = laser(|_| {});
     let mut s = Setup::start("pages", vec![advert("a", &uri)]).await;
-    let mail = s.bus.app("org.idealos.mail").await;
+    let mail = s.bus.app("org.moxon-os.mail").await;
     let ask = |page: Value| {
         let mail = mail.clone();
         tokio::spawn(async move { mail.request(SERVICE, "ask", json!({ "page": page })).await })
@@ -726,9 +726,9 @@ async fn importing(
 async fn an_app_s_page_is_saved_as_a_pdf_when_the_user_says_so() {
     // No printers at all.
     let mut s = Setup::start("saves", vec![]).await;
-    let app = json!({"type": "App", "data": {"id": "org.idealos.mail", "name": "Mail"}});
+    let app = json!({"type": "App", "data": {"id": "org.moxon-os.mail", "name": "Mail"}});
     s.tool.request("db", "create", app).await.unwrap();
-    let mail = s.bus.app("org.idealos.mail").await;
+    let mail = s.bus.app("org.moxon-os.mail").await;
     let mut told = importing(&s, Ok(json!({"doc": "d1"}))).await;
     let ask = |params: Value| {
         let mail = mail.clone();

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "moxon": {
-    "id": "org.idealos.editor",
+    "id": "org.moxon-os.editor",
     "name": "Editor",
     "autostart": false,
     "opens": ["TextDocument"],
@@ -15,7 +15,7 @@
       { "type": "TextDocument", "access": ["read", "write", "create"] },
       { "type": "Image", "access": ["read"] },
       { "type": "Document", "access": ["read"] },
-      { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["org.idealos.editor.windows", "org.idealos.editor.markdown-notes"] } } }
+      { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["org.moxon-os.editor.windows", "org.moxon-os.editor.markdown-notes"] } } }
     ]
   },
   "scripts": {

@@ -16,7 +16,7 @@ async fn fake_compositor(bus: &TestBus) {
         while let Some(bus_client::Incoming::Request { id, method, params, .. }) = requests.next().await {
             let answer = match method.as_str() {
                 "inspect_windows" => Ok(json!({"windows": [
-                    {"window": 3, "owner": "org.idealos.notes", "title": "Notes",
+                    {"window": 3, "owner": "org.moxon-os.notes", "title": "Notes",
                      "rect": {"x": 0, "y": 0, "w": 100, "h": 100}, "workspace": 1, "active": true},
                     {"window": 4, "owner": "conn:9", "title": "By hand",
                      "rect": {"x": 0, "y": 0, "w": 100, "h": 100}, "workspace": 1, "active": false},
@@ -42,7 +42,8 @@ fn scratch_repo(name: &str) -> std::path::PathBuf {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("apps/notes")).unwrap();
     std::fs::create_dir_all(dir.join("tools")).unwrap();
-    std::fs::write(dir.join("apps/notes/package.json"), r#"{"moxon": {"id": "org.idealos.notes"}}"#).unwrap();
+    std::fs::write(dir.join("apps/notes/package.json"), r#"{"moxon": {"id": "org.moxon-os.notes"}}"#)
+        .unwrap();
     std::fs::write(
         dir.join("tools/ui-save.ts"),
         r#"import { readFileSync } from "node:fs";
@@ -72,7 +73,7 @@ async fn start(name: &str) -> (TestBus, std::path::PathBuf, bus_client::Client) 
     let svc = bus.system().await;
     svc.claim("dev").await.unwrap();
     tokio::spawn(devd::serve(svc, devd::Dev { repo: repo.clone(), node: "node".into() }));
-    let app = bus.app("org.idealos.inspector").await;
+    let app = bus.app("org.moxon-os.inspector").await;
     (bus, repo, app)
 }
 

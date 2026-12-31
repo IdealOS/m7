@@ -91,7 +91,7 @@ const FOUND_COVER_MS: i64 = 24 * 60 * 60 * 1000;
 /// What importd needs to know.
 #[derive(Debug, Clone)]
 pub struct Config {
-    /// Where shares are mounted while in use: `/run/idealos/import`.
+    /// Where shares are mounted while in use: `/run/moxon/import`.
     pub mounts: PathBuf,
     /// Where USB drives are found, and mounted while in use (block devices,
     /// mounted under `mounts` too; or a folder standing in for one, in tests).

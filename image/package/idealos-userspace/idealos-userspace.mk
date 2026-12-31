@@ -86,11 +86,11 @@ define IDEALOS_USERSPACE_INSTALL_TARGET_CMDS
 		elif [ -f $$d/app.wasm ]; then code=app.wasm; \
 		else continue; fi; \
 		name=$$(basename $$(dirname $$d)); \
-		$(INSTALL) -D -m 0644 $$d/$$code $(TARGET_DIR)/usr/share/idealos/apps/$$name/$$code; \
-		$(INSTALL) -D -m 0644 $$d/manifest.json $(TARGET_DIR)/usr/share/idealos/apps/$$name/manifest.json; \
+		$(INSTALL) -D -m 0644 $$d/$$code $(TARGET_DIR)/usr/share/moxon/apps/$$name/$$code; \
+		$(INSTALL) -D -m 0644 $$d/manifest.json $(TARGET_DIR)/usr/share/moxon/apps/$$name/manifest.json; \
 		for a in $$d/assets/*; do \
 			[ -f $$a ] || continue; \
-			$(INSTALL) -D -m 0644 $$a $(TARGET_DIR)/usr/share/idealos/apps/$$name/assets/$$(basename $$a); \
+			$(INSTALL) -D -m 0644 $$a $(TARGET_DIR)/usr/share/moxon/apps/$$name/assets/$$(basename $$a); \
 		done; \
 	done
 endef

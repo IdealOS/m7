@@ -92,7 +92,7 @@ struct Args {
 ///
 /// A document's `"by"` is the app or service that made it (`app-shot` without it), and
 /// `changes` are made to them after, in order: `{"doc": "@dawn", "by":
-/// "org.idealos.notes", "ago": 3600000, "update": {...}}` (a merge patch), or
+/// "org.moxon-os.notes", "ago": 3600000, "update": {...}}` (a merge patch), or
 /// `"delete": true` in place of the update, `ago` ms before [`NOW`].
 ///
 /// `mail` runs maild with its pretend account, whose mail it syncs into the
@@ -101,7 +101,7 @@ struct Args {
 /// come and go), on the same clock.
 ///
 /// `wakeups` are set with schedd before the app starts, as other apps would
-/// have: `{"app": "org.idealos.clock", "key": "alarm:1", "in": 3600000}`, due
+/// have: `{"app": "org.moxon-os.clock", "key": "alarm:1", "in": 3600000}`, due
 /// `in` ms after [`NOW`] (the Activity Monitor's Scheduled tab).
 ///
 /// `drive` lists files on the USB drive (empty ones, by path: a camera's card
@@ -155,7 +155,7 @@ struct Setup {
 
 /// Another app's window, opened before the captured one's.
 struct Behind {
-    /// Its id, such as `org.idealos.clock`.
+    /// Its id, such as `org.moxon-os.clock`.
     id: String,
     bundle: PathBuf,
     /// Where its frame goes, in logical pixels.
@@ -1158,7 +1158,7 @@ async fn serve_session(bus: Client) {
         let answer = match method.as_str() {
             method::INFO => Ok(serde_json::to_value(InfoResult {
                 version: env!("CARGO_PKG_VERSION").into(),
-                hostname: "idealos".into(),
+                hostname: "moxon".into(),
                 kernel: "Linux 6.12.58".into(),
                 machine: "aarch64".into(),
                 uptime_secs: 3 * 3600 + 25 * 60,
@@ -1399,14 +1399,14 @@ async fn serve_perm(bus: Client) {
     let hour = 3_600_000;
     let all = [Access::Read, Access::Write, Access::Create];
     let grants: Vec<Grant> = [
-        ("org.idealos.calendar", Rule::data("Event", &all), "session"),
-        ("org.idealos.contacts", Rule::data("Contact", &all), "session"),
-        ("org.idealos.mail", Rule::data("Email", &all[..2]), "session"),
-        ("org.idealos.mail", Rule::data("Contact", &all[..1]), "user"),
-        ("org.idealos.mail", Rule::capability("service:print"), "session"),
-        ("org.idealos.music", Rule::data("Track", &all), "session"),
-        ("org.idealos.music", Rule::capability("service:audio"), "session"),
-        ("org.idealos.web", Rule::capability("network"), "user"),
+        ("org.moxon-os.calendar", Rule::data("Event", &all), "session"),
+        ("org.moxon-os.contacts", Rule::data("Contact", &all), "session"),
+        ("org.moxon-os.mail", Rule::data("Email", &all[..2]), "session"),
+        ("org.moxon-os.mail", Rule::data("Contact", &all[..1]), "user"),
+        ("org.moxon-os.mail", Rule::capability("service:print"), "session"),
+        ("org.moxon-os.music", Rule::data("Track", &all), "session"),
+        ("org.moxon-os.music", Rule::capability("service:audio"), "session"),
+        ("org.moxon-os.web", Rule::capability("network"), "user"),
     ]
     .into_iter()
     .zip(1..)
@@ -1422,10 +1422,10 @@ async fn serve_perm(bus: Client) {
     };
     let audit = AuditResult {
         entries: vec![
-            entry(4, hour / 2, "org.idealos.web", AuditAction::Grant, Rule::capability("network")),
-            entry(3, 2 * hour, "org.idealos.mail", AuditAction::Grant, Rule::data("Contact", &all[..1])),
-            entry(2, 26 * hour, "org.idealos.music", AuditAction::Deny, Rule::capability("clipboard")),
-            entry(1, 50 * hour, "org.idealos.calendar", AuditAction::Revoke, Rule::data("Email", &all[..1])),
+            entry(4, hour / 2, "org.moxon-os.web", AuditAction::Grant, Rule::capability("network")),
+            entry(3, 2 * hour, "org.moxon-os.mail", AuditAction::Grant, Rule::data("Contact", &all[..1])),
+            entry(2, 26 * hour, "org.moxon-os.music", AuditAction::Deny, Rule::capability("clipboard")),
+            entry(1, 50 * hour, "org.moxon-os.calendar", AuditAction::Revoke, Rule::data("Email", &all[..1])),
         ],
     };
     while let Some(incoming) = requests.next().await {
@@ -1518,7 +1518,7 @@ async fn serve_print(bus: Client) {
         jobs: vec![PrintJob {
             id: 1,
             title: "Letter to the landlord".into(),
-            app: Some("org.idealos.editor".into()),
+            app: Some("org.moxon-os.editor".into()),
             printer: "office".into(),
             printer_name: "Office Printer".into(),
             state: PrintState::Sending,

@@ -91,3 +91,18 @@ cpu_policy() {
 			echo "cpu policy: no cpufreq"
 		fi'
 }
+
+# way_back OSCTL: take a restore point before the system changes, or stop. Without one
+# (they can be off), a finished backup from the last day will do. OSCTL is the remote
+# shell that sets $o to the device's osctl.
+way_back() {
+	# shellcheck disable=SC2016 # expanded on the device
+	remote "$1"' if $o db take-restore-point >/dev/null 2>&1; then echo "Took a restore point."; exit 0; fi
+		taken=$( { $o backup offsite status; $o backup status; } 2>/dev/null | tr -d " \t\n" |
+			grep -o "\"last\":{[^}]*\"taken\":[0-9]*" | sed "s/.*://" | sort -n | tail -1)
+		hours=$((($(date +%s) - ${taken:-0} / 1000) / 3600))
+		if [ "$hours" -lt 24 ]; then echo "No restore point, but the last backup is $hours hours old."; exit 0; fi
+		echo "No restore point could be taken, and there is no backup from the last day."; exit 1' </dev/null && return 0
+	echo "Nothing is switched: $HOST still starts the system it runs now. Back it up (Settings, Backup), then run this again."
+	return 1
+}

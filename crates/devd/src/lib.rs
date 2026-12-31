@@ -370,7 +370,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("devd-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         for (folder, package) in [
-            ("notes", r#"{"moxon": {"id": "org.idealos.notes"}}"#),
+            ("notes", r#"{"moxon": {"id": "org.moxon-os.notes"}}"#),
             ("broken", "not json"),
             ("plain", r#"{"name": "no idealos here"}"#),
         ] {
@@ -384,11 +384,11 @@ mod tests {
     #[test]
     fn an_app_is_found_by_its_id_and_nothing_else() {
         let dir = repo("find");
-        assert_eq!(app_dir(&dir, "org.idealos.notes").as_deref(), Some("apps/notes"));
-        assert_eq!(app_dir(&dir, "org.idealos.music"), None);
+        assert_eq!(app_dir(&dir, "org.moxon-os.notes").as_deref(), Some("apps/notes"));
+        assert_eq!(app_dir(&dir, "org.moxon-os.music"), None);
         assert_eq!(app_dir(&dir, "../notes"), None);
         assert_eq!(app_dir(&dir, "conn:4"), None, "an app run by hand has no folder");
-        assert_eq!(app_dir(&dir.join("nowhere"), "org.idealos.notes"), None);
+        assert_eq!(app_dir(&dir.join("nowhere"), "org.moxon-os.notes"), None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
