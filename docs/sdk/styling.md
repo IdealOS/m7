@@ -167,7 +167,8 @@ Some widgets have parts a sheet styles by class:
 - **Scroll bars**: `.scrollbar` and `.scrollbar-wide` (`height` is the
   thickness, `border-radius` the ends).
 - **Progress bars**: `progress` is the track (`background`, `border-radius`, and
-  `height` for its thickness) and `.progress-fill` the part done.
+  `height` for its thickness) and `.progress-fill` the part done. A gradient
+  on `.progress-fill` goes across the part done, whatever the value.
 - **Button groups** (`buttonGroup`): `.segmented` is the group's outline,
   `.segment` each button (`.segment-first`, `.segment-last` and
   `.segment-only` round the ends), and `.segment-divider` the lines between.
