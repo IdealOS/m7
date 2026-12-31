@@ -2,6 +2,7 @@
 //! in a draw list. They're here, not beside what they test, so that the
 //! toolkit builds and is tested without the renderer.
 
+mod html;
 mod paths;
 mod strokes;
 mod transform;
