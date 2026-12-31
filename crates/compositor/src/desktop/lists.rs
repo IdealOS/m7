@@ -376,8 +376,11 @@ impl Desktop {
                 }
                 return true;
             }
-            // Left and Right scroll a table whose columns don't fit.
+            // Left and Right scroll a table whose columns don't fit; else the app hears them.
             Key::Left | Key::Right => {
+                if self.scroll_x_extent(list) <= 0.0 {
+                    return false;
+                }
                 self.scroll_x_by(list, if key == Key::Right { 48.0 } else { -48.0 });
                 return true;
             }

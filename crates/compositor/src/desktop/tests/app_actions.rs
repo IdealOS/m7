@@ -235,6 +235,27 @@ fn an_apps_key_alone_acts_only_where_the_focus_isnt_typing() {
 }
 
 #[test]
+fn a_list_with_nothing_to_scroll_sideways_passes_left_and_right_on() {
+    // So a player's arrows work with a video chosen in the list beside it.
+    let mut d = desk();
+    let w = window(&mut d, json!([{"id": "notes.skip"}]));
+    let list = json!([
+        {"op": "create", "id": 4, "type": "vlist", "props": {
+            "count": 3, "row_height": 20, "w": 100, "h": 60, "selectable": "single"}},
+        {"op": "insert", "parent": 1, "child": 4, "index": 2},
+    ]);
+    commit(&mut d, 7, w, list);
+    d.relayout();
+    let app = d.apps.app_of_window(w).unwrap_or_default();
+    let keymap = serde_json::from_value(json!({"Right": "notes.skip", "Down": "notes.skip"}));
+    d.call(Call::AppKeymaps { keymaps: vec![(app, keymap.unwrap())] });
+    let list = global(&d, w, 4);
+    d.set_focus(Some(list));
+    assert_eq!(events(&key(&mut d, Key::Right)), did(1, "notes.skip"));
+    assert!(events(&key(&mut d, Key::Down)).iter().all(|(_, e, _)| e != "action"), "the list's own");
+}
+
+#[test]
 fn escape_in_a_text_field_goes_on_to_the_app() {
     // So a table's cell being edited can go back to what it was.
     let mut d = desk();

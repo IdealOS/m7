@@ -7,10 +7,10 @@
 .flat { background: transparent; border-color: transparent; }
 .flat:hover { background: var(--control-hover); }
 .flat:pressed { background: var(--control-pressed); }
-.spent { color: var(--muted); opacity: 0.5; }
+.spent, .spent:hover { color: var(--border); }
 /* A piece of the video: filled in if it's kept, and ringed under the playhead. */
 .piece { background: transparent; border: 1px solid var(--border); }
-.kept { background: var(--accent); border-color: var(--accent); opacity: 0.55; }
-.here { border: 2px solid var(--focus); opacity: 1; }
+.kept { background: var(--accent); border-color: var(--accent); }
+.here { border: 2px solid var(--text); }
 .playhead { background: var(--text); }
 .err { color: var(--danger); }
