@@ -467,6 +467,69 @@ fn a_backup_cut_short_carries_on_where_it_stopped() {
 }
 
 #[test]
+fn a_test_checks_files_without_writing_them() {
+    use backupd::offsite::restore::{Files, newest, restore};
+    use backupd::offsite::run::{Source, Target, back_up};
+    use backupd::offsite::{Error, set_up, state::State};
+
+    let tmp = temp("checked");
+    let server = BackupServer::start(tmp.0.join("server"));
+    let db_dir = tmp.0.join("db");
+    std::fs::create_dir_all(&db_dir).unwrap();
+    let mut store = db::Store::open(&db_dir.join("idealos.db")).unwrap();
+    let blobs = db::Blobs::new(db_dir.join("blobs")).unwrap();
+    // Several packs of small files, with documents among them, and one file in parts.
+    let mut bytes = 0;
+    for i in 0..24 {
+        let photo = noise(900 << 10, 100 + i);
+        bytes += photo.len() as u64;
+        add_blob(&mut store, &blobs, "Note", json!({"title": format!("Photo {i}")}), &photo);
+    }
+    let film = noise((17 << 20) + 5, 9);
+    bytes += film.len() as u64;
+    add_blob(&mut store, &blobs, "Note", json!({"title": "Film"}), &film);
+    let device = format!("{:016x}", store.peer());
+    let vault = server.vault(1 << 30);
+    let (keys, _code) = set_up(&server.url, &server.invite(&vault), "pi", FAST_KDF, true).unwrap();
+    let client = keys.client(0);
+    let mut state = State::open(&tmp.0.join("offsite.db")).unwrap();
+    let live = Source { db: &db_dir.join("idealos.db"), blobs: &db_dir.join("blobs"), passwords: None };
+    let target = Target { vault: &keys.vault, client: &client, left_out: &[] };
+    back_up(&live, &target, &mut state, &tmp.0.join("spool"), 1000, &mut |_, _| {}).unwrap();
+    let name = newest(&client, &device).unwrap().unwrap();
+
+    let bring = |to: &str, files| {
+        let dir = tmp.0.join(to);
+        restore(&keys.vault, &client, &name, &dir, files, &mut |_, _| {}).map(|r| (dir, r))
+    };
+    let (dir, checked) = bring("checked", Files::Check).unwrap();
+    assert!(checked.manifest.packs.len() > 2, "{} packs", checked.manifest.packs.len());
+    assert_eq!((checked.manifest.docs.len(), checked.refused.len()), (25, 0));
+    assert!(checked.downloaded > bytes, "every file came");
+    assert!(checked.downloaded < bytes + (4 << 20), "and once: {} of {bytes}", checked.downloaded);
+    let left: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|f| f.file_name()).collect();
+    assert!(left.iter().all(|f| f.to_string_lossy().starts_with("idealos.db")), "{left:?}");
+
+    let (dir, kept) = bring("kept", Files::Keep).unwrap();
+    assert_eq!(kept.downloaded, checked.downloaded);
+    let written = db::Blobs::new(dir.join("blobs")).unwrap();
+    for b in &kept.manifest.blobs {
+        assert_eq!(std::fs::metadata(written.path(&b.hash).unwrap()).unwrap().len(), b.size);
+    }
+
+    // A file that isn't on the server any more is found, though none are kept.
+    let objects = server.data.join("vaults").join(&vault).join("objects");
+    let part = std::fs::read_dir(objects)
+        .unwrap()
+        .flatten()
+        .flat_map(|d| std::fs::read_dir(d.path()).unwrap().flatten())
+        .max_by_key(|f| f.metadata().unwrap().len())
+        .unwrap();
+    std::fs::remove_file(part.path()).unwrap();
+    assert!(matches!(bring("gone", Files::Check), Err(Error::Damaged { .. })));
+}
+
+#[test]
 fn a_backup_damaged_on_the_server_fails_its_test() {
     use backupd::offsite::restore::{Scratch, newest, test};
     use backupd::offsite::run::{Source, Target, back_up};
