@@ -243,7 +243,7 @@ The Guardian in the Web app, live, with the budget set to 250 MB:
 
 ## Pictures, decoded at the size they're shown
 
-An `html` node (Web Lite's pages, and Mail's, Feeds' and the Wiki's) used to have each
+An `html` node (Web Lite's pages, Mail's and Feeds') used to have each
 picture decoded whole. Now its page is laid out at the sizes in the pictures' headers,
 and a JPEG is decoded at a half, a quarter or an eighth of its size if that still covers
 the pixels it's drawn at, as image nodes already did. PNGs still decode whole. The
