@@ -1,0 +1,116 @@
+{
+  "docs": [
+    {
+      "type": "Video",
+      "data": {
+        "video": {
+          "$blob": {
+            "file": "screenshot/recording.mp4"
+          }
+        },
+        "poster": {
+          "$blob": {
+            "file": "screenshot/poster-1.png"
+          }
+        },
+        "type": "video/mp4",
+        "title": "Setting up Bluetooth",
+        "duration": 24.0,
+        "width": 1920,
+        "height": 1080,
+        "frameRate": 30,
+        "source": {
+          "from": "screen",
+          "imported": 1796310000001
+        }
+      }
+    },
+    {
+      "type": "Video",
+      "data": {
+        "video": {
+          "$blob": {
+            "file": "screenshot/recording.mp4"
+          }
+        },
+        "poster": {
+          "$blob": {
+            "file": "screenshot/poster-2.png"
+          }
+        },
+        "type": "video/mp4",
+        "title": "Sheets: adding a chart",
+        "duration": 24.0,
+        "width": 1920,
+        "height": 1080,
+        "frameRate": 30,
+        "source": {
+          "from": "screen",
+          "imported": 1796310000002
+        }
+      }
+    },
+    {
+      "type": "Video",
+      "data": {
+        "video": {
+          "$blob": {
+            "file": "screenshot/recording.mp4"
+          }
+        },
+        "poster": {
+          "$blob": {
+            "file": "screenshot/poster-3.png"
+          }
+        },
+        "type": "video/mp4",
+        "title": "Sorting the inbox",
+        "duration": 24.0,
+        "width": 1920,
+        "height": 1080,
+        "frameRate": 30,
+        "source": {
+          "from": "screen",
+          "imported": 1796310000003
+        }
+      },
+      "as": "inbox"
+    },
+    {
+      "type": "VideoEdit",
+      "data": {
+        "video": "01960000-0000-7000-8000-000000000003",
+        "pieces": [
+          {
+            "from": 0,
+            "to": 120,
+            "kept": false
+          },
+          {
+            "from": 120,
+            "to": 330,
+            "kept": true
+          },
+          {
+            "from": 330,
+            "to": 450,
+            "kept": false
+          },
+          {
+            "from": 450,
+            "to": 630,
+            "kept": true
+          },
+          {
+            "from": 630,
+            "to": 720,
+            "kept": true
+          }
+        ]
+      }
+    }
+  ],
+  "steps": [
+    "Sorting the inbox"
+  ]
+}

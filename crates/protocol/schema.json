@@ -2951,6 +2951,91 @@
       ],
       "type": "object"
     },
+    "CutParams": {
+      "description": "Params of `cut`: the parts of `Video` `doc` to keep, in order and apart, and the new\none's title. The app must hold the right to create a `Video`.",
+      "properties": {
+        "doc": {
+          "type": "string"
+        },
+        "parts": {
+          "items": {
+            "$ref": "#/$defs/CutPart"
+          },
+          "type": "array"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "doc",
+        "title",
+        "parts"
+      ],
+      "type": "object"
+    },
+    "CutPart": {
+      "description": "Frames `from` up to, not including, `to`: each a cut point, or `to` the end.",
+      "properties": {
+        "from": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "to": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "type": "object"
+    },
+    "CutPoints": {
+      "description": "Where a `Video` can be cut. Frames are numbered as `seek` has them.",
+      "properties": {
+        "frame_rate": {
+          "format": "double",
+          "type": "number"
+        },
+        "frames": {
+          "description": "How many frames it has: the end, where a part can end too.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "points": {
+          "description": "The keyframes, in order: the first is 0.",
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "frame_rate",
+        "frames",
+        "points"
+      ],
+      "type": "object"
+    },
+    "CutResult": {
+      "description": "The new `Video`.",
+      "properties": {
+        "doc": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "doc"
+      ],
+      "type": "object"
+    },
     "DataRule": {
       "description": "Access to documents of one type.",
       "properties": {

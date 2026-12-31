@@ -1462,6 +1462,27 @@ export type CreateParams = {
   data?: Record<string, unknown>;
 };
 
+/**
+ * Params of `cut`: the parts of `Video` `doc` to keep, in order and apart, and the new
+ * one's title. The app must hold the right to create a `Video`.
+ */
+export type CutParams = { doc: string; title: string; parts: CutPart[] };
+
+/** Frames `from` up to, not including, `to`: each a cut point, or `to` the end. */
+export type CutPart = { from: number; to: number };
+
+/** Where a `Video` can be cut. Frames are numbered as `seek` has them. */
+export type CutPoints = {
+  frame_rate: number;
+  /** How many frames it has: the end, where a part can end too. */
+  frames: number;
+  /** The keyframes, in order: the first is 0. */
+  points: number[];
+};
+
+/** The new `Video`. */
+export type CutResult = { doc: string };
+
 /** Access to documents of one type. */
 export type DataRule = {
   type: string;

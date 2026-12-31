@@ -832,6 +832,7 @@ async fn start_services(
         cover_pause: std::time::Duration::ZERO,
     };
     tokio::spawn(importd::serve(claim(protocol::import::SERVICE).await?, import));
+    tokio::spawn(videod::serve(claim(protocol::video::SERVICE).await?, videod::Config::device()));
     let shell = ptyd::Config { shell: shell(&dir.join("home"))?, dir: dir.join("home") };
     tokio::spawn(ptyd::serve(claim(protocol::pty::SERVICE).await?, shell));
     if let Some(first) = mail {

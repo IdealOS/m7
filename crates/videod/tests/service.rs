@@ -96,8 +96,12 @@ impl Setup {
     }
 }
 
+fn config(make_source: videod::source::MakeSource) -> videod::Config {
+    videod::Config { make_source, scratch: std::env::temp_dir().join("videod-test-scratch") }
+}
+
 fn faked() -> videod::Config {
-    videod::Config { make_source: fake::make(4) }
+    config(fake::make(4))
 }
 
 async fn wait<T>(what: &str, f: impl Future<Output = T>) -> T {
@@ -408,7 +412,7 @@ async fn only_its_app_shows_or_steers_a_video_and_only_videos_play() {
 #[tokio::test]
 async fn without_a_decoder_open_says_so() {
     let none: videod::source::MakeSource = Arc::new(|_| Err("no decoder here".into()));
-    let s = Setup::start("none", videod::Config { make_source: none }).await;
+    let s = Setup::start("none", config(none)).await;
     let doc = s.video(5, 30.0).await;
     let tool = s.bus.system().await;
     let e = refused(tool.request_stream(SERVICE, "open", json!({"doc": doc})).await.unwrap()).await;
@@ -422,7 +426,7 @@ async fn without_a_decoder_open_says_so() {
 
 #[tokio::test]
 async fn a_videos_file_is_described_without_a_decoder_and_only_to_who_may_read_it() {
-    let none = videod::Config { make_source: Arc::new(|_| Err("none".into())) };
+    let none = config(Arc::new(|_| Err("none".into())));
     let s = Setup::start("describe", none).await;
     let clip = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/clip.mkv");
     let doc = s.video_of(&clip, json!({"type": "video/x-matroska"})).await;
@@ -466,10 +470,60 @@ async fn importd_probes_a_file_for_its_facts_and_a_poster_and_apps_may_not() {
     assert!(matches!(refused, CallError::Bus(e) if e.code == PERMISSION_DENIED));
 
     // Without a decoder: the facts, no poster.
-    let s =
-        Setup::start("probe-none", videod::Config { make_source: Arc::new(|_| Err("none".into())) }).await;
+    let s = Setup::start("probe-none", config(Arc::new(|_| Err("none".into())))).await;
     let reply =
         s.bus.system().await.request_with(SERVICE, "probe", Value::Null, vec![clip()], None).await.unwrap();
     let found: ProbeResult = serde_json::from_value(reply.result).unwrap();
     assert!(!found.poster && reply.fds.is_empty() && found.frames >= 30, "{found:?}");
+}
+
+#[tokio::test]
+async fn parts_of_a_video_make_a_new_one() {
+    let s = Setup::start("cut", faked()).await;
+    let testdata = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata");
+    let doc = s.video_of(&testdata.join("clip-long.mp4"), json!({"type": "video/mp4"})).await;
+    let tool = s.bus.system().await;
+    let p = tool.request(SERVICE, "cut_points", json!({"doc": doc})).await.unwrap();
+    let every: Vec<u32> = (0..12).map(|i| i * 10).collect();
+    assert_eq!(p, json!({"frame_rate": 30.0, "frames": 120, "points": every}));
+
+    let cut = |parts: Value| json!({"doc": doc, "title": "Shorter", "parts": parts});
+    let parts = json!([{"from": 10, "to": 40}, {"from": 100, "to": 120}]);
+    let made = wait("cut", tool.request(SERVICE, "cut", cut(parts.clone()))).await.unwrap();
+    let made = made["doc"].as_str().unwrap();
+    assert_ne!(made, doc);
+    let new = tool.request(protocol::db::SERVICE, "get", json!({"id": made})).await.unwrap();
+    let d = &new["data"];
+    assert_eq!((&d["title"], &d["type"]), (&json!("Shorter"), &json!("video/mp4")));
+    assert_eq!((&d["width"], &d["height"], &d["frameRate"]), (&json!(128), &json!(72), &json!(30.0)));
+    assert!((d["duration"].as_f64().unwrap() - 50.0 / 30.0).abs() < 0.001, "{d}");
+    assert!(d["poster"]["$blob"].is_string());
+    // It opens as any other does, and can be cut again: its keyframes are where they were.
+    let p = tool.request(SERVICE, "cut_points", json!({"doc": made})).await.unwrap();
+    assert_eq!(p, json!({"frame_rate": 30.0, "frames": 50, "points": [0, 10, 20, 30, 40]}));
+    let mut open = tool.request_stream(SERVICE, "open", json!({"doc": made})).await.unwrap();
+    assert!(matches!(event(&mut open).await, VideoEvent::Opened { frames: 50, .. }));
+
+    // Only between cut points, in order, and apart.
+    for parts in [
+        json!([]),
+        json!([{"from": 5, "to": 20}]),
+        json!([{"from": 0, "to": 15}]),
+        json!([{"from": 20, "to": 10}]),
+        json!([{"from": 0, "to": 30}, {"from": 20, "to": 40}]),
+    ] {
+        let e = tool.request(SERVICE, "cut", cut(parts)).await.unwrap_err();
+        assert!(matches!(e, CallError::Bus(e) if e.code == BAD_REQUEST));
+    }
+    // As an app with no right to read Videos, or to make one.
+    let mut nosy = cut(parts);
+    nosy["as"] = json!("org.example.nosy");
+    let e = tool.request(SERVICE, "cut", nosy).await.unwrap_err();
+    assert!(matches!(e, CallError::Bus(e) if e.code == PERMISSION_DENIED));
+    // What isn't H.264 in an MP4 file can't be.
+    for (film, mime) in [("clip.mkv", "video/x-matroska"), ("h265.mp4", "video/mp4")] {
+        let doc = s.video_of(&testdata.join(film), json!({"type": mime})).await;
+        let e = tool.request(SERVICE, "cut_points", json!({"doc": doc})).await.unwrap_err();
+        assert!(matches!(e, CallError::Bus(e) if e.code == code::NOT_CUTTABLE), "{film}");
+    }
 }

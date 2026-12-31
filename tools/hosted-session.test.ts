@@ -6,14 +6,14 @@ import { test } from "node:test";
 
 import { appNames, hostedManifest, parseArgs, sessionConf, stale } from "./hosted-session.ts";
 
-test("session.conf runs the broker, permd before dbd, chatd-dummy, pdfd, printd, feedd, weatherd, zimd, weblited, speechd, synthd, schedd, spelld, remoted, computersd, modeld, secretsd and passwordsd before sociald, devd, and the compositor through its wrapper, taking injected input", () => {
+test("session.conf runs the broker, permd before dbd, chatd-dummy, pdfd, printd, videod, feedd, weatherd, zimd, weblited, speechd, synthd, schedd, spelld, remoted, computersd, modeld, secretsd and passwordsd before sociald, devd, and the compositor through its wrapper, taking injected input", () => {
   const conf = sessionConf("/r", "/r/target/hosted", "/n/node");
   const lines = conf.split("\n").filter((l) => l && !l.startsWith("#"));
   assert.equal(lines[0], "log /r/target/hosted/session.log");
   const services = lines.slice(1).map((l) => l.split(/\s+/));
   assert.deepEqual(
     services.map((s) => s[0]),
-    ["bus", "perm", "db", "audio", "mail", "chat-dummy", "chat-imessage", "chat-matrix", "bluetooth", "pdf", "print", "feed", "weather", "zim", "weblite", "speech", "synth", "sched", "spell", "remote", "computers", "model", "secrets", "passwords", "social", "import", "dev", "compositor"],
+    ["bus", "perm", "db", "audio", "mail", "chat-dummy", "chat-imessage", "chat-matrix", "bluetooth", "pdf", "print", "video", "feed", "weather", "zim", "weblite", "speech", "synth", "sched", "spell", "remote", "computers", "model", "secrets", "passwords", "social", "import", "dev", "compositor"],
   );
   assert.deepEqual(services[0], ["bus", "always", "bus=broker", "/r/target/debug/busd"]);
   for (const s of services.slice(1)) assert.equal(s[2], "bus=system", `${s[0]} gets a system connection`);
@@ -39,6 +39,7 @@ test("session.conf runs the broker, permd before dbd, chatd-dummy, pdfd, printd,
   assert.deepEqual(at("social"), ["/r/target/debug/sociald"], "the real Bluesky, not --fake");
   assert.ok(services.findIndex((s) => s[0] === "secrets") < services.findIndex((s) => s[0] === "social"), "secrets first");
   assert.deepEqual(at("print"), ["/r/target/debug/printd"]);
+  assert.deepEqual(at("video"), ["/r/target/debug/videod"]);
   assert.deepEqual(at("feed"), ["/r/target/debug/feedd"]);
   assert.deepEqual(at("weather"), ["/r/target/debug/weatherd"]);
   assert.deepEqual(at("zim"), ["/r/target/debug/zimd"]);
