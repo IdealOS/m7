@@ -24,7 +24,7 @@ fn sibling(name: &str) -> PathBuf {
 
 fn osctl(socket: &Path, args: &[&str]) -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_osctl"));
-    cmd.arg("--socket").arg(socket).args(args).env_remove("IDEALOS_BUS_FD");
+    cmd.arg("--socket").arg(socket).args(args).env_remove("MOXON_BUS_FD");
     cmd
 }
 
@@ -138,7 +138,7 @@ fn logs_keeps_what_each_app_prints_for_those_allowed_to_read_it() {
     // (on Linux) would rightly refuse; this test is about what session does.
     let child = Command::new(sibling("session"))
         .arg(&conf)
-        .env("IDEALOS_NO_SANDBOX", "1")
+        .env("MOXON_NO_SANDBOX", "1")
         .env("XDG_DATA_HOME", dir.join("data"))
         .stderr(std::fs::File::create(&system_log).unwrap())
         .stdout(Stdio::null())

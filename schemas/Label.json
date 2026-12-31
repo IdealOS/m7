@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "idealos:schema/Label",
+  "$id": "moxon:schema/Label",
   "title": "Label",
   "description": "A Gmail label: what an email's labels name.",
   "type": "object",

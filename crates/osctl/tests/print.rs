@@ -175,7 +175,7 @@ impl System {
             .arg("--socket")
             .arg(self.dir.join("bus"))
             .args(args)
-            .env_remove("IDEALOS_BUS_FD")
+            .env_remove("MOXON_BUS_FD")
             .output()
             .unwrap();
         let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();

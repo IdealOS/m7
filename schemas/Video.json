@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "idealos:schema/Video",
+  "$id": "moxon:schema/Video",
   "title": "Video",
   "description": "A video to watch; its stream is a blob, which videod plays: H.264, raw (Annex B) or in an MP4 or Matroska file.",
   "type": "object",

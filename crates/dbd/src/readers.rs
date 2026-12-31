@@ -369,7 +369,7 @@ mod tests {
     async fn memory_goes_back_once_the_reads_stop_and_reads_still_answer() {
         let dir = std::env::temp_dir().join(format!("dbd-readers-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("idealos.db");
+        let path = dir.join("moxon.db");
         let _store = Store::open(&path).unwrap();
         let blobs = Arc::new(Blobs::new(dir.join("blobs")).unwrap());
         let pool = Pool::start(path, blobs, Arc::default(), Arc::default()).unwrap();

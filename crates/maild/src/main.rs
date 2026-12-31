@@ -35,7 +35,7 @@ fn main() {
         std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("net-fetch")))
         && net_fetch.is_file()
     {
-        let sandboxed = std::env::var_os("IDEALOS_NO_SANDBOX").is_none();
+        let sandboxed = std::env::var_os("MOXON_NO_SANDBOX").is_none();
         maild::pictures::set_fetch(Arc::new(fetch::helper::NetFetch { program: net_fetch, sandboxed }));
     } else {
         log::warn!("maild: no net-fetch beside maild, so emails' pictures from the web can't be shown");

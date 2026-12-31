@@ -8,7 +8,9 @@ mod stamp {
 }
 
 /// The section the stamp is kept in, in a Linux binary.
-pub const SECTION: &str = ".idealos_build";
+pub const SECTION: &str = ".moxon_build";
+/// The section in programs built before the rename (#1599), which a device may still run.
+pub const OLD_SECTION: &str = ".idealos_build";
 
 /// The stamp, as JSON ([`crate::session::BuildStamp`]).
 pub const JSON: &str = stamp::JSON;
@@ -16,7 +18,7 @@ pub const JSON: &str = stamp::JSON;
 /// The stamp in its section. Something must use it for the linker to keep it:
 /// [`keep`] does.
 #[used]
-#[cfg_attr(target_os = "linux", unsafe(link_section = ".idealos_build"))]
+#[cfg_attr(target_os = "linux", unsafe(link_section = ".moxon_build"))]
 static STAMP: [u8; stamp::BYTES.len()] = stamp::BYTES;
 
 /// Keep the stamp in the binary calling this (bus-client calls it as it

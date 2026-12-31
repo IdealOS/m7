@@ -2,10 +2,11 @@
 # Started by init on the console. Prefers a session binary pushed to the dev
 # overlay (/opt/moxon/bin) over the one baked into the read-only image, and on dev
 # images a /data/session.conf over /etc/moxon/session.conf.
-# With idealos.shell on the kernel's command line (the PC image's "Text console" boot
-# menu entry), a shell instead of the desktop, to see what's wrong.
+# With moxon.shell on the kernel's command line (the PC image's "Text console" boot
+# menu entry; idealos.shell in a menu from before the rename), a shell instead of the
+# desktop, to see what's wrong.
 case " $(cat /proc/cmdline) " in
-*" idealos.shell "*) exec /bin/sh -l ;;
+*" moxon.shell "* | *" idealos.shell "*) exec /bin/sh -l ;;
 esac
 # Caches go on /data: the root filesystem and HOME (/) are read-only. Mesa keeps its
 # compiled shaders under here, so the compositor doesn't recompile them every start.

@@ -273,12 +273,12 @@ mod tests {
     fn two_computers_of_a_vault_meet_and_know_each_other() {
         let (mac, pi) = (Identity::generate(), Identity::generate());
         let mut a = Handshake::lend(&mac, &[7; 32], "Josh's\nMac");
-        let mut b = Handshake::accept(&pi, &[7; 32], "idealos");
+        let mut b = Handshake::accept(&pi, &[7; 32], "moxon");
         shake(&mut a, &mut b).unwrap();
         assert!(a.done() && b.done());
         let (mut a, to_pi) = a.finish().unwrap();
         let (mut b, to_mac) = b.finish().unwrap();
-        assert_eq!(to_pi, Peer { key: pi.key(), name: "idealos".into() });
+        assert_eq!(to_pi, Peer { key: pi.key(), name: "moxon".into() });
         assert_eq!(to_mac, Peer { key: mac.key(), name: "Josh'sMac".into() });
 
         let say = Request::Input { events: vec![ControlEvent::Key { key: "q".into(), pressed: true }] };
@@ -294,7 +294,7 @@ mod tests {
     #[test]
     fn another_vaults_computer_gets_no_answer() {
         let mut a = Handshake::lend(&Identity::generate(), &[1; 32], "Mac");
-        let mut b = Handshake::accept(&Identity::generate(), &[2; 32], "idealos");
+        let mut b = Handshake::accept(&Identity::generate(), &[2; 32], "moxon");
         assert_eq!(b.read(&a.write().unwrap()), Err(Error::Sealed));
         assert!(!b.done());
     }

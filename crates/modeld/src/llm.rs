@@ -3,7 +3,7 @@
 //! The model runs in `llm-worker` (beside modeld), sandboxed like `ocr-worker`: a
 //! user that owns nothing, no network, read-only access to the models directory,
 //! and a cap on its memory ([`WORKER_MEMORY`]). The worker opens
-//! `libidealos-llm` (`crates/modeld/llm/llm.c`, over llama.cpp) with `dlopen`, so
+//! `libmoxon-llm` (`crates/modeld/llm/llm.c`, over llama.cpp) with `dlopen`, so
 //! modeld itself neither links llama.cpp nor needs it to build.
 //!
 //! The worker is started when someone asks and keeps the model in memory for the
@@ -50,11 +50,13 @@ pub const STEP_TIME: Duration = Duration::from_secs(300);
 pub const DIR: &str = "llm";
 /// The library the worker opens, on Linux; `.dylib` on a Mac.
 #[cfg(target_os = "macos")]
-pub const LIBRARY: &str = "libidealos-llm.dylib";
+pub const LIBRARY: &str = "libmoxon-llm.dylib";
 #[cfg(not(target_os = "macos"))]
-pub const LIBRARY: &str = "libidealos-llm.so";
+pub const LIBRARY: &str = "libmoxon-llm.so";
 /// Where the image installs it.
-pub const SYSTEM_LIBRARY: &str = "/usr/lib/libidealos-llm.so";
+pub const SYSTEM_LIBRARY: &str = "/usr/lib/libmoxon-llm.so";
+/// Where an image from before the rename (#1599) has it, its functions named `idealos_llm_*`.
+pub const OLD_SYSTEM_LIBRARY: &str = "/usr/lib/libidealos-llm.so";
 
 /// Said before every conversation.
 pub const SYSTEM: &str = "You are the assistant built into Moxon, running on this computer. \
@@ -360,7 +362,7 @@ type PromptFn = unsafe extern "C" fn(*mut c_void, *const c_char) -> i32;
 type NextFn = unsafe extern "C" fn(*mut c_void, *mut c_char, i32) -> i32;
 type GreedyFn = unsafe extern "C" fn(*mut c_void, i32);
 
-/// llama.cpp, through libidealos-llm.
+/// llama.cpp, through libmoxon-llm.
 struct Library {
     _handle: *mut c_void,
     open: OpenFn,
@@ -399,19 +401,27 @@ impl Library {
                 let why = if e.is_null() { "unknown".into() } else { CStr::from_ptr(e).to_string_lossy() };
                 return Err(format!("can't open {}: {why}", path.display()));
             }
-            let sym = |n: &CStr| -> Result<*mut c_void, String> {
-                let p = libc::dlsym(handle, n.as_ptr());
-                if p.is_null() {
-                    Err(format!("{} lacks {}", path.display(), n.to_string_lossy()))
-                } else {
-                    Ok(p)
-                }
+            let sym = |new: &CStr, old: &CStr| -> Result<*mut c_void, String> {
+                [new, old]
+                    .iter()
+                    .map(|n| libc::dlsym(handle, n.as_ptr()))
+                    .find(|p| !p.is_null())
+                    .ok_or_else(|| format!("{} lacks {}", path.display(), new.to_string_lossy()))
             };
             Ok(Library {
-                open: std::mem::transmute::<*mut c_void, OpenFn>(sym(c"idealos_llm_open")?),
-                prompt: std::mem::transmute::<*mut c_void, PromptFn>(sym(c"idealos_llm_prompt")?),
-                next: std::mem::transmute::<*mut c_void, NextFn>(sym(c"idealos_llm_next")?),
-                greedy: sym(c"idealos_llm_greedy")
+                open: std::mem::transmute::<*mut c_void, OpenFn>(sym(
+                    c"moxon_llm_open",
+                    c"idealos_llm_open",
+                )?),
+                prompt: std::mem::transmute::<*mut c_void, PromptFn>(sym(
+                    c"moxon_llm_prompt",
+                    c"idealos_llm_prompt",
+                )?),
+                next: std::mem::transmute::<*mut c_void, NextFn>(sym(
+                    c"moxon_llm_next",
+                    c"idealos_llm_next",
+                )?),
+                greedy: sym(c"moxon_llm_greedy", c"idealos_llm_greedy")
                     .ok()
                     .map(|p| std::mem::transmute::<*mut c_void, GreedyFn>(p)),
                 _handle: handle,
@@ -444,7 +454,7 @@ pub fn serve_worker(
     let seed =
         (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos()
             & 0xffff_ffff) as u32;
-    // SAFETY: the arguments are what idealos_llm_open takes; err is its size.
+    // SAFETY: the arguments are what moxon_llm_open takes; err is its size.
     let llm = unsafe {
         (lib.open)(path.as_ptr(), context as i32, threads as i32, seed, err.as_mut_ptr(), err.len())
     };
@@ -555,7 +565,7 @@ pub fn available_memory() -> Option<u64> {
 pub struct WorkerSpec {
     /// The `llm-worker` program.
     pub program: PathBuf,
-    /// libidealos-llm.
+    /// libmoxon-llm.
     pub library: PathBuf,
     /// The models directory.
     pub models: PathBuf,
@@ -600,7 +610,7 @@ impl Engine {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .current_dir("/");
-        if std::env::var_os("IDEALOS_NO_SANDBOX").is_none() {
+        if std::env::var_os("MOXON_NO_SANDBOX").is_none() {
             use sandbox::{Limit, Sandbox, Spec};
             let limits = vec![
                 (Limit::Memory, WORKER_MEMORY),
@@ -619,7 +629,7 @@ impl Engine {
             // SAFETY: enter only makes system calls, between fork and exec.
             unsafe { cmd.pre_exec(move || sb.enter()) };
         } else {
-            log::warn!("modeld: starting llm-worker without a sandbox (IDEALOS_NO_SANDBOX)");
+            log::warn!("modeld: starting llm-worker without a sandbox (MOXON_NO_SANDBOX)");
         }
         let mut child = cmd.spawn().map_err(|e| (code::FAILED, format!("can't start llm-worker: {e}")))?;
         let input = child.stdin.take().expect("piped");

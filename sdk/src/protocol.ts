@@ -4239,7 +4239,7 @@ export type RemoteKeep =
 
 /** Result of `key`. */
 export type RemoteKeyResult = {
-  /** One `authorized_keys` line: `ssh-ed25519 AAAA… idealos`. */
+  /** One `authorized_keys` line: `ssh-ed25519 AAAA… moxon`. */
   public_key: string;
 };
 

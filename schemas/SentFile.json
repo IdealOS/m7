@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "idealos:schema/SentFile",
+  "$id": "moxon:schema/SentFile",
   "title": "SentFile",
   "description": "A file on its way to the device from another computer of its owner's (the Companion app). The device imports it as if from a USB drive and deletes this; if it can't, it says why in `error`.",
   "type": "object",

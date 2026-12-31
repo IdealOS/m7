@@ -44,7 +44,7 @@ fn run(worker: &Path, html: &str) -> Result<Option<Value>, String> {
     }
     let mut cmd = Command::new(worker);
     cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).current_dir("/");
-    if std::env::var_os("IDEALOS_NO_SANDBOX").is_none() {
+    if std::env::var_os("MOXON_NO_SANDBOX").is_none() {
         use sandbox::{Limit, Sandbox, Spec};
         use std::os::unix::process::CommandExt;
         let limits =

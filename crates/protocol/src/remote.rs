@@ -110,7 +110,7 @@ pub mod code {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RemoteKeyResult {
-    /// One `authorized_keys` line: `ssh-ed25519 AAAA… idealos`.
+    /// One `authorized_keys` line: `ssh-ed25519 AAAA… moxon`.
     pub public_key: String,
 }
 

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "idealos:schema/JellyfinServer",
+  "$id": "moxon:schema/JellyfinServer",
   "title": "JellyfinServer",
   "description": "The Jellyfin server jellyfind is signed in to, and how its sync is going. There is one while signed in; signing out deletes it. Written only by jellyfind.",
   "type": "object",

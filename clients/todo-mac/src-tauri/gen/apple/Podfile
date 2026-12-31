@@ -1,13 +1,13 @@
 # Uncomment the next line to define a global platform for your project
 
-target 'idealos-todo_iOS' do
+target 'moxon-todo_iOS' do
 platform :ios, '15.0'
-  # Pods for idealos-todo_iOS
+  # Pods for moxon-todo_iOS
 end
 
-target 'idealos-todo_macOS' do
+target 'moxon-todo_macOS' do
 platform :osx, '11.0'
-  # Pods for idealos-todo_macOS
+  # Pods for moxon-todo_macOS
 end
 
 # Delete the deployment target for iOS and macOS, causing it to be inherited from the Podfile

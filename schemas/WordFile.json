@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "idealos:schema/WordFile",
+  "$id": "moxon:schema/WordFile",
   "title": "WordFile",
   "description": "A Word file (.docx) made of something written in Writer. Saving that again replaces the file here.",
   "type": "object",

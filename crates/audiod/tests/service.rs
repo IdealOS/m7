@@ -40,7 +40,7 @@ async fn start(dir: &Path, speed: f64) -> Client {
 async fn start_unpluggable(dir: &Path, speed: f64) -> (Client, Arc<AtomicBool>) {
     let socket = dir.join("bus.sock");
     tokio::spawn(busd::serve(UnixListener::bind(&socket).unwrap(), Box::new(busd::AllowAll), None));
-    let path = dir.join("idealos.db");
+    let path = dir.join("moxon.db");
     let db_bus = Client::connect(&socket).await.unwrap();
     db_bus.claim(protocol::db::SERVICE).await.unwrap();
     tokio::spawn(dbd::serve(db_bus, db::Store::open(&path).unwrap(), dbd::Config::beside(&path)));

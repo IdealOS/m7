@@ -22,7 +22,7 @@ fn main() {
     if !fake && !net_fetch.is_file() {
         log::warn!("weatherd: no {} beside weatherd, so the weather can't be fetched", net_fetch.display());
     }
-    let sandboxed = std::env::var_os("IDEALOS_NO_SANDBOX").is_none();
+    let sandboxed = std::env::var_os("MOXON_NO_SANDBOX").is_none();
     let fetch: Arc<dyn fetch::helper::Fetch + Send + Sync> = if fake {
         Arc::new(weatherd::fake::Fake)
     } else {

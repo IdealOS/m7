@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "idealos:schema/Email",
+  "$id": "moxon:schema/Email",
   "title": "Email",
   "description": "One email message. Mail from Gmail is written by maild; apps change it by changing labels (with pending) and send by making one with outbox (see crates/protocol/src/mail.rs).",
   "type": "object",

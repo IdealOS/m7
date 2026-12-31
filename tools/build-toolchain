@@ -35,7 +35,7 @@ vm_run "set -e
 		wget -q https://buildroot.org/downloads/buildroot-$BUILDROOT_VERSION.tar.gz
 		tar xf buildroot-$BUILDROOT_VERSION.tar.gz
 	fi
-	make -C buildroot-$BUILDROOT_VERSION O=\$HOME/out/toolchain-$ARCH BR2_EXTERNAL=\$HOME/$VM_IMAGE_SRC/image toolchain_${ARCH}_idealos_defconfig
+	make -C buildroot-$BUILDROOT_VERSION O=\$HOME/out/toolchain-$ARCH BR2_EXTERNAL=\$HOME/$VM_IMAGE_SRC/image toolchain_${ARCH}_moxon_defconfig
 	make -C \$HOME/out/toolchain-$ARCH sdk
 	# The SDK rewrites its paths for wherever it lands (relocate-sdk.sh), so unpack
 	# it beside the old one, move it into place, then relocate it there.

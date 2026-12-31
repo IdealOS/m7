@@ -143,7 +143,7 @@ pub fn runtime_dir(app: &str) -> PathBuf {
         std::env::var_os("XDG_RUNTIME_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir)
-            .join("idealos/apps")
+            .join("moxon/apps")
     };
     base.join(app)
 }

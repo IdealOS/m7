@@ -148,7 +148,7 @@ fn new_key() -> Result<String, String> {
     let mut seed = [0u8; 32];
     getrandom::fill(&mut seed).map_err(|e| format!("no randomness: {e}"))?;
     let mut key = PrivateKey::from(Ed25519Keypair::from_seed(&seed));
-    key.set_comment("idealos");
+    key.set_comment("moxon");
     key.to_openssh(LineEnding::LF).map(|s| s.to_string()).map_err(|e| e.to_string())
 }
 
@@ -740,6 +740,6 @@ mod tests {
         let key = PrivateKey::from_openssh(new_key().unwrap()).unwrap();
         let public = key.public_key().to_openssh().unwrap();
         assert!(public.starts_with("ssh-ed25519 AAAA"), "{public}");
-        assert!(public.ends_with(" idealos"), "{public}");
+        assert!(public.ends_with(" moxon"), "{public}");
     }
 }

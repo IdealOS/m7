@@ -278,9 +278,9 @@ pub fn sandbox_spec(program: &Path) -> sandbox::Spec {
 }
 
 /// Run `program`, the worker, on `xml` fetched from `url`, and check what it
-/// says. It's sandboxed unless `IDEALOS_NO_SANDBOX` is set.
+/// says. It's sandboxed unless `MOXON_NO_SANDBOX` is set.
 pub fn run(program: &Path, url: &str, xml: &[u8]) -> Result<Parsed, String> {
-    run_with(program, url, xml, std::env::var_os("IDEALOS_NO_SANDBOX").is_none())
+    run_with(program, url, xml, std::env::var_os("MOXON_NO_SANDBOX").is_none())
 }
 
 /// [`run`], sandboxed or not.

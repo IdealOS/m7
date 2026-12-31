@@ -38,7 +38,7 @@ fn main() {
         if unsafe { libc::geteuid() } == 0 {
             PathBuf::from("/run/moxon-speech")
         } else {
-            std::env::temp_dir().join(format!("idealos-speech-{}", std::process::id()))
+            std::env::temp_dir().join(format!("moxon-speech-{}", std::process::id()))
         }
     });
     let (synth, listener): (Arc<dyn Synth>, Arc<dyn Listener>) = match fake {
@@ -47,7 +47,7 @@ fn main() {
             Arc::new(FakeListener::new(speechd::listen::CLIPS[0].text, Duration::from_millis(300))),
         ),
         None => {
-            let sandboxed = std::env::var_os("IDEALOS_NO_SANDBOX").is_none();
+            let sandboxed = std::env::var_os("MOXON_NO_SANDBOX").is_none();
             let runtime = Arc::new(Runtime::new(voices.clone(), scratch, sandboxed));
             (runtime.clone(), runtime)
         }

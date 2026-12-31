@@ -355,7 +355,7 @@ fn a_mac_shows_its_messages_once_allowed() {
         let socket = dir.join("bus.sock");
         tokio::spawn(busd::serve(UnixListener::bind(&socket).unwrap(), Box::new(busd::AllowAll), None));
         stand_in(&socket, Rc::new(RefCell::new(true))).await;
-        let db = dir.join("idealos.db");
+        let db = dir.join("moxon.db");
         let store = db::Store::open(&db).unwrap();
         tokio::spawn(dbd::serve(bus(&socket, "db").await, store, dbd::Config::beside(&db)));
         tokio::task::spawn_local(chatd_imessage::serve(bus(&socket, "chat-imessage").await));

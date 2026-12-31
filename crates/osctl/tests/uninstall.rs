@@ -26,7 +26,7 @@ fn osctl(socket: &Path, args: &[&str]) -> (bool, String) {
         .arg("--socket")
         .arg(socket)
         .args(args)
-        .env_remove("IDEALOS_BUS_FD")
+        .env_remove("MOXON_BUS_FD")
         .output()
         .unwrap();
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
@@ -115,8 +115,8 @@ fn start_with(name: &str, app_host: &str, askers: &[(&str, &str)]) -> (Session, 
     .unwrap();
     let child = Command::new(sibling("session"))
         .arg(&conf)
-        .env("IDEALOS_NO_SANDBOX", "1")
-        .env("IDEALOS_APP_HOST", app_host)
+        .env("MOXON_NO_SANDBOX", "1")
+        .env("MOXON_APP_HOST", app_host)
         .env("XDG_DATA_HOME", dir.join("data"))
         .stderr(std::fs::File::create(dir.join("session.log")).unwrap())
         .stdout(Stdio::null())

@@ -25,7 +25,7 @@ fn main() {
             log::warn!("weblited: no {} beside weblited, so no page can be shown", helper.display());
         }
     }
-    let sandboxed = std::env::var_os("IDEALOS_NO_SANDBOX").is_none();
+    let sandboxed = std::env::var_os("MOXON_NO_SANDBOX").is_none();
     let fetch = Arc::new(NetFetch { program: net_fetch, sandboxed });
     let read: weblited::Read =
         Arc::new(move |job, body| weblited::worker::run(&worker, job, body, sandboxed));

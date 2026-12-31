@@ -34,7 +34,7 @@ const DEVICE: &str = "org.bluez.Device1";
 const TRANSPORT: &str = "org.bluez.MediaTransport1";
 const AGENT_MANAGER: &str = "org.bluez.AgentManager1";
 /// Where btd's agent is.
-const AGENT_PATH: &str = "/org/idealos/btd/agent";
+const AGENT_PATH: &str = "/org/moxon_os/btd/agent";
 /// The A2DP Audio Sink profile: a headset's music.
 const AUDIO_SINK: &str = "0000110b-0000-1000-8000-00805f9b34fb";
 /// How long a connected headset may go without a music stream before btd

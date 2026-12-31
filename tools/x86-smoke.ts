@@ -42,7 +42,7 @@ import { type Check, FIRST_FRAME, openedWindows, screenSize } from "./smoke-chec
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = join(REPO, "image/output/x86_64");
-const IMAGE = join(OUT, "idealos-x86_64.img");
+const IMAGE = join(OUT, "moxon-x86_64.img");
 const SERIAL = join(OUT, "smoke-serial.log");
 const BOOT_MS = 10 * 60_000;
 /** Apps opened to see that they run: plain ones, a WebAssembly one, and the browser. */

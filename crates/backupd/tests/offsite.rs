@@ -127,7 +127,7 @@ async fn device(dir: &Path, before: impl FnOnce(&mut db::Store, &db::Blobs)) -> 
     let socket = dir.join("bus.sock");
     let db_dir = dir.join("db");
     std::fs::create_dir_all(&db_dir).unwrap();
-    let path = db_dir.join("idealos.db");
+    let path = db_dir.join("moxon.db");
     {
         let mut store = db::Store::open(&path).unwrap();
         before(&mut store, &db::Blobs::new(db_dir.join("blobs")).unwrap());
@@ -437,7 +437,7 @@ fn a_backup_cut_short_carries_on_where_it_stopped() {
     let server = BackupServer::start(tmp.0.join("server"));
     let db_dir = tmp.0.join("db");
     std::fs::create_dir_all(&db_dir).unwrap();
-    let mut store = db::Store::open(&db_dir.join("idealos.db")).unwrap();
+    let mut store = db::Store::open(&db_dir.join("moxon.db")).unwrap();
     let blobs = db::Blobs::new(db_dir.join("blobs")).unwrap();
     let video = noise((40 << 20) + 5, 9);
     add_blob(&mut store, &blobs, "Note", json!({"title": "Video"}), &video);
@@ -446,7 +446,7 @@ fn a_backup_cut_short_carries_on_where_it_stopped() {
     let (keys, _code) = set_up(&server.url, &server.invite(&vault), "pi", FAST_KDF, true).unwrap();
     let client = keys.client(0);
     let mut state = State::open(&tmp.0.join("offsite.db")).unwrap();
-    let source = Source { db: &db_dir.join("idealos.db"), blobs: &db_dir.join("blobs"), passwords: None };
+    let source = Source { db: &db_dir.join("moxon.db"), blobs: &db_dir.join("blobs"), passwords: None };
     let target = Target { vault: &keys.vault, client: &client, left_out: &[] };
     let spool = tmp.0.join("spool");
 
@@ -492,7 +492,7 @@ fn a_test_checks_files_without_writing_them() {
     let server = BackupServer::start(tmp.0.join("server"));
     let db_dir = tmp.0.join("db");
     std::fs::create_dir_all(&db_dir).unwrap();
-    let mut store = db::Store::open(&db_dir.join("idealos.db")).unwrap();
+    let mut store = db::Store::open(&db_dir.join("moxon.db")).unwrap();
     let blobs = db::Blobs::new(db_dir.join("blobs")).unwrap();
     // Several packs of small files, with documents among them, and one file in parts.
     let mut bytes = 0;
@@ -509,7 +509,7 @@ fn a_test_checks_files_without_writing_them() {
     let (keys, _code) = set_up(&server.url, &server.invite(&vault), "pi", FAST_KDF, true).unwrap();
     let client = keys.client(0);
     let mut state = State::open(&tmp.0.join("offsite.db")).unwrap();
-    let live = Source { db: &db_dir.join("idealos.db"), blobs: &db_dir.join("blobs"), passwords: None };
+    let live = Source { db: &db_dir.join("moxon.db"), blobs: &db_dir.join("blobs"), passwords: None };
     let target = Target { vault: &keys.vault, client: &client, left_out: &[] };
     back_up(&live, &target, &mut state, &tmp.0.join("spool"), 1000, &mut |_, _| {}).unwrap();
     let name = newest(&client, &device).unwrap().unwrap();
@@ -585,14 +585,14 @@ fn a_backup_damaged_on_the_server_fails_its_test() {
     let server = BackupServer::start(tmp.0.join("server"));
     let db_dir = tmp.0.join("db");
     std::fs::create_dir_all(&db_dir).unwrap();
-    let mut store = db::Store::open(&db_dir.join("idealos.db")).unwrap();
+    let mut store = db::Store::open(&db_dir.join("moxon.db")).unwrap();
     store.create("Note", &obj(json!({"title": "Shopping"})), "notes").unwrap();
     let device = format!("{:016x}", store.peer());
     let vault = server.vault(1 << 30);
     let (keys, _code) = set_up(&server.url, &server.invite(&vault), "pi", FAST_KDF, true).unwrap();
     let client = keys.client(0);
     let mut state = State::open(&tmp.0.join("offsite.db")).unwrap();
-    let live = Source { db: &db_dir.join("idealos.db"), blobs: &db_dir.join("blobs"), passwords: None };
+    let live = Source { db: &db_dir.join("moxon.db"), blobs: &db_dir.join("blobs"), passwords: None };
     let target = Target { vault: &keys.vault, client: &client, left_out: &[] };
     // Two backups: the newer one counts, and another device's never does.
     for taken in [999, 1000] {

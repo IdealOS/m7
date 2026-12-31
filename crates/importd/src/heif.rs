@@ -1,7 +1,7 @@
 //! HEIC pictures decoded with libheif, when the system has it.
 //!
 //! libheif (and libde265, its HEVC decoder) are in an image only when it's
-//! built with `BR2_PACKAGE_IDEALOS_HEIC`, which is off by default: HEVC is
+//! built with `BR2_PACKAGE_MOXON_HEIC`, which is off by default: HEVC is
 //! covered by patents, and whoever ships an image decides. So nothing links
 //! libheif. [`Heif::system`] opens it at run time with `dlopen`, in
 //! `import-reader` (whose sandbox may read `/usr`), and where it isn't there a
@@ -299,15 +299,12 @@ pub mod sample {
     pub const TURNED: &[u8] = include_bytes!("../testdata/turned.heic");
 
     /// The system's libheif, for a test that needs it. None (the test does
-    /// nothing) where there's none, unless `IDEALOS_REQUIRE_HEIF` is set, as CI
+    /// nothing) where there's none, unless `MOXON_REQUIRE_HEIF` is set, as CI
     /// sets it, after installing libheif: then a missing libheif fails.
     pub fn heif() -> Option<&'static super::Heif> {
         let h = super::Heif::system();
         if h.is_none() {
-            assert!(
-                std::env::var_os("IDEALOS_REQUIRE_HEIF").is_none(),
-                "IDEALOS_REQUIRE_HEIF, but no libheif"
-            );
+            assert!(std::env::var_os("MOXON_REQUIRE_HEIF").is_none(), "MOXON_REQUIRE_HEIF, but no libheif");
             eprintln!("no libheif here: not testing HEIC decoding");
         }
         h

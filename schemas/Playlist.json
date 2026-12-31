@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "idealos:schema/Playlist",
+  "$id": "moxon:schema/Playlist",
   "title": "Playlist",
   "description": "An ordered list of Tracks, or with smart, a rule the Music app finds them by.",
   "type": "object",

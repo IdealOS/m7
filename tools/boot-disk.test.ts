@@ -55,7 +55,7 @@ function run(disks: Disks, root: string, what: string, mounts?: string) {
 }
 
 const card = { mmcblk0p1: "", mmcblk0p2: "root-a", mmcblk0p3: "root-a", mmcblk0p4: "data" };
-const usb = { sda1: "IDEALOS", sda2: "root-a", sda3: "root-a", sda4: "data" };
+const usb = { sda1: "MOXON", sda2: "root-a", sda3: "root-a", sda4: "data" };
 
 test("on the Pi: the card's first and data partitions, from either slot", () => {
   for (const root of ["mmcblk0p2", "mmcblk0p3"]) {

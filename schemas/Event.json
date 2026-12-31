@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "idealos:schema/Event",
+  "$id": "moxon:schema/Event",
   "title": "Event",
   "description": "One time of an event in a Calendar: a repeating event is one Event for each time. maild keeps those from 30 days back to 90 days ahead (see protocol::mail).",
   "type": "object",

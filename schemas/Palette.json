@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "idealos:schema/Palette",
+  "$id": "moxon:schema/Palette",
   "title": "Palette",
   "description": "A set of colours to choose from, which colour pickers offer as swatches. Installing a palette is making one of these.",
   "type": "object",

@@ -2,7 +2,7 @@
 # IdeaPad 130S-11IGM (Celeron N4000, UHD Graphics 600); the drivers it carries suit
 # many Intel laptops. Secure Boot has to be off: nothing here is signed.
 BR2_x86_64=y
-# SSE4.2 and no AVX, which is what the N4000 has (see toolchain_x86_64_idealos_defconfig).
+# SSE4.2 and no AVX, which is what the N4000 has (see toolchain_x86_64_moxon_defconfig).
 BR2_x86_x86_64_v2=y
 # The cross-toolchain (GCC 15, glibc, Linux 6.12 headers) is built once and shared by
 # every board: tools/build-toolchain installs it in the build VM. Building it in each
@@ -19,7 +19,7 @@ BR2_TOOLCHAIN_EXTERNAL_CUSTOM_GLIBC=y
 BR2_TOOLCHAIN_EXTERNAL_CXX=y
 # glibc dropped Sun RPC (it lives in libtirpc now); Buildroot checks this claim.
 # BR2_TOOLCHAIN_EXTERNAL_INET_RPC is not set
-BR2_GLOBAL_PATCH_DIR="$(BR2_EXTERNAL_IDEALOS_PATH)/board/common/patches"
+BR2_GLOBAL_PATCH_DIR="$(BR2_EXTERNAL_MOXON_PATH)/board/common/patches"
 
 BR2_TARGET_GENERIC_HOSTNAME="moxon"
 BR2_TARGET_GENERIC_ISSUE="Moxon (Phase 0, PC)"
@@ -28,19 +28,19 @@ BR2_TARGET_GENERIC_ISSUE="Moxon (Phase 0, PC)"
 BR2_TARGET_TZ_INFO=y
 BR2_TARGET_LOCALTIME="Etc/UTC"
 BR2_INIT_BUSYBOX=y
-BR2_PACKAGE_BUSYBOX_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_IDEALOS_PATH)/board/common/busybox.fragment"
+BR2_PACKAGE_BUSYBOX_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_MOXON_PATH)/board/common/busybox.fragment"
 # Deployed programs (/opt/moxon/bin, tools/deploy-to-pi) before the image's own, in
 # login shells (/etc/profile) and in dropbear's PATH for ssh commands.
 BR2_SYSTEM_DEFAULT_PATH="/opt/moxon/bin:/bin:/sbin:/usr/bin:/usr/sbin"
-BR2_ROOTFS_OVERLAY="$(BR2_EXTERNAL_IDEALOS_PATH)/board/common/rootfs-overlay $(BR2_EXTERNAL_IDEALOS_PATH)/board/x86_64/rootfs-overlay"
-BR2_ROOTFS_POST_BUILD_SCRIPT="$(BR2_EXTERNAL_IDEALOS_PATH)/board/common/post-build.sh"
-BR2_ROOTFS_POST_IMAGE_SCRIPT="$(BR2_EXTERNAL_IDEALOS_PATH)/board/x86_64/post-image.sh"
+BR2_ROOTFS_OVERLAY="$(BR2_EXTERNAL_MOXON_PATH)/board/common/rootfs-overlay $(BR2_EXTERNAL_MOXON_PATH)/board/x86_64/rootfs-overlay"
+BR2_ROOTFS_POST_BUILD_SCRIPT="$(BR2_EXTERNAL_MOXON_PATH)/board/common/post-build.sh"
+BR2_ROOTFS_POST_IMAGE_SCRIPT="$(BR2_EXTERNAL_MOXON_PATH)/board/x86_64/post-image.sh"
 
 BR2_LINUX_KERNEL=y
 BR2_LINUX_KERNEL_CUSTOM_VERSION=y
 BR2_LINUX_KERNEL_CUSTOM_VERSION_VALUE="6.12.117"
 BR2_LINUX_KERNEL_USE_ARCH_DEFAULT_CONFIG=y
-BR2_LINUX_KERNEL_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_IDEALOS_PATH)/board/common/linux.fragment $(BR2_EXTERNAL_IDEALOS_PATH)/board/x86_64/linux.fragment"
+BR2_LINUX_KERNEL_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_MOXON_PATH)/board/common/linux.fragment $(BR2_EXTERNAL_MOXON_PATH)/board/x86_64/linux.fragment"
 BR2_LINUX_KERNEL_NEEDS_HOST_OPENSSL=y
 # objtool, which x86 kernels are built with, reads ELF files.
 BR2_LINUX_KERNEL_NEEDS_HOST_LIBELF=y
@@ -82,7 +82,7 @@ BR2_PACKAGE_DROPBEAR=y
 # glibc has no crypt() any more, and without one dropbear leaves out signing in with a
 # password, which Settings' "Allow SSH" uses (usr/libexec/moxon/ssh-login).
 BR2_PACKAGE_LIBXCRYPT=y
-BR2_PACKAGE_DROPBEAR_LOCALOPTIONS_FILE="$(BR2_EXTERNAL_IDEALOS_PATH)/board/common/dropbear-localoptions.h"
+BR2_PACKAGE_DROPBEAR_LOCALOPTIONS_FILE="$(BR2_EXTERNAL_MOXON_PATH)/board/common/dropbear-localoptions.h"
 BR2_PACKAGE_E2FSPROGS=y
 # Growing the data partition to fill the disk on first boot (usr/libexec/moxon/grow-data):
 # resize2fs grows its file system, sfdisk (util-linux's basic set) the partition,
@@ -134,8 +134,8 @@ BR2_PACKAGE_ALSA_UTILS=y
 BR2_PACKAGE_ALSA_UTILS_ALSACTL=y
 BR2_PACKAGE_ALSA_UTILS_AMIXER=y
 
-BR2_PACKAGE_IDEALOS_USERSPACE=y
-BR2_PACKAGE_IDEALOS_LLAMA_CPP=y
+BR2_PACKAGE_MOXON_USERSPACE=y
+BR2_PACKAGE_MOXON_LLAMA_CPP=y
 
 BR2_TARGET_ROOTFS_EXT2=y
 BR2_TARGET_ROOTFS_EXT2_4=y

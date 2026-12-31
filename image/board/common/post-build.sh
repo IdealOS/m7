@@ -14,6 +14,7 @@ for dir in usr/libexec etc usr/share opt; do
 	fi
 	rm -rf "$TARGET_DIR/$dir/idealos"
 done
+rm -f "$TARGET_DIR/usr/lib/libidealos-llm.so"
 # RELEASE=VERSION tools/build-image leaves the version here (not in git) for an image
 # people download; without it this is a dev image. The marker turns on what only a dev
 # image has: the writable overlay on /opt/moxon and /data/session.conf (S05data,

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "idealos:schema/FeedItem",
+  "$id": "moxon:schema/FeedItem",
   "title": "FeedItem",
   "description": "One entry of a Feed, written by feedd: an article or post. Apps change only read and starred. feedd drops old items: past the newest 500 of a feed, and read ones older than 90 days, but never a starred one or one still in the feed.",
   "type": "object",

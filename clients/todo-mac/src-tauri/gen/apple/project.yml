@@ -1,4 +1,4 @@
-name: idealos-todo
+name: moxon-todo
 options:
   bundleIdPrefix: org.idealos.todo
   deploymentTarget:
@@ -24,7 +24,7 @@ targetTemplates:
     settings:
       groups: [app]
 targets:
-  idealos-todo_iOS:
+  moxon-todo_iOS:
     type: application
     platform: iOS
     sources:
@@ -36,13 +36,13 @@ targets:
       # via LIBRARY_SEARCH_PATHS, never bundled as resources.
       - path: Externals
         excludes: ["**/*.a"]
-      - path: idealos-todo_iOS
+      - path: moxon-todo_iOS
       - path: assets
         buildPhase: resources
         type: folder
       - path: LaunchScreen.storyboard
     info:
-      path: idealos-todo_iOS/Info.plist
+      path: moxon-todo_iOS/Info.plist
       properties:
         # Under the icon, where there's room for one word.
         CFBundleDisplayName: Companion
@@ -66,7 +66,7 @@ targets:
         CFBundleShortVersionString: 0.1.0
         CFBundleVersion: "0.1.0"
     entitlements:
-      path: idealos-todo_iOS/idealos-todo_iOS.entitlements
+      path: moxon-todo_iOS/moxon-todo_iOS.entitlements
     scheme:
       environmentVariables:
         RUST_BACKTRACE: full

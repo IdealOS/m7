@@ -107,7 +107,7 @@ impl Device {
             let listener = tokio::net::UnixListener::bind(socket).unwrap();
             let _ = busd::serve(listener, Box::new(busd::AllowAll), None).await;
         });
-        let (socket, path) = (s(), self.dir.join("idealos.db"));
+        let (socket, path) = (s(), self.dir.join("moxon.db"));
         let database = Running::start(async move || {
             let store = db::Store::open(&path).unwrap();
             let _ = dbd::serve(claim(&socket, "db").await, store, dbd::Config::beside(&path)).await;

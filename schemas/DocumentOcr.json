@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "idealos:schema/DocumentOcr",
+  "$id": "moxon:schema/DocumentOcr",
   "title": "DocumentOcr",
   "description": "What modeld's OCR did with one Document: which pages it read text from pictures of, or why it read none. There is one for each Document modeld has looked at, so it never looks at one twice; delete it to have the Document looked at again.",
   "type": "object",

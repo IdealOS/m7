@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "idealos:schema/Conversation",
+  "$id": "moxon:schema/Conversation",
   "title": "Conversation",
   "description": "A chat room or conversation, summed up for lists by the chat service that keeps it. See docs/chat-service.md.",
   "type": "object",

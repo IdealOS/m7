@@ -988,7 +988,7 @@ impl Reader {
         ours.set_write_timeout(Some(self.timeout))?;
         let mut cmd = Command::new(&self.program);
         cmd.stdin(Stdio::from(OwnedFd::from(theirs))).stdout(Stdio::null()).current_dir("/");
-        if std::env::var_os("IDEALOS_NO_SANDBOX").is_none() {
+        if std::env::var_os("MOXON_NO_SANDBOX").is_none() {
             use sandbox::{Limit, Sandbox, Spec};
             let limits = vec![
                 (Limit::Memory, READER_MEMORY),
@@ -1004,7 +1004,7 @@ impl Reader {
             // SAFETY: enter only makes system calls, between fork and exec.
             unsafe { cmd.pre_exec(move || sb.enter()) };
         } else {
-            log::warn!("importd: starting import-reader without a sandbox (IDEALOS_NO_SANDBOX)");
+            log::warn!("importd: starting import-reader without a sandbox (MOXON_NO_SANDBOX)");
         }
         let child = cmd.spawn()?;
         Ok((child, ours))

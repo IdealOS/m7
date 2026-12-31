@@ -299,7 +299,7 @@ test("no input devices and no input actions are each reported", () => {
 // --- Hardware report ---
 
 const REPORT = [
-  "# idealos hardware report",
+  "# Moxon hardware report",
   "## Board", "model:    linux,dummy-virt",
   "## Storage", "## Display", "## Input devices",
   "## Spike A/B: KMS scanout (compositor stopped)",

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "idealos:schema/ChatAccount",
+  "$id": "moxon:schema/ChatAccount",
   "title": "ChatAccount",
   "description": "A chat account a chat service keeps in sync: who it is, and what the service is doing. See docs/chat-service.md.",
   "type": "object",

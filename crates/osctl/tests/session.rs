@@ -38,7 +38,7 @@ fn osctl(socket: &Path, args: &[&str]) -> (bool, String) {
         .arg("--socket")
         .arg(socket)
         .args(args)
-        .env_remove("IDEALOS_BUS_FD")
+        .env_remove("MOXON_BUS_FD")
         .output()
         .unwrap();
     (
@@ -103,7 +103,7 @@ fn session_gives_services_their_bus_identity() {
         // sandboxes (on Linux) would rightly refuse; this test is about identity.
         Command::new(sibling("session"))
             .arg(&conf)
-            .env("IDEALOS_NO_SANDBOX", "1")
+            .env("MOXON_NO_SANDBOX", "1")
             .stderr(log)
             .stdout(Stdio::null())
             .spawn()

@@ -187,10 +187,10 @@ smoke-report:      ## smoke-qemu, then run the hardware report (tools/pi-report)
 device-bins:       ## Build session/compositor/kms-probe with the image toolchain -> target/device
 	tools/build-device-bins
 
-deploy:            ## make deploy HOST=idealos.local [PORT=22]
+deploy:            ## make deploy HOST=moxon.local [PORT=22]
 	tools/deploy-to-pi $(HOST) $(or $(PORT),22)
 
-deploy-one:        ## make deploy-one BIN=dbd HOST=idealos.local [PORT=22]: build one binary in the VM, push it, restart only what runs it
+deploy-one:        ## make deploy-one BIN=dbd HOST=moxon.local [PORT=22]: build one binary in the VM, push it, restart only what runs it
 	tools/deploy-one $(BIN) $(HOST) $(or $(PORT),22)
 
 style-watch:       ## make style-watch HOST=localhost:2222 (or HOST=mac) FILE=my.css [TARGET=system]: each save restyles the device
@@ -202,7 +202,7 @@ pi-state:          ## make pi-state HOST=192.168.1.50: services, power, network,
 pi-shot:           ## make pi-shot HOST=192.168.1.50 OUT=shot.png [APP=org.moxon-os.editor]: a screenshot from the device
 	tools/pi-shot $(HOST) $(or $(OUT),pi-shot.png) "$(APP)" $(or $(PORT),22)
 
-pi-report:         ## make pi-report HOST=idealos.local: hardware report and Spike A-D numbers
+pi-report:         ## make pi-report HOST=moxon.local: hardware report and Spike A-D numbers
 	tools/pi-report $(HOST) $(or $(PORT),22)
 
 style-export:      ## Write the system style into a gallery page to edit in a browser (EDITS=file OUT=file)

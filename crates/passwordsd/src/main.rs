@@ -2,7 +2,7 @@
 //!
 //! The vault is `vault.db`, in `/data/passwords` on the device, and otherwise in
 //! `$XDG_DATA_HOME/moxon/passwords` (or `~/.local/share/moxon/passwords`).
-//! `IDEALOS_PASSWORDS_DIR` overrides that, and `--dir` overrides both. The
+//! `MOXON_PASSWORDS_DIR` overrides that, and `--dir` overrides both. The
 //! directory is made readable by its owner only. The vault starts locked.
 
 use std::path::PathBuf;
@@ -16,7 +16,7 @@ fn main() {
     service::init_logging();
     let args = Args::from_env(&SPEC);
     let dir = args
-        .path_or_env("--dir", "IDEALOS_PASSWORDS_DIR")
+        .path_or_env("--dir", "MOXON_PASSWORDS_DIR")
         .unwrap_or_else(|| paths::data("passwords", "passwords"));
     service::run("passwordsd", run(dir, args.socket()));
 }

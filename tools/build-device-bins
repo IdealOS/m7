@@ -31,7 +31,7 @@ vm_sync
 # configured from, maybe another checkout's, for the build stamp and any newer files.
 vm_run "set -e
 	[ -d \$HOME/out/$BOARD/target ] || { echo 'No $BOARD build. Run: tools/build-image $BOARD'; exit 1; }
-	for build in \$HOME/out/$BOARD/build/idealos-userspace-*/; do
+	for build in \$HOME/out/$BOARD/build/moxon-userspace-*/; do
 		[ -d \"\$build\" ] || continue
 		rsync -a --delete --exclude .git \\
 			--filter='P /target/' --filter='P /vendor/' --filter='P /.cargo/' \\
@@ -39,13 +39,13 @@ vm_run "set -e
 			\$HOME/$VM_IMAGE_SRC/ \"\$build\"
 	done
 	export BR2_DL_DIR=\$HOME/br-dl
-	make -C \$HOME/out/$BOARD BR2_EXTERNAL=\$HOME/$VM_IMAGE_SRC/image idealos-userspace-rebuild"
+	make -C \$HOME/out/$BOARD BR2_EXTERNAL=\$HOME/$VM_IMAGE_SRC/image moxon-userspace-rebuild"
 mkdir -p "$BIN"
 for b in $DEVICE_BINS; do
 	vm_rsync "$(vm_path "out/$BOARD/target/usr/bin/$b")" "$BIN/$b"
 done
 # The stamp says what a device runs (Settings > About), so it has to be this commit's.
-commit=$(sed -n 's/.*IDEALOS_BUILD_COMMIT=\([^ ]*\).*/\1/p' "$REPO/build-stamp.env")
+commit=$(sed -n 's/.*MOXON_BUILD_COMMIT=\([^ ]*\).*/\1/p' "$REPO/build-stamp.env")
 LC_ALL=C grep -a -q "\"commit\":\"$commit\"" "$BIN/session" || {
 	echo "The programs built aren't stamped $commit: another checkout may have built in the VM meanwhile. Run it again."
 	exit 1

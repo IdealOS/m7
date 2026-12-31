@@ -4,7 +4,7 @@
 //! `$XDG_DATA_HOME/moxon/moxon.db` (or `~/.local/share/moxon/moxon.db`). One from
 //! before the rename to Moxon keeps its name, `idealos.db`, and its folder (see
 //! `db::file_in` and `bus_client::paths`).
-//! `IDEALOS_DB` overrides that, and `--db` overrides both. Restore points and
+//! `MOXON_DB` overrides that, and `--db` overrides both. Restore points and
 //! blobs go in `points/` and `blobs/` beside the database; `--blobs` moves the blobs,
 //! and `--no-restore-points` takes none (those already taken stay until deleted).
 //!
@@ -22,7 +22,7 @@ const SPEC: Spec =
 fn main() {
     service::init_logging();
     let args = Args::from_env(&SPEC);
-    let db = args.path_or_env("--db", "IDEALOS_DB").unwrap_or_else(|| {
+    let db = args.path_or_env("--db", "MOXON_DB").unwrap_or_else(|| {
         let dir = paths::data("db", "");
         db::file_in(&dir).unwrap_or_else(|e| args.fail(&format!("which database? {e}")))
     });

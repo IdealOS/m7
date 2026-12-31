@@ -1,5 +1,5 @@
 // Puts 25 pretend songs (five albums, ratings, no real audio) into the database
-// of the bus in IDEALOS_BUS, for trying the Music app without importing music.
+// of the bus in MOXON_BUS, for trying the Music app without importing music.
 // tools/run-hosted runs it on a fresh data directory.
 // Usage: node tools/seed-music.ts   (with osctl built: cargo build -p osctl)
 

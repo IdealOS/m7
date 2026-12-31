@@ -10,7 +10,7 @@
 # no development SSH key, SSH off until Settings turns it on, no /opt/moxon overlay, and knows its
 # version. tools/deploy-to-pi can't reach a device that runs it.
 # INTEL_VIDEO=1 (x86_64 only) adds Intel's video decoder, which patents cover: see
-# BR2_PACKAGE_IDEALOS_INTEL_VIDEO.
+# BR2_PACKAGE_MOXON_INTEL_VIDEO.
 # BROWSER_HOST=built takes the browser-host already in ~/browser-host instead of
 # building it (the release workflow builds it in a job of its own).
 set -eu
@@ -19,10 +19,10 @@ BOARD="${1:?usage: tools/build-image qemu|rpi3|rpi4|x86_64}"
 shift
 ARCH=aarch64
 case "$BOARD" in
-	qemu) DEFCONFIG=qemu_aarch64_idealos_defconfig ;;
-	rpi3) DEFCONFIG=rpi3_idealos_defconfig ;;
-	rpi4) DEFCONFIG=rpi4_idealos_defconfig ;;
-	x86_64) DEFCONFIG=x86_64_idealos_defconfig ARCH=x86_64 ;;
+	qemu) DEFCONFIG=qemu_aarch64_moxon_defconfig ;;
+	rpi3) DEFCONFIG=rpi3_moxon_defconfig ;;
+	rpi4) DEFCONFIG=rpi4_moxon_defconfig ;;
+	x86_64) DEFCONFIG=x86_64_moxon_defconfig ARCH=x86_64 ;;
 	*) echo "unknown board: $BOARD"; exit 2 ;;
 esac
 
@@ -47,7 +47,7 @@ if [ -n "${RELEASE:-}" ]; then
 else
 	if [ ! -f "$KEY" ]; then
 		mkdir -p "$REPO/image/output"
-		ssh-keygen -q -t ed25519 -N "" -C idealos-dev -f "$KEY"
+		ssh-keygen -q -t ed25519 -N "" -C moxon-dev -f "$KEY"
 	fi
 	cp "$KEY.pub" "$REPO/image/board/common/dev-key.pub"
 fi
@@ -81,7 +81,7 @@ if [ "${BROWSER_HOST:-}" != built ]; then
 	"$REPO/tools/build-browser-host" "$ARCH"
 fi
 # Source downloads live outside the Buildroot tree so they survive version bumps.
-# idealos-userspace is a local package: Buildroot copies it once and never notices
+# moxon-userspace is a local package: Buildroot copies it once and never notices
 # later edits, so clean it each time to build the repo as it is now. dropbear and
 # skeleton-init-common bake in the PATH (BR2_SYSTEM_DEFAULT_PATH,
 # board/common/dropbear-localoptions.h) when they build, and a defconfig edit
@@ -95,13 +95,13 @@ vm_run "set -e
 	fi
 	make -C buildroot-$BUILDROOT_VERSION O=\$HOME/out/$BOARD BR2_EXTERNAL=\$HOME/$VM_IMAGE_SRC/image $DEFCONFIG
 	if [ -n '${RELEASE:-}' ]; then
-		echo BR2_PACKAGE_IDEALOS_USERSPACE_LTO=y >>\$HOME/out/$BOARD/.config
+		echo BR2_PACKAGE_MOXON_USERSPACE_LTO=y >>\$HOME/out/$BOARD/.config
 	fi
 	if [ '${INTEL_VIDEO:-}' = 1 ]; then
-		echo BR2_PACKAGE_IDEALOS_INTEL_VIDEO=y >>\$HOME/out/$BOARD/.config
+		echo BR2_PACKAGE_MOXON_INTEL_VIDEO=y >>\$HOME/out/$BOARD/.config
 	fi
 	make -C \$HOME/out/$BOARD olddefconfig
-	make -C \$HOME/out/$BOARD idealos-userspace-dirclean dropbear-dirclean skeleton-init-common-dirclean
+	make -C \$HOME/out/$BOARD moxon-userspace-dirclean dropbear-dirclean skeleton-init-common-dirclean
 	make -C \$HOME/out/$BOARD $*"
 # ~/idealos is shared: another checkout's build-image (or a later one from this
 # checkout) may have synced its own source over it mid-build, and the image would

@@ -10165,7 +10165,7 @@
       "description": "Result of `key`.",
       "properties": {
         "public_key": {
-          "description": "One `authorized_keys` line: `ssh-ed25519 AAAA… idealos`.",
+          "description": "One `authorized_keys` line: `ssh-ed25519 AAAA… moxon`.",
           "type": "string"
         }
       },
@@ -15885,7 +15885,7 @@
       "type": "object"
     }
   },
-  "$id": "idealos:protocol",
+  "$id": "moxon:protocol",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "Bus frames are a 4-byte big-endian length followed by one UTF-8 JSON `Message`.",
   "title": "Moxon wire protocol",

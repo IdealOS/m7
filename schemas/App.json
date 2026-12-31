@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "idealos:schema/App",
+  "$id": "moxon:schema/App",
   "title": "App",
   "description": "An installed app: its manifest and code.",
   "type": "object",

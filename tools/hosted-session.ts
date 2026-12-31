@@ -85,7 +85,7 @@ export function sessionConf(repo: string, dir: string, node: string = process.ex
     // On-device models: OCR for scanned PDFs by its ocr-worker, beside it, with the
     // models tools/install-ocr-models --local put in ~/.local/share/moxon/models
     // (without them, scans wait); chat with the language model in its llm/
-    // directory, through llm-worker and the libidealos-llm run-hosted builds.
+    // directory, through llm-worker and the libmoxon-llm run-hosted builds.
     `model       always  bus=system  ${bin}/modeld`,
     // Secrets, sealed in DIR/secrets (not the user's ~/.local/share, which a
     // fresh hosted directory shouldn't share), for sociald's sign-ins.

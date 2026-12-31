@@ -6,7 +6,7 @@
 //! SIGINT and removes its socket.
 //!
 //! Started by `session`, it also inherits session's own connection, as the
-//! descriptor named in `IDEALOS_BUS_SESSION_FD`. Only that connection may hand the
+//! descriptor named in `MOXON_BUS_SESSION_FD`. Only that connection may hand the
 //! broker connections for services and apps (the broker's `adopt` method).
 
 use std::os::fd::{FromRawFd, OwnedFd, RawFd};
@@ -44,7 +44,9 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<PathBuf, String>
 }
 
 /// Names the descriptor of session's connection, which busd inherits.
-const SESSION_FD_ENV: &str = "IDEALOS_BUS_SESSION_FD";
+const SESSION_FD_ENV: &str = "MOXON_BUS_SESSION_FD";
+/// The same, from a session built before the rename (#1599).
+const OLD_SESSION_FD_ENV: &str = "IDEALOS_BUS_SESSION_FD";
 
 async fn run(path: &Path) -> Result<(), String> {
     match busd::raise_fd_limit() {
@@ -69,7 +71,9 @@ async fn run(path: &Path) -> Result<(), String> {
 
 /// Session's connection, if session started this broker.
 fn session_connection() -> Result<Option<tokio::net::UnixStream>, String> {
-    let Some(text) = std::env::var_os(SESSION_FD_ENV) else { return Ok(None) };
+    let Some(text) = std::env::var_os(SESSION_FD_ENV).or_else(|| std::env::var_os(OLD_SESSION_FD_ENV)) else {
+        return Ok(None);
+    };
     let fd: RawFd = text
         .to_str()
         .and_then(|t| t.parse().ok())

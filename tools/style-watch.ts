@@ -4,7 +4,7 @@
 // the rest applies; each one's line and column are printed here.
 //
 //   node tools/style-watch.ts HOST[:PORT] [TARGET] FILE
-//   make style-watch HOST=idealos.local FILE=my.css [TARGET=app:org.moxon-os.notes]
+//   make style-watch HOST=moxon.local FILE=my.css [TARGET=app:org.moxon-os.notes]
 //
 // TARGET is `system` (the default) or `app:<app id>`. For the QEMU image, HOST is
 // localhost:2222. HOST `mac` is the desktop `make mac` runs on this Mac (its
@@ -56,7 +56,7 @@ function send(): void {
     ? spawnSync(osctl, ["style", "set", target, "-"], {
         input: css,
         encoding: "utf8",
-        env: { ...process.env, IDEALOS_BUS: join(REPO, "target/hosted/bus.sock") },
+        env: { ...process.env, MOXON_BUS: join(REPO, "target/hosted/bus.sock") },
       })
     : spawnSync("ssh", [...ssh, `osctl style set ${target} -`], { input: css, encoding: "utf8" });
   const time = new Date().toLocaleTimeString();

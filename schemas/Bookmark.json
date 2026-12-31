@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "idealos:schema/Bookmark",
+  "$id": "moxon:schema/Bookmark",
   "title": "Bookmark",
   "description": "A web page kept to go back to: its address and what to call it.",
   "type": "object",

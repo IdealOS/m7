@@ -27,7 +27,7 @@ fn main() {
             log::warn!("feedd: no {} beside feedd, so feeds can't be fetched", helper.display());
         }
     }
-    let sandboxed = std::env::var_os("IDEALOS_NO_SANDBOX").is_none();
+    let sandboxed = std::env::var_os("MOXON_NO_SANDBOX").is_none();
     let fetch = Arc::new(NetFetch { program: net_fetch, sandboxed });
     let read: Read = Arc::new(move |url, xml| feedd::worker::run_with(&worker, url, xml, sandboxed));
     let state = State::load(&state_dir.join("state.json"));

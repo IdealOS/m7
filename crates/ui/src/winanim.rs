@@ -21,7 +21,7 @@
 //! the top one, and ends against the top bar too.
 //!
 //! To see them frame by frame (a screenshot mid-animation), set
-//! `IDEALOS_SLOW_ANIMATIONS` to how many times slower they should run, as macOS's
+//! `MOXON_SLOW_ANIMATIONS` to how many times slower they should run, as macOS's
 //! slow motion does.
 
 use std::sync::OnceLock;
@@ -54,11 +54,11 @@ impl MinimizeEffect {
 /// How big a window starts when it opens, and ends when it closes.
 pub const OPEN_SCALE: f32 = 0.95;
 
-/// `d`, slowed down by `IDEALOS_SLOW_ANIMATIONS` (1 to 100 times), if it's set.
+/// `d`, slowed down by `MOXON_SLOW_ANIMATIONS` (1 to 100 times), if it's set.
 fn slowed(d: Duration) -> Duration {
     static FACTOR: OnceLock<f32> = OnceLock::new();
     let factor = FACTOR.get_or_init(|| {
-        std::env::var("IDEALOS_SLOW_ANIMATIONS")
+        std::env::var("MOXON_SLOW_ANIMATIONS")
             .ok()
             .and_then(|v| v.parse::<f32>().ok())
             .filter(|f| f.is_finite())

@@ -70,7 +70,9 @@ fn binaries(dirs: &[PathBuf]) -> Vec<BinaryInfo> {
 
 /// The build stamp in an ELF binary's `protocol::build::SECTION`, if it has one.
 fn stamp_of(path: &Path) -> Option<BuildStamp> {
-    let bytes = elf_section(&mut File::open(path).ok()?, protocol::build::SECTION)?;
+    let mut f = File::open(path).ok()?;
+    let bytes = elf_section(&mut f, protocol::build::SECTION)
+        .or_else(|| elf_section(&mut f, protocol::build::OLD_SECTION))?;
     serde_json::from_slice(&bytes).ok()
 }
 

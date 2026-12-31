@@ -37,7 +37,7 @@ concurrency:
 env:
   # tools/_vm.sh builds here. The same path in every job: the toolchain has it in its
   # files.
-  IDEALOS_BUILD_HOME: /home/runner/idealos-build
+  MOXON_BUILD_HOME: /home/runner/idealos-build
 
 jobs:
   version:
@@ -73,13 +73,13 @@ jobs:
         uses: actions/cache@v4
         with:
           path: toolchain.tar.zst
-          key: image-toolchain-aarch64-${{ hashFiles('image/configs/toolchain_aarch64_idealos_defconfig', 'tools/build-toolchain', 'tools/_vm.sh') }}
+          key: image-toolchain-aarch64-${{ hashFiles('image/configs/toolchain_aarch64_moxon_defconfig', 'tools/build-toolchain', 'tools/_vm.sh') }}
       - if: steps.cache.outputs.cache-hit != 'true'
         run: tools/setup-build-linux
       - if: steps.cache.outputs.cache-hit != 'true'
         run: |
           tools/build-toolchain aarch64
-          tar -C "$IDEALOS_BUILD_HOME" --zstd -cf toolchain.tar.zst toolchains
+          tar -C "$MOXON_BUILD_HOME" --zstd -cf toolchain.tar.zst toolchains
           ls -lh toolchain.tar.zst
           df -h "$HOME"
       - uses: actions/upload-artifact@v4
@@ -127,14 +127,14 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: browser-host
-          path: ${{ env.IDEALOS_BUILD_HOME }}/browser-host
+          path: ${{ env.MOXON_BUILD_HOME }}/browser-host
       - run: |
-          tar -C "$IDEALOS_BUILD_HOME" -xf toolchain.tar.zst
+          tar -C "$MOXON_BUILD_HOME" -xf toolchain.tar.zst
           rm toolchain.tar.zst
-          chmod 755 "$IDEALOS_BUILD_HOME/browser-host/browser-host"
+          chmod 755 "$MOXON_BUILD_HOME/browser-host/browser-host"
       - run: RELEASE="$VERSION" BROWSER_HOST=built tools/build-image rpi4
       - if: always()
-        run: df -h "$HOME"; du -sh "$IDEALOS_BUILD_HOME"/* || true
+        run: df -h "$HOME"; du -sh "$MOXON_BUILD_HOME"/* || true
       - run: tools/pack-release "$VERSION"
       - uses: actions/upload-artifact@v4
         with:
