@@ -29,6 +29,7 @@ Exceptions today:
 
 | crate | owns | depends on |
 |---|---|---|
+| [`avcodec`](https://github.com/moxonhq/moxon-os/tree/main/crates/avcodec) | Video decoded by the processor, through FFmpeg's libavcodec when the system has it: H.264 and H.265, for PCs whose graphics don't. | `va` |
 | [`backup-crypto`](https://github.com/moxonhq/moxon-os/tree/main/crates/backup-crypto) | Encryption for offsite backups: the recovery code, the key hierarchy, and encrypted objects. |  |
 | [`bus-client`](https://github.com/moxonhq/moxon-os/tree/main/crates/bus-client) | Async client for the message bus, used by every service, osctl and (later) the app host. | `protocol` |
 | [`computer-link`](https://github.com/moxonhq/moxon-os/tree/main/crates/computer-link) | The encrypted connection between two of the user's computers, for sharing a mouse and keyboard. | `protocol` |
@@ -95,7 +96,7 @@ Exceptions today:
 | [`spelld`](https://github.com/moxonhq/moxon-os/tree/main/crates/spelld) | Spelling: checks text against a language's dictionary and the person's own words, and suggests corrections. | `bus-client`, `protocol` |
 | [`synthd`](https://github.com/moxonhq/moxon-os/tree/main/crates/synthd) | Synthesized sound: builds Web Audio–style graphs (oscillator, filters, envelopes) with web-audio-api-rs and streams what they play to audiod. | `bus-client`, `protocol` |
 | [`sysmond`](https://github.com/moxonhq/moxon-os/tree/main/crates/sysmond) | The sysmon service: CPU, memory, GPU, disk, network and processes, from /proc and /sys. | `bus-client`, `protocol` |
-| [`videod`](https://github.com/moxonhq/moxon-os/tree/main/crates/videod) | The video service: plays a Video's H.264 or H.265 stream into a surface, decoded by the Pi 4's hardware or a PC's graphics, frames shown in place as NV12 dma-bufs. | `bus-client`, `h264`, `hevc`, `httpfile`, `keyframes`, `mp4`, `protocol`, `v4l2`, `va` |
+| [`videod`](https://github.com/moxonhq/moxon-os/tree/main/crates/videod) | The video service: plays a Video's H.264 or H.265 stream into a surface, decoded by the Pi 4's hardware or a PC's graphics or processor, frames shown in place as NV12 dma-bufs. | `avcodec`, `bus-client`, `h264`, `hevc`, `httpfile`, `keyframes`, `mp4`, `protocol`, `v4l2`, `va` |
 | [`weatherd`](https://github.com/moxonhq/moxon-os/tree/main/crates/weatherd) | The weather: finds places by name and says what the weather is like there, from Open-Meteo, fetched through net-fetch. | `bus-client`, `fetch`, `protocol` |
 | [`weblited`](https://github.com/moxonhq/moxon-os/tree/main/crates/weblited) | Simple web pages for the Web Lite app: fetches a page, its style sheets and its pictures through the sandboxed net-fetch, and gives the page as a simple HTML tree, made by a sandboxed weblite-worker. | `bus-client`, `fetch`, `protocol`, `sandbox`, `webfilter`, `webimage` |
 | [`zimd`](https://github.com/moxonhq/moxon-os/tree/main/crates/zimd) | Offline wikis: reads ZIM archives (Kiwix's Wikipedia and others) from a folder, finds articles by title and gives each as a simple HTML tree, made by a sandboxed zim-worker. | `bus-client`, `protocol`, `sandbox` |

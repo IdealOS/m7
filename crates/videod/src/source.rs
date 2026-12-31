@@ -1,5 +1,5 @@
 //! Where decoded frames come from: the Pi 4's hardware decoders (`h264` and `h265`), a PC's
-//! graphics (`graphics`), or in tests a stand-in that writes frames
+//! graphics (`graphics`) or processor (`software`), or in tests a stand-in that writes frames
 //! itself ([`fake`]). Either way the frames are a fixed set of buffers, shared as dma-bufs
 //! (or files, in tests), each handed out with [`Polled::Frame`] and given back with
 //! [`Source::requeue`].
@@ -85,19 +85,44 @@ pub fn colour(colorspace: u32, ycbcr_enc: u32, quantization: u32) -> Colour {
     Colour { matrix: if bt601 { Matrix::Bt601 } else { Matrix::Bt709 }, full_range }
 }
 
-/// The device's decoder for `demux`'s kind of video: a Pi's, or else a PC's graphics.
+/// The device's decoder for `demux`'s kind of video: a Pi's; or else a PC's graphics, or
+/// its processor if they can't.
 #[cfg(target_os = "linux")]
 pub fn hardware(demux: Box<dyn Demux>) -> Result<Box<dyn Source>, String> {
+    use crate::stream::Codec;
     match demux.codec() {
-        crate::stream::Codec::H264 if v4l2::find(v4l2::decoder::DECODER_CARD).is_err() => {
-            graphics::Graphics::<::h264::Sequence>::open(demux)
-        }
-        crate::stream::Codec::H264 => h264::Hardware::open(demux),
-        crate::stream::Codec::H265 if v4l2::find(v4l2::hevc_decoder::DECODER_CARD).is_err() => {
-            graphics::Graphics::<hevc::Sequence>::open(demux)
-        }
-        crate::stream::Codec::H265 => h265::Hevc::open(demux),
+        Codec::H264 if v4l2::find(v4l2::decoder::DECODER_CARD).is_ok() => h264::Hardware::open(demux),
+        Codec::H265 if v4l2::find(v4l2::hevc_decoder::DECODER_CARD).is_ok() => h265::Hevc::open(demux),
+        Codec::H264 => pc::<::h264::Sequence>(demux),
+        Codec::H265 => pc::<hevc::Sequence>(demux),
     }
+}
+
+#[cfg(target_os = "linux")]
+fn pc<C: va::fill::Codec + Send + 'static>(mut demux: Box<dyn Demux>) -> Result<Box<dyn Source>, String> {
+    // The parameters come with the first picture.
+    let first = demux.next_unit()?.ok_or("its video has no pictures")?;
+    stream_colour(demux.codec(), &first)?;
+    let why = match graphics::Graphics::<C>::decoder(&first) {
+        Ok(dec) => return Ok(Box::new(graphics::Graphics::new(demux, first, dec))),
+        Err(why) => why,
+    };
+    match software::Software::open(demux, first) {
+        Ok(s) => {
+            log::info!("videod: decoding with the processor: {why}");
+            Ok(Box::new(s))
+        }
+        Err(e) => {
+            log::debug!("videod: nor does the processor decode: {e}");
+            Err(why)
+        }
+    }
+}
+
+/// The processor's decoder, whatever else there is: for tests.
+pub fn processor(mut demux: Box<dyn Demux>) -> Result<Box<dyn Source>, String> {
+    let first = demux.next_unit()?.ok_or("its video has no pictures")?;
+    Ok(Box::new(software::Software::open(demux, first)?))
 }
 
 /// What that decoder takes.
@@ -119,8 +144,17 @@ pub fn decodes() -> Decodes {
     if hevc {
         out.hevc = Decodes::PI_4.hevc;
     }
+    if (out.h264.is_none() || out.hevc.is_none()) && software::available().is_ok() {
+        out.h264 = out.h264.or(Some(PROCESSOR));
+        out.hevc = out.hevc.or(Some(PROCESSOR));
+    }
     out
 }
+
+/// What's asked of a PC's processor: 1080p, which small ones keep up with. A larger video
+/// from a file is still tried.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+const PROCESSOR: DecodeLimits = DecodeLimits { width: 1920, height: 1088, ten_bit: true, large_rate: 31.0 };
 
 /// What a PC's graphics take, given the largest pictures they decode.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -305,6 +339,201 @@ pub fn hevc_colour(c: &hevc::params::Colour) -> Result<Colour, String> {
     coded_colour(c.transfer, c.matrix, c.full_range)
 }
 
+/// What the stream starting with the access unit `first` says of its colours.
+fn stream_colour(codec: crate::stream::Codec, first: &[u8]) -> Result<Colour, String> {
+    let missing = "the stream's parameters are missing";
+    let units = hevc::nal::in_stream(first);
+    match codec {
+        crate::stream::Codec::H264 => {
+            let mut stream = ::h264::Sequence::new();
+            for unit in units {
+                stream.parameters(&first[unit]).map_err(|e| e.to_string())?;
+            }
+            let c = stream.sps().ok_or(missing)?.vui.colour;
+            coded_colour(c.transfer, c.matrix, c.full_range)
+        }
+        crate::stream::Codec::H265 => {
+            let mut stream = hevc::Sequence::new();
+            for unit in units {
+                stream.parameters(&first[unit]).map_err(|e| e.to_string())?;
+            }
+            hevc_colour(&stream.sps().ok_or(missing)?.colour)
+        }
+    }
+}
+
+mod software {
+    use std::collections::VecDeque;
+    use std::time::{Duration, Instant};
+
+    use avcodec::shared::{self, Shared};
+    use avcodec::{Codec, Decoder, Next, Picture};
+    use protocol::surface::Colour;
+
+    use super::{Layout, Polled, Source, stream_colour};
+    use crate::stream::Demux;
+
+    /// One on screen, one the compositor may still be reading, and three decoded ahead. The
+    /// decoder keeps the pictures it refers to itself.
+    const BUFFERS: usize = 5;
+
+    /// H.264 or H.265 decoded by the processor, fed one access unit a picture, and each
+    /// picture copied to memory the graphics can read.
+    pub struct Software {
+        demux: Box<dyn Demux>,
+        dec: Decoder,
+        colour: Colour,
+        /// An access unit the decoder had no room for yet.
+        pending: Option<Vec<u8>>,
+        /// The demuxer has given its last.
+        drained: bool,
+        /// A picture decoded and not copied out yet.
+        waiting: Option<Picture>,
+        buffers: Vec<Shared>,
+        free: VecDeque<u32>,
+        /// What the buffers were made for.
+        shape: Option<Picture>,
+        errors: u32,
+    }
+
+    /// Whether this machine can.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub fn available() -> Result<(), String> {
+        avcodec::sys::Lib::system()?;
+        shared::available()
+    }
+
+    impl Software {
+        /// `first` is the access unit `demux` starts with, already taken from it.
+        pub fn open(demux: Box<dyn Demux>, first: Vec<u8>) -> Result<Software, String> {
+            shared::available()?;
+            let codec = match demux.codec() {
+                crate::stream::Codec::H264 => Codec::H264,
+                crate::stream::Codec::H265 => Codec::Hevc,
+            };
+            Ok(Software {
+                dec: Decoder::open(codec)?,
+                colour: stream_colour(demux.codec(), &first)?,
+                demux,
+                pending: Some(first),
+                drained: false,
+                waiting: None,
+                buffers: Vec::new(),
+                free: VecDeque::new(),
+                shape: None,
+                errors: 0,
+            })
+        }
+
+        fn setup(&mut self, p: Picture) -> Result<Polled, String> {
+            let (stride, chroma, len) = p.layout();
+            let made = (0..BUFFERS).map(|_| Shared::new(len)).collect::<Result<Vec<_>, _>>()?;
+            let (buffers, fds) = made.into_iter().unzip();
+            self.buffers = buffers;
+            self.free = (0..BUFFERS as u32).collect();
+            self.shape = Some(p);
+            log::info!(
+                "videod: decoding{} {}x{} with the processor into {BUFFERS} buffers",
+                if p.ten { " 10-bit" } else { "" },
+                p.width,
+                p.height
+            );
+            let layout = Layout {
+                width: p.width,
+                height: p.height,
+                stride: stride as u32,
+                chroma_offset: chroma as u32,
+                colour: self.colour,
+                columns: None,
+                tiled: false,
+                ten: p.ten,
+            };
+            Ok(Polled::Ready { layout, buffers: fds })
+        }
+
+        fn lost(&mut self, why: &str) {
+            self.errors += 1;
+            // Every one of a broken file's would fill the log.
+            if self.errors.is_power_of_two() {
+                log::warn!("videod: {} pictures lost: {why}", self.errors);
+            }
+        }
+
+        fn feed(&mut self) -> Result<(), String> {
+            let unit = match self.pending.take() {
+                Some(u) => Some(u),
+                None if self.drained => None,
+                None => self.demux.next_unit()?,
+            };
+            let Some(unit) = unit else {
+                self.drained = true;
+                self.dec.finish();
+                return Ok(());
+            };
+            match self.dec.feed(&unit) {
+                Ok(true) => {}
+                Ok(false) => self.pending = Some(unit),
+                Err(why) => self.lost(&why),
+            }
+            Ok(())
+        }
+    }
+
+    impl Source for Software {
+        fn poll(&mut self, wait: Duration) -> Result<Polled, String> {
+            let until = Instant::now() + wait;
+            loop {
+                if let Some(p) = self.waiting {
+                    match self.shape {
+                        None => return self.setup(p),
+                        Some(shape) if shape != p => {
+                            return Err("its picture changes size partway".into());
+                        }
+                        Some(_) => {}
+                    }
+                    let Some(index) = self.free.pop_front() else {
+                        std::thread::sleep(wait.min(Duration::from_millis(5)));
+                        return Ok(Polled::Idle);
+                    };
+                    self.waiting = None;
+                    let dec = &self.dec;
+                    self.buffers[index as usize].write(|out| dec.copy(out))?;
+                    return Ok(Polled::Frame { index });
+                }
+                match self.dec.next_picture() {
+                    Ok(Next::Picture(p)) => self.waiting = Some(p),
+                    Ok(Next::Ended) if self.shape.is_none() => {
+                        return Err("none of its pictures could be decoded".into());
+                    }
+                    Ok(Next::Ended) => return Ok(Polled::Ended),
+                    Ok(Next::Hungry) => self.feed()?,
+                    Err(why) => self.lost(&why),
+                }
+                if self.waiting.is_none() && Instant::now() >= until {
+                    return Ok(Polled::Idle);
+                }
+            }
+        }
+
+        fn requeue(&mut self, index: u32) -> Result<(), String> {
+            if self.free.contains(&index) || index as usize >= self.buffers.len() {
+                return Err(format!("buffer {index} given back twice, or never handed out"));
+            }
+            self.free.push_back(index);
+            Ok(())
+        }
+
+        fn seek(&mut self, frame: u32) -> Result<u32, String> {
+            let at = self.demux.seek(frame)?;
+            self.dec.restart();
+            self.pending = None;
+            self.waiting = None;
+            self.drained = false;
+            Ok(at)
+        }
+    }
+}
+
 #[cfg(target_os = "linux")]
 mod graphics {
     use std::time::Duration;
@@ -334,25 +563,19 @@ mod graphics {
     }
 
     impl<C: Codec + Send + 'static> Graphics<C> {
-        pub fn open(mut demux: Box<dyn Demux>) -> Result<Box<dyn Source>, String> {
-            // The parameters come with the first picture.
-            let first = demux.next_unit()?.ok_or("its video has no pictures")?;
+        /// A decoder for the stream that starts with the access unit `first`; or why the
+        /// graphics can't.
+        pub fn decoder(first: &[u8]) -> Result<Decoder<C>, String> {
             let mut stream = C::new();
-            for unit in hevc::nal::in_stream(&first) {
+            for unit in hevc::nal::in_stream(first) {
                 stream.parameters(&first[unit])?;
             }
-            let dec = Decoder::open(stream)?;
-            let c = dec.shape().colour;
-            coded_colour(c.transfer, c.matrix, c.full_range)?;
-            Ok(Box::new(Graphics {
-                demux,
-                dec,
-                pending: Some(first),
-                fed: 0,
-                drained: false,
-                ready: false,
-                errors: 0,
-            }))
+            Decoder::open(stream)
+        }
+
+        /// `first` is the access unit `demux` starts with, already taken from it.
+        pub fn new(demux: Box<dyn Demux>, first: Vec<u8>, dec: Decoder<C>) -> Graphics<C> {
+            Graphics { demux, dec, pending: Some(first), fed: 0, drained: false, ready: false, errors: 0 }
         }
 
         fn setup(&mut self) -> Result<Polled, String> {

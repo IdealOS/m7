@@ -1,0 +1,2 @@
+# videod (in group video) shares pictures the processor decoded with the graphics.
+KERNEL=="udmabuf", GROUP="video", MODE="0660"

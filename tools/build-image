@@ -11,6 +11,8 @@
 # version. tools/deploy-to-pi can't reach a device that runs it.
 # INTEL_VIDEO=1 (x86_64 only) adds Intel's video decoder, which patents cover: see
 # BR2_PACKAGE_MOXON_INTEL_VIDEO.
+# SOFTWARE_VIDEO=1 (x86_64 only) adds FFmpeg's H.264 and H.265 decoders, for PCs whose
+# graphics have none, which patents cover too: see BR2_PACKAGE_MOXON_SOFTWARE_VIDEO.
 # BROWSER_HOST=built takes the browser-host already in ~/browser-host instead of
 # building it (the release workflow builds it in a job of its own).
 set -eu
@@ -28,6 +30,10 @@ esac
 
 if [ "${INTEL_VIDEO:-}" = 1 ] && [ "$BOARD" != x86_64 ]; then
 	echo "build-image: INTEL_VIDEO is for x86_64"
+	exit 2
+fi
+if [ "${SOFTWARE_VIDEO:-}" = 1 ] && [ "$BOARD" != x86_64 ]; then
+	echo "build-image: SOFTWARE_VIDEO is for x86_64"
 	exit 2
 fi
 
@@ -99,6 +105,9 @@ vm_run "set -e
 	fi
 	if [ '${INTEL_VIDEO:-}' = 1 ]; then
 		echo BR2_PACKAGE_MOXON_INTEL_VIDEO=y >>\$HOME/out/$BOARD/.config
+	fi
+	if [ '${SOFTWARE_VIDEO:-}' = 1 ]; then
+		cat \$HOME/$VM_IMAGE_SRC/image/configs/software-video.fragment >>\$HOME/out/$BOARD/.config
 	fi
 	make -C \$HOME/out/$BOARD olddefconfig
 	make -C \$HOME/out/$BOARD moxon-userspace-dirclean dropbear-dirclean skeleton-init-common-dirclean

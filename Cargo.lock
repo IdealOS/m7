@@ -564,6 +564,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
+name = "avcodec"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "va",
+]
+
+[[package]]
 name = "backon"
 version = "1.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -11279,6 +11287,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 name = "videod"
 version = "0.1.0"
 dependencies = [
+ "avcodec",
  "bus-client",
  "busd",
  "db",

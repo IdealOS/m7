@@ -1,0 +1,18 @@
+# Added to a board's configuration by tools/build-image with SOFTWARE_VIDEO=1: see
+# BR2_PACKAGE_MOXON_SOFTWARE_VIDEO. FFmpeg is only its H.264 and H.265 decoders, and
+# only the parts under the LGPL.
+BR2_PACKAGE_MOXON_SOFTWARE_VIDEO=y
+# BR2_PACKAGE_FFMPEG_GPL is not set
+# BR2_PACKAGE_FFMPEG_NONFREE is not set
+# BR2_PACKAGE_FFMPEG_FFMPEG is not set
+# BR2_PACKAGE_FFMPEG_INDEVS is not set
+# BR2_PACKAGE_FFMPEG_OUTDEVS is not set
+BR2_PACKAGE_FFMPEG_DECODERS="h264 hevc"
+BR2_PACKAGE_FFMPEG_ENCODERS=""
+BR2_PACKAGE_FFMPEG_MUXERS=""
+BR2_PACKAGE_FFMPEG_DEMUXERS=""
+BR2_PACKAGE_FFMPEG_PARSERS=""
+BR2_PACKAGE_FFMPEG_BSFS=""
+BR2_PACKAGE_FFMPEG_PROTOCOLS=""
+BR2_PACKAGE_FFMPEG_FILTERS=""
+BR2_PACKAGE_FFMPEG_EXTRACONF="--disable-avformat --disable-avdevice --disable-avfilter --disable-swresample --disable-swscale --disable-network --disable-hwaccels --disable-vaapi --disable-libdrm --disable-zlib --disable-bzlib --disable-iconv --disable-openssl --disable-gnutls"
