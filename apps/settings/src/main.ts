@@ -1945,7 +1945,7 @@ function backupSection(shown: () => boolean): UiNode {
         const from = `the backup from ${dateTimeText(c.backup.taken)}`;
         return c.backup.this_device
           ? `Documents you've changed or deleted go back to how they were in ${from}. Anything you've made since stays, and mail isn't touched. You can undo this.`
-          : `It's of another device. Every document here, other than mail, is replaced with ${from}. You can undo this. Its saved passwords come too, unless this device has some already.`;
+          : `It's of another device. Every document here, other than mail, is replaced with ${from}. This device keeps its own settings for the screen, pointer, sleep and sound output. You can undo this. Its saved passwords come too, unless this device has some already.`;
       }),
       hstack(
         { gap: 8 },

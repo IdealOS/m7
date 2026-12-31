@@ -21,6 +21,7 @@ use std::path::Path;
 
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 use crate::erase::{SeenBlobs, needed};
 use crate::export::{DocParts, Read};
@@ -426,6 +427,13 @@ pub fn to_prune(list: &[i64], now: i64) -> Vec<i64> {
     old
 }
 
+/// Whether a document is a setting that belongs to one device's hardware
+/// ([`protocol::backup::of_one_device`]).
+fn of_one_device(doc_type: &str, data: &Map<String, Value>) -> bool {
+    doc_type == "Setting"
+        && data.get("key").and_then(Value::as_str).is_some_and(protocol::backup::of_one_device)
+}
+
 /// What [`Store::go_back`] did.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct WentBack {
@@ -445,8 +453,9 @@ pub struct WentBack {
 impl Store {
     /// Put `docs`, from a restore point, back as they were then, as one change set by
     /// `origin`. Documents made since aren't touched, unless `replace` says to delete
-    /// those that aren't in `docs`, except of the types it lists. All of it happens, or
-    /// none.
+    /// those that aren't in `docs`, except of the types it lists. That's for another
+    /// device's documents, so the settings that belong to one device's hardware stay as
+    /// they are here, whatever `docs` has. All of it happens, or none.
     ///
     /// Their data is written back as a new edit, rather than their old Loro state put
     /// in place of the new: other devices may have the edits made since, and those
@@ -474,6 +483,9 @@ impl Store {
                 .collect::<rusqlite::Result<_>>()?;
             for (row, _, doc_type) in live.iter().filter(|(_, id, _)| !kept.contains(id.as_str())) {
                 let doc = load(&tx, *row, peer)?;
+                if of_one_device(doc_type, &loro_json::read(&doc)) {
+                    continue;
+                }
                 sync::mark_deleted(&tx, *row, doc_type, &doc, true, set)?;
                 delete_row(&tx, *row, set, now, &doc.oplog_frontiers())?;
                 out.deleted += 1;
@@ -488,6 +500,9 @@ impl Store {
                 )
                 .optional()?;
             let was = loro_json::read(&assemble(parts)?);
+            if replace.is_some() && of_one_device(&parts.doc_type, &was) {
+                continue;
+            }
             let unsent = protocol::mail::is_unsent(&parts.doc_type, &was);
             // Erased since: its old state is all there is.
             let Some((row, doc_type, deleted)) = found else {
@@ -551,7 +566,7 @@ impl Store {
 mod tests {
     use super::*;
     use crate::export::Reader;
-    use serde_json::{Map, Value, json};
+    use serde_json::json;
     use std::path::PathBuf;
 
     const HOUR: i64 = DAY_MS / 24;
@@ -730,6 +745,62 @@ mod tests {
         assert!(new.store.get(&letter).is_ok(), "but not its mail");
         new.store.undo(done.change_set.unwrap(), "t").unwrap();
         assert!(new.store.get(&own).is_ok() && new.store.get(&note).is_err());
+    }
+
+    #[test]
+    fn another_devices_backup_leaves_this_ones_hardware_settings() {
+        fn set(s: &mut Setup, key: &str, value: i64) -> String {
+            s.store.create("Setting", &obj(json!({"key": key, "value": value})), "t").unwrap().id
+        }
+        let values = |s: &Setup| -> Vec<(String, i64)> {
+            let all = s.store.query(&crate::Query::all("Setting")).unwrap();
+            let one = |d: &crate::Doc| {
+                (d.data["key"].as_str().unwrap().to_owned(), d.data["value"].as_i64().unwrap())
+            };
+            let mut v: Vec<_> = all.iter().map(one).collect();
+            v.sort();
+            v
+        };
+        let mut pi = setup("settings-pi");
+        let brightness = set(&mut pi, "display.brightness", 90);
+        for (key, value) in [("display.gamma", 2), ("desktop.grain", 3), ("input.key_repeat_delay", 4)] {
+            set(&mut pi, key, value);
+        }
+        let file = pi.dir.join("backup.docs");
+        let mut reader = Reader::open(&pi.dir.join("idealos.db")).unwrap();
+        reader.read(|live| Points::write_file(&file, live, &[], NOW)).unwrap();
+        let docs = Points::open_file(&file).unwrap().0.read(NOW, None).unwrap();
+
+        let mut laptop = setup("settings-laptop");
+        for (key, value) in [
+            ("display.brightness", 50),
+            ("input.tap_to_click", 1),
+            ("desktop.grain", 7),
+            ("audio.leveling", 8),
+        ] {
+            set(&mut laptop, key, value);
+        }
+        let before = values(&laptop);
+        let done = laptop.store.go_back(&docs, Some(&[]), "t").unwrap();
+        let own = |k: &str, v: i64| (k.to_owned(), v);
+        assert_eq!(
+            values(&laptop),
+            [
+                own("desktop.grain", 3),
+                own("display.brightness", 50),
+                own("input.key_repeat_delay", 4),
+                own("input.tap_to_click", 1),
+            ],
+            "its screen and touchpad as they were, no gamma from the other, and the rest replaced"
+        );
+        assert_eq!((done.brought_back, done.deleted), (2, 2));
+        laptop.store.undo(done.change_set.unwrap(), "t").unwrap();
+        assert_eq!(values(&laptop), before);
+
+        // Its own backup brings them all back.
+        pi.store.update(&brightness, &obj(json!({"value": 10})), "t").unwrap();
+        pi.store.go_back(&docs, None, "t").unwrap();
+        assert_eq!(pi.store.get(&brightness).unwrap().data["value"], 90);
     }
 
     #[test]
