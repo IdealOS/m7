@@ -300,3 +300,94 @@ fn a_canvas_holds_a_table_only_if_one_is_among_its_children() {
     assert!(d.holds_table(global(&d, w, 2)), "a table in a group in it");
     assert!(!d.holds_table(global(&d, w, 5)), "a plain list and a rect aren't tables");
 }
+
+#[test]
+fn a_canvas_with_bounds_stops_at_their_edges() {
+    let mut d = desk();
+    let (_, c, _) = canvas(&mut d, json!({"bounds": [1000, 300]}));
+    let at = rect_of(&d, c);
+    d.input(Input::MotionTo { x: at.x + 50.0, y: at.y + 50.0 });
+    let mut pan = |dx, dy| views(&d.input(Input::Scroll { dx, dy }).1);
+    assert!(pan(-30.0, -30.0).is_empty(), "nothing's before its origin");
+    // 400 by 260 shows of 1000 by 300.
+    assert_eq!(pan(900.0, 900.0), vec![json!({"x": 600.0, "y": 40.0, "zoom": 1.0})]);
+    assert!(pan(1.0, 1.0).is_empty(), "nor past its far edges");
+    assert_eq!(pan(-5.0, 0.0), vec![json!({"x": 595.0, "y": 40.0, "zoom": 1.0})]);
+}
+
+#[test]
+fn bounds_smaller_than_their_canvas_stay_at_its_corner() {
+    let mut d = desk();
+    let (_, c, _) = canvas(&mut d, json!({"bounds": [100, 100], "view": {"x": 50, "y": 50}}));
+    let at = rect_of(&d, c);
+    assert!(near(red_corner(&mut d).unwrap(), (at.x + 100.0, at.y + 50.0)));
+}
+
+/// Cells (2) with column letters (3) over them and row numbers (4) beside them, and a
+/// canvas (5) that's none of theirs.
+fn linked(d: &mut Desktop) -> u64 {
+    let bounds = |w, h| json!([w, h]);
+    let ops = json!([
+        {"op": "create", "id": 2, "type": "canvas", "props": {"x": 40, "y": 20, "w": 200, "h": 100, "bounds": bounds(1000, 1000), "link_x": "x", "link_y": "y"}},
+        {"op": "create", "id": 3, "type": "canvas", "props": {"x": 40, "y": 0, "w": 200, "h": 20, "bounds": bounds(1000, 20), "link_x": "x"}},
+        {"op": "create", "id": 4, "type": "canvas", "props": {"x": 0, "y": 20, "w": 40, "h": 100, "bounds": bounds(40, 1000), "link_y": "y"}},
+        {"op": "create", "id": 5, "type": "canvas", "props": {"x": 0, "y": 130, "w": 100, "h": 20}},
+        {"op": "insert", "parent": 1, "child": 2, "index": 0},
+        {"op": "insert", "parent": 1, "child": 3, "index": 1},
+        {"op": "insert", "parent": 1, "child": 4, "index": 2},
+        {"op": "insert", "parent": 1, "child": 5, "index": 3}
+    ]);
+    let w = open(d, 7, ops);
+    d.relayout();
+    w
+}
+
+#[test]
+fn linked_canvases_scroll_as_one_the_ways_they_share() {
+    let mut d = desk();
+    let w = linked(&mut d);
+    let [cells, letters, numbers, other] = [2, 3, 4, 5].map(|n| global(&d, w, n));
+    let over = |d: &mut Desktop, n| {
+        let r = rect_of(d, n);
+        d.input(Input::MotionTo { x: r.x + 5.0, y: r.y + 5.0 });
+    };
+    let at = |d: &Desktop, n| {
+        let v = prop(d, n, "_view");
+        (v["x"].as_f64().unwrap_or(0.0), v["y"].as_f64().unwrap_or(0.0))
+    };
+    over(&mut d, cells);
+    let out = d.input(Input::Scroll { dx: 30.0, dy: 50.0 }).1;
+    assert_eq!(views(&out).len(), 3, "each that moved says so");
+    assert_eq!(
+        [cells, letters, numbers, other].map(|n| at(&d, n)),
+        [(30.0, 50.0), (30.0, 0.0), (0.0, 50.0), (0.0, 0.0)]
+    );
+
+    // Over the letters the cells go sideways too, and only sideways.
+    over(&mut d, letters);
+    d.input(Input::Scroll { dx: 10.0, dy: 10.0 });
+    assert_eq!([cells, letters, numbers].map(|n| at(&d, n)), [(40.0, 50.0), (40.0, 0.0), (0.0, 50.0)]);
+
+    // One that's not linked goes alone.
+    over(&mut d, other);
+    d.input(Input::Scroll { dx: 7.0, dy: 7.0 });
+    assert_eq!((at(&d, other), at(&d, cells)), ((7.0, 7.0), (40.0, 50.0)));
+}
+
+#[test]
+fn a_canvas_scrolls_as_little_as_shows_what_its_app_asks_for() {
+    let mut d = desk();
+    let w = linked(&mut d);
+    let cells = global(&d, w, 2);
+    // 200 by 100 shows.
+    let mut reveal = |area: Value| {
+        let ops = json!([{"op": "set", "id": 2, "props": {"reveal": area}}]);
+        let out = d.call(request(9, "commit", json!({"window": w, "ops": ops}), false));
+        let v = prop(&d, cells, "_view");
+        (views(&out).len(), v["x"].as_f64().unwrap_or(0.0), v["y"].as_f64().unwrap_or(0.0))
+    };
+    assert_eq!(reveal(json!([50, 20, 50, 20])), (0, 0.0, 0.0), "it's in sight already");
+    assert_eq!(reveal(json!([180, 90, 50, 20])), (3, 30.0, 10.0), "and what's linked goes along");
+    assert_eq!(reveal(json!([10, 40, 50, 20])), (2, 10.0, 10.0));
+    assert_eq!(reveal(json!([300, 0, 500, 20])), (3, 300.0, 0.0), "one too wide shows its start");
+}

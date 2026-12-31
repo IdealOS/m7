@@ -153,6 +153,8 @@ pub enum Asked {
     Rich(Value),
     /// What's typed next in it looks like this, or with null, as the text there.
     Typing(Value),
+    /// Scroll a canvas as little as shows `[x, y, w, h]` of its document.
+    Reveal(Value),
 }
 
 /// A window event for the app whose request opened the window.
@@ -1240,6 +1242,11 @@ impl Apps {
                             {
                                 asked.push((*id, find_asked(&v)));
                             }
+                            if kind == Some(NodeKind::Canvas)
+                                && let Some(v) = props.remove("reveal")
+                            {
+                                asked.push((*id, Asked::Reveal(v)));
+                            }
                             if props.remove("focus") == Some(Value::Bool(true)) {
                                 asked.push((*id, Asked::Focus));
                             }
@@ -1606,7 +1613,10 @@ impl Apps {
     ) -> Option<NodeId> {
         scene
             .hit(window, x, y, |id| {
-                (self.tracks.contains(&id) || self.targets.contains_key(&id)) && allow(id)
+                let typed_in = || {
+                    scene.node(id).is_some_and(|n| matches!(n.kind, NodeKind::TextField | NodeKind::TextArea))
+                };
+                (self.tracks.contains(&id) || self.targets.contains_key(&id) || typed_in()) && allow(id)
             })
             .filter(|n| self.tracks.contains(n))
     }

@@ -11,7 +11,10 @@
 //! zoom. The app sets it with `view: {x, y, zoom}`. The compositor moves it as the
 //! pointer pans and zooms, in `_view`, and tells the app with a `view` event of
 //! the same shape. With `page: [w, h]` the canvas shows that page instead,
-//! scaled to fit and centred, and doesn't pan or zoom: a slide.
+//! scaled to fit and centred, and doesn't pan or zoom: a slide. With
+//! `bounds: [w, h]` it pans as far as the edges of an area that size, and no further.
+//! Canvases of a window with the same `link_x` or `link_y` pan that way as one: a
+//! spreadsheet's column letters over its cells.
 
 use serde_json::{Value, json};
 
@@ -86,6 +89,21 @@ pub fn page(p: &Props) -> Option<(f32, f32)> {
     (w > 0.0 && h > 0.0).then_some((w, h))
 }
 
+/// The area a canvas's view stays in, from the document's origin, if it has one.
+fn bounds(p: &Props) -> Option<(f32, f32)> {
+    let a = p.get("bounds")?.as_array()?;
+    let n = |i: usize| a.get(i).and_then(Value::as_f64).map(|n| n as f32).filter(|n| *n >= 0.0);
+    Some((n(0)?, n(1)?))
+}
+
+/// `v` moved as little as shows nothing past the canvas's `bounds`. An area smaller
+/// than the canvas, `w` by `h`, sits at its top left.
+pub fn within_bounds(v: View, p: &Props, w: f32, h: f32) -> View {
+    let Some((bw, bh)) = bounds(p) else { return v };
+    let keep = |at: f32, size: f32, shown: f32| at.min(size - shown / v.zoom).max(0.0);
+    View { x: keep(v.x, bw, w), y: keep(v.y, bh, h), ..v }
+}
+
 /// Where a canvas of props `p`, `w` by `h`, looks now.
 pub fn view(p: &Props, w: f32, h: f32) -> View {
     if let Some((pw, ph)) = page(p) {
@@ -95,7 +113,7 @@ pub fn view(p: &Props, w: f32, h: f32) -> View {
     }
     let v = p.get("_view").or_else(|| p.get("view")).and_then(View::from_value).unwrap_or(View::HOME);
     let (lo, hi) = limits(p);
-    View { zoom: v.zoom.clamp(lo, hi), ..v }
+    within_bounds(View { zoom: v.zoom.clamp(lo, hi), ..v }, p, w, h)
 }
 
 /// The map from a canvas's children, placed from `rect`'s corner as a group's

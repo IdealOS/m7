@@ -1,0 +1,166 @@
+// Where cells are drawn and what's drawn in them, and where the keyboard goes among them.
+
+import { type Area, COLUMNS, letters, nameOf, type Place, ROWS } from "./address.ts";
+import { FUNCTIONS } from "./functions.ts";
+import { extent, type Look, type Sheet, shown, WIDTH } from "./sheet.ts";
+import { isFault, type Scalar } from "./values.ts";
+
+/** A row's height, in px. */
+export const ROW = 24;
+/** The room beside a cell's text. */
+const PAD = 5;
+export const SIZE = 13;
+/** About how wide a digit is, and the widest that letters come to on average. */
+const DIGIT = 7.6;
+const LETTER = 8;
+
+/** Where each column starts, and after the last, where it ends. `live` is one being dragged wider. */
+export function edgesOf(widths: ReadonlyMap<string, number>, live?: { readonly col: number; readonly w: number } | null): number[] {
+  const out = [0];
+  for (let c = 0; c < COLUMNS; c++) out.push(out[c]! + (live?.col === c ? live.w : (widths.get(letters(c)) ?? WIDTH)));
+  return out;
+}
+/** The column at `x`: the first or last if it's off that side. */
+export function colAt(edges: readonly number[], x: number): number {
+  let [low, high] = [0, COLUMNS - 1];
+  while (low < high) {
+    const mid = (low + high + 1) >> 1;
+    if (edges[mid]! <= x) low = mid;
+    else high = mid - 1;
+  }
+  return low;
+}
+export const rowAt = (y: number): number => Math.max(0, Math.min(ROWS - 1, Math.floor(y / ROW)));
+export const boxOf = (edges: readonly number[], a: Area) => ({ x: edges[a.left]!, y: a.top * ROW, w: edges[a.right + 1]! - edges[a.left]!, h: (a.bottom - a.top + 1) * ROW });
+
+/** The cells to have ready for a view at `x`, `y` in a window this large: more than it
+ * shows, and the same ones until it's moved a good way, so scrolling seldom makes any. */
+export function around(edges: readonly number[], x: number, y: number, w: number, h: number): Area {
+  const [rows, cols] = [16, 4];
+  const top = Math.max(0, Math.floor(y / ROW / rows) - 1) * rows;
+  const left = Math.max(0, Math.floor(colAt(edges, x) / cols) - 1) * cols;
+  const bottom = (Math.ceil((y + h) / ROW / rows) + 1) * rows - 1;
+  const right = (Math.floor(colAt(edges, x + w) / cols) + 2) * cols - 1;
+  return { top, left, bottom: Math.min(ROWS - 1, bottom), right: Math.min(COLUMNS - 1, right) };
+}
+
+/** Something drawn for a cell: its fill, or its text. */
+export interface Drawn {
+  readonly key: string;
+  readonly text: string | null;
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly color: string;
+  readonly align: "left" | "center" | "right";
+  readonly bold: boolean;
+  readonly italic: boolean;
+}
+
+/** Black or white, whichever reads better on `fill`. */
+export function inkOn(fill: string): string {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(fill.slice(i, i + 2), 16)) as [number, number, number];
+  return r * 0.299 + g * 0.587 + b * 0.114 > 140 ? "#1f2328" : "#ffffff";
+}
+
+/** What's drawn for the cells in `a`: fills first, then text over them. Text runs on over
+ * empty cells after it, and a number too wide for its cell is `####`, not cut short. */
+export function drawn(s: Sheet, value: (name: string) => Scalar, edges: readonly number[], a: Area): Drawn[] {
+  const fills: Drawn[] = [];
+  const texts: Drawn[] = [];
+  for (let row = a.top; row <= a.bottom; row++) {
+    for (let col = a.left; col <= a.right; col++) {
+      const name = nameOf(row, col);
+      const look: Look | undefined = s.looks.get(name);
+      const [x, w] = [edges[col]!, edges[col + 1]! - edges[col]!];
+      const at = { y: row * ROW, align: "left", bold: false, italic: false } as const;
+      if (look?.fill) fills.push({ ...at, key: `f${name}`, text: null, x, w, color: look.fill });
+      if (!s.cells.has(name)) continue;
+      const v = value(name);
+      let text = shown(v, look);
+      if (text === "") continue;
+      const align = look?.align ?? (typeof v === "number" ? "right" : typeof v === "boolean" || isFault(v) ? "center" : "left");
+      let room = w;
+      if (typeof v === "number") {
+        const fits = Math.max(1, Math.floor((w - 2 * PAD) / DIGIT));
+        if (text.replace(/[.,]/g, "").length + text.replace(/[^.,]/g, "").length / 2 > fits) text = "#".repeat(fits);
+      } else if (align === "left") {
+        const wants = text.length * LETTER + 2 * PAD;
+        for (let c = col + 1; room < wants && c < COLUMNS && !s.cells.has(nameOf(row, c)); c++) room += edges[c + 1]! - edges[c]!;
+      }
+      const color = look?.color ?? (look?.fill ? inkOn(look.fill) : isFault(v) ? "$danger" : "$text");
+      texts.push({ key: `t${name}`, text: text.replace(/\s*\n\s*/g, " "), x: x + PAD, y: row * ROW, w: Math.max(1, room - 2 * PAD), color, align, bold: look?.bold ?? false, italic: look?.italic ?? false });
+    }
+  }
+  return [...fills, ...texts];
+}
+
+// --- Getting about ------------------------------------------------------------------------
+
+export const onSheet = (p: Place): Place => ({ row: Math.max(0, Math.min(ROWS - 1, p.row)), col: Math.max(0, Math.min(COLUMNS - 1, p.col)) });
+
+/** Where Command and an arrow go from `p`: the end of the cells filled that way, or if the
+ * next is empty, the next that isn't, or the edge. */
+export function jump(cells: ReadonlyMap<string, unknown>, p: Place, rows: number, cols: number): Place {
+  const next = (q: Place): Place => ({ row: q.row + rows, col: q.col + cols });
+  const on = (q: Place) => q.row >= 0 && q.col >= 0 && q.row < ROWS && q.col < COLUMNS;
+  const has = (q: Place) => cells.has(nameOf(q.row, q.col));
+  let at = p;
+  if (!on(next(at))) return at;
+  const along = has(at) && has(next(at));
+  at = next(at);
+  while (on(next(at)) && (along ? has(next(at)) : !has(at))) at = next(at);
+  return at;
+}
+
+/** `a` without the rows and columns past what's in the sheet, if it goes on to an edge: a
+ * whole column is as far as it's used. `more` keeps that many rows and columns past. */
+export function within(s: Sheet, a: Area, more = 0): Area {
+  if (a.bottom < ROWS - 1 && a.right < COLUMNS - 1) return a;
+  const used = extent(s);
+  return {
+    ...a,
+    bottom: a.bottom < ROWS - 1 || a.top === a.bottom ? a.bottom : Math.min(a.bottom, Math.max(used.bottom + more, a.top)),
+    right: a.right < COLUMNS - 1 || a.left === a.right ? a.right : Math.min(a.right, Math.max(used.right + more, a.left)),
+  };
+}
+
+/** The numbers next to `p` that a total put there is likely of: those above it, or if
+ * there are none, those before it. */
+export function toSum(value: (name: string) => Scalar, p: Place): Area | null {
+  const isNumber = (row: number, col: number) => row >= 0 && col >= 0 && typeof value(nameOf(row, col)) === "number";
+  let top = p.row;
+  while (isNumber(top - 1, p.col)) top--;
+  if (top < p.row) return { top, bottom: p.row - 1, left: p.col, right: p.col };
+  let left = p.col;
+  while (isNumber(p.row, left - 1)) left--;
+  return left < p.col ? { top: p.row, bottom: p.row, left, right: p.col - 1 } : null;
+}
+
+/** Whether a cell clicked while `draft` is typed goes into it: it's a formula that wants
+ * one next. */
+export const wantsCell = (draft: string): boolean => /^=(?:.*[=(,+\-*/^&<>:;])?\s*$/s.test(draft) && draft.split('"').length % 2 === 1;
+
+/** How the function being typed at the end of `draft` is used, if it's in one. */
+export function usageFor(draft: string): string | null {
+  if (!draft.startsWith("=")) return null;
+  const open: string[] = [];
+  for (const m of draft.matchAll(/"[^"]*"?|([A-Za-z][A-Za-z0-9.]*)?\(|\)/g)) {
+    if (m[0] === ")") open.pop();
+    else if (m[0].endsWith("(") && !m[0].startsWith('"')) open.push((m[1] ?? "").toUpperCase());
+  }
+  const name = open.findLast((n) => FUNCTIONS.has(n));
+  return name === undefined ? null : FUNCTIONS.get(name)!.usage;
+}
+
+/** What the numbers in `names` add up to, and how many cells have anything. */
+export function summed(value: (name: string) => Scalar, names: readonly string[]): { sum: number; numbers: number; count: number } {
+  let [sum, numbers] = [0, 0];
+  for (const n of names) {
+    const v = value(n);
+    if (typeof v !== "number") continue;
+    sum += v;
+    numbers++;
+  }
+  return { sum, numbers, count: names.length };
+}

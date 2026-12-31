@@ -636,3 +636,37 @@ fn files_pasted_in_a_text_field_go_to_the_app() {
     assert_eq!((heard[0].1.as_str(), &heard[0].2["files"][0]["name"]), ("paste", &json!("plan.pdf")));
     assert_eq!(d.text_value(field), "", "not typed in as well");
 }
+
+#[test]
+fn a_grid_that_asks_for_tab_hears_it_from_itself_and_a_field_in_it() {
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "vstack", "props": {"w": 200, "h": 100, "focusable": true, "tabKey": true}},
+            {"op": "create", "id": 3, "type": "text_field", "props": {"w": 100}},
+            {"op": "create", "id": 4, "type": "button", "props": {"label": "Go"}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+            {"op": "insert", "parent": 1, "child": 4, "index": 1},
+            {"op": "listen", "id": 2, "events": ["key"]},
+            {"op": "listen", "id": 4, "events": ["click"]}
+        ]),
+    );
+    let [grid, field, button] = [2, 3, 4].map(|n| global(&d, w, n));
+    let tab = |d: &mut Desktop, mods| keys_heard(&d.input(Input::Key { key: Key::Tab, mods }).1);
+    for from in [grid, field] {
+        d.set_focus(Some(from));
+        let heard = tab(&mut d, Mods::default());
+        assert_eq!((heard.len(), &heard[0].1["key"]), (1, &json!("Tab")));
+        let back = tab(&mut d, Mods { shift: true, ..Mods::default() });
+        assert_eq!(back[0].1["mods"]["shift"], true);
+        assert_eq!(d.focus, Some(from), "the focus stays");
+        assert_eq!(d.text_value(field), "", "and nothing's typed");
+    }
+    // Ctrl-Tab still leaves it.
+    d.set_focus(Some(field));
+    assert!(tab(&mut d, Mods { ctrl: true, ..Mods::default() }).is_empty());
+    assert_eq!(d.focus, Some(button));
+}

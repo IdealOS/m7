@@ -1,0 +1,13 @@
+{
+  "Mod+B": "sheets.bold",
+  "Mod+I": "sheets.italic",
+  "Mod+D": "sheets.fill-down",
+  "Mod+R": "sheets.fill-right",
+  "Mod+E": "sheets.total",
+  "Mod+Shift+L": "sheets.left",
+  "Mod+Shift+E": "sheets.center",
+  "Mod+Shift+R": "sheets.right",
+  "Mod+Shift+4": "sheets.money",
+  "Mod+Shift+5": "sheets.percent",
+  "Mod+\\": "sheets.plain"
+}

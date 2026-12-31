@@ -116,6 +116,8 @@ impl Desktop {
             {
                 false
             }
+            // Tab is a cell's too, where its app asks for it.
+            Some(NodeKind::TextField) if key == Key::Tab => false,
             // Escape types nothing either: a cell being edited can go back to what it
             // was. (A search field was cleared before this, and a dialog cancelled.)
             Some(NodeKind::TextField) if key == Key::Escape => false,
