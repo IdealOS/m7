@@ -606,10 +606,10 @@ export function summaryFailure(code: string | undefined, message: string): strin
     : `This message couldn't be summarized: ${message}`;
 }
 
-/** Whether an attachment opens from Mail: a PDF, which maild fetches and
- * importd imports as a Document (once) for the Reader to show. */
-export function opensInReader(a: Attachment): boolean {
-  return a.type.toLowerCase() === "application/pdf" || a.name.toLowerCase().endsWith(".pdf");
+/** Whether an attachment opens from Mail: a PDF or a CSV file, which maild fetches and
+ * importd imports (once) for the Reader or Sheets to show. */
+export function opensHere(a: Attachment): boolean {
+  return ["application/pdf", "text/csv"].includes(a.type.toLowerCase()) || /\.(pdf|csv|tsv)$/i.test(a.name);
 }
 
 /** What to say when opening an attachment fails, by its error code. */

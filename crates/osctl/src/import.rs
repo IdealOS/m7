@@ -253,6 +253,7 @@ fn kind(k: Kind) -> &'static str {
     match k {
         Kind::Folder => "folder",
         Kind::Text => "text",
+        Kind::Table => "table",
         Kind::Image => "image",
         Kind::Audio => "audio",
         Kind::Pdf => "pdf",

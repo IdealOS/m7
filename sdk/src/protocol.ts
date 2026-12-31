@@ -2621,6 +2621,8 @@ export type Kind =
   | "folder"
   /** `.txt`, `.md` and `.opml`: a `TextDocument`. */
   | "text"
+  /** `.csv` and `.tsv`: a `Spreadsheet`, when one is opened. */
+  | "table"
   /** An `Image`. */
   | "image"
   /** Music: a `Track`. */
@@ -4482,6 +4484,9 @@ export type SampleParams = {
   sort?: ProcessSort;
 };
 
+/** Params of `save_csv`: the `Spreadsheet`, and what its file is to say. */
+export type SaveCsvParams = { doc: string; text: string };
+
 /**
  * Params of `save_pdf`: the PDF sent with it is `title`'s (its document's name, unless
  * the PDF gives one), and app `from` showed it ("Mail"), as its document's `Origin` says.
@@ -4493,6 +4498,9 @@ export type SavePdfParams = { title: string; from: string };
  * the USB drive with this `serial`.
  */
 export type SaveTextParams = { serial: string; name: string; text: string };
+
+/** Result of `save_csv`: the `SheetFile`. */
+export type SavedCsv = { doc: string };
 
 /** A whole login, as `get` gives it and as it's sealed in the vault. */
 export type SavedLogin = {

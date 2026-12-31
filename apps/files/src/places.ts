@@ -127,6 +127,7 @@ const TYPES: Record<string, string> = {
   numbers: "Numbers spreadsheet",
   key: "Keynote deck",
   csv: "CSV table",
+  tsv: "Table",
   json: "JSON data",
   html: "Web page",
   htm: "Web page",
@@ -142,6 +143,7 @@ const TYPES: Record<string, string> = {
 const KIND_TYPES: Record<Entry["kind"], string> = {
   folder: "Folder",
   text: "Text",
+  table: "Table",
   image: "Picture",
   audio: "Music",
   pdf: "PDF document",
@@ -169,6 +171,8 @@ export function iconOf(e: Entry): string {
       return "folder";
     case "text":
       return "file-text";
+    case "table":
+      return "table";
     case "image":
       return "image";
     case "audio":
@@ -182,15 +186,16 @@ export function iconOf(e: Entry): string {
   }
 }
 
-/** Whether importing the entry makes anything (a folder may hold things that do). */
+/** Whether importing the entry makes anything (a folder may hold things that do). A table
+ * is only opened: one may be a file of passwords. */
 export function importable(e: Entry): boolean {
-  return e.kind !== "other";
+  return e.kind !== "other" && e.kind !== "table";
 }
 
-/** Whether an entry can be opened from here: a PDF, which importd imports (once:
- * it goes by the contents) and session opens in the Reader. */
+/** Whether an entry can be opened from here: a PDF or a CSV file, which importd imports
+ * (once: it goes by the contents) and session opens in the Reader or Sheets. */
 export function openable(e: Entry): boolean {
-  return e.kind === "pdf";
+  return e.kind === "pdf" || e.kind === "table";
 }
 
 /** An entry's size for the Size column: "" for a folder. */
