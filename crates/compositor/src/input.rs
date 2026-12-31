@@ -7,8 +7,6 @@
 
 use protocol::keymap::{Chord, ChordKey, Held, ModKey, ModKeys};
 
-pub use crate::seat::{Effect, Seat};
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Input {
     /// Relative pointer motion from a mouse or touchpad, in pixels.
