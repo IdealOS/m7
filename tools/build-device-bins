@@ -27,6 +27,8 @@ vm_sync
 # the source again without deleting removed files. So mirror the source first,
 # keeping Buildroot's stamp files and cargo's target and vendor directories (which
 # keeps the build incremental), then -rebuild.
+# BR2_EXTERNAL is the folder just synced: without it the output uses the one it was
+# configured from, maybe another checkout's, for the build stamp and any newer files.
 vm_run "set -e
 	[ -d \$HOME/out/$BOARD/target ] || { echo 'No $BOARD build. Run: tools/build-image $BOARD'; exit 1; }
 	for build in \$HOME/out/$BOARD/build/idealos-userspace-*/; do
@@ -34,13 +36,19 @@ vm_run "set -e
 		rsync -a --delete --exclude .git \\
 			--filter='P /target/' --filter='P /vendor/' --filter='P /.cargo/' \\
 			--filter='P /.stamp_*' --filter='P /.files-list*' --filter='P /.applied_patches_list' \\
-			\$HOME/idealos/ \"\$build\"
+			\$HOME/$VM_IMAGE_SRC/ \"\$build\"
 	done
 	export BR2_DL_DIR=\$HOME/br-dl
-	make -C \$HOME/out/$BOARD idealos-userspace-rebuild"
+	make -C \$HOME/out/$BOARD BR2_EXTERNAL=\$HOME/$VM_IMAGE_SRC/image idealos-userspace-rebuild"
 mkdir -p "$BIN"
 for b in $DEVICE_BINS; do
 	vm_rsync "$(vm_path "out/$BOARD/target/usr/bin/$b")" "$BIN/$b"
 done
+# The stamp says what a device runs (Settings > About), so it has to be this commit's.
+commit=$(sed -n 's/.*IDEALOS_BUILD_COMMIT=\([^ ]*\).*/\1/p' "$REPO/build-stamp.env")
+LC_ALL=C grep -a -q "\"commit\":\"$commit\"" "$BIN/session" || {
+	echo "The programs built aren't stamped $commit: another checkout may have built in the VM meanwhile. Run it again."
+	exit 1
+}
 "$REPO/tools/build-browser-host"
 echo "Device binaries in target/device"
