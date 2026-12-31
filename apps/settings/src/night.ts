@@ -1,5 +1,5 @@
 // Night Shift's setting: one document the compositor follows, read here as it
-// reads it (crates/compositor/src/night.rs).
+// reads it (crates/renderer/src/night.rs).
 
 export const NIGHT_KEY = "display.night_shift";
 

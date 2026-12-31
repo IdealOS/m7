@@ -1,6 +1,6 @@
 // Reading Shader Lab effect files: their metadata comments and what they cost.
 // Ported from Shader Lab's src/effects.ts (github.com/joshmarinacci/shader-lab),
-// which the compositor's shader node reads the same way (crates/compositor/src/shader.rs).
+// which the compositor's shader node reads the same way (crates/renderer/src/shader.rs).
 //
 //   // @name Drop shadow
 //   // @category Lighting

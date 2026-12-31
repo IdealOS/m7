@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { THRESHOLD, curveFrom, drawnBy, drawnFromCurves, ladder, proseLines, px, readout, sweepSize, SWEEP } from "../src/type.ts";
 
 test("the threshold is the compositor's", () => {
-  const source = readFileSync(join(import.meta.dirname, "..", "..", "..", "crates", "compositor", "src", "curves.rs"), "utf8");
+  const source = readFileSync(join(import.meta.dirname, "..", "..", "..", "crates", "renderer", "src", "curves.rs"), "utf8");
   const m = source.match(/pub const THRESHOLD: f32 = ([\d.]+);/);
   assert.ok(m, "THRESHOLD in curves.rs");
   assert.equal(Number(m[1]), THRESHOLD);

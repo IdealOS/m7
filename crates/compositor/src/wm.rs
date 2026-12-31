@@ -19,10 +19,7 @@ use serde_json::{Value, json};
 
 use crate::scene::{Scene, num};
 
-/// A title bar's height until the style sheet says otherwise (see
-/// [`crate::apps::title_bar_height`]). Each window's frame has its own in its
-/// `title_height` prop: see [`title_height`].
-pub const TITLE_BAR_HEIGHT: f32 = 36.0;
+pub use crate::draw::TITLE_BAR_HEIGHT;
 
 #[derive(Debug, Default)]
 pub struct WindowManager {

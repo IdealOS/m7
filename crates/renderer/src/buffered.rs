@@ -99,7 +99,7 @@ impl Buffer {
 }
 
 /// The layers' buffers, and how the frame is put together from them.
-pub(crate) struct LayerBuffers {
+pub struct LayerBuffers {
     pipes: Pipes,
     /// The same four, through the screen's colour matrix: made for the first frame
     /// that has one.
@@ -244,7 +244,7 @@ impl Pipes {
 }
 
 impl LayerBuffers {
-    pub(crate) fn new(device: &wgpu::Device, r: &Renderer) -> LayerBuffers {
+    pub fn new(device: &wgpu::Device, r: &Renderer) -> LayerBuffers {
         let pipes = Pipes::new(device, r, None);
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("composite"),
@@ -312,18 +312,18 @@ impl LayerBuffers {
     }
 
     /// The memory the buffers take, in bytes (four per pixel).
-    pub(crate) fn bytes(&self) -> u64 {
+    pub fn bytes(&self) -> u64 {
         self.buffers.values().map(Buffer::bytes).sum()
     }
 
     /// The bytes of the texture parts of buffers are redrawn through.
-    pub(crate) fn scratch_bytes(&self) -> u64 {
+    pub fn scratch_bytes(&self) -> u64 {
         self.scratch.as_ref().map_or(0, |s| crate::render::rgba_bytes(s.size))
     }
 
     /// [`Self::bytes`] by the root child each layer was drawn from (a window's
     /// frame), its parts (a dialog's) added together.
-    pub(crate) fn bytes_by_root(&self) -> HashMap<NodeId, u64> {
+    pub fn bytes_by_root(&self) -> HashMap<NodeId, u64> {
         let mut by: HashMap<NodeId, u64> = HashMap::new();
         for (((root, _), _), b) in &self.buffers {
             *by.entry(*root).or_default() += b.bytes();
@@ -338,7 +338,7 @@ impl LayerBuffers {
     /// With `effects_only`, only layers with an effect are buffered, and the rest are
     /// drawn straight onto the frame: drawing without buffers while windows animate.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn render(
+    pub fn render(
         &mut self,
         effects_only: bool,
         r: &mut Renderer,
@@ -1052,7 +1052,7 @@ fn shift(r: Rect, dx: f32, dy: f32) -> Rect {
 
 /// `layer` with every item moved by (`dx`, `dy`), as its buffer holds it: without
 /// its effect, which is how the buffer is shown.
-pub(crate) fn moved(layer: &Layer, dx: f32, dy: f32) -> Layer {
+pub fn moved(layer: &Layer, dx: f32, dy: f32) -> Layer {
     let mut out = Layer { effect: None, ..layer.clone() };
     if let Some(c) = &mut out.canvas {
         c.shown = shift(c.shown, dx, dy);

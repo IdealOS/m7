@@ -207,7 +207,7 @@ const CORNER_UNIT: f32 = 8192.0;
 
 /// What gradients share: the quad shader's, and text's paints (`paint.wgsl`,
 /// for the curves and glyphon shaders).
-pub(crate) const PAINT_WGSL: &str = concat!(include_str!("gradient.wgsl"), include_str!("paint.wgsl"));
+pub const PAINT_WGSL: &str = concat!(include_str!("gradient.wgsl"), include_str!("paint.wgsl"));
 /// The quad and backdrop shaders, each after the noise they share (`noise.wgsl`):
 /// the dither's pattern and grain.
 const QUAD_WGSL: &str =
@@ -753,7 +753,7 @@ struct ImageInstance {
 }
 
 /// The bytes a texture of `size` takes, at four a pixel.
-pub(crate) fn rgba_bytes((w, h): (u32, u32)) -> u64 {
+pub fn rgba_bytes((w, h): (u32, u32)) -> u64 {
     u64::from(w) * u64::from(h) * 4
 }
 
@@ -791,7 +791,7 @@ struct SharedImage {
 
 /// A dma-buf's planes as textures.
 #[derive(Clone)]
-pub(crate) enum Planes {
+pub enum Planes {
     /// RGBA, drawn as it is.
     Rgba(wgpu::TextureView),
     /// Video, converted to RGBA ([`crate::yuv`]) before it's drawn.
@@ -855,10 +855,10 @@ pub struct Renderer {
     /// the KMS backend shows it on a plane of its own under the frame (#715).
     transparent_backdrop: bool,
     /// Groups with effects (see [`crate::groups`]).
-    pub(crate) groups: crate::group_draw::Groups,
+    pub groups: crate::group_draw::Groups,
     /// The next [`Renderer::draw_to`] that draws over its target clears it first: a
     /// group's texture.
-    pub(crate) fresh: bool,
+    pub fresh: bool,
     /// Draws snow over the backdrop (see [`crate::background`] and `particles.wgsl`):
     /// the time and scale in `particles_uniform`, and which flakes to draw in
     /// `particle_ids`, one number an instance.
@@ -1033,7 +1033,7 @@ pub struct FrameStats {
 impl FrameStats {
     /// Add `other`'s quad draws by pipeline, its curve instances and its text
     /// times, to these.
-    pub(crate) fn add_pipes(&mut self, other: &FrameStats) {
+    pub fn add_pipes(&mut self, other: &FrameStats) {
         for (n, d) in self.pipes.iter_mut().zip(other.pipes) {
             *n += d;
         }
@@ -1671,7 +1671,7 @@ impl Renderer {
     }
 
     /// Draw without the tint until it's set again: layers into their buffers.
-    pub(crate) fn take_tint(&mut self) -> Option<crate::night::Matrix> {
+    pub fn take_tint(&mut self) -> Option<crate::night::Matrix> {
         self.tint.take()
     }
 
@@ -1805,7 +1805,7 @@ impl Renderer {
         self.buffering = b;
     }
 
-    pub(crate) fn buffering(&self) -> &Buffering {
+    pub fn buffering(&self) -> &Buffering {
         &self.buffering
     }
 
@@ -1815,7 +1815,7 @@ impl Renderer {
         std::mem::take(&mut self.layer_gpu)
     }
 
-    pub(crate) fn add_layer_gpu(&mut self, d: std::time::Duration) {
+    pub fn add_layer_gpu(&mut self, d: std::time::Duration) {
         self.layer_gpu += d;
     }
 
@@ -1889,11 +1889,11 @@ impl Renderer {
         self.layers.as_ref().map_or_else(HashMap::new, crate::buffered::LayerBuffers::bytes_by_root)
     }
 
-    pub(crate) fn sampler_layout(&self) -> &wgpu::BindGroupLayout {
+    pub fn sampler_layout(&self) -> &wgpu::BindGroupLayout {
         &self.image_layout
     }
 
-    pub(crate) fn globals_layout(&self) -> &wgpu::BindGroupLayout {
+    pub fn globals_layout(&self) -> &wgpu::BindGroupLayout {
         &self.globals_layout
     }
 
@@ -2104,7 +2104,7 @@ impl Renderer {
     }
 
     /// A bind group sampling `view` with the image pipeline's sampler.
-    pub(crate) fn image_bind_group(
+    pub fn image_bind_group(
         &self,
         label: &str,
         view: &wgpu::TextureView,
@@ -2317,7 +2317,7 @@ impl Renderer {
 
     /// Keep `layer`'s uploaded images and shaped text through this frame although it
     /// isn't drawn, for the next frame that draws it.
-    pub(crate) fn keep(&mut self, layer: &crate::scene::Layer) {
+    pub fn keep(&mut self, layer: &crate::scene::Layer) {
         for t in &layer.texts {
             if let Some(c) = self.texts.get_mut(&(t.node, t.slot)) {
                 c.used = true;
@@ -2349,7 +2349,7 @@ impl Renderer {
     /// a backdrop either way: a fill over the whole target, in the background (or
     /// `clear`), which the frame's scissors limit to the damage.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn prepare_backdrop(
+    pub fn prepare_backdrop(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
@@ -2407,7 +2407,7 @@ impl Renderer {
 
     /// The globals for each of `aliases` of a target of `size`, for
     /// [`Renderer::globals_at`]: its origin.
-    pub(crate) fn prepare_alias_globals(
+    pub fn prepare_alias_globals(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
@@ -2449,7 +2449,7 @@ impl Renderer {
     /// at `origin` ([`Renderer::prepare_alias_globals`] made it ready).
     /// Make the globals for drawing through transform `xf` (physical px) on a target
     /// at `origin` (an alias's corner, or the frame's) of `size`.
-    pub(crate) fn prepare_xf_globals(
+    pub fn prepare_xf_globals(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
@@ -2486,7 +2486,7 @@ impl Renderer {
         self.xf_globals.insert(key, (buffer, bind_group, true));
     }
 
-    pub(crate) fn globals_at(&self, origin: Option<(u32, u32)>, size: (u32, u32)) -> &wgpu::BindGroup {
+    pub fn globals_at(&self, origin: Option<(u32, u32)>, size: (u32, u32)) -> &wgpu::BindGroup {
         match origin {
             Some(o) => &self.alias_globals[&(o, size)].1,
             None => &self.bind_group,
@@ -2495,7 +2495,7 @@ impl Renderer {
 
     /// [`Renderer::globals_at`], or, drawn through `xf`, those
     /// [`Renderer::prepare_xf_globals`] made ready.
-    pub(crate) fn globals_through(
+    pub fn globals_through(
         &self,
         origin: Option<(u32, u32)>,
         size: (u32, u32),
@@ -2508,7 +2508,7 @@ impl Renderer {
     }
 
     /// [`Renderer::draw_backdrop_with`] in a pass on an alias at `origin`, or the frame.
-    pub(crate) fn draw_backdrop_at(
+    pub fn draw_backdrop_at(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
         count: u32,
@@ -2572,7 +2572,7 @@ impl Renderer {
     }
 
     /// The globals for a target of `size`, physical pixels.
-    pub(crate) fn set_globals(&self, queue: &wgpu::Queue, (w, h): (u32, u32)) {
+    pub fn set_globals(&self, queue: &wgpu::Queue, (w, h): (u32, u32)) {
         gpu_work::write_buffer(
             queue,
             &self.globals,
@@ -2583,13 +2583,7 @@ impl Renderer {
 
     /// Get `list`'s snow ready to draw on a target of `size` at `scale`: the time,
     /// and how many flakes (none without snow).
-    pub(crate) fn prepare_particles(
-        &mut self,
-        queue: &wgpu::Queue,
-        list: &DrawList,
-        size: (u32, u32),
-        scale: f32,
-    ) {
+    pub fn prepare_particles(&mut self, queue: &wgpu::Queue, list: &DrawList, size: (u32, u32), scale: f32) {
         self.particle_count = 0;
         let Some(p) = list.particles else { return };
         let (w, h) = (size.0 as f32 / scale, size.1 as f32 / scale);
@@ -2630,12 +2624,7 @@ impl Renderer {
     /// Returns how many flakes the rectangles draw between them. Runs are added to
     /// the frame's, never moved, so a pass recorded after one call draws the right
     /// flakes when it's submitted after the next.
-    pub(crate) fn place_particles(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        rects: &[[u32; 4]],
-    ) -> u64 {
+    pub fn place_particles(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, rects: &[[u32; 4]]) -> u64 {
         let n = self.particle_count;
         if n == 0 {
             return 0;
@@ -2721,7 +2710,7 @@ impl Renderer {
     /// Draw the snow [`Renderer::prepare_particles`] got ready within `rect` (the
     /// scissor, physical pixels on the frame), in a pass on an alias at `origin`, or
     /// the frame.
-    pub(crate) fn draw_particles_at(
+    pub fn draw_particles_at(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
         origin: Option<(u32, u32)>,
@@ -2768,7 +2757,7 @@ impl Renderer {
     /// background (the buffered compositor's frame, with a layer drawn straight onto
     /// it). Its layers are drawn whole, the first quad too.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn draw(
+    pub fn draw(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
@@ -2786,7 +2775,7 @@ impl Renderer {
 
     /// [`Renderer::draw`] onto the whole target, or through aliases of parts of it.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn draw_to(
+    pub fn draw_to(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
@@ -3656,10 +3645,7 @@ impl ImportedVideo {
 /// Dma-buf `buffer`'s planes as textures to sample, in place: imported into the
 /// GPU's Vulkan driver, which reads the memory the service drew into. Linux and
 /// Vulkan only; the desktop offers dma-bufs only where the device can import them.
-pub(crate) fn shared_planes(
-    device: &wgpu::Device,
-    buffer: &crate::surface::SharedBuffer,
-) -> Result<Planes, String> {
+pub fn shared_planes(device: &wgpu::Device, buffer: &crate::surface::SharedBuffer) -> Result<Planes, String> {
     use crate::surface::SharedFormat;
     use protocol::surface::{COLUMN, DRM_FORMAT_MOD_LINEAR, DRM_FORMAT_MOD_Y_TILED};
     use wgpu::TextureFormat as F;
@@ -4044,7 +4030,7 @@ fn curve_glyphs(
     }
 }
 
-pub(crate) use crate::scene::{layer_bounds, text_bounds};
+pub use crate::scene::{layer_bounds, text_bounds};
 
 /// A rectangle of the frame (physical pixels) and a render target holding just it:
 /// an alias of the scanout buffer, see [`crate::alias`].
@@ -4083,7 +4069,7 @@ type XfKey = (Option<(u32, u32)>, (u32, u32), [u32; 6]);
 
 /// Where [`Renderer::draw`] draws.
 #[derive(Clone, Copy)]
-pub(crate) enum Target<'a> {
+pub enum Target<'a> {
     Whole(&'a wgpu::TextureView),
     Aliases(&'a [Alias<'a>]),
 }
@@ -4106,7 +4092,7 @@ fn phys(r: Rect, scale: f32) -> [f32; 4] {
 /// the backdrop: the very first quad (nothing is drawn beneath it), when it is
 /// opaque (every colour of any gradient too), square, borderless and covers the whole
 /// target, clip included.
-pub(crate) fn backdrop(list: &DrawList, (w, h): (u32, u32), scale: f32) -> Option<&QuadItem> {
+pub fn backdrop(list: &DrawList, (w, h): (u32, u32), scale: f32) -> Option<&QuadItem> {
     let q = list.layers.first()?.quads.first()?;
     let covers = |r: Rect| {
         r.x * scale <= 0.0

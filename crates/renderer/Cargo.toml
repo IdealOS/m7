@@ -1,0 +1,37 @@
+[package]
+name = "renderer"
+description = "The renderer: draws the toolkit's draw list with the GPU, to a window, a display or a picture in memory."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+# What the crate's own tests have, for tests in other crates: spare targets
+# to draw into and read back.
+checks = []
+
+[dependencies]
+ui = { path = "../ui" }
+simplehtml.workspace = true
+protocol.workspace = true
+serde_json.workspace = true
+libc = "0.2"
+wgpu.workspace = true
+glyphon.workspace = true
+swash.workspace = true
+kurbo.workspace = true
+pollster.workspace = true
+bytemuck.workspace = true
+png.workspace = true
+log.workspace = true
+jiff.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The version wgpu uses: a semaphore of our own, exported for the display (src/frame_fence.rs).
+ash = { version = "0.38", default-features = false }
+
+[dev-dependencies]
+# With the toolkit checking itself as its own tests have it.
+ui = { path = "../ui", features = ["checks"] }
+# The same naga wgpu uses, to check the built-in effects (see src/shader.rs).
+naga = { version = "30", features = ["wgsl-in"] }

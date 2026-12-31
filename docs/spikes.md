@@ -73,7 +73,7 @@ Setting up the wgpu device on lavapipe takes 20–40 ms.
    1280×800 in about 10 ms on 4 vCPUs, and the copy into the dumb buffer adds 1 ms.
    - This is the KMS backend's design for QEMU, and the fallback for any GPU that can't
      export dmabufs.
-   - The [`Offscreen`](https://github.com/moxonhq/moxon-os/blob/main/crates/compositor/src/headless.rs) target used here is the
+   - The [`Offscreen`](https://github.com/moxonhq/moxon-os/blob/main/crates/renderer/src/headless.rs) target used here is the
      same code that renders screenshots.
 2. **Use three scanout buffers.** With two, the next frame can't start until the pending
    flip lands, because the only free buffer is still on screen.
@@ -1546,7 +1546,7 @@ by the kernel.
 The first 60 pictures of the 1080p and 4K clips, 8-bit and 10-bit, match ffmpeg's exactly.
 
 **What the display keeps up with (#1312).** An estimate from vc4's own rules, not a
-measurement (`crates/compositor/src/plane_load.rs`). The display reads the whole picture
+measurement (`crates/renderer/src/plane_load.rs`). The display reads the whole picture
 for every refresh, so one shrunk to a third of its height costs three lines for each on
 screen. On the 3440x1440 display, over the desktop's two planes, of a clock of 314 MHz
 (a plane comes on below 90% of it, and stays up to all of it):

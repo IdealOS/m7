@@ -368,6 +368,6 @@ columns agree to 0.4 ms on average and 3 ms at worst. Times in ms:
 - A canvas zoomed before anything of it was kept draws its first frame by curves,
   keeping them as it goes, and is quick from the second. The first frame a big
   drawing shows at all is as slow as ever: up to 360 ms with 3,000 stroked shapes.
-- On a display plane of its own ([canvas_plane.rs](../crates/compositor/src/canvas_plane.rs))
+- On a display plane of its own ([canvas_plane.rs](../crates/renderer/src/canvas_plane.rs))
   a pinch in scales the plane instead, and the picture is then drawn sharp all at once.
 - Panning by parts of a pixel still draws by curves every frame.

@@ -33,7 +33,7 @@ use crate::damage::{order_diff, subtract};
 use crate::render::scissor;
 use crate::scene::{DrawList, Layer, Rect, Rgba};
 use crate::transform::Affine;
-pub(crate) use crate::under::under;
+pub use crate::under::under;
 
 /// How far ahead of what's shown a picture is drawn, in the canvas's items'
 /// coordinates: half the margin the scene keeps a canvas's children within (see
@@ -77,7 +77,7 @@ pub struct Lift {
 impl Lift {
     /// A scroll view, its items `layers` from its content's corner, which `view`
     /// places. Nothing was taken from the list for it.
-    pub(crate) fn whole(
+    pub fn whole(
         node: NodeId,
         layers: Vec<Layer>,
         view: Affine,
@@ -212,7 +212,7 @@ impl Picture {
     /// `r` with its edges on the nearest of the picture's pixels. The same place
     /// comes out a rounding error apart as the window moves; without this, that
     /// error was a strip to draw.
-    pub(crate) fn on_pixels(&self, r: Rect) -> Rect {
+    pub fn on_pixels(&self, r: Rect) -> Rect {
         let edge = |v: f32, origin: f32| ((v - origin) * self.zoom).round();
         let (x0, y0) = (edge(r.x, self.origin.0), edge(r.y, self.origin.1));
         let (x1, y1) = (edge(r.x + r.w, self.origin.0), edge(r.y + r.h, self.origin.1));
@@ -506,7 +506,7 @@ fn contains(outer: &Rect, inner: &Rect) -> bool {
 }
 
 /// What of `r` isn't in `v`: up to four rectangles.
-pub(crate) fn minus(r: Rect, v: Rect) -> Vec<Rect> {
+pub fn minus(r: Rect, v: Rect) -> Vec<Rect> {
     let both = r.intersect(&v);
     if both.is_empty() || r.is_empty() {
         return if r.is_empty() { Vec::new() } else { vec![r] };

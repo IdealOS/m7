@@ -1,5 +1,5 @@
 // The desktop background setting, apart from the widgets so it can be tested. The
-// compositor reads the same document (crates/compositor/src/background.rs): a
+// compositor reads the same document (crates/renderer/src/background.rs): a
 // `kind` and that kind's choices. Anything it can't make sense of is the theme's
 // gradient, so this reads the value the same way.
 
