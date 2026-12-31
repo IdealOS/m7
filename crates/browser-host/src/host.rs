@@ -27,6 +27,7 @@ use servo::{
 };
 use url::Url;
 
+use crate::dropped::{self, Trail};
 use crate::filter::Filter;
 use crate::gl::GpuContext;
 use crate::surface::{GPU_BUFFERS, Surface, checked};
@@ -41,6 +42,8 @@ struct Delegate {
     events: RefCell<Vec<PageEvent>>,
     frame: Cell<bool>,
     crashed: RefCell<Option<String>>,
+    /// The view's history: its addresses, and which it's at.
+    history: RefCell<(Vec<Url>, usize)>,
     filter: Filter,
 }
 
@@ -89,6 +92,7 @@ impl WebViewDelegate for Delegate {
     fn notify_history_changed(&self, _: WebView, entries: Vec<Url>, current: usize) {
         let (back, forward) = (current > 0, current + 1 < entries.len());
         self.events.borrow_mut().push(PageEvent::History { back, forward });
+        *self.history.borrow_mut() = (entries, current);
     }
     fn load_web_resource(&self, view: WebView, load: WebResourceLoad) {
         self.filter.load(view.url().as_ref(), load);
@@ -103,17 +107,74 @@ struct Page {
     owner: String,
     /// The `open` request, whose stream the page's events go out on.
     open: u64,
-    view: WebView,
-    rc: Rc<GpuContext>,
-    delegate: Rc<Delegate>,
-    clip: Rc<Clip>,
+    /// None while it's dropped ([`crate::dropped`]).
+    live: Option<Live>,
+    /// Where it was when it was dropped.
+    url: Option<Url>,
+    trail: Trail,
+    /// What to put back once it has loaded again.
+    saved: Option<String>,
+    /// Asked what to keep of it, before it's dropped.
+    saving: Option<Saving>,
+    /// Not to be asked before this.
+    ask_after: Option<Instant>,
+    /// Its window has the keyboard.
+    focused: bool,
     surface: Option<Surface>,
     /// What its frames cost lately, for the log.
     stats: FrameStats,
     /// Its window is minimized or on another workspace: Servo doesn't draw it,
-    /// and neither do we until it can be seen again.
-    hidden: bool,
+    /// and neither do we until it can be seen again. Since when.
+    hidden: Option<Instant>,
 }
+
+impl Page {
+    fn url(&self) -> Option<Url> {
+        self.live.as_ref().and_then(|l| l.view.url()).or_else(|| self.url.clone())
+    }
+
+    /// For the log.
+    fn described(&self, pid: &str) -> String {
+        let url = self.url().map(|u| u.to_string()).unwrap_or_default();
+        let how = match (&self.live, self.hidden) {
+            (None, _) => " (dropped)",
+            (_, Some(_)) => " (hidden)",
+            _ => "",
+        };
+        format!("{pid} {url}{how}")
+    }
+}
+
+/// A page as Servo has it.
+struct Live {
+    view: WebView,
+    rc: Rc<GpuContext>,
+    delegate: Rc<Delegate>,
+    clip: Rc<Clip>,
+}
+
+/// The answer to [`dropped::SAVE`], once it's there: None if the page isn't to be
+/// dropped.
+struct Saving {
+    since: Instant,
+    answer: Rc<RefCell<Option<Option<String>>>>,
+}
+
+/// An `open` waiting for hidden pages to be dropped.
+struct Waiting {
+    req: u64,
+    caller: String,
+    params: Value,
+    until: Instant,
+}
+/// How long one waits, and how often it's tried.
+const OPEN_WAIT: Duration = Duration::from_secs(8);
+const OPEN_EVERY: Duration = Duration::from_millis(500);
+
+/// How often to look whether memory is short, and how long after dropping a page:
+/// what it held is given back a while after.
+const LOOK_EVERY: Duration = Duration::from_secs(2);
+const LOOK_AFTER_DROP: Duration = Duration::from_secs(4);
 
 /// How long after a page closes its memory is given back.
 const TRIM_AFTER: Duration = Duration::from_secs(2);
@@ -197,6 +258,10 @@ pub struct Host {
     trim_at: Option<Instant>,
     budget: crate::budget::Budget,
     runaway: crate::runaway::Watch,
+    waiting: Vec<Waiting>,
+    /// When to look whether to drop a page, and to try `waiting` again.
+    look_at: Instant,
+    open_at: Instant,
     /// The modifier keys Servo takes to be held: one state for all its pages.
     held: Modifiers,
     /// Keeps adverts and trackers out of every page.
@@ -235,6 +300,9 @@ impl Host {
             trim_at: None,
             budget,
             runaway: Default::default(),
+            waiting: Vec::new(),
+            look_at: Instant::now(),
+            open_at: Instant::now(),
             held: Modifiers::empty(),
             filter,
         }
@@ -270,19 +338,23 @@ impl Host {
             wire::method::RESIZE => self.resize(caller, params),
             wire::method::VISIBLE => parse::<VisibleParams>(params).and_then(|p| {
                 let page = self.page(caller, &p.id)?;
-                if page.hidden == !p.visible {
+                if page.hidden.is_some() == !p.visible {
                     return Ok(Value::Null);
                 }
-                page.hidden = !p.visible;
+                page.hidden = (!p.visible).then(Instant::now);
+                page.saving = None;
                 log::info!("browser-host: page {} {}", p.id, if p.visible { "shown" } else { "hidden" });
                 if p.visible {
-                    page.view.show();
                     // Whatever changed while hidden, drawn now.
                     if let Some(s) = &mut page.surface {
                         s.want_frame = true;
                     }
-                } else {
-                    page.view.hide();
+                    match &page.live {
+                        Some(live) => live.view.show(),
+                        None => drop(self.live(caller, &p.id)?),
+                    }
+                } else if let Some(live) = &page.live {
+                    live.view.hide();
                     // What Servo lets go of on hiding goes back to the system.
                     self.trim_at = Some(Instant::now() + TRIM_AFTER);
                 }
@@ -298,23 +370,29 @@ impl Host {
             wire::method::INPUT => parse::<InputParams>(params).and_then(|p| {
                 let mut held = self.held;
                 let page = self.page(caller, &p.id)?;
-                match input(p.event) {
+                let steer = input(p.event);
+                if let Steer::Focus(on) = steer {
+                    page.focused = on;
+                }
+                // Dropped, so it's hidden: there's nothing to see or type in.
+                let Some(live) = &page.live else { return Ok(Value::Null) };
+                match steer {
                     Steer::Event(e) => {
                         if let InputEvent::Keyboard(k) = &e {
                             held = held_after(k);
                         }
-                        page.view.notify_input_event(e);
+                        live.view.notify_input_event(e);
                     }
                     Steer::Wheel(wheel, mods) => {
                         for e in wheel_with_modifiers(wheel, mods, held) {
-                            page.view.notify_input_event(e);
+                            live.view.notify_input_event(e);
                         }
                         held = Modifiers::empty();
                     }
-                    Steer::Focus(on) => page.view.set_focused(on),
+                    Steer::Focus(on) => live.view.set_focused(on),
                     Steer::Paste(text) => {
-                        *page.clip.paste.borrow_mut() = Some(text);
-                        page.view.notify_input_event(InputEvent::EditingAction(ClipboardAction::Paste));
+                        *live.clip.paste.borrow_mut() = Some(text);
+                        live.view.notify_input_event(InputEvent::EditingAction(ClipboardAction::Paste));
                     }
                 }
                 self.held = held;
@@ -324,17 +402,23 @@ impl Host {
                 let url = web::fix_address(&p.url)
                     .and_then(|u| Url::parse(&u).ok())
                     .ok_or_else(|| error(code::BAD_REQUEST, "not an address"))?;
-                self.page(caller, &p.id)?.view.load(url);
+                let page = self.page(caller, &p.id)?;
+                page.saving = None;
+                if page.live.is_none() {
+                    // Straight there, and what was typed in the old page isn't for it.
+                    let old = page.url.replace(url.clone());
+                    page.trail.keep(&old.into_iter().chain([url]).collect::<Vec<_>>(), 1);
+                    page.trail.moved(2);
+                    page.saved = None;
+                    self.live(caller, &p.id)?;
+                } else {
+                    self.live(caller, &p.id)?.view.load(url);
+                }
                 Ok(Value::Null)
             }),
             web::method::BACK | web::method::FORWARD | web::method::RELOAD => parse::<PageParams>(params)
                 .and_then(|p| {
-                    let view = &self.page(caller, &p.id)?.view;
-                    match method {
-                        web::method::BACK => drop(view.go_back(1)),
-                        web::method::FORWARD => drop(view.go_forward(1)),
-                        _ => view.reload(),
-                    }
+                    self.go(caller, &p.id, method)?;
                     Ok(Value::Null)
                 }),
             web::method::LOGINS => match self.logins(id, caller, params) {
@@ -362,7 +446,7 @@ impl Host {
     /// `logins`: what the vault has for the page's origin, which is ours to say.
     fn logins(&mut self, req: u64, caller: &str, params: Value) -> Result<(), BusError> {
         let p: LoginsParams = parse(params)?;
-        let page = self.page(caller, &p.id)?;
+        let page = self.live(caller, &p.id)?;
         let Some(origin) = page.view.url().as_ref().and_then(crate::fill::origin_of) else {
             self.respond(req, Ok(json!(PageLogins::default())));
             return Ok(());
@@ -392,7 +476,7 @@ impl Host {
     /// `fill`: the login from the vault, for the page's origin, into its form.
     fn fill(&mut self, req: u64, caller: &str, params: Value) -> Result<(), BusError> {
         let p: FillParams = parse(params)?;
-        let page = self.page(caller, &p.id)?;
+        let page = self.live(caller, &p.id)?;
         let origin = page
             .view
             .url()
@@ -416,9 +500,8 @@ impl Host {
             return self.matches(p);
         }
         // The page went somewhere else meanwhile: what the vault said isn't for it.
-        let here = self
-            .page(&p.caller, &p.page)
-            .map(|page| page.view.url().as_ref().and_then(crate::fill::origin_of));
+        let here =
+            self.page(&p.caller, &p.page).map(|page| page.url().as_ref().and_then(crate::fill::origin_of));
         match here {
             Err(e) => return self.respond(p.req, Err(e)),
             Ok(o) if o.as_deref() != Some(p.origin.as_str()) => {
@@ -427,7 +510,10 @@ impl Host {
             Ok(_) => {}
         }
         let out = self.out.clone();
-        let view = self.pages[&p.page].view.clone();
+        let view = match self.live(&p.caller, &p.page) {
+            Ok(live) => live.view.clone(),
+            Err(e) => return self.respond(p.req, Err(e)),
+        };
         let req = p.req;
         let respond = move |result: Result<Value, BusError>| drop(out.send(Out::Respond { id: req, result }));
         match p.step {
@@ -492,8 +578,137 @@ impl Host {
         }
     }
 
+    /// The page `id`, if it's `caller`'s, as Servo has it: loaded again if it was
+    /// dropped.
+    fn live(&mut self, caller: &str, id: &str) -> Result<&mut Live, BusError> {
+        self.page(caller, id)?;
+        let page = self.pages.get_mut(id).expect("just found");
+        // Someone wants it: not the time to drop it.
+        page.saving = None;
+        if page.live.is_none() {
+            log::info!("browser-host: page {id} loaded again");
+            if let Some((part, fds)) = revive(&self.servo, &self.filter, page)?
+                && let Some(s) = &page.surface
+            {
+                let _ = self.out.send(Out::Part { id: s.req, data: part, fds });
+            }
+        }
+        Ok(page.live.as_mut().expect("made if it wasn't there"))
+    }
+
+    /// Back, forward or reload.
+    fn go(&mut self, caller: &str, id: &str, method: &str) -> Result<(), BusError> {
+        let view = self.live(caller, id)?.view.clone();
+        let there = match method {
+            web::method::BACK if view.can_go_back() => return Ok(drop(view.go_back(1))),
+            web::method::FORWARD if view.can_go_forward() => return Ok(drop(view.go_forward(1))),
+            web::method::BACK | web::method::FORWARD => {
+                let page = self.page(caller, id)?;
+                let here = view.url();
+                if method == web::method::BACK { page.trail.back(here) } else { page.trail.forward(here) }
+            }
+            _ => return Ok(view.reload()),
+        };
+        // Past what this view knows: a view of its own, or the address would be new
+        // to this one's history.
+        if let Some(url) = there {
+            let page = self.page(caller, id)?;
+            page.live = None;
+            page.url = Some(url);
+            page.saved = None;
+            self.budget.page_closed();
+            self.live(caller, id)?;
+        }
+        Ok(())
+    }
+
+    /// Drop hidden pages while memory is short, the one hidden longest first: ask it
+    /// what to keep, and once it has said, let Servo's side of it go.
+    fn drop_hidden(&mut self) {
+        let now = Instant::now();
+        let mut dropped = false;
+        for (pid, page) in &mut self.pages {
+            let Some(saving) = &page.saving else { continue };
+            let answer = saving.answer.borrow_mut().take();
+            let Some(saved) = answer.or_else(|| (now - saving.since > dropped::SAVE_WAIT).then_some(None))
+            else {
+                continue;
+            };
+            page.saving = None;
+            let Some(saved) = saved else {
+                log::info!("browser-host: page {pid} is kept, though it's hidden and memory is short");
+                page.ask_after = Some(now + dropped::ASK_AGAIN);
+                continue;
+            };
+            let Some(live) = page.live.take() else { continue };
+            page.url = live.view.url();
+            page.saved = Some(saved);
+            let (entries, current) = &*live.delegate.history.borrow();
+            page.trail.keep(entries, *current);
+            log::info!("browser-host: page {pid} dropped: hidden, and memory is short");
+            dropped = true;
+        }
+        if dropped {
+            self.look_at = now + LOOK_AFTER_DROP;
+            self.trim_at = Some(now + TRIM_AFTER);
+            self.budget.page_closed();
+        }
+        if now < self.look_at || self.pages.values().any(|p| p.saving.is_some()) {
+            return;
+        }
+        self.look_at = now + LOOK_EVERY;
+        let Some(pid) =
+            self.droppable(if self.waiting.is_empty() { dropped::HIDDEN_FOR } else { Duration::ZERO })
+        else {
+            return;
+        };
+        if self.budget.room().is_ok() {
+            return;
+        }
+        let page = self.pages.get_mut(&pid).expect("just picked");
+        let Some(live) = &page.live else { return };
+        let answer = Rc::new(RefCell::new(None));
+        let to = answer.clone();
+        page.saving = Some(Saving { since: now, answer });
+        live.view.evaluate_javascript(dropped::SAVE, move |r| {
+            *to.borrow_mut() = Some(match r {
+                Ok(JSValue::String(s)) => Some(s),
+                _ => None,
+            });
+        });
+    }
+
+    /// The hidden page to drop next, of those hidden for `least`.
+    fn droppable(&self, least: Duration) -> Option<String> {
+        let now = Instant::now();
+        let hidden = self.pages.iter().filter_map(|(pid, p)| {
+            let web = p.live.as_ref()?.view.url().is_some_and(|u| matches!(u.scheme(), "http" | "https"));
+            Some((pid.as_str(), p.hidden?, web && p.ask_after.is_none_or(|t| now >= t)))
+        });
+        dropped::pick(hidden, now, least).map(str::to_owned)
+    }
+
+    /// Try the `open`s waiting for memory again.
+    fn open_waiting(&mut self) {
+        if self.waiting.is_empty() || Instant::now() < self.open_at {
+            return;
+        }
+        self.open_at = Instant::now() + OPEN_EVERY;
+        for w in std::mem::take(&mut self.waiting) {
+            if let Err(e) = self.open_by(w.req, &w.caller, w.params, w.until) {
+                self.respond(w.req, Err(e));
+            }
+        }
+    }
+
     fn open(&mut self, req: u64, caller: &str, params: Value) -> Result<(), BusError> {
-        let p: OpenParams = parse(params)?;
+        self.open_by(req, caller, params, Instant::now() + OPEN_WAIT)
+    }
+
+    /// Open a page, waiting until `until` for hidden ones to be dropped if there's
+    /// no room.
+    fn open_by(&mut self, req: u64, caller: &str, params: Value, until: Instant) -> Result<(), BusError> {
+        let p: OpenParams = parse(params.clone())?;
         // Apps, and tools (an app run with `app-host --bundle`): a service has no
         // window to show a page in.
         if !(caller.starts_with("app:") || caller.starts_with("conn:")) {
@@ -503,6 +718,13 @@ impl Host {
             return Err(error(code::LIMIT_EXCEEDED, format!("{} pages are open already", web::MAX_PAGES)));
         }
         if let Err(e) = self.budget.room() {
+            // Being dropped, just dropped (its memory comes back in a while), or could be.
+            let hope = self.pages.values().any(|p| p.saving.is_some() || p.live.is_none())
+                || self.droppable(Duration::ZERO).is_some();
+            if hope && Instant::now() < until {
+                self.waiting.push(Waiting { req, caller: caller.to_owned(), params, until });
+                return Ok(());
+            }
             log::warn!("browser-host: no new page for {caller}: {e}");
             return Err(error(code::LIMIT_EXCEEDED, format!("not enough memory for another page: {e}")));
         }
@@ -513,17 +735,7 @@ impl Host {
             None => "about:blank".to_owned(),
         };
         let url = Url::parse(&url).map_err(|e| error(code::BAD_REQUEST, e.to_string()))?;
-        let rc = GpuContext::new(PhysicalSize::new(START_SIZE.0, START_SIZE.1))
-            .map_err(|e| error("unavailable", format!("no GL for a page: {e:?}")))?;
-        let rc = Rc::new(rc);
-        let _ = rc.make_current();
-        let delegate = Rc::new(Delegate { filter: self.filter.clone(), ..Default::default() });
-        let clip = Rc::new(Clip::default());
-        let view = WebViewBuilder::new(&self.servo, rc.clone())
-            .url(url)
-            .delegate(delegate.clone())
-            .clipboard_delegate(clip.clone())
-            .build();
+        let live = view(&self.servo, &self.filter, url, START_SIZE, 1.0)?;
         let id = self.next.to_string();
         self.next += 1;
         log::info!("browser-host: page {id} opened for {caller}");
@@ -532,13 +744,16 @@ impl Host {
             Page {
                 owner: caller.to_owned(),
                 open: req,
-                view,
-                rc,
-                delegate,
-                clip,
+                live: Some(live),
+                url: None,
+                trail: Trail::default(),
+                saved: None,
+                saving: None,
+                ask_after: None,
+                focused: false,
                 surface: None,
                 stats: FrameStats::new(),
-                hidden: false,
+                hidden: None,
             },
         );
         self.send(req, PageEvent::Opened { id });
@@ -548,6 +763,7 @@ impl Host {
     fn attach(&mut self, req: u64, caller: &str, params: Value) -> Result<(), BusError> {
         let p: AttachParams = parse(params)?;
         let (w, h, scale) = checked(p.width, p.height, p.scale).map_err(|e| error(code::BAD_REQUEST, e))?;
+        self.live(caller, &p.id)?;
         let page = self.page(caller, &p.id)?;
         // A page is shown in one place: a new attachment ends the old.
         let old = page.surface.replace(Surface::new(req, p.dmabuf)).map(|s| s.req);
@@ -567,6 +783,8 @@ impl Host {
         let Some(req) = page.surface.as_ref().map(|s| s.req) else {
             return Err(error(code::BAD_REQUEST, "that page isn't attached"));
         };
+        self.live(caller, &p.id)?;
+        let page = self.page(caller, &p.id)?;
         let (part, fds) = size(page, w, h, scale)?;
         let _ = self.out.send(Out::Part { id: req, data: part, fds });
         Ok(Value::Null)
@@ -574,6 +792,7 @@ impl Host {
 
     /// Request `id` ended: an `open` closes its page, an `attach` its surface.
     pub fn cancel(&mut self, id: u64) {
+        self.waiting.retain(|w| w.req != id);
         if let Some(pid) = self.pages.iter().find(|(_, p)| p.open == id).map(|(k, _)| k.clone()) {
             self.close(&pid);
             return;
@@ -600,14 +819,7 @@ impl Host {
     /// a line for the log, with how much and which pages were open.
     pub fn over_limit(&mut self) -> Option<String> {
         let over = self.budget.over_limit()?;
-        let pages: Vec<String> = self
-            .pages
-            .iter()
-            .map(|(pid, p)| {
-                let url = p.view.url().map(|u| u.to_string()).unwrap_or_default();
-                format!("{pid} {url}{}", if p.hidden { " (hidden)" } else { "" })
-            })
-            .collect();
+        let pages: Vec<String> = self.pages.iter().map(|(pid, p)| p.described(pid)).collect();
         Some(format!(
             "{over} limit. Open: {}",
             if pages.is_empty() { "no pages".to_owned() } else { pages.join(", ") }
@@ -632,17 +844,12 @@ impl Host {
             crate::malloc::trim();
         }
         self.budget.trim_gpu();
+        self.drop_hidden();
+        self.open_waiting();
         if !self.pages.is_empty()
             && let Some(over) = self.budget.check()
         {
-            let pages: Vec<String> = self
-                .pages
-                .iter()
-                .map(|(pid, p)| {
-                    let url = p.view.url().map(|u| u.to_string()).unwrap_or_default();
-                    format!("{pid} {url}{}", if p.hidden { " (hidden)" } else { "" })
-                })
-                .collect();
+            let pages: Vec<String> = self.pages.iter().map(|(pid, p)| p.described(pid)).collect();
             log::warn!(
                 "browser-host: {over} budget; no new pages until it's back under. Open: {}",
                 pages.join(", ")
@@ -651,28 +858,47 @@ impl Host {
         let mut crashed = Vec::new();
         let mut parts = Vec::new();
         for (pid, page) in &mut self.pages {
-            for event in page.delegate.events.borrow_mut().drain(..) {
+            let Some(live) = &page.live else { continue };
+            for mut event in live.delegate.events.borrow_mut().drain(..) {
+                match &mut event {
+                    // Back and Forward go on past this view's own history.
+                    PageEvent::History { back, forward } => {
+                        page.trail.moved(live.delegate.history.borrow().0.len());
+                        *back |= page.trail.has_before();
+                        *forward |= page.trail.has_after();
+                    }
+                    PageEvent::Load { load: Load::Complete } => {
+                        if let Some(saved) = page.saved.take() {
+                            live.view.evaluate_javascript(dropped::restore_script(&saved), |r| {
+                                if let Err(e) = r {
+                                    log::warn!("browser-host: a page isn't as it was left: {e:?}");
+                                }
+                            });
+                        }
+                    }
+                    _ => {}
+                }
                 parts.push((page.open, serde_json::to_value(event).expect("serializes")));
             }
             // A copy goes to the compositor showing the page: it keeps the clipboard.
-            if let Some(text) = page.clip.copied.borrow_mut().take()
+            if let Some(text) = live.clip.copied.borrow_mut().take()
                 && let Some(s) = &page.surface
             {
                 let part = wire::SurfacePart::Clipboard { text };
                 parts.push((s.req, serde_json::to_value(part).expect("serializes")));
             }
-            if let Some(reason) = page.delegate.crashed.borrow_mut().take() {
+            if let Some(reason) = live.delegate.crashed.borrow_mut().take() {
                 log::warn!("browser-host: page {pid} crashed: {reason}");
                 parts.push((page.open, json!({"event": "crashed", "reason": reason})));
                 crashed.push((pid.clone(), page.open));
                 continue;
             }
-            if page.delegate.frame.take()
+            if live.delegate.frame.take()
                 && let Some(s) = &mut page.surface
             {
                 s.want_frame = true;
             }
-            if !page.hidden
+            if page.hidden.is_none()
                 && page.surface.as_ref().is_some_and(|s| s.want_frame && s.has_free_buffer())
                 && let Some(frame) = paint(page)
             {
@@ -693,27 +919,65 @@ impl Host {
     }
 }
 
+/// A view of `url`, `size` pixels large, `scale` of them to a CSS pixel.
+fn view(servo: &Servo, filter: &Filter, url: Url, size: (u32, u32), scale: f32) -> Result<Live, BusError> {
+    let rc = GpuContext::new(PhysicalSize::new(size.0, size.1))
+        .map_err(|e| error("unavailable", format!("no GL for a page: {e:?}")))?;
+    let rc = Rc::new(rc);
+    let _ = rc.make_current();
+    let delegate = Rc::new(Delegate { filter: filter.clone(), ..Default::default() });
+    let clip = Rc::new(Clip::default());
+    let view = WebViewBuilder::new(servo, rc.clone())
+        .url(url)
+        .hidpi_scale_factor(Scale::new(scale))
+        .delegate(delegate.clone())
+        .clipboard_delegate(clip.clone())
+        .build();
+    Ok(Live { view, rc, delegate, clip })
+}
+
+/// The part announcing a surface's buffers, and their descriptors.
+type Announced = (Value, Vec<std::os::fd::OwnedFd>);
+
+/// Load a dropped `page` again, as it was shown before, with new buffers to announce
+/// if it's attached.
+fn revive(servo: &Servo, filter: &Filter, page: &mut Page) -> Result<Option<Announced>, BusError> {
+    let url = page.url.clone().ok_or_else(|| error("unavailable", "the page has no address"))?;
+    let shown = page.surface.as_ref().map(|s| (s.width, s.height, s.scale)).filter(|s| s.0 > 0 && s.1 > 0);
+    let (w, h, scale) = shown.unwrap_or((START_SIZE.0, START_SIZE.1, 1.0));
+    let live = view(servo, filter, url, (w, h), scale)?;
+    if page.focused {
+        live.view.set_focused(true);
+    }
+    if page.hidden.is_some() {
+        live.view.hide();
+    }
+    page.live = Some(live);
+    shown.map(|_| size(page, w, h, scale)).transpose()
+}
+
 /// Lay `page` out at `w` by `h` pixels, `scale` of them to a CSS pixel, with new
 /// buffers: the part announcing them, and their descriptors. Dma-bufs Servo draws
 /// into, where the compositor takes them and the GPU can share them; otherwise
 /// shared memory, which frames are copied into.
-fn size(page: &mut Page, w: u32, h: u32, scale: f32) -> Result<(Value, Vec<std::os::fd::OwnedFd>), BusError> {
+fn size(page: &mut Page, w: u32, h: u32, scale: f32) -> Result<Announced, BusError> {
     let surface = page.surface.as_mut().expect("attached");
+    let live = page.live.as_ref().expect("loaded");
     let changed = (surface.width, surface.height, surface.scale) != (w, h, scale);
     if changed {
         // The webview resizes its rendering context, and lays the page out again
-        // only if that context's size changed: so not `page.rc.resize` first.
-        page.view.resize(PhysicalSize::new(w, h));
-        page.view.set_hidpi_scale_factor(Scale::new(scale));
+        // only if that context's size changed: so not `live.rc.resize` first.
+        live.view.resize(PhysicalSize::new(w, h));
+        live.view.set_hidpi_scale_factor(Scale::new(scale));
     }
     if surface.dmabuf {
-        match page.rc.share(GPU_BUFFERS) {
+        match live.rc.share(GPU_BUFFERS) {
             Ok(gpu) => return Ok(surface.resize_gpu(w, h, scale, gpu)),
             Err(e) => {
                 log::warn!("browser-host: frames go through shared memory: {e}");
                 // Once is enough to know: this page's frames are copied from now on.
                 surface.dmabuf = false;
-                page.rc.unshare();
+                live.rc.unshare();
             }
         }
     }
@@ -731,29 +995,30 @@ struct Painted {
 /// Draw `page`'s latest frame into a free buffer of its surface.
 fn paint(page: &mut Page) -> Option<Painted> {
     let surface = page.surface.as_mut()?;
-    page.rc.make_current().ok()?;
+    let live = page.live.as_ref()?;
+    live.rc.make_current().ok()?;
     if surface.on_gpu {
         // Straight into a dma-buf the compositor will show as it is.
         let buffer = surface.free_buffer()?;
-        page.rc.draw_into(Some(buffer));
+        live.rc.draw_into(Some(buffer));
         let started = Instant::now();
-        page.view.paint();
+        live.view.paint();
         let painted = Instant::now();
         // Not waiting for the GPU here: the frame goes out once it's done
         // ([`Out::Frame`]), and Servo carries on meanwhile.
-        page.rc.flush();
-        page.rc.present();
+        live.rc.flush();
+        live.rc.present();
         page.stats.paint.push(painted - started);
         page.stats.out.push(painted.elapsed());
-        return Some(Painted { req: surface.req, part: surface.drawn(buffer), fence: page.rc.fence(buffer) });
+        return Some(Painted { req: surface.req, part: surface.drawn(buffer), fence: live.rc.fence(buffer) });
     }
-    page.rc.draw_into(None);
+    live.rc.draw_into(None);
     let started = Instant::now();
-    page.view.paint();
+    live.view.paint();
     let painted = Instant::now();
-    let size = page.rc.size2d().to_i32();
-    let image = page.rc.read_to_image(DeviceIntRect::from_size(size));
-    page.rc.present();
+    let size = live.rc.size2d().to_i32();
+    let image = live.rc.read_to_image(DeviceIntRect::from_size(size));
+    live.rc.present();
     let image = image?;
     let part = match surface.put(image.width(), image.height(), image.as_raw()) {
         Ok(part) => Some(Painted { req: surface.req, part: part?, fence: None }),
