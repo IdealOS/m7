@@ -70,7 +70,7 @@ const visits = recorder(keepVisit);
 // Addresses asked for go to the page once its first load has started (see
 // ready.ts), or open it if it was refused.
 const pages = opening<web.Page>({
-  open: (url, ready) =>
+  open: (url, on) =>
     web.open(url, {
       onUrl: (url) => {
         // Another page's title isn't this one's (a link within the page keeps it).
@@ -80,7 +80,7 @@ const pages = opening<web.Page>({
         }
         setAddress(url);
         visits.seen(url, title());
-        ready();
+        on.ready();
       },
       onTitle: (t) => {
         setTitle(t);
@@ -89,8 +89,10 @@ const pages = opening<web.Page>({
       onLoad: (load) => {
         setLoading(load !== "complete");
         if (load === "complete") loginsSoon();
-        ready();
+        on.loading();
+        on.ready();
       },
+      onNoRoom: on.noRoom,
     }),
   onPage: (p) => {
     setPage(p);
@@ -105,10 +107,10 @@ const pages = opening<web.Page>({
 });
 const go = (url: string) => {
   // With no page to say where it is, the address bar keeps what was asked for.
-  if (!page()) setAddress(url);
+  if (!page() || refused() !== null) setAddress(url);
   pages.go(url);
 };
-const reload = () => (page() ? void page()?.reload() : pages.retry());
+const reload = () => (page() && refused() === null ? void page()?.reload() : pages.retry());
 
 // After a restart, the page that was shown.
 const [kept] = await windowsKept();
@@ -262,7 +264,7 @@ const win = await openWindow({
         },
         (id) => id,
         (id) => surface({ service: "web", id: id(), grow: 1 }),
-        { grow: 1, hidden: () => page() === null },
+        { grow: 1, hidden: () => page() === null || refused() !== null },
       ),
     ),
     ...saved.dialogs(),

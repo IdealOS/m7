@@ -110,6 +110,10 @@ pub enum PageEvent {
         back: bool,
         forward: bool,
     },
+    /// Memory is short, so the page was let go while it was hidden and can't be
+    /// loaded again yet: `reload` tries again. `load` events say when it's back.
+    #[serde(rename = "no_room")]
+    NoRoom,
     /// The page's content process failed; the stream ends after this.
     Crashed {
         reason: String,

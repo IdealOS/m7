@@ -21,6 +21,11 @@ export interface PageListener {
   onLoad?: (load: "started" | "parsed" | "complete") => void;
   /** Whether there's somewhere to go back or forward to. */
   onHistory?: (back: boolean, forward: boolean) => void;
+  /**
+   * The page was let go while it was hidden, as memory was short, and there's no room
+   * to load it again yet. `reload()` tries again; `onLoad` says when it's back.
+   */
+  onNoRoom?: () => void;
 }
 
 export interface Page {
@@ -92,6 +97,9 @@ export function open(url?: string, listener: PageListener = {}): Promise<Page> {
             break;
           case "history":
             listener.onHistory?.(event.back, event.forward);
+            break;
+          case "no_room":
+            listener.onNoRoom?.();
             break;
           case "crashed":
             done(event.reason);
