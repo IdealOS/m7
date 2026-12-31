@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { captioned, look, readCaptions, said as saying } from "../src/captions.ts";
 import { boxIn, type Cover, dragged, endingAt, heldAt, over, placed, readCovers, startingAt } from "../src/covers.ts";
 import { edited, redo, start, undo } from "../src/history.ts";
-import { clock, endHere, type Film, indexAt, length, last, nearest, parts, type Pieces, playsFrom, read, second, split, startHere, step, toggled, untouched, whole, written } from "../src/pieces.ts";
+import { clock, endHere, type Film, indexAt, length, last, nearest, parts, type Pieces, playsFrom, read, second, sped, split, startHere, step, toggled, untouched, whole, written } from "../src/pieces.ts";
 
 const film: Film = { frameRate: 30, frames: 100, points: [0, 30, 60, 90], exact: false };
 const any: Film = { ...film, exact: true };
@@ -68,9 +68,9 @@ test("the ends are trimmed, and trimmed again wider", () => {
 
 test("playing goes over what's taken out", () => {
   const out = toggled(split(split(whole(100), 30), 60), 1);
-  assert.deepEqual(playsFrom(out, 10), { from: 10, to: 30 });
-  assert.deepEqual(playsFrom(out, 30), { from: 60, to: 100 });
-  assert.deepEqual(playsFrom(out, 45), { from: 60, to: 100 });
+  assert.deepEqual(playsFrom(out, 10), { from: 10, to: 30, speed: 1 });
+  assert.deepEqual(playsFrom(out, 30), { from: 60, to: 100, speed: 1 });
+  assert.deepEqual(playsFrom(out, 45), { from: 60, to: 100, speed: 1 });
   assert.equal(playsFrom(out, 100), null);
   assert.equal(playsFrom(toggled(whole(100), 0), 0), null);
 });
@@ -92,6 +92,22 @@ test("edits are undone and redone", () => {
   assert.equal(undo(h), h);
   assert.equal(said(redo(h).now.pieces), "0-30, 30-100");
   assert.equal(edited(h, { pieces: split(all, 60) }).future.length, 0);
+});
+
+test("a piece can be faster: it's a part of its own, shorter, and kept so", () => {
+  const three = split(split(whole(100), 30), 60);
+  const p = sped(three, 1, 4);
+  assert.equal(sped(p, 1, 4), p);
+  assert.deepEqual(parts(p), [{ from: 0, to: 30 }, { from: 30, to: 60, speed: 4 }, { from: 60, to: 100 }]);
+  assert.equal(length(p), 30 + 8 + 40);
+  assert.equal(untouched(p), false);
+  assert.deepEqual(parts(split(p, 45)), parts(p), "split, it's as fast on both sides");
+  assert.deepEqual(playsFrom(p, 40), { from: 40, to: 60, speed: 4 });
+  assert.deepEqual(playsFrom(p, 60), { from: 60, to: 100, speed: 1 });
+  assert.deepEqual(read(JSON.parse(JSON.stringify(written(p))), any), p);
+  assert.equal(read(written(p), film), null, "not where it can't be");
+  assert.equal(read([{ from: 0, to: 100, kept: true, speed: 3 }], any), null);
+  assert.deepEqual(parts(sped(p, 1, 1)), [{ from: 0, to: 100 }]);
 });
 
 test("a cover is placed, timed, and kept in a document", () => {

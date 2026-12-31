@@ -668,3 +668,39 @@ async fn a_picture_is_laid_over_the_frames_its_for() {
         assert!(tool.request(SERVICE, "cut", cut(broken)).await.is_err());
     }
 }
+
+#[tokio::test]
+async fn a_part_made_faster_has_one_picture_in_so_many() {
+    let config = videod::Config { make_encoder: videod::recode::fake::make(), ..faked() };
+    let s = Setup::start("speed", config).await;
+    let film = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/clip-long.mp4");
+    let doc = s.video_of(&film, json!({"type": "video/mp4"})).await;
+    let tool = s.bus.system().await;
+    let cut = |parts: Value| json!({"doc": doc, "title": "Quick", "parts": parts});
+    let parts = json!([{"from": 0, "to": 10}, {"from": 13, "to": 40, "speed": 4}, {"from": 40, "to": 60}]);
+    let made = wait("cut", tool.request(SERVICE, "cut", cut(parts))).await.unwrap();
+    // 13, 17, 21 and so on to 37: seven pictures, with one keyframe.
+    let p = tool.request(SERVICE, "cut_points", json!({"doc": made["doc"]})).await.unwrap();
+    assert_eq!((&p["points"], &p["frames"]), (&json!([0, 10, 17, 27]), &json!(37)));
+
+    let made = tool.request(protocol::db::SERVICE, "get", json!({"id": made["doc"]})).await.unwrap();
+    let blob = json!({"hash": made["data"]["video"]["$blob"]});
+    let blob = tool.request_with(protocol::db::SERVICE, "get_blob", blob, vec![], None).await.unwrap();
+    let mut file = File::from(blob.fds.into_iter().next().unwrap());
+    let movie = mp4::Movie::read(&mut file).unwrap();
+    let t = movie.picture().unwrap();
+    // The stand-in decoder numbers the pictures it's given, the first of them frame 10.
+    let shown = |s: &mp4::Sample| {
+        let mut b = vec![0; s.size as usize];
+        std::os::unix::fs::FileExt::read_exact_at(&file, &mut b, s.at).unwrap();
+        b[b.len() - 2]
+    };
+    let quick: Vec<u8> = t.samples[10..17].iter().map(shown).collect();
+    assert_eq!(quick, [3, 7, 11, 15, 19, 23, 27]);
+    assert!(t.samples.iter().all(|s| s.ticks == t.samples[0].ticks), "the rate's as it was");
+
+    for speed in [0, 65] {
+        let e = tool.request(SERVICE, "cut", cut(json!([{"from": 0, "to": 9, "speed": speed}]))).await;
+        assert!(matches!(e, Err(CallError::Bus(e)) if e.code == BAD_REQUEST));
+    }
+}

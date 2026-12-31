@@ -19,7 +19,7 @@ use protocol::bus::code as bus_code;
 use protocol::db;
 use protocol::video::{
     self, Cover, CutParams, CutPart, CutPoints, CutResult, DescribeParams, MAX_COVERS, MAX_OVERLAY_BYTES,
-    MAX_OVERLAYS, MAX_PARTS, Overlay, ProbeResult, code,
+    MAX_OVERLAYS, MAX_PARTS, MAX_SPEED, Overlay, ProbeResult, code,
 };
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
@@ -89,6 +89,9 @@ impl Film {
         if !ordered {
             return Err(bad("parts go in order, and don't overlap"));
         }
+        if !parts.iter().all(|p| (1..=MAX_SPEED).contains(&p.speed)) {
+            return Err(bad("a part is from one to 64 times as fast"));
+        }
         let last = self.frames;
         if parts.iter().any(|p| p.to > last) {
             return Err(bad("a part ends by the video's end"));
@@ -130,7 +133,7 @@ impl Film {
     }
 
     /// `part`: its pictures copied, but those that something's drawn on, or that can't be decoded
-    /// without some that aren't as they were or aren't there.
+    /// without some that aren't as they were or aren't there. All of a faster one's are coded.
     fn pieces(&self, groups: &[(u32, Range<usize>)], part: &CutPart, drawn: &Drawn) -> Vec<Piece> {
         let ((g, rank), (last, most)) = (self.place(groups, part.from), self.place(groups, part.to));
         let mut out = Vec::new();
@@ -139,6 +142,18 @@ impl Film {
             let to = if i < last { samples.len() } else { most };
             if i > last || from >= to {
                 break;
+            }
+            if part.speed > 1 {
+                // One picture in so many, counted from the part's first.
+                let step = part.speed as usize;
+                let gone = (*first as usize + from).saturating_sub(part.from as usize);
+                let from = from + gone.next_multiple_of(step) - gone;
+                if from < to {
+                    let goes_on = !out.is_empty();
+                    let (samples, first) = (samples.clone(), *first);
+                    out.push(Piece::Coded(Group { samples, keep: from..to, step, goes_on, first }));
+                }
+                continue;
             }
             // All from the first with something on it are coded again, to the next keyframe.
             let changed = |r: &usize| drawn.on(first + *r as u32);
@@ -153,7 +168,9 @@ impl Film {
                 }
             }
             if coded < to {
-                out.push(Piece::Coded(Group { samples: samples.clone(), keep: coded..to, first: *first }));
+                let (samples, first) = (samples.clone(), *first);
+                let group = Group { samples, keep: coded..to, step: 1, goes_on: false, first };
+                out.push(Piece::Coded(group));
             }
         }
         out
@@ -200,11 +217,13 @@ impl Film {
         let mut coded = coded.into_iter();
         let part = |pieces: Vec<Piece>| Part {
             from: self.starts(&pieces[0]),
+            silent: matches!(&pieces[0], Piece::Coded(g) if g.step > 1),
             runs: pieces
                 .into_iter()
-                .map(|p| match p {
-                    Piece::Copied(r) => Run::Copied(r),
-                    Piece::Coded(_) => Run::Made(coded.next().unwrap_or_default()),
+                .filter_map(|p| match p {
+                    Piece::Copied(r) => Some(Run::Copied(r)),
+                    Piece::Coded(g) if g.goes_on => None,
+                    Piece::Coded(_) => Some(Run::Made(coded.next().unwrap_or_default())),
                 })
                 .collect(),
         };

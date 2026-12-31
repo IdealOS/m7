@@ -8,7 +8,11 @@ export interface Piece {
   readonly from: number;
   readonly to: number;
   readonly kept: boolean;
+  /** How many times faster it's to be, if it is: one of `SPEEDS`. */
+  readonly speed?: number;
 }
+
+export const SPEEDS: readonly number[] = [1, 2, 4, 8, 16];
 
 export type Pieces = readonly Piece[];
 
@@ -70,6 +74,14 @@ export function toggled(pieces: Pieces, i: number): Pieces {
   return p ? pieces.with(i, { ...p, kept: !p.kept }) : pieces;
 }
 
+/** Piece `i` at `speed`. */
+export function sped(pieces: Pieces, i: number, speed: number): Pieces {
+  const p = pieces[i];
+  if (!p || (p.speed ?? 1) === speed) return pieces;
+  const { from, to, kept } = p;
+  return pieces.with(i, speed === 1 ? { from, to, kept } : { from, to, kept, speed });
+}
+
 /** Everything before `at` taken out, and what it's in kept from there on. */
 export function startHere(pieces: Pieces, at: number): Pieces {
   if (at <= 0 || at >= end(pieces)) return pieces;
@@ -88,33 +100,40 @@ export function endHere(pieces: Pieces, at: number): Pieces {
 
 const end = (pieces: Pieces) => pieces.at(-1)?.to ?? 0;
 
-/** What's kept, pieces that meet being one part: what videod is to copy. */
-export function parts(pieces: Pieces): { from: number; to: number }[] {
-  const out: { from: number; to: number }[] = [];
-  for (const { from, to, kept } of pieces) {
+/** A stretch that's kept, all at one speed. */
+export interface Part {
+  from: number;
+  to: number;
+  speed?: number;
+}
+
+/** What's kept, pieces that meet being one part if they're as fast: what videod is to copy. */
+export function parts(pieces: Pieces): Part[] {
+  const out: Part[] = [];
+  for (const { from, to, kept, speed } of pieces) {
     if (!kept) continue;
     const last = out.at(-1);
-    if (last?.to === from) last.to = to;
-    else out.push({ from, to });
+    if (last?.to === from && last.speed === speed) last.to = to;
+    else out.push(speed === undefined ? { from, to } : { from, to, speed });
   }
   return out;
 }
 
-/** How many frames are kept. */
-export const length = (pieces: Pieces): number => parts(pieces).reduce((n, p) => n + p.to - p.from, 0);
+/** How many frames there'll be once it's saved. */
+export const length = (pieces: Pieces): number => parts(pieces).reduce((n, p) => n + Math.ceil((p.to - p.from) / (p.speed ?? 1)), 0);
 
 /** Whether saving would only make a copy. */
-export const untouched = (pieces: Pieces): boolean => pieces.every((p) => p.kept);
+export const untouched = (pieces: Pieces): boolean => pieces.every((p) => p.kept && p.speed === undefined);
 
 /** Where playing goes from `frame`: on from there if it's kept, else from the next part
- * that is; null when nothing more is. And where that part ends. */
-export function playsFrom(pieces: Pieces, frame: number): { from: number; to: number } | null {
+ * that is; null when nothing more is. And where that part ends, and its speed. */
+export function playsFrom(pieces: Pieces, frame: number): (Part & { speed: number }) | null {
   const next = parts(pieces).find((p) => frame < p.to);
-  return next ? { from: Math.max(next.from, frame), to: next.to } : null;
+  return next ? { from: Math.max(next.from, frame), to: next.to, speed: next.speed ?? 1 } : null;
 }
 
 /** Pieces as a document keeps them. */
-export const written = (pieces: Pieces) => pieces.map(({ from, to, kept }) => ({ from, to, kept }));
+export const written = (pieces: Pieces) => pieces.map(({ from, to, kept, speed }) => (speed === undefined ? { from, to, kept } : { from, to, kept, speed }));
 
 /** Pieces read from a document: null if they aren't this film's. */
 export function read(data: unknown, film: Film): Pieces | null {
@@ -123,10 +142,11 @@ export function read(data: unknown, film: Film): Pieces | null {
   const out: Piece[] = [];
   let at = 0;
   for (const p of data as Partial<Piece>[]) {
-    const { from, to, kept } = p ?? {};
+    const { from, to, kept, speed } = p ?? {};
     if (from !== at || typeof to !== "number" || to <= from || typeof kept !== "boolean") return null;
     if (!(points.has(from) || (film.exact && Number.isInteger(from)))) return null;
-    out.push({ from, to, kept });
+    if (speed !== undefined && !(film.exact && speed > 1 && SPEEDS.includes(speed))) return null;
+    out.push(speed === undefined ? { from, to, kept } : { from, to, kept, speed });
     at = to;
   }
   return at === film.frames ? out : null;

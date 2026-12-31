@@ -7,7 +7,7 @@ import { type Caption, captioned, LETTERS, MOST as MOST_CAPTIONS, said } from ".
 import { captionAt, captionlay, exported, sheets } from "./captionlay.ts";
 import { changed, type Cover, endingAt, MOST, over, placed, startingAt } from "./covers.ts";
 import { coverlay } from "./coverlay.ts";
-import { clock, endHere, type Film, indexAt, last, length, nearest, second, type Pieces, split, startHere, step, toggled, untouched } from "./pieces.ts";
+import { clock, endHere, type Film, indexAt, last, length, nearest, second, type Pieces, SPEEDS, sped, split, startHere, step, toggled, untouched } from "./pieces.ts";
 import { player } from "./player.ts";
 import { saving } from "./save.ts";
 import type { Store } from "./store.ts";
@@ -115,6 +115,9 @@ export function editor({ doc, film, store, title, poster, size, window }: Editor
   const respan = (span: { from: number; to: number }) => (cover() ? recover(span) : recaption(span));
   const remove = () => edit(toggled(pieces(), indexAt(pieces(), p.frame())));
 
+  const speed = () => here()?.speed ?? 1;
+  const speedUp = (to: number) => film.exact && edit(sped(pieces(), indexAt(pieces(), p.frame()), to));
+
   const box = () => ({ w: Math.max(1, size().w - 2 * PAD), h: Math.max(1, size().h - HEIGHT - (film.exact ? 3 : 2) * BAR - 3 * PAD) });
   const shown = () => {
     const s = p.session();
@@ -171,7 +174,7 @@ export function editor({ doc, film, store, title, poster, size, window }: Editor
     flat("undo-2", store.undo, store.canUndo),
     flat("redo-2", store.redo, store.canRedo),
     label({
-      text: () => (untouched(pieces()) ? (film.exact ? "" : "Cuts go at the marks") : `${clock(length(pieces()) / film.frameRate)} of ${clock(film.frames / film.frameRate)} kept`),
+      text: () => (untouched(pieces()) ? (film.exact ? "" : "Cuts go at the marks") : `${clock(length(pieces()) / film.frameRate)} from ${clock(film.frames / film.frameRate)}`),
       color: "$muted",
       grow: 1,
       align: "right",
@@ -182,10 +185,14 @@ export function editor({ doc, film, store, title, poster, size, window }: Editor
   const chosen = { hidden: () => cover() === undefined };
   const saying = { hidden: () => caption() === undefined };
   const either = { hidden: () => chosenOne() === undefined };
+  const nothing = { hidden: () => chosenOne() !== undefined || !here()?.kept };
   const hiding = toolbar(
     { align: "center", h: BAR, hidden: !film.exact },
     button({ icon: "eye-off", label: "Hide an Area", onClick: addCover }),
     button({ icon: "captions", label: "Add Caption", onClick: addCaption }),
+    label({ text: "Speed of this piece", color: "$muted", ...nothing }),
+    buttonGroup(nothing, ...SPEEDS.map((s) => ({ label: `${s}×`, class: () => (speed() === s ? "on" : ""), onClick: () => speedUp(s) }))),
+    label({ text: () => (speed() > 1 ? "Saved with no sound" : ""), color: "$muted", ...nothing }),
     each(
       () => (caption() ? [caption()!.id] : []),
       (id) => id,
@@ -248,6 +255,8 @@ export function editor({ doc, film, store, title, poster, size, window }: Editor
           : { id: "videos-editor.remove", label: here()?.kept ? "Remove Piece" : "Put Piece Back", run: remove },
       { id: "videos-editor.hide-area", label: "Hide an Area", enabled: film.exact, run: addCover },
       { id: "videos-editor.caption", label: "Add Caption", enabled: film.exact && p.session() !== null, run: addCaption },
+      { id: "videos-editor.faster", label: "Faster", enabled: film.exact && here()?.kept === true && speed() < SPEEDS.at(-1)!, run: () => speedUp(SPEEDS[SPEEDS.indexOf(speed()) + 1] ?? speed()) },
+      { id: "videos-editor.slower", label: "Slower", enabled: film.exact && here()?.kept === true && speed() > 1, run: () => speedUp(SPEEDS[SPEEDS.indexOf(speed()) - 1] ?? 1) },
       { id: "videos-editor.save", label: "Save as New Video…", enabled: length(pieces()) > 0, run: save.ask },
     ],
   };

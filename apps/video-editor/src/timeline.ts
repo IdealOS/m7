@@ -4,7 +4,7 @@
 // playhead, and dragging takes it along. Covers have a bar each at the
 // bottom, and captions under those, to press.
 
-import { group, layers, rect, type UiNode } from "moxonkit";
+import { group, label, layers, rect, type UiNode } from "moxonkit";
 import { type Film, indexAt, last, nearest, type Pieces } from "./pieces.ts";
 
 /** Its height, and of that the pieces' and the marks'. */
@@ -34,7 +34,8 @@ export interface TimelineProps {
   frame: () => number;
   bars: () => readonly Bar[];
   selected: () => string | null;
-  onBar: (id: string) => void;
+  /** A bar's pressed, or anywhere else. */
+  onBar: (id: string | null) => void;
   width: () => number;
   /** `passing` while it's dragged: more are to come. */
   onSeek: (to: number, passing: boolean) => void;
@@ -58,6 +59,13 @@ export function timeline({ film, pieces, frame, bars, selected, onBar, width, on
           radius: 5,
           class: () => `piece${p().kept ? " kept" : ""}${p().i === here() ? " here" : ""}`,
         }),
+      { x: 0, y: 0, w: width, h: HEIGHT },
+    ),
+    // How fast, on those that are faster and have the room to say.
+    layers(
+      () => pieces().map((p, i) => ({ ...p, i })).filter((p) => p.kept && p.speed !== undefined && x(p.to) - x(p.from) > 34),
+      (p) => String(p.i),
+      (p) => label({ x: () => x(p().from), y: 4 + (PIECES - 18) / 2, w: () => x(p().to) - x(p().from), h: 18, text: () => `${p().speed ?? 1}×`, size: 13, weight: "bold", align: "center", class: "speed" }),
       { x: 0, y: 0, w: width, h: HEIGHT },
     ),
     layers(
@@ -86,7 +94,7 @@ export function timeline({ film, pieces, frame, bars, selected, onBar, width, on
           const at = (e.x / Math.max(1, e.w)) * film.frames;
           const lane = Math.floor((e.y - BARS + 1) / LANE);
           const bar = bars().findLast((b) => b.lane === lane && b.from <= at && at < b.to);
-          if (bar) onBar(bar.id);
+          onBar(bar?.id ?? null);
         }
         const to = Math.min(last(film), nearest(film, (e.x / Math.max(1, e.w)) * film.frames));
         if (to !== frame() || (e.phase === "end" && film.exact)) onSeek(to, e.phase !== "end");

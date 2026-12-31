@@ -60,6 +60,10 @@ pub struct Group {
     pub samples: Range<usize>,
     /// Which of them are wanted, counted in the order they're shown.
     pub keep: Range<usize>,
+    /// One in so many of those.
+    pub step: usize,
+    /// Its pictures go on from the last group's, with no keyframe.
+    pub goes_on: bool,
     /// The frame its keyframe is.
     pub first: u32,
 }
@@ -99,7 +103,7 @@ fn shown(t: &Track, group: &Range<usize>) -> Vec<usize> {
     order
 }
 
-/// The wanted pictures of each of `groups`, coded again with what's `drawn` on them and written to
+/// The wanted pictures of each of `groups`, with those that go on from it, coded again with what's `drawn` on them and written to
 /// `out`: where each is in it, and how long it's shown.
 #[allow(clippy::too_many_arguments)]
 pub fn recode(
@@ -131,21 +135,22 @@ pub fn recode(
             )
         };
         let after = t.samples[g.samples.start].after;
-        let want = |r: usize| g.keep.contains(&r).then_some((r == g.keep.start, g.first + r as u32));
+        let want =
+            |r: usize| g.keep.contains(&r).then_some((r == g.keep.start && !g.goes_on, g.first + r as u32));
+        let want = |r: usize| want(r).filter(|_| (r - g.keep.start).is_multiple_of(g.step));
         wanted.extend((0..order.len()).map(want));
-        made.push(
-            g.keep
-                .clone()
-                .map(|r| Sample {
-                    at: 0,
-                    size: 0,
-                    time: 0,
-                    ticks: u32::try_from(time(r + 1) - time(r)).unwrap_or(1),
-                    after,
-                    sync: false,
-                })
-                .collect(),
-        );
+        let new = g.keep.clone().step_by(g.step).map(|r| Sample {
+            at: 0,
+            size: 0,
+            time: 0,
+            ticks: u32::try_from(time(r + 1) - time(r)).unwrap_or(1),
+            after,
+            sync: false,
+        });
+        match made.last_mut() {
+            Some(last) if g.goes_on => last.extend(new),
+            _ => made.push(new.collect()),
+        }
     }
 
     let sets = h264::sets(&t.format.entry).ok_or("its parameter sets can't be told")?;

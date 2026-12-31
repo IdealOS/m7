@@ -1497,7 +1497,15 @@ export type CutParams = {
  * Frames `from` up to, not including, `to`: each a cut point, or `to` the end; or any
  * frame, if the cut points say `exact`.
  */
-export type CutPart = { from: number; to: number };
+export type CutPart = {
+  from: number;
+  to: number;
+  /**
+   * How many times faster it's to be, up to `MAX_SPEED`: one picture in so many is
+   * kept, and it has no sound. Any but 1 takes a `Video` whose cut points say `exact`.
+   */
+  speed?: number;
+};
 
 /** Where a `Video` can be cut. Frames are numbered as `seek` has them. */
 export type CutPoints = {
