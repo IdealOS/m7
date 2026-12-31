@@ -10,6 +10,7 @@
 	<string>To send the replies you write on your device with Messages on this Mac.</string>
 	<key>NSBonjourServices</key>
 	<array>
+		<string>_moxon-control._tcp</string>
 		<string>_idealos-control._tcp</string>
 	</array>
 </dict>

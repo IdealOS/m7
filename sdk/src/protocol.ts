@@ -1693,7 +1693,10 @@ export type Drive = {
   bytes: number;
   /** Free space, in bytes, when last looked at. */
   free: number;
-  /** Whether it's a backup drive (it holds an `idealos-backup` folder). */
+  /**
+   * Whether it's a backup drive (it holds a `moxon-backup` folder, or an older drive's
+   * `idealos-backup`).
+   */
   set_up: boolean;
   /** This device's newest backup on it. */
   last?: BackupInfo | null;

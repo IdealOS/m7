@@ -481,7 +481,7 @@ impl Gmail for Google {
         } else {
             // Bigger ones (with files) go to the upload endpoint, as the
             // message itself after its metadata.
-            let boundary = "=_upload_=_"; // not a prefix of one inside, which are letters after "=_idealos_"
+            let boundary = "=_upload_=_"; // not a prefix of one inside, which are letters after "=_moxon_"
             let mut body = format!(
                 "--{boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{meta}\r\n--{boundary}\r\nContent-Type: message/rfc822\r\n\r\n"
             )

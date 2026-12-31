@@ -3619,7 +3619,7 @@
           "description": "This device's newest backup on it."
         },
         "set_up": {
-          "description": "Whether it's a backup drive (it holds an `idealos-backup` folder).",
+          "description": "Whether it's a backup drive (it holds a `moxon-backup` folder, or an older drive's `idealos-backup`).",
           "type": "boolean"
         }
       },

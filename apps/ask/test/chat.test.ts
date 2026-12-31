@@ -69,6 +69,8 @@ test("the install line says how big the model is and what went wrong", () => {
 test("a newer Moxon model is offered in place of the old one, not of someone's own", () => {
   const d = { file: "idealos-0.8b-v2-q4_0.gguf", size: 501_450_368, installed: false };
   assert.equal(updateAvailable("idealos-0.8b-q4_0.gguf", d), true);
+  assert.equal(updateAvailable("idealos-0.8b-v2-q4_0.gguf", { ...d, file: "moxon-0.8b-v3-q4_0.gguf" }), true);
+  assert.equal(updateAvailable("moxon-0.8b-v3-q4_0.gguf", { ...d, file: "moxon-0.8b-v4-q4_0.gguf" }), true);
   assert.equal(updateAvailable("idealos-0.8b-v2-q4_0.gguf", { ...d, installed: true }), false);
   assert.equal(updateAvailable("my-own.gguf", d), false);
   assert.equal(updateAvailable(null, d), false);

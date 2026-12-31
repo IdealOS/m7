@@ -129,13 +129,13 @@ async fn back_up_then_restore_onto_a_new_device() {
     let err = call(&c, "back_up", json!({"drive": "dir"})).await.unwrap_err();
     assert_eq!(err.code(), code::NOT_SET_UP);
     call(&c, "setup", json!({"drive": "dir"})).await.unwrap();
-    assert!(drive.join("idealos-backup/README.txt").exists());
+    assert!(drive.join("moxon-backup/README.txt").exists());
 
     let first: BackedUp =
         serde_json::from_value(call(&c, "back_up", json!({"drive": "dir"})).await.unwrap()).unwrap();
     assert_eq!(first.blobs_copied, 1);
     assert!(first.bytes_copied > photo.len() as u64);
-    assert!(drive.join("idealos-backup/blobs").join(&hash[..2]).join(&hash[2..]).exists());
+    assert!(drive.join("moxon-backup/blobs").join(&hash[..2]).join(&hash[2..]).exists());
     // Nothing changed but mail: the same backup, nothing copied.
     db(&c, "create", json!({"type": "Thread", "data": {"threadId": "1", "date": 1}})).await;
     let again: BackedUp =
