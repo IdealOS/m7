@@ -202,6 +202,11 @@ export function readBook(data: Fields): Book {
   }
   return b;
 }
+/** One that's the same, and that changing the first leaves as it is. */
+export const copyOf = (b: Book): Book => ({
+  tabs: new Map(b.tabs),
+  sheets: new Map([...b.sheets].map(([id, s]) => [id, { cells: new Map(s.cells), looks: new Map(s.looks), widths: new Map(s.widths), frozen: new Map(s.frozen) }])),
+});
 export const bookOf = (sheet: Sheet): Book => ({ tabs: new Map([[MAIN, { name: "Sheet 1", order: 0 }]]), sheets: new Map([[MAIN, sheet]]) });
 /** The document's fields for a spreadsheet as it is. */
 export const bookData = (b: Book): Fields => ({ sheets: Object.fromEntries([...b.tabs].map(([id, tab]) => [id, { ...tab, ...asData(b.sheets.get(id)!) }])) });

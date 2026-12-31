@@ -523,6 +523,16 @@ export function grid(o: GridOptions): Grid {
   // --- Drawing it ---------------------------------------------------------------------
 
   const [view, setView] = signal({ x: 0, y: 0 });
+  /** Where it's been scrolled to, once what's come meanwhile is heard: only the last place
+   * matters, and drawing each on the way would leave a quick scroll blank for longer. */
+  let latest: { x: number; y: number } | null = null;
+  const scrolled = (v: { x: number; y: number }) => {
+    if (!latest) setTimeout(() => {
+      if (latest) setView(latest);
+      latest = null;
+    }, 0);
+    latest = { x: v.x, y: v.y };
+  };
   /** Its rows are by how far down they are. */
   const ready = memo(() => around(edges(), view().x + past.x(), view().y + past.y(), o.room().width, o.room().height, rows().count), equalArea);
   const right = () => edges()[COLUMNS]!;
@@ -618,7 +628,7 @@ export function grid(o: GridOptions): Grid {
         ...(p.left ? { w: () => still(past.x()) } : { grow: 1, link_x: "x" }),
         ...(p.top ? {} : { link_y: "y" }),
         h: "fill", bounds: () => [size.w() + 1, size.h() + 1], zoom_min: 1, zoom_max: 1, control: views[index]!, class: "cells", tabKey: true, onKey,
-        ...(index === 0 ? { focusable: true, onCopy: () => copy(false), onCut: () => copy(true), onPaste: paste, onView: (v: { x: number; y: number }) => setView({ x: v.x, y: v.y }) } : {}),
+        ...(index === 0 ? { focusable: true, onCopy: () => copy(false), onCut: () => copy(true), onPaste: paste, onView: scrolled } : {}),
       },
     );
   };
