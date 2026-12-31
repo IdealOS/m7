@@ -121,6 +121,8 @@ struct Page {
     ask_after: Option<Instant>,
     /// Dropped, and wanted again, but there's no room: given up at this time.
     wanted: Option<Instant>,
+    /// When it last went to a page.
+    loaded: Instant,
     /// Stopped for the memory it took: it's loaded again only when asked for.
     stopped: bool,
     /// Its window has the keyboard.
@@ -198,10 +200,14 @@ const TRIM_AFTER: Duration = Duration::from_secs(2);
 
 /// How long Servo gets to report what pages hold, once over the limit; it took up to
 /// half a second.
-const REPORT_WAIT: Duration = Duration::from_secs(4);
+const REPORT_WAIT: Duration = Duration::from_secs(2);
 
 /// How long after a page is stopped its memory should be back; it took up to 3 seconds.
 const STOP_WAIT: Duration = Duration::from_secs(6);
+
+/// When to look first whether it's coming back, and how often after that.
+const LOOK_STOPPED: Duration = Duration::from_secs(2);
+const LOOK_AGAIN: Duration = Duration::from_secs(1);
 
 /// How long after a page has loaded what it holds is noted.
 const NOTE_AFTER: Duration = Duration::from_secs(5);
@@ -210,8 +216,9 @@ const NOTE_AFTER: Duration = Duration::from_secs(5);
 enum Stopping {
     /// Asked Servo which page holds what.
     Asked { until: Instant, report: stop::Report },
-    /// A page was stopped, and its memory should be back by then.
-    Stopped { until: Instant },
+    /// A page was stopped, and its memory should be back by `until`. When to look next,
+    /// and how much was held at the last look.
+    Stopped { until: Instant, look: Instant, held: u64 },
 }
 
 /// How often a page's frame costs are logged, while it draws.
@@ -295,7 +302,7 @@ pub struct Host {
     waker: Waker,
     /// What pages held as they went over the budget, a report on its way for that,
     /// and when to ask for one.
-    before: stop::Held,
+    before: stop::Before,
     before_report: Option<stop::Report>,
     before_at: Option<Instant>,
     /// Over the limit, and what's being done about it.
@@ -902,6 +909,7 @@ impl Host {
                 ask_after: None,
                 wanted: None,
                 stopped: false,
+                loaded: Instant::now(),
                 focused: false,
                 surface: None,
                 stats: FrameStats::new(),
@@ -994,55 +1002,65 @@ impl Host {
 
     /// The open pages Servo has, with their addresses.
     fn addresses(&self) -> impl Iterator<Item = (String, String)> {
-        self.pages.iter().filter_map(|(pid, p)| {
-            let url = p.live.as_ref()?.view.url()?;
-            Some((pid.clone(), url.to_string()))
-        })
+        addresses(&self.pages)
     }
 
-    /// Over the limit: find the page to stop. False if there's none.
+    /// Over the limit: find the page to stop. False if there's none left.
     fn start_stopping(&mut self) -> bool {
-        let live: Vec<String> =
-            self.pages.iter().filter(|(_, p)| p.live.is_some()).map(|(pid, _)| pid.clone()).collect();
-        match &live[..] {
-            [] => false,
-            [only] => {
-                self.stop(only);
-                true
-            }
-            _ => {
-                let Some(report) = stop::Report::ask(&self.servo, self.waker.clone()) else { return false };
+        self.stopping = None;
+        let Some(last) = self.loaded_last() else { return false };
+        match stop::Report::ask(&self.servo, self.waker.clone()) {
+            // One page alone is the one to stop.
+            Some(report) if self.addresses().nth(1).is_some() => {
                 self.stopping = Some(Stopping::Asked { until: Instant::now() + REPORT_WAIT, report });
-                true
             }
+            _ => self.stop(&last),
         }
+        true
     }
 
-    /// Get on with stopping a page. How much is held, if that didn't help or won't in
-    /// time.
+    /// The page Servo has that loaded last.
+    fn loaded_last(&self) -> Option<String> {
+        let live = self.pages.iter().filter(|(_, p)| p.live.is_some());
+        live.max_by_key(|(_, p)| p.loaded).map(|(pid, _)| pid.clone())
+    }
+
+    /// Get on with stopping a page. How much is held, if there's no page left to stop,
+    /// or no time.
     fn stop_page(&mut self) -> Option<crate::budget::Over> {
         if let Some(over) = self.budget.desperate() {
             return Some(over);
         }
         let now = Instant::now();
-        match self.stopping.as_ref()? {
+        match self.stopping.as_mut()? {
             Stopping::Asked { until, report } => {
-                if let Some(held) = report.held(self.addresses()) {
-                    match stop::grew_most(&self.before, &held) {
-                        Some(pid) => self.stop(&pid),
-                        None => return self.budget.over_now(),
-                    }
-                } else if now >= *until {
-                    return self.budget.over_now();
+                let until = *until;
+                let held = report.held(addresses(&self.pages));
+                if held.is_none() && now < until {
+                    return None;
+                }
+                let all = crate::budget::resident().unwrap_or(0);
+                let grew = held.and_then(|held| stop::grew_most(&self.before, &held, all));
+                match grew.or_else(|| self.loaded_last()) {
+                    Some(pid) => self.stop(&pid),
+                    None => self.stopping = None,
                 }
                 None
             }
-            Stopping::Stopped { until } => {
-                if now < *until {
+            Stopping::Stopped { until, look, held } => {
+                if now < *look {
                     return None;
                 }
-                self.stopping = None;
-                self.budget.over_now()
+                *look = now + LOOK_AGAIN;
+                let Some(over) = self.budget.over_now() else {
+                    self.stopping = None;
+                    return None;
+                };
+                // Still coming back.
+                if std::mem::replace(held, over.held) > over.held && now < *until {
+                    return None;
+                }
+                (!self.start_stopping()).then_some(over)
             }
         }
     }
@@ -1058,13 +1076,17 @@ impl Host {
         self.send(open, PageEvent::Stopped);
         self.trim_at = Some(Instant::now() + TRIM_AFTER);
         self.budget.page_closed();
-        self.stopping = Some(Stopping::Stopped { until: Instant::now() + STOP_WAIT });
+        self.stopping = Some(Stopping::Stopped {
+            until: Instant::now() + STOP_WAIT,
+            look: Instant::now() + LOOK_STOPPED,
+            held: u64::MAX,
+        });
     }
 
     /// Note what each page holds, when it's time: [`stop::grew_most`] goes by it.
     fn note_held(&mut self) {
         if let Some(held) = self.before_report.as_ref().and_then(|r| r.held(self.addresses())) {
-            self.before = held;
+            self.before = stop::Before { pages: held, all: crate::budget::resident().unwrap_or(0) };
             self.before_report = None;
         }
         if self.before_at.is_some_and(|t| Instant::now() >= t) {
@@ -1122,6 +1144,7 @@ impl Host {
                     }
                     // The page before has been let go, or some of it.
                     PageEvent::Load { load: Load::Parsed } => {
+                        page.loaded = Instant::now();
                         self.trim_at = Some(Instant::now() + TRIM_AFTER);
                     }
                     PageEvent::Load { load: Load::Complete } => {
@@ -1176,6 +1199,14 @@ impl Host {
             self.respond(open, Ok(Value::Null));
         }
     }
+}
+
+/// The pages Servo has, with their addresses.
+fn addresses(pages: &HashMap<String, Page>) -> impl Iterator<Item = (String, String)> {
+    pages.iter().filter_map(|(pid, p)| {
+        let url = p.live.as_ref()?.view.url()?;
+        Some((pid.clone(), url.to_string()))
+    })
 }
 
 /// A view of `url`, `size` pixels large, `scale` of them to a CSS pixel.

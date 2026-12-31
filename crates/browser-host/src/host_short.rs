@@ -17,6 +17,10 @@ const PLENTY: u64 = 1 << 40;
 const LEAK: &str = "const kept = []; const more = setInterval(() => {
     kept.push(new Uint8Array(4 << 20).fill(1)); if (kept.length > 255) clearInterval(more); }, 20)";
 
+/// After 3 seconds, holds ever more small objects, which Servo counts.
+const OBJECTS: &str = "const kept = []; setTimeout(() => setInterval(() => {
+    if (kept.length < 9e6) for (let i = 0; i < 60000; i++) kept.push({ i, s: 'x' + i }); }, 50), 3000)";
+
 /// Holds 600 MB in a script that never ends.
 const STUCK: &str = "setTimeout(() => { const kept = [];
     for (;;) if (kept.length < 600) kept.push(new Uint8Array(1 << 20).fill(1)); }, 500)";
@@ -33,6 +37,7 @@ fn site() -> String {
             let path = asked.split(' ').nth(1).unwrap_or("/");
             let script = match path {
                 "/leak" => LEAK,
+                "/objects" => OBJECTS,
                 "/stuck" => STUCK,
                 _ => "",
             };
@@ -207,4 +212,20 @@ fn short_by_one_page() {
         r.waker.wait(Duration::from_millis(50));
         r.host.run();
     }
+}
+
+/// An old page that starts growing is the one stopped, not the last that loaded.
+#[test]
+#[ignore = "needs a GPU"]
+fn short_by_an_old_page() {
+    let mut r = Rig::new();
+    let site = site();
+    r.host.budget.gpu.limit = PLENTY;
+    let (req, _old) = r.open(&format!("{site}/objects"));
+    let (_, new) = r.open(&format!("{site}/new"));
+    let start = resident().unwrap();
+    r.host.budget.memory.limit = start + (40 << 20);
+    r.host.budget.memory.hard = start + (300 << 20);
+    r.until("stopped", |r| r.said(req, 0, json!({ "event": "stopped" })));
+    assert!(r.host.pages[&new].live.is_some());
 }
