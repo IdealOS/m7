@@ -124,6 +124,20 @@ fn what_cant_be_there_is_counted_and_nonsense_is_passed_over() {
     }
 }
 
+#[test]
+fn a_picture_there_isnt_is_left_out_and_the_rest_keep_theirs() {
+    let picture = |b: &str| json!({"picture": {"blob": {"$blob": b}, "w": 10.0, "h": 10.0}});
+    let data = doc(json!([picture("a"), picture("b"), picture("a"), picture("c")]), json!({}));
+    let (mut w, blobs) = Writing::of(&data);
+    assert_eq!(blobs, ["a", "b", "c"]);
+    let png = |n: u8| Image::of(vec![0x89, b'P', b'N', b'G', n]);
+    assert_eq!(w.keep_images(vec![None, png(1), png(2)]), 2);
+    let back = read(&write(&w)).unwrap();
+    let shown: Vec<_> =
+        back.paras.iter().map(|p| p.picture.as_ref().map(|p| back.images[p.image].bytes[4])).collect();
+    assert_eq!(shown, [None, Some(1), None, Some(2)]);
+}
+
 /// The section after a table starts after it, though Word has to say so in a paragraph.
 #[test]
 fn a_section_right_after_a_table_starts_there() {

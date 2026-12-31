@@ -15,7 +15,8 @@
       { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["org.moxon-os.writer.page", "org.moxon-os.writer.spelling"] } } },
       { "capability": "service:session" },
       { "capability": "service:print" },
-      { "capability": "service:spell" }
+      { "capability": "service:spell" },
+      { "capability": "service:import" }
     ],
     "opens": ["Writing"]
   },

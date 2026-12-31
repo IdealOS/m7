@@ -10891,6 +10891,18 @@
       ],
       "type": "object"
     },
+    "SaveWordParams": {
+      "description": "Params of `save_word`: the `Writing` to make a file of.",
+      "properties": {
+        "doc": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "doc"
+      ],
+      "type": "object"
+    },
     "SavedCsv": {
       "description": "Result of `save_csv`: the `SheetFile`.",
       "properties": {
@@ -10989,6 +11001,27 @@
       "properties": {
         "doc": {
           "type": "string"
+        }
+      },
+      "required": [
+        "doc"
+      ],
+      "type": "object"
+    },
+    "SavedWord": {
+      "description": "Result of `save_word`: the `WordFile`, and what isn't in it, by kind (`placed`,\n`picture`), and how many of each there were.",
+      "properties": {
+        "doc": {
+          "type": "string"
+        },
+        "left_out": {
+          "additionalProperties": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "default": {},
+          "type": "object"
         }
       },
       "required": [

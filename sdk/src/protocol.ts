@@ -4501,6 +4501,9 @@ export type SavePdfParams = { title: string; from: string };
  */
 export type SaveTextParams = { serial: string; name: string; text: string };
 
+/** Params of `save_word`: the `Writing` to make a file of. */
+export type SaveWordParams = { doc: string };
+
 /** Result of `save_csv`: the `SheetFile`. */
 export type SavedCsv = { doc: string };
 
@@ -4533,6 +4536,12 @@ export type SavedLoginsResult = {
 
 /** Result of `save_pdf`: the PDF's document. */
 export type SavedPdf = { doc: string };
+
+/**
+ * Result of `save_word`: the `WordFile`, and what isn't in it, by kind (`placed`,
+ * `picture`), and how many of each there were.
+ */
+export type SavedWord = { doc: string; left_out?: Record<string, number> };
 
 /**
  * Params of `scan`: start looking for devices (it stops by itself after

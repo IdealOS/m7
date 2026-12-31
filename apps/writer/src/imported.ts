@@ -16,6 +16,7 @@ const THINGS: Readonly<Record<string, readonly [string, string]>> = {
   endnote: ["endnote", "endnotes"],
   comment: ["comment", "comments"],
   header: ["header or footer", "headers and footers"],
+  placed: ["thing placed on the page", "things placed on the page"],
 };
 /** What's here, and unlike it is in the file. */
 const CHANGED: Readonly<Record<string, string>> = {
@@ -30,12 +31,26 @@ const MOST = 3;
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const list = (all: readonly string[]) => (all.length < 2 ? all.join("") : `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`);
 
+/** What was left out, by name, of `left`: how many of each kind. */
+function goneFrom(left: Record<string, unknown>): string[] {
+  return Object.entries(THINGS).flatMap(([k, [one, many]]) => {
+    const n = left[k];
+    return typeof n === "number" && n > 0 ? [countText(n, one, many)] : [];
+  });
+}
+
+/** What to say once `title` is saved as a Word file, without `left`. */
+export function savedText(title: string, left: Record<string, unknown>): string {
+  const gone = goneFrom(left);
+  return `“${title}” is a Word file in the database now${gone.length > 0 ? `, without ${list(gone)}` : ""}.`;
+}
+
 /** What to say about a document's `imported`. "" if there's nothing. */
 export function importedText(v: unknown): string {
   if (!isObject(v)) return "";
   const left = isObject(v.leftOut) ? v.leftOut : {};
   const count = (k: string) => (typeof left[k] === "number" && left[k] > 0 ? left[k] : 0);
-  const gone = Object.entries(THINGS).flatMap(([k, [one, many]]) => (count(k) > 0 ? [countText(count(k), one, many)] : []));
+  const gone = goneFrom(left);
   // How much hidden text there is means nothing to anyone.
   if (count("hidden") > 0) gone.push("hidden text");
   const fonts = Object.entries(isObject(v.fonts) ? v.fonts : {}).filter((f): f is [string, string] => typeof f[1] === "string");

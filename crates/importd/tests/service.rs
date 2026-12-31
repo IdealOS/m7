@@ -923,6 +923,52 @@ async fn a_word_file_opened_is_a_writing() {
     assert_eq!(docs(&c, "Writing").await.len(), 1);
 }
 
+/// `save_word` makes a Word file of a Writing, and saving again replaces it.
+#[tokio::test]
+async fn a_writing_is_saved_as_a_word_file() {
+    let dir = TempDir(std::env::temp_dir().join(format!("importd-saveword-{}", std::process::id())));
+    let files = dir.0.join("files");
+    std::fs::create_dir_all(&files).unwrap();
+    std::fs::write(files.join("boat.docx"), include_bytes!("../../docx/tests/files/boat.docx")).unwrap();
+    std::fs::write(files.join("note.txt"), "no picture").unwrap();
+    let c = start(&dir.0, &files).await;
+    let _opened = session_stand_in(&dir.0).await;
+    let source = json!({"dir": {"path": files.to_str().unwrap()}});
+    let writing =
+        call(&c, "open", json!({"source": source, "path": "boat.docx"})).await.unwrap()["doc"].clone();
+    let save = || call(&c, "save_word", json!({"doc": writing}));
+
+    let first = save().await.unwrap();
+    assert_eq!(first["left_out"], json!({}));
+    let made = docs(&c, "WordFile").await.pop().unwrap();
+    assert_eq!((json!(made.id), &made.data["title"]), (first["doc"].clone(), &json!("boat")));
+    assert_eq!(made.data["writing"]["$link"], writing);
+    let bytes = blob(&c, made.data["blob"]["$blob"].as_str().unwrap()).await;
+    assert_eq!(made.data["size"], bytes.len());
+    let back = docx::read(&bytes).unwrap();
+    let text: Vec<String> = back.paras.iter().map(|p| p.text()).collect();
+    assert!(text.contains(&"The boat".to_owned()) && text.contains(&"Four".to_owned()), "{text:?}");
+    assert_eq!((back.images.len(), &*back.page.paper), (1, "a4"));
+
+    // Changed: a new title, a picture Word can't show, and a shape on the page.
+    let old = call(&c, "copy_file", json!({"source": source, "path": "note.txt"})).await.unwrap();
+    let patch = json!({
+        "title": "Ship",
+        "blocks": {"w2": {"picture": {"blob": {"$blob": old["blob"]}}}},
+        "placed": {"a": {"kind": "rect"}},
+    });
+    c.request(protocol::db::SERVICE, "update", json!({"id": writing, "patch": patch})).await.unwrap();
+    let again = save().await.unwrap();
+    assert_eq!((&again["doc"], &again["left_out"]), (&first["doc"], &json!({"picture": 1, "placed": 1})));
+    let made = docs(&c, "WordFile").await;
+    assert_eq!((made.len(), &made[0].data["title"]), (1, &json!("Ship")));
+
+    let not_one = json!({"doc": made[0].id});
+    assert!(call(&c, "save_word", not_one).await.unwrap_err().to_string().contains("written in Writer"));
+    let gone = json!({"doc": "019f0000-0000-7000-8000-000000000000"});
+    assert!(call(&c, "save_word", gone).await.is_err());
+}
+
 /// A CSV file opened is a `Spreadsheet` with its text; importing the folder it's in leaves it.
 #[tokio::test]
 async fn a_csv_file_opened_is_a_spreadsheet_and_no_import_takes_one() {

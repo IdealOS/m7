@@ -202,6 +202,31 @@ impl Default for Page {
 }
 
 impl Writing {
+    /// Have `there` as the pictures, in the place of the blobs [`Self::of`] gave: those that
+    /// are none are left out. How many paragraphs that leaves out.
+    pub fn keep_images(&mut self, there: Vec<Option<Image>>) -> u32 {
+        let mut at = Vec::new();
+        for image in there {
+            at.push(image.map(|i| {
+                self.images.push(i);
+                self.images.len() - 1
+            }));
+        }
+        let mut gone = 0;
+        for p in &mut self.paras {
+            let Some(picture) = &mut p.picture else { continue };
+            match at.get(picture.image).copied().flatten() {
+                Some(n) => picture.image = n,
+                // Its paragraph stays: a section or a page may start at it.
+                None => {
+                    p.picture = None;
+                    gone += 1;
+                }
+            }
+        }
+        gone
+    }
+
     /// The document a `Writing`'s data says, and the blob each picture is, as [`Self::data`]
     /// has them. What isn't as it should be is left out, as Writer leaves it. What's placed
     /// on its pages is counted in `left_out`.
