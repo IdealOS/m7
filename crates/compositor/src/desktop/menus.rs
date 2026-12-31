@@ -590,6 +590,7 @@ impl Desktop {
             MenuFor::Edit { context: Some(node), .. } => self.event(node, "context", json!(value)),
             MenuFor::Edit { context: None, .. } => {}
             MenuFor::Launcher { .. } if value == SCREENSHOT_ITEM => self.choose_shot(),
+            MenuFor::Launcher { .. } if value == RECORD_ITEM => self.toggle_recording(),
             MenuFor::Launcher { .. } if value == SLEEP_ITEM => self.sleep_machine(),
             MenuFor::Launcher { .. } if value == RESTART_ITEM => self.ask(Ask::Restart),
             MenuFor::Launcher { .. } if value == SHUT_DOWN_ITEM => self.ask(Ask::ShutDown),

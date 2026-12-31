@@ -71,7 +71,7 @@ Exceptions today:
 | [`chatd-dummy`](https://github.com/moxonhq/moxon-os/tree/main/crates/chatd-dummy) | A pretend chat service: made-up friends who answer, for the Chat app and its tests. | `bus-client`, `protocol` |
 | [`chatd-imessage`](https://github.com/moxonhq/moxon-os/tree/main/crates/chatd-imessage) | The chat service that shows a Mac's messages, which the Companion app passes on. For reading only. | `bus-client`, `computer-link`, `protocol` |
 | [`chatd-matrix`](https://github.com/moxonhq/moxon-os/tree/main/crates/chatd-matrix) | The Matrix chat service: an account's rooms and messages as documents, through matrix-rust-sdk. | `bus-client`, `protocol`, `sandbox` |
-| [`compositor`](https://github.com/moxonhq/moxon-os/tree/main/crates/compositor) | Scene-graph compositor: wgpu renderer, hosted (winit) and KMS backends. | `bus-client`, `osfonts`, `protocol`, `renderer`, `ui`, `v4l2` |
+| [`compositor`](https://github.com/moxonhq/moxon-os/tree/main/crates/compositor) | Scene-graph compositor: wgpu renderer, hosted (winit) and KMS backends. | `bus-client`, `mp4`, `osfonts`, `protocol`, `renderer`, `ui`, `v4l2` |
 | [`computersd`](https://github.com/moxonhq/moxon-os/tree/main/crates/computersd) | Lets the user's other computers control this one with their mouse and keyboard, over the home network. | `bus-client`, `computer-link`, `mdns`, `protocol` |
 | [`dbd`](https://github.com/moxonhq/moxon-os/tree/main/crates/dbd) | The db service: the document store on the bus. | `bus-client`, `db`, `protocol` |
 | [`devd`](https://github.com/moxonhq/moxon-os/tree/main/crates/devd) | The dev service: saves the Inspector's edits to an app's source, on the Mac that develops it. | `bus-client`, `protocol` |

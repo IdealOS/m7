@@ -42,6 +42,7 @@ pub use ui::effects;
 pub use ui::emoji;
 pub use ui::export;
 pub use ui::flow;
+pub mod film;
 pub mod follow;
 #[cfg(target_os = "linux")]
 pub use renderer::frame_fence;

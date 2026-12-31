@@ -88,6 +88,7 @@ mod pie;
 mod pointer;
 mod prompts;
 mod readtext;
+mod recording;
 mod requests;
 mod returning;
 mod richcopy;
@@ -103,6 +104,7 @@ pub use choosing::Kept as KeptShot;
 pub use devices::{Connected, DEVICE_PREFIX};
 pub use exports::Job as ExportJob;
 pub use keymaps::{CHOSEN_KEY as KEYMAP_CHOSEN_KEY, PROFILE_PREFIX as KEYMAP_PROFILE_PREFIX};
+pub use recording::FilmJob;
 pub use shots::{Job as ShotJob, KeepJob as KeepShotJob, Shot};
 
 /// A request (or a cancel) addressed to the compositor, or the answer to one the
@@ -558,6 +560,9 @@ pub enum Out {
     /// have importd keep it; what it says (a [`KeptShot`]) comes back as [`Call::Reply`]
     /// with `token`.
     KeepShot { token: u64, job: Box<shots::KeepJob> },
+    /// Have importd keep a recording of the screen, once the last of it is written; what it
+    /// says comes back as [`Call::Reply`] with `token`.
+    KeepFilm { token: u64, job: Box<recording::FilmJob> },
     /// Read the source app `app` was installed with, and answer request `id` with
     /// its files' names and the text of `file`, if given (see [`crate::source`]).
     ReadSource { id: u64, app: String, file: Option<String> },
@@ -702,6 +707,8 @@ enum Pending {
     OldClips,
     /// importd keeping a picture the user took of the screen.
     Kept,
+    /// importd keeping a recording of the screen, which stopped by itself if `cut_short`.
+    Filmed { cut_short: bool },
     /// Saying a part of the selected text aloud.
     Speech,
     /// session putting the machine to sleep; it answers once that's awake again.
@@ -1009,6 +1016,8 @@ enum MenuFor {
 const SLEEP_ITEM: &str = ":sleep";
 /// Its "Screenshot" item's.
 const SCREENSHOT_ITEM: &str = ":screenshot";
+/// The value of its "Record Screen" item, or "Stop Recording".
+const RECORD_ITEM: &str = ":record";
 /// The Apps menu's "Restart" item's value.
 const RESTART_ITEM: &str = ":restart";
 /// The Apps menu's "Shut Down" item's value.
@@ -1248,6 +1257,8 @@ pub struct Desktop {
     /// How many screenshots are waiting or being written.
     shot_places: shots::Place,
     captures: bool,
+    /// Recording the screen.
+    recording: recording::Recording,
     /// Whether the Apps menu has Restart: on a device, not in a window on a Mac.
     restarts: bool,
     /// The lid and sleep of a machine that can suspend; elsewhere Sleep only turns the
@@ -1556,6 +1567,7 @@ impl Desktop {
             choosing: None,
             shot_places: shots::Place::default(),
             captures: false,
+            recording: Default::default(),
             restarts: false,
             lid: None,
             low_battery: Default::default(),
@@ -2388,6 +2400,7 @@ impl Desktop {
             list.layers.push(layer);
         }
         list.layers.extend(self.choosing_layer());
+        list.layers.extend(self.pointer_layer());
         self.shots.append(&mut self.next_shots);
         list
     }
@@ -2629,7 +2642,7 @@ impl Desktop {
                         Rect { x: at.x, y: at.y + at.h + 4.0, w: 200.0, h: 0.0 }
                     }
                 };
-                let (labels, values, subs) = launcher_items(&docs, self.restarts);
+                let (labels, values, subs) = launcher_items(&docs, self.record_item(), self.restarts);
                 if self.pie_menu && self.open_pie(&labels, &values, &subs, rect, at) {
                     return;
                 }
@@ -2644,6 +2657,7 @@ impl Desktop {
             }
             (Pending::OldClips, Ok(found)) => self.old_clips(&found),
             (Pending::Kept, result) => self.kept_shot(result),
+            (Pending::Filmed { cut_short }, result) => self.kept_film(cut_short, result),
             (Pending::Speech, result) => self.spoken(token, result),
             (Pending::Vault { id }, result) => self.vault_status(id, result),
             (Pending::Passphrase { id }, result) => self.passphrase_answered(id, result),
@@ -2671,9 +2685,13 @@ fn read_print<T: serde::de::DeserializeOwned>(result: Result<Value, BusError>) -
 /// assistant's): a submenu for each category apps name (`category`, such as
 /// Games), and a Widgets submenu of the desktop widgets apps offer (their
 /// manifests' `widgets`), in name order, then the apps with none, by name, then
-/// Screenshot, Sleep, Restart (where it `restarts`) and Shut Down. Each submenu lists its apps (or widgets) by name. The
+/// Screenshot, what `record` says (where the screen can be), Sleep, Restart (where it `restarts`) and Shut Down. Each submenu lists its apps (or widgets) by name. The
 /// built-in widgets' app has no window to show, so it's there only by its widgets.
-fn launcher_items(docs: &[Value], restarts: bool) -> (Vec<String>, Vec<String>, Vec<Items>) {
+fn launcher_items(
+    docs: &[Value],
+    record: Option<&str>,
+    restarts: bool,
+) -> (Vec<String>, Vec<String>, Vec<Items>) {
     let mut top: Items = Vec::new();
     let mut groups: std::collections::BTreeMap<String, Items> = Default::default();
     for d in docs {
@@ -2716,10 +2734,12 @@ fn launcher_items(docs: &[Value], restarts: bool) -> (Vec<String>, Vec<String>, 
         values.push(id);
         subs.push(Vec::new());
     }
-    // Last, after the apps: take a screenshot, put the display to sleep, start again, or shut down.
+    // Last, after the apps: take a screenshot, record the screen, put the display to sleep, start again, or shut down.
     let restart = restarts.then_some(("Restart", RESTART_ITEM));
-    for (label, value) in [("Screenshot", SCREENSHOT_ITEM), ("Sleep", SLEEP_ITEM)]
+    for (label, value) in [("Screenshot", SCREENSHOT_ITEM)]
         .into_iter()
+        .chain(record.map(|label| (label, RECORD_ITEM)))
+        .chain([("Sleep", SLEEP_ITEM)])
         .chain(restart)
         .chain([("Shut Down", SHUT_DOWN_ITEM)])
     {

@@ -42,7 +42,7 @@ fn between(a: (f32, f32), b: (f32, f32), (w, h): (f32, f32)) -> Rect {
     Rect { x: x0, y: y0, w: (x1 - x0).max(1.0), h: (y1 - y0).max(1.0) }
 }
 
-fn quad(rect: Rect, color: Rgba) -> QuadItem {
+pub(super) fn quad(rect: Rect, color: Rgba) -> QuadItem {
     QuadItem {
         rect,
         color,
@@ -162,8 +162,7 @@ impl Desktop {
         let Some(place) = self.shot_places.take() else {
             return self.show_note("Still saving the last screenshots");
         };
-        let offset = shell::utc_offset(self.wall_clock(), self.time_zone.as_ref());
-        let name = file_name(self.wall_ms() / 1000 + offset);
+        let name = format!("Screenshot {}.png", self.file_time());
         let shot = Shot { crop, to: To::Keep { name }, _place: place };
         if self.captures {
             // The screen still shows the choosing: after the next frame.
@@ -172,6 +171,11 @@ impl Desktop {
         } else {
             self.finish_shot(shot, None);
         }
+    }
+
+    /// The time by the clock on the wall, for the name of a file made now.
+    pub(super) fn file_time(&self) -> String {
+        file_time(self.wall_ms() / 1000 + shell::utc_offset(self.wall_clock(), self.time_zone.as_ref()))
     }
 
     /// A picture was taken, and is on its way to importd: request `token`'s answer
@@ -278,11 +282,11 @@ pub struct Kept {
     pub height: u32,
 }
 
-/// What a picture taken at `local` (seconds since 1970, by the clock on the wall) is
-/// called. importd reads when it was taken from the name.
-fn file_name(local: i64) -> String {
+/// How a file made at `local` (seconds since 1970, by the clock on the wall) says so in
+/// its name. importd reads when a picture was taken from that.
+fn file_time(local: i64) -> String {
     let at = jiff::tz::TimeZone::UTC.to_datetime(jiff::Timestamp::from_second(local).unwrap_or_default());
-    format!("Screenshot {}.png", at.strftime("%Y-%m-%d at %H.%M.%S"))
+    at.strftime("%Y-%m-%d at %H.%M.%S").to_string()
 }
 
 #[cfg(test)]
@@ -291,7 +295,7 @@ mod tests {
 
     #[test]
     fn a_picture_is_named_for_when_it_was_taken() {
-        assert_eq!(file_name(1_798_733_405), "Screenshot 2026-12-31 at 16.10.05.png");
+        assert_eq!(file_time(1_798_733_405), "2026-12-31 at 16.10.05");
     }
 
     #[test]

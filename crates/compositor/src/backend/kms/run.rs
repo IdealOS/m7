@@ -35,6 +35,7 @@ use super::gpu_power::GpuPower;
 use super::input::Devices;
 use super::reader::Reader;
 use super::share::Share;
+use super::share::record::{self, Recorder};
 use super::share::sink::SinkEvent;
 use super::signals::Signals;
 use crate::alias::{self, PxRect};
@@ -99,6 +100,36 @@ fn sync_share(share: &mut Option<Share>, desktop: &mut Desktop, display: &Displa
             return;
         }
     }
+}
+
+/// Start or stop recording to match what the user wants, or because it can't go on.
+fn sync_recorder(recorder: &mut Option<Recorder>, desktop: &mut Desktop, display: &Display) {
+    let over = recorder.as_ref().is_some_and(Recorder::is_over);
+    if (over || !desktop.recording())
+        && let Some(r) = recorder.take()
+    {
+        desktop.recorded(r.finish(), over);
+    } else if desktop.recording() && recorder.is_none() {
+        match Recorder::start(display, &recordings_dir()) {
+            Ok(r) => *recorder = Some(r),
+            Err(e) => desktop.recording_failed(&e),
+        }
+    }
+}
+
+/// Keep what's recorded so far, as the video hardware failed.
+fn cut_recording(recorder: &mut Option<Recorder>, desktop: &mut Desktop, error: &str) {
+    log::warn!("recording: {error}; it's stopped");
+    if let Some(r) = recorder.take() {
+        desktop.recorded(r.finish(), true);
+    }
+}
+
+/// Where a recording is written until it's kept: beside the documents, as memory hasn't
+/// the room.
+fn recordings_dir() -> std::path::PathBuf {
+    let data = std::path::Path::new("/data");
+    if data.is_dir() { data.to_owned() } else { std::env::temp_dir() }
 }
 
 pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
@@ -169,6 +200,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     );
     // Screen sharing: off until the user turns it on (see `sync_share`).
     let share: Option<Share> = None;
+    let recorder: Option<Recorder> = None;
     // The scanout buffer drawn last, which sharing hands to the video hardware.
     let front: Option<usize> = None;
 
@@ -265,6 +297,9 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     // Sharing reads the scanout buffers, so it needs direct scanout.
     if scanout.is_some() {
         desktop.share_available(opts.share.port);
+        if record::available() {
+            desktop.record_available();
+        }
     } else {
         log::info!("share: unavailable without direct scanout");
     }
@@ -354,6 +389,8 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         _console: console,
         front,
         share,
+        recorder,
+        pointer_in_frame: false,
         aliases,
         scanout,
         target,
@@ -414,6 +451,9 @@ struct FrameState {
     _console: Option<Console>,
     front: Option<usize>,
     share: Option<Share>,
+    recorder: Option<Recorder>,
+    /// The pointer is drawn in the frames, not on its plane (a recording has it then).
+    pointer_in_frame: bool,
     aliases: Option<Aliases>,
     scanout: Option<Vec<wgpu::TextureView>>,
     target: Offscreen,
@@ -701,10 +741,11 @@ impl FrameState {
         // it's submitted, with a fence the kernel holds the flip for until the GPU has
         // drawn it (crate::frame_fence). Only where the driver makes one and the
         // display takes it: a flip without either could show it half drawn. Not while
-        // a viewer watches: the video hardware reads the frame without that wait.
+        // a viewer watches, or it's recorded: the video hardware reads the frame without
+        // that wait.
         // One is let in by `sync_share` below, so the wait here comes before the first
         // frame it's sent (`Share::service`).
-        let watched = self.share.as_ref().is_some_and(Share::watched);
+        let watched = self.share.as_ref().is_some_and(Share::watched) || self.recorder.is_some();
         let can = self.scanout.is_some() && self.target.fences_frames() && self.display.takes_fences();
         let overlap = self.desktop.gpu_overlap() && can && !watched;
         if self.target.skip_gpu_wait != overlap {
@@ -753,9 +794,13 @@ impl FrameState {
             }
         }
         self.set_panel();
-        // Planes of their own: not while sharing, which sends the frame's buffer, nor
+        if self.pointer_in_frame != self.desktop.recording() {
+            self.pointer_in_frame = self.desktop.recording();
+            self.reader.set_off(self.dark || self.pointer_in_frame);
+        }
+        // Planes of their own: not while sharing or recording, which have the frame's buffer, nor
         // tinted, which the frame's shader does.
-        let planes = self.share.is_none() && tint.is_none();
+        let planes = self.share.is_none() && self.recorder.is_none() && tint.is_none();
         // Asked each time: the display finds its planes with the first frame.
         let can_scroll = self.opts.scroll_plane && planes && self.display.has_canvas_plane();
         if can_scroll != self.scroll_plane {
@@ -790,7 +835,7 @@ impl FrameState {
                 }
             }
             if !self.dark {
-                self.reader.set_off(false);
+                self.reader.set_off(self.pointer_in_frame);
             }
             stay_awake(&self.gpu_power, !self.dark);
             // A TV follows over HDMI-CEC: standby, or on and switched to us.
@@ -864,6 +909,11 @@ impl FrameState {
                 self.share = None;
                 self.desktop.share_stopped(e);
             }
+            if let Some(r) = &mut self.recorder
+                && let Err(e) = r.release(buffer)
+            {
+                cut_recording(&mut self.recorder, &mut self.desktop, &e);
+            }
             let stats = if let Some(views) = &self.scanout {
                 // Three buffers: the back one is never on screen or pending.
                 draw_direct(
@@ -933,6 +983,9 @@ impl FrameState {
             self.front = Some(buffer);
             if let Some(s) = &mut self.share {
                 s.drew();
+            }
+            if let Some(r) = &mut self.recorder {
+                r.drew();
             }
             note_vblank(&self.display, &mut self.seen_vblank, &mut self.drag, &mut self.pacer, &self.reader);
             // From when its input was read, which is laid out before it's drawn.
@@ -1077,8 +1130,14 @@ impl FrameState {
             self.share = None;
             self.desktop.share_stopped(e);
         }
+        if let Some(r) = &mut self.recorder
+            && let Err(e) = r.service(self.front, Instant::now())
+        {
+            cut_recording(&mut self.recorder, &mut self.desktop, &e);
+        }
         // Start or stop sharing as the user asked, and pass viewers to the prompt.
         if self.scanout.is_some() {
+            sync_recorder(&mut self.recorder, &mut self.desktop, &self.display);
             sync_share(&mut self.share, &mut self.desktop, &self.display, &self.opts.share);
         }
 
@@ -1120,6 +1179,9 @@ impl FrameState {
             if let Some(at) = self.share.as_ref().and_then(|s| s.next_wake(self.front, now)) {
                 wake = wake.min(at);
             }
+            if let Some(at) = self.recorder.as_ref().and_then(|r| r.next_wake(self.front, now)) {
+                wake = wake.min(at);
+            }
             // The GPU drawing a background: shown once it's done (a flip pending
             // wakes this anyway).
             if self.display.background_drawing() {
@@ -1153,14 +1215,18 @@ impl FrameState {
             }
             let sent_ahead = gpu_work::so_far().since(before_uploads);
             self.desktop.relayout();
+            self.desktop.follow_pointer();
             let (tint, planes) = self.follow_settings()?;
             follow_drag(measured(&self.desktop), &mut self.drag, self.display.refresh_hz());
             let mut drew = false;
             // Late input: something changed, but its frame would only wait for its vblank,
             // so it waits here first, where what happens meanwhile can still get into it.
-            // Not the first frame, nor while sharing, which has a pace of its own.
-            let paced =
-                self.desktop.late_input() && !self.opts.continuous && !self.first && self.share.is_none();
+            // Not the first frame, nor while sharing or recording, which have a pace of their own.
+            let paced = self.desktop.late_input()
+                && !self.opts.continuous
+                && !self.first
+                && self.share.is_none()
+                && self.recorder.is_none();
             let had_waited = self.start_at.take().is_some();
             let vblank = paced
                 .then(|| {
@@ -1182,7 +1248,8 @@ impl FrameState {
             // due to be shared, unless there is more to draw.
             let timeout = self.until_next();
             let flip_fd = self.display.flip_pending().then(|| self.display.fd());
-            let share_fds = self.share.as_ref().map(Share::poll_fds).unwrap_or_default();
+            let mut share_fds = self.share.as_ref().map(Share::poll_fds).unwrap_or_default();
+            share_fds.extend(self.recorder.iter().flat_map(Recorder::poll_fds));
             // While something is dragged the cursor moves with the frame, so its input can
             // wait with a frame that does: read all at once, not laid out move by move.
             let unread = self.start_at.filter(|_| self.desktop.holding().is_some());

@@ -18,6 +18,8 @@
     "Mod+Sys+Shift+S": "screenshot",
     "Sys+Alt+Shift+S": "screenshot",
     "Shift+PrintScreen": "screenshot",
+    "Mod+Sys+R": "record-screen",
+    "Sys+Alt+R": "record-screen",
     "Mod+Tab": "next-window",
     "Alt+Tab": "next-window",
     "Mod+Shift+Tab": "previous-window",

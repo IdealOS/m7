@@ -78,6 +78,7 @@ actions! {
         SleepScreen "sleep-screen" "Turn the Screen Off",
         Screenshot "screenshot" "Screenshot of the Whole Screen",
         ScreenshotArea "screenshot-area" "Screenshot of a Window or Area",
+        RecordScreen "record-screen" "Record the Screen, or Stop",
         NextKeymap "next-keymap" "Next Keymap",
         MediaPlayPause "media-play-pause" "Play or Pause",
         MediaNext "media-next" "Next Track",

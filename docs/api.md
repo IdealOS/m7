@@ -265,7 +265,7 @@ Mail may ask only for `drives`, `computers`, `logins`, `shares`, `browse` and `c
 | `save_text` | `{serial, name, text}` | null: a new file at the top of that USB drive (the Passwords app only) |
 | `delete_text` | `{serial, path}` | null: a `.csv` or `.json` file on that USB drive is deleted (the Passwords app only) |
 | `save_pdf` | `{title, from}` and the PDF as a descriptor | `{doc}`: a PDF printd made, stored as an imported one is (printd only) |
-| `save_capture` | `{name, from}` and a picture as a descriptor | `{doc, blob}`: a picture of the screen, stored as an imported one is, even while an import runs (the compositor only) |
+| `save_capture` | `{name, from}` and a file as a descriptor | `{doc, blob}`: a picture of the screen, stored as an imported one is, or a recording of it (`.mp4`), stored as a `Video`; even while an import runs (the compositor only) |
 | `save_csv` | `{doc, text}`, a `Spreadsheet` and its file's text | `{doc}`: a `SheetFile` of it, which saving it as CSV again replaces (Sheets only; Sheets may ask for only this and `save_excel`) |
 | `save_excel` | `{doc, sheet}`, a `Spreadsheet` and its cells, with what their formulas come to | `{doc}`: a `SheetFile` of it, which saving it as Excel again replaces (Sheets only) |
 | `save_word` | `{doc}`, a `Writing` | `{doc, left_out}`: a `WordFile` of it, which saving it again replaces (Writer only, and all Writer may ask for) |

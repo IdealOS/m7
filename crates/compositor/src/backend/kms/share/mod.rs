@@ -36,6 +36,7 @@
 
 pub mod pace;
 pub mod pipeline;
+pub mod record;
 pub mod sink;
 pub mod v4l2;
 pub mod vui;

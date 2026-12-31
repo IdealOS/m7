@@ -1261,6 +1261,7 @@ dependencies = [
  "kurbo",
  "libc",
  "log",
+ "mp4",
  "osfonts",
  "pdf",
  "png",

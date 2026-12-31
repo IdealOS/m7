@@ -375,6 +375,7 @@ The compositor's. A keyboard's media keys aren't chords, and need no binding.
 | `sleep-screen` | Turn the Screen Off | `Mod+Sys+Q`, `Sys+Alt+L` |
 | `screenshot-area` | Screenshot of a Window or Area: choose it with the pointer | `Mod+Sys+S`, `Sys+Alt+S`, `PrintScreen` |
 | `screenshot` | Screenshot of the Whole Screen | `Mod+Sys+Shift+S`, `Sys+Alt+Shift+S`, `Shift+PrintScreen` |
+| `record-screen` | Record the Screen, or Stop | `Mod+Sys+R`, `Sys+Alt+R` |
 | `next-keymap` | Next Keymap | – |
 | `media-play-pause` | Play or Pause | – |
 | `media-next` | Next Track | – |
@@ -389,3 +390,8 @@ While a screenshot is being chosen, a drag takes that area, a click the window u
 pointer, and Enter or a click on the desktop the whole screen. Escape takes nothing. The
 picture has no cursor in it and is in the desktop's own colours, even at night. It goes to
 Photos and on the clipboard.
+
+A recording is of the whole screen, the pointer with it, without sound. The top bar says
+"Recording" meanwhile, and a click there stops it too. It goes to Videos. Turning the
+screen off stops it, and so does a nearly full disk. Only the Raspberry Pi can record, with
+its video hardware; a screen larger than 1920 by 1080 is recorded smaller.
