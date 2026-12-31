@@ -6,7 +6,7 @@
 // anything: make new paragraphs, and `edit`.
 
 import {
-  button, canvasEach, type CanvasEditEvent, checkbox, db, dialog, effect, hstack, label, memo, menu, onCleanup, type Pin, pinned, type PlaceOn, printing, richText, select, signal, type Stored, textControl, textField, untrack, vstack,
+  button, canvasEach, type CanvasEditEvent, checkbox, db, dialog, each, effect, hstack, label, memo, menu, onCleanup, type Pin, pinned, type PlaceOn, printing, richText, scroll, select, signal, spelling, type Stored, textControl, textField, untrack, vstack,
   type AppAction, type ColorPicker, type Doc, type ExportSheet, type ObjectChange, type ParagraphKey, type PasteEvent, setClipboard, type UiNode,
 } from "moxonkit";
 import { canHaveBacks, canMark, cardPage, CARDS, cardText, kindsFor, pagesOf, sheetsOf, sideName, sidesOf } from "./cards.ts";
@@ -21,6 +21,7 @@ import {
 } from "./model.ts";
 import { picturePicker } from "./pictures.ts";
 import { anchors, boxable, boxesIn, dropped, kept, made, NEW, type NewShape, type Placed, pageAdded, pageRemoved, placedPicture, pagesFor, pinnedTo, roomFor, textBox, type Things, unflowed, type Wrap } from "./placed.ts";
+import { languageFor, languageName, type Range, speller, wordIn } from "./spelling.ts";
 import { store } from "./store.ts";
 import { sheetPicture } from "./sheets.ts";
 import { type Card, type CardId, lengthText, margined, MARGINS, onPaper, type Page, PAPERS, readLength, readPage, room, sheet, sized, type Unit } from "./paper.ts";
@@ -54,9 +55,27 @@ export interface EditorOptions {
   /** What paper is measured in here, and what new documents start on. */
   unit: Unit;
   starts: Stored<Page>;
+  /** Whether to check spelling, and in what language where the document doesn't say. */
+  checks: Stored<Checks>;
+  locale: string;
   /** Ask to delete it. */
   onDelete: () => void;
 }
+
+/** How spelling is checked: the user's choice, for all their writing. */
+export interface Checks {
+  readonly on: boolean;
+  readonly language?: string;
+}
+export function readChecks(v: unknown): Checks {
+  const { on, language } = (v ?? {}) as { on?: unknown; language?: unknown };
+  return { on: on !== false, ...(typeof language === "string" ? { language } : {}) };
+}
+/** A document's language when it's in none to check. */
+const NO_LANGUAGE = "none";
+/** What to do about a misspelled word, besides what it may have been meant to be. */
+const IGNORE = "Ignore Spelling";
+const ADD = "Add to Dictionary";
 
 /** What was last copied here, which the clipboard has only as HTML. */
 let clip: { text: string; paras: Paras } | null = null;
@@ -118,12 +137,15 @@ export function editor(o: EditorOptions): Editor {
 
   // --- Keeping the text area the same ------------------------------------------------
 
+  /** Where typing left the caret, until it's moved: a word isn't wrong while it's typed. */
+  let typedTo: { box?: string; at: number } | null = null;
   const main = words({
     paras: () => untrack(paras),
     drawn: () => untrack(() => drawn(flowing(), page(), anchors(placed()))),
     selection: () => untrack(s.now).selection,
     onEdit: (now, to, run) => {
       setTyping(null);
+      typedTo = { at: to[1] };
       s.edit({ paras: now, placed: kept(untrack(placed), untrack(paras), now), selection: to, box: undefined }, run);
     },
   });
@@ -564,6 +586,7 @@ export function editor(o: EditorOptions): Editor {
       selection: () => left.get(id) ?? [0, 0],
       onEdit: (paras, to, run) => {
         setTyping(null);
+        typedTo = { box: id, at: to[1] };
         putInBox(id, paras, to, run);
       },
     });
@@ -579,6 +602,8 @@ export function editor(o: EditorOptions): Editor {
     return richText({
       ...on.props, x: 0, y: 0, w: () => t().w, h: () => shown(t()).h, fits: true, class: "boxed", onParagraph,
       highlight: () => places().flatMap((p) => (p.box === id ? [p.at] : [])),
+      marks: () => misspelled(t().paras ?? [], id),
+      ...spelled(id),
       onTall: (h) => setTall((all) => new Map(all).set(id, h)),
       onSelect: (to) => {
         const [a, c] = left.get(id) ?? [];
@@ -682,6 +707,80 @@ export function editor(o: EditorOptions): Editor {
     back();
   };
 
+  // --- Spelling ---------------------------------------------------------------------------
+
+  const [languages, setLanguages] = signal<readonly string[]>([]);
+  const [spellingSetup, setSpellingSetup] = signal(false);
+  const [mine, setMine] = signal<readonly string[]>([]);
+  /** What it's written in, or null if that's nothing to check. */
+  const language = memo((): string | null => {
+    const own = s.doc()?.data.language ?? o.checks.value().language;
+    if (typeof own === "string") return own === NO_LANGUAGE ? null : own;
+    return languageFor(o.locale, languages());
+  });
+  const ignored = memo((): readonly string[] => {
+    const own = s.doc()?.data.ignored;
+    return Array.isArray(own) ? own.filter((w) => typeof w === "string") : [];
+  }, (a, b) => a.join(" ") === b.join(" "));
+  const ignoring = memo(() => new Set(ignored()));
+  const checker = speller({
+    language: memo(() => (o.checks.value().on ? language() : null)),
+    paras: () => [...flowing(), ...boxesIn(placed()).flatMap((t) => t.paras)],
+    ignored: ignoring,
+    check: spelling.check,
+  });
+  onCleanup(checker.stop);
+  spelling.languages().then(setLanguages, () => {});
+  /** The misspelled words of the page's text, or of text box `id`. */
+  const misspelled = (now: Paras, id?: string): Range[] => {
+    const all = checker.marks(now);
+    const [a, c] = (id === undefined ? s.now().selection : s.now().box?.id === id ? s.now().box!.selection : undefined) ?? [-1, -1];
+    const typing = typedTo?.box === id && typedTo?.at === c && a === c;
+    return typing ? all.filter(([from, to]) => c < from || c > to) : all;
+  };
+  const parasIn = (id?: string): Paras => (id === undefined ? untrack(flowing) : (inBox(id) ?? []));
+  const wordAt = (at: Range, id?: string) => toText(slice(parasIn(id), ...at), [""]);
+  const suggested = async (at: Range, id?: string): Promise<string[]> => {
+    const [word, tag] = [wordAt(at, id), untrack(language)];
+    const found = tag === null ? [] : await spelling.suggest(tag, word).catch(() => []);
+    return [...found, IGNORE, ADD];
+  };
+  const respell = (item: string, at: Range, id?: string) => {
+    const word = wordIn(wordAt(at, id));
+    if (item === IGNORE) return void db.update(o.doc.id, { ignored: [...new Set([...untrack(ignored), word])] }).catch(fail);
+    if (item === ADD) return void spelling.learn(word).then(() => checker.learned(word)).catch(fail);
+    const now = replaced(parasIn(id), [at], item);
+    const end = at[0] + chars(item);
+    if (id === undefined) s.edit({ paras: now, placed: kept(untrack(placed), untrack(paras), now), selection: [end, end] });
+    else putInBox(id, now, [end, end]);
+    const on = id === undefined ? main : boxes.get(id)!;
+    on.want([end, end]);
+    on.sync();
+  };
+  const spelled = (id?: string) => ({
+    onMark: (at: Range) => suggested(at, id),
+    onMarkMenu: (item: string, at: Range) => respell(item, at, id),
+  });
+  /** Select the misspelled word after the caret, or the first. */
+  const nextMisspelling = () => {
+    const id = untrack(box)?.id;
+    const all = untrack(() => misspelled(parasIn(id), id));
+    const p = all.find(([from]) => from >= range()[1]) ?? all[0];
+    if (!p) return tell("No misspelled words here.");
+    current().control.select(...p);
+    back();
+  };
+  const openSpelling = () => {
+    setSpellingSetup(true);
+    spelling.languages().then(setLanguages, fail);
+    spelling.words().then(setMine, fail);
+  };
+  const forget = (word: string) =>
+    void spelling.forget(word).then(() => {
+      setMine((all) => all.filter((w) => w !== word));
+      checker.again();
+    }).catch(fail);
+
   // --- PDF and print ----------------------------------------------------------------------
 
   /** It as a PDF in Reader; that document's id. */
@@ -770,6 +869,8 @@ export function editor(o: EditorOptions): Editor {
     { id: "writer.section", label: "Insert Section…", enabled: !bare() && !box() && !card(), run: newSection },
     { id: "writer.remove-page", label: "Remove Page", enabled: (s.now().sheets ?? 1) > 1, run: removePage },
     { id: "writer.page-setup", label: "Page Setup…", run: () => setSetup(true) },
+    { id: "writer.spelling", label: "Spelling…", run: openSpelling },
+    { id: "writer.next-misspelling", label: "Next Misspelled Word", run: nextMisspelling },
     { id: "writer.export-pdf", label: "Export as PDF", enabled: !busy(), run: exportPdf },
   ];
 
@@ -908,6 +1009,8 @@ export function editor(o: EditorOptions): Editor {
     },
     things: { behind: thingsOn(layersOf[0]!, 0), front: thingsOn(layersOf[1]!, 1) },
     highlight: () => places().flatMap((p) => (p.box === undefined ? [p.at] : [])),
+    marks: () => misspelled(flowing()),
+    ...spelled(),
     grow: 1,
     class: "desk",
     ...clipboard,
@@ -925,6 +1028,7 @@ export function editor(o: EditorOptions): Editor {
     label({ text: counted, class: "hint" }),
     label({ text: () => problem() || (busy() ? "Making the PDF…" : message()), class: () => (problem() ? "err" : "hint"), truncate: true, grow: 1 }),
     button({ label: "Dismiss", hidden: () => problem() === "", onClick: () => setProblem("") }),
+    button({ icon: "spell-check", class: "flat", onClick: openSpelling }),
     flat("zoom-out", () => zoomBy(-1)),
     label({ text: () => `${Math.round(zoom() * 100)}%`, w: 40, align: "center", class: "hint" }),
     flat("zoom-in", () => zoomBy(1)),
@@ -1005,6 +1109,33 @@ export function editor(o: EditorOptions): Editor {
     ),
   );
 
-  const node = vstack({ grow: 1, h: "fill" }, top, bar, thingBar, pageBar, findBar, printing.status(), text, status, setupDialog, pictures.node);
+  const NOT_CHECKED = "Not checked";
+  const calledIn = (tag: string | null) => (tag === null ? NOT_CHECKED : languageName(tag));
+  /** A row for each word, with a way to take it out. */
+  const wordRows = (all: () => readonly string[], out: (word: string) => void) =>
+    scroll({ h: () => Math.min(150, 30 * all().length), hidden: () => all().length === 0 }, vstack({}, each(() => [...all()], (w) => w, (w) => hstack({ h: 30, align: "center", gap: 8 }, label({ text: w, grow: 1 }), button({ icon: "x", class: "flat", onClick: () => out(untrack(w)) })))));
+  const spellingDialog = dialog(
+    { hidden: () => !spellingSetup(), onCancel: () => setSpellingSetup(false), gap: 12, padding: 20, w: 420 },
+    label({ text: "Spelling", size: 18, weight: "bold" }),
+    checkbox({ label: "Underline misspelled words", checked: () => o.checks.value().on, onChange: (on) => o.checks.save({ ...untrack(o.checks.value), on }) }),
+    line("Written in", select({
+      grow: 1, options: () => [...new Set([...languages(), ...(language() ? [language()!] : [])])].map(languageName).concat(NOT_CHECKED), value: () => calledIn(language()),
+      onChange: (n) => void db.update(id, { language: untrack(languages).find((l) => languageName(l) === n) ?? NO_LANGUAGE }).catch(fail),
+    })),
+    label({ text: checker.problem, class: "err", hidden: () => checker.problem() === "" }),
+    label({ text: "Right-click an underlined word for suggestions. What you write is checked on this device.", class: "hint" }),
+    label({ text: "Your dictionary", class: "hint", hidden: () => mine().length === 0 }),
+    wordRows(mine, forget),
+    label({ text: "Ignored in this document", class: "hint", hidden: () => ignored().length === 0 }),
+    wordRows(ignored, (word) => void db.update(id, { ignored: untrack(ignored).filter((w) => w !== word) }).catch(fail)),
+    hstack(
+      { gap: 8, align: "center" },
+      button({ label: "Use for Other Documents", hidden: () => (language() ?? NO_LANGUAGE) === o.checks.value().language, onClick: () => o.checks.save({ ...untrack(o.checks.value), language: untrack(language) ?? NO_LANGUAGE }) }),
+      label({ text: "", grow: 1 }),
+      button({ label: "Done", class: "primary", onClick: () => setSpellingSetup(false) }),
+    ),
+  );
+
+  const node = vstack({ grow: 1, h: "fill" }, top, bar, thingBar, pageBar, findBar, printing.status(), text, status, setupDialog, spellingDialog, pictures.node);
   return { node, actions, unsaved: s.unsaved, flush: s.flush, focus: back };
 }

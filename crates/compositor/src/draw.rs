@@ -864,15 +864,17 @@ fn pointed_out(o: &mut Out, p: &Props, origin: (f32, f32), clip: Rect, style: &S
             o.quad_clipped(at, Rgba([r, g, b, 90]), Rgba::TRANSPARENT, 0.0, 0.0, clip);
         }
     }
-    // Marks (a checker's mistakes, `marks`): a tint over each marked
-    // stretch and a line under it, in --danger.
+    // Marks (a checker's mistakes, `marks`): a line under each marked stretch, in
+    // --danger, and a tint over it but on a document's paper, which is for reading.
     if let Some(Value::Array(marks)) = p.get("_marks") {
         let Rgba([r, g, b, _]) = style.var("danger");
         let (tint, line) = (Rgba([r, g, b, 40]), Rgba([r, g, b, 255]));
         for m in marks {
             let n = |i: usize| m.get(i).and_then(Value::as_f64).unwrap_or(0.0) as f32;
             let at = Rect { x: origin.0 + n(0), y: origin.1 + n(1), w: n(2).max(4.0), h: n(3) };
-            o.quad_clipped(at, tint, Rgba::TRANSPARENT, 0.0, 0.0, clip);
+            if !p.contains_key("_document") {
+                o.quad_clipped(at, tint, Rgba::TRANSPARENT, 0.0, 0.0, clip);
+            }
             let under = Rect { y: at.y + at.h - 2.0, h: 2.0, ..at };
             o.quad_clipped(under, line, Rgba::TRANSPARENT, 0.0, 0.0, clip);
         }

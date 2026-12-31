@@ -1333,6 +1333,25 @@ mod tests {
     }
 
     #[test]
+    fn every_apps_keymap_can_be_installed() {
+        let read = |path: std::path::PathBuf| std::fs::read_to_string(path).ok();
+        let mut found = 0;
+        for dir in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../apps")).unwrap() {
+            let dir = dir.unwrap().path();
+            let Some(keys) = read(dir.join("keymap.json")) else { continue };
+            let package: serde_json::Value =
+                serde_json::from_str(&read(dir.join("package.json")).unwrap()).unwrap();
+            let id = package.pointer("/moxon/id").and_then(|v| v.as_str()).unwrap();
+            let checked = serde_json::from_str::<Bindings>(&keys)
+                .map_err(|e| e.to_string())
+                .and_then(|b| b.check_app(id));
+            assert_eq!(checked, Ok(()), "{}", dir.display());
+            found += 1;
+        }
+        assert!(found > 5, "{found} keymaps");
+    }
+
+    #[test]
     fn an_app_binds_a_key_alone_only_to_its_own_action() {
         let check = |app: &str, json: &str| serde_json::from_str::<Bindings>(json).unwrap().check_app(app);
         assert_eq!(

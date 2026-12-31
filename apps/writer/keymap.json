@@ -11,6 +11,7 @@
   "Mod+Shift+8": "writer.bullet",
   "Mod+Enter": "writer.page-break",
   "Mod+E": "writer.export-pdf",
+  "Mod+'": "writer.next-misspelling",
   "Mod+D": "writer.duplicate",
   "Mod+Alt+O": "writer.next-object"
 }

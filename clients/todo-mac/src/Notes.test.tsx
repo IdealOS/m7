@@ -343,6 +343,28 @@ describe("a note's format", () => {
     expect(text.value()).toMatch(/\nbread$/);
   });
 
+  it("completes emoji by name, in words but not in code", async () => {
+    const { open, saved } = await setup([
+      note("a", "Plans", "", undefined, { format: "markdown" }),
+      note("b", "main.rs", "", undefined, { format: "rust" }),
+    ]);
+    const text = await open("Plans");
+    act(() => text.view.focus());
+    await text.type("at 10:30 :tad");
+    const list = await screen.findByRole("listbox");
+    expect(within(list).getAllByRole("option")[0]).toHaveTextContent("🎉 tada");
+    fireEvent.keyDown(text.field, { key: "Tab", keyCode: 9 });
+    expect(text.value()).toBe("at 10:30 🎉");
+    expect(text.view.hasFocus).toBe(true);
+    await waitFor(async () => expect((await saved("a"))?.body).toBe("at 10:30 🎉"));
+
+    const code = await open("main.rs");
+    act(() => code.view.focus());
+    await code.type(" :tad");
+    await act(() => new Promise((done) => setTimeout(done, 200)));
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
   it("keeps another format when the text is edited", async () => {
     const { user, open, saved } = await setup([note("a", "main.rs", "fn main() {}", undefined, { format: "rust" })]);
     const body = await open("main.rs");

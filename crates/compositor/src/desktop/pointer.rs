@@ -197,6 +197,10 @@ impl Desktop {
             self.swallow_release = true;
             return Effect::default();
         }
+        // A press off the list of emoji goes to what it's on, as well.
+        if !self.menu_contains(x, y) {
+            self.close_emoji();
+        }
         if self.menu.is_some() {
             self.menu_press(x, y);
             return Effect::default();

@@ -121,22 +121,29 @@ const names = async () =>
   (await guest("[ -d /usr/libexec/moxon ] && [ ! -L /usr/libexec/moxon ] && echo moxon")) === "moxon"
     ? { dir: "moxon", ids: "org.moxon-os." }
     : { dir: "idealos", ids: "org.idealos." };
-const count = (text: string, part: string) => text.split(part).length - 1;
 /** What a device keeps by the ids of the system's apps, as counts to compare. */
 async function byId(ids: string): Promise<Record<string, number>> {
-  const of = async (command: string, part: string) => count(await guest(command), part);
-  const [settings, sheets, widgets, grants, alarms, apps, running] = await Promise.all([
-    of(`osctl db query '{"type":"Setting","where":{"key":"${ids}editor.test"}}'`, "kept-key"),
-    of(`osctl db query '{"type":"StyleSheet","where":{"target":"app:${ids}notes"}}'`, "kept-css"),
-    of(`osctl db query '{"type":"Widget","where":{"app":"${ids}widgets"}}'`, "kept-widget"),
-    of(`osctl perm list ${ids}notes`, "kept.example"),
-    of("cat /data/sched/wakeups.json", `"${ids}clock"`),
-    of(`osctl db query '{"type":"App","where":{"id":"${ids}notes"}}'`, `"id": "${ids}notes"`),
-    of("ps -o args", `--app ${ids}notes`),
-  ]);
-  return { settings, sheets, widgets, grants, alarms: Math.min(alarms, 1), apps, running: Math.min(running, 1) };
+  const query = (type: string, where: object) => `osctl db query '${JSON.stringify({ type, where })}'`;
+  // In one connection: the image's SSH server turns away several made at once.
+  const parts = {
+    settings: [query("Setting", { key: `${ids}editor.test` }), "kept-key"],
+    sheets: [query("StyleSheet", { target: `app:${ids}notes` }), "kept-css"],
+    widgets: [query("Widget", { app: `${ids}widgets` }), "kept-widget"],
+    // To read a document opened in it: an app's own are granted again at every start.
+    grants: [`osctl perm list ${ids}editor`, '"by":"session"'],
+    alarms: ["cat /data/sched/wakeups.json", `"${ids}clock": {`],
+    apps: [query("App", { id: `${ids}notes` }), `"id":"${ids}notes"`],
+    running: ["ps -o args | grep '^[^ ]*app-host'", `--app ${ids}notes`],
+  };
+  const said = (await guest(Object.values(parts).map(([command]) => command).join("; echo =next=; "))).split("=next=");
+  return Object.fromEntries(Object.entries(parts).map(([name, [, part]], i) => [name, (said[i] ?? "").split(part ?? "").length - 1]));
 }
-const same = (a: object, b: object) => JSON.stringify(a) === JSON.stringify(b);
+/** Check that it's `want`, giving the apps a few minutes to be installed and open. */
+async function checkById(name: string, ids: string, want: Record<string, number>): Promise<void> {
+  const [now, wanted] = [async () => JSON.stringify(await byId(ids)), JSON.stringify(want)];
+  const got = await until(now, (s) => s === wanted, 3 * 60_000);
+  check(name, got === wanted, got);
+}
 const desktopVersion = async () =>
   guest(`readlink /proc/$(pidof compositor | tr ' ' '\\n' | head -1)/exe; sha256sum </usr/bin/compositor | cut -c1-12; osctl perm list ${(await names()).ids}settings | grep -c font_weight`);
 const update = (...more: string[]) =>
@@ -158,14 +165,19 @@ async function run(): Promise<void> {
   const every = { settings: 1, sheets: 1, widgets: 2, grants: 1, alarms: 1, apps: 1, running: 1 };
   if (renaming) {
     const alarm = { apps: { "org.idealos.clock": { set: { wake: { at: Date.now() + 9e9 } } } } };
-    await guest(`osctl db create Setting '{"key":"org.idealos.editor.test","value":"kept-key"}'
+    // Its apps are installed a while after its services answer.
+    const notes = `osctl app list | grep -c org.idealos.notes`;
+    await until(() => guest(notes), (s) => Number(s) > 0, 5 * 60_000);
+    const said = await guest(`exec 2>&1; osctl db create Setting '{"key":"org.idealos.editor.test","value":"kept-key"}'
       osctl db create StyleSheet '{"target":"app:org.idealos.notes","css":"/* kept-css */"}'
       for x in 900 1000; do osctl db create Widget '{"app":"org.idealos.widgets","kind":"digital","x":'$x',"y":500,"settings":{"t":"kept-widget"}}'; done
-      osctl perm grant org.idealos.notes '{"type":"Setting","access":["read"],"filter":{"key":"kept.example"}}'
-      echo '${JSON.stringify(alarm)}' >/data/sched/wakeups.json
-      osctl app launch org.idealos.notes; sleep 15; sync`);
-    const stored = await byId("org.idealos.");
-    check("something is stored under each old id, and Notes is open", same(stored, every), JSON.stringify(stored));
+      osctl app open $(osctl db create TextDocument '{"title":"kept-text","body":"kept"}' | grep -o '"id": *"[^"]*"' | head -1 | cut -d'"' -f4)
+      echo '${JSON.stringify(alarm, null, 1).replaceAll("\n", "")}' >/data/sched/wakeups.json
+      osctl app launch org.idealos.notes; sync`);
+    if (/^osctl:/m.test(said)) console.log(said);
+    await checkById("something is stored under each old id, and Notes is open", "org.idealos.", every);
+    await sleep(5000); // Which apps are open is written once it has settled.
+    await guest("sync");
   }
   const before = await kept();
   check("a setting, a note and a Wi-Fi network are stored", /kept-setting[\s\S]*kept-note[\s\S]*Kept/.test(before), before);
@@ -187,10 +199,9 @@ async function run(): Promise<void> {
     `${oldVersion} -> ${newVersion}`,
   );
   if (renaming) {
-    const [is, old] = [await byId("org.moxon-os."), await byId("org.idealos.")];
-    check("all of it is there under the new ids, and Notes opened again", same(is, every), JSON.stringify(is));
-    check("the old is kept, but for the apps", same(old, { ...every, apps: 0, running: 0 }), JSON.stringify(old));
-    await guest(`osctl db delete $(osctl db query '{"type":"Widget","where":{"app":"org.moxon-os.widgets","x":900}}' | grep -o '"id": *"[^"]*"' | head -1 | cut -d'"' -f4); sync`);
+    await checkById("all of it is there under the new ids, and Notes opened again", "org.moxon-os.", every);
+    await checkById("the old is kept, but for the apps", "org.idealos.", { ...every, apps: 0, running: 0 });
+    await guest(`osctl db delete $(osctl db query '{"type":"Widget","where":{"app":"org.moxon-os.widgets","x":900}}' | grep -o '"id":"[^"]*"' | tail -1 | cut -d'"' -f4); sync`);
   }
   check("its Settings may save the font weight", newVersion.endsWith("\n1"), newVersion.split("\n").at(-1) ?? "");
   await guest(`osctl db create Palette '{"name":"New kind","colors":[{"color":"#339af0"}]}'; osctl db create Note '{"title":"made-by-new"}'; sync`);
@@ -215,10 +226,8 @@ async function run(): Promise<void> {
   check("and what the new version added", made === "made-by-new", made || "missing");
   const gave = await guest("grep -h 'not restarting it' /data/log/session.log");
   check("session gave up on no service", gave === "", gave || "none");
-  if (renaming) {
-    const old = await byId("org.idealos.");
-    check("everything is there under its old id", same({ ...old, running: 1 }, every), JSON.stringify(old));
-  }
+  // Its open windows are the new version's, whose Notes it has too: only here is it there twice.
+  if (renaming) await checkById("everything is there under its old id", "org.idealos.", { ...every, running: 0 });
   await screendump(monitor, join(images, "update-previous.png"));
 
   const back = await update("--restore");
@@ -235,9 +244,8 @@ async function run(): Promise<void> {
   await guest("cp /data/old-session.conf /data/session.conf; sync; (sleep 1; reboot) >/dev/null 2>&1 &");
   await up("b", "the new version again, with the old session.conf", id);
   await sleep(20_000);
-  const forward = await byId("org.moxon-os.");
-  const left = { ...every, widgets: 1, running: 1 };
-  check("the widget taken away stays away, and nothing is there twice", same({ ...forward, running: 1 }, left), JSON.stringify(forward));
+  await checkById("the widget taken away stays away, and nothing is there twice", "org.moxon-os.", { ...every, widgets: 1 });
+  await checkById("nor under the old ids", "org.idealos.", { ...every, apps: 0, running: 0 });
   const conf = await guest("tr '\\0' ' ' </proc/$(pidof session)/cmdline; grep -h 'not restarting it' /data/log/session.log");
   check("every service started from the old session.conf", conf.endsWith("/data/session.conf"), conf);
   const services = await guest("for p in $(sed -n 's/.*dev-exec \\([a-z-]*\\).*/\\1/p' /data/session.conf); do pidof $p >/dev/null || echo $p; done");

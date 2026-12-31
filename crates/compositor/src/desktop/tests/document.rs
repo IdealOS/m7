@@ -95,8 +95,17 @@ fn it_exports_a_page_for_each_page() {
     let out = d.call(request(90, "export_canvas", p, false));
     let job = out.into_iter().find_map(|o| if let Out::Export { job, .. } = o { Some(job) } else { None });
     let made = job.expect("no pictures to wait for").run().unwrap();
+    let plain = made.bytes.clone();
     let pdf = ::pdf::Document::open(made.bytes).unwrap();
     assert_eq!(pdf.page_count(), 3);
+
+    // What's misspelled isn't marked on paper.
+    set(&mut d, w, json!({"marks": [[0, 4], [7, 11]]}));
+    d.relayout();
+    let p = json!({"window": w, "canvases": [AREA], "format": "pdf", "title": "Doc"});
+    let out = d.call(request(91, "export_canvas", p, false));
+    let job = out.into_iter().find_map(|o| if let Out::Export { job, .. } = o { Some(job) } else { None });
+    assert!(job.unwrap().run().unwrap().bytes == plain);
 }
 
 #[test]
@@ -136,4 +145,66 @@ fn a_tall_picture_down_the_document_stays_in_view_with_the_caret_by_it() {
     d.relayout();
     let scroll = d.prop(node, "_scroll").and_then(Value::as_f64).unwrap();
     assert!(scroll > 300.0, "it's on the second page: {scroll}");
+}
+
+/// Where the middle of character `at` of the document is.
+fn on_letter(d: &mut Desktop, node: NodeId, at: usize) -> (f32, f32) {
+    let rect = d.scene.screen_rects()[&node].0;
+    let font = d.font_of(node);
+    let (l, r) = d.text_pad(node);
+    let text = d.text_value(node);
+    let b = d.layout.selection_rects(node, &text, &font, Some(rect.w - l - r), at, at + 1)[0];
+    (rect.x + l + b.x + b.w / 2.0, rect.y + crate::draw::AREA_TOP + b.y + b.h / 2.0)
+}
+
+#[test]
+fn a_secondary_click_on_a_mark_offers_what_the_app_says() {
+    let mut d = desk();
+    let (w, node) =
+        doc(&mut d, json!([{"runs": [{"text": "I beleive you"}]}, {"runs": [{"text": "a tset"}]}]));
+    set(&mut d, w, json!({"marks": [[2, 9], [16, 20]], "mark_menu": true}));
+    d.relayout();
+    assert_eq!(d.prop(node, "_marks").unwrap().as_array().unwrap().len(), 2);
+    let labels = |d: &Desktop| d.menu.as_ref().map(|m| m.labels.clone()).unwrap_or_default();
+
+    // Off a mark, the text's own menu.
+    let at = on_letter(&mut d, node, 11);
+    assert!(events(&right_click(&mut d, at)).iter().all(|e| e.1 != "mark"));
+    assert_eq!(labels(&d)[0], "Cut");
+    key(&mut d, Key::Escape);
+
+    // On one, its word is selected, and the app is asked.
+    let at = on_letter(&mut d, node, 8);
+    let out = right_click(&mut d, at);
+    assert!(events(&out).iter().any(|e| e.1 == "mark" && e.2 == json!([2, 9])), "{:?}", events(&out));
+    assert_eq!(d.edits[&node].selection(), Some((2, 9)));
+    assert_eq!(labels(&d)[..2], ["One moment\u{2026}", "Cut"]);
+    // An answer about another word isn't for this menu. The right one goes on top.
+    set(&mut d, w, json!({"mark_menu": {"at": [16, 20], "items": ["test"]}}));
+    assert_eq!(labels(&d)[0], "One moment\u{2026}");
+    set(&mut d, w, json!({"mark_menu": {"at": [2, 9], "items": ["believe", "Ignore Spelling"]}}));
+    assert_eq!(labels(&d)[..3], ["believe", "Ignore Spelling", "Cut"]);
+    key(&mut d, Key::Down);
+    let out = key(&mut d, Key::Enter);
+    let chosen = json!({"at": [2, 9], "item": "Ignore Spelling"});
+    assert!(events(&out).iter().any(|e| e.1 == "mark_menu" && e.2 == chosen), "{:?}", events(&out));
+
+    // With nothing to offer, only the text's own menu is left.
+    right_click(&mut d, at);
+    set(&mut d, w, json!({"mark_menu": {"at": [2, 9], "items": []}}));
+    assert_eq!(labels(&d)[0], "Cut");
+}
+
+#[test]
+fn marks_move_along_with_typing() {
+    let mut d = desk();
+    let (w, node) =
+        doc(&mut d, json!([{"runs": [{"text": "I beleive you"}]}, {"runs": [{"text": "a tset"}]}]));
+    set(&mut d, w, json!({"marks": [[2, 9], [16, 20]], "selection": [0, 0]}));
+    typed(&mut d, "So ");
+    assert_eq!(d.prop(node, "marks"), Some(&json!([[5, 12], [19, 23]])));
+    // One that's typed in is no longer that word.
+    set(&mut d, w, json!({"selection": [7, 7]}));
+    key(&mut d, Key::Backspace);
+    assert_eq!(d.prop(node, "marks"), Some(&json!([[18, 22]])));
 }

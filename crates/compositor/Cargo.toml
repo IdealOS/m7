@@ -16,6 +16,8 @@ hosted = ["dep:winit"]
 kms = ["dep:drm", "dep:input", "dep:xkbcommon", "dep:v4l2"]
 
 [dependencies]
+# Emoji by GitHub's names, for typing them (`:tada:`).
+emojis = "0.9"
 simplehtml.workspace = true
 # Writes a canvas as SVG and PDF.
 drawing = { path = "../drawing" }

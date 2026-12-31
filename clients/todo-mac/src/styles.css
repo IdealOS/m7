@@ -542,6 +542,29 @@ button {
 .note-body .cm-placeholder {
   color: var(--muted);
 }
+/* The emoji whose names match what's typed. */
+.note-body .cm-tooltip.cm-tooltip-autocomplete {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--page);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.18);
+  overflow: hidden;
+}
+.note-body .cm-tooltip.cm-tooltip-autocomplete > ul {
+  min-width: 220px;
+  max-height: none;
+  padding: 4px;
+  font: inherit;
+}
+.note-body .cm-tooltip.cm-tooltip-autocomplete > ul > li {
+  padding: 4px 8px;
+  border-radius: 5px;
+  color: inherit;
+}
+.note-body .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] {
+  background: var(--accent);
+  color: white;
+}
 /* A task's checkbox, over its `- [ ]`. */
 .note-task {
   display: inline-block;
