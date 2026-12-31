@@ -1321,6 +1321,14 @@ export interface RichTextProps extends Common {
   zoom?: Prop<number>;
   /** Stretches of the text to point out, as `[from, to]` characters: what's found, say. */
   highlight?: Prop<readonly (readonly [number, number])[]>;
+  /** Mistakes, as `[from, to]` characters: underlined in the theme's `--danger`. What's typed
+   * moves them along until they're set again. */
+  marks?: Prop<readonly (readonly [number, number])[]>;
+  /** A secondary click on one of `marks` selected it and opened the text's menu: what can be
+   * done about it, up to 20 labels for the top of that menu. They may take a moment to come. */
+  onMark?: (at: readonly [number, number]) => readonly string[] | Promise<readonly string[]>;
+  /** One of the labels `onMark` gave was chosen. */
+  onMarkMenu?: (item: string, at: readonly [number, number]) => void;
   /** Never scroll: show all of it, and say by `onTall` how tall to make it. For words in an
    * object on a canvas, which a double click or Enter opens to type in and Escape closes. */
   fits?: Prop<boolean>;
@@ -1388,9 +1396,22 @@ export interface PageThings {
  * and writes a PDF with a page for each of its own.
  */
 export function richText(props: RichTextProps): UiNode {
-  const { control, paragraphs, things, ...rest } = props;
-  const n = node("text_area", { ...rest, rich: { rev: 0, at: 0, remove: 0, insert: paragraphs } }, things ? [things.behind, things.front] : []);
-  if (control instanceof Control) control[ATTACH](win(), n.id);
+  const { control, paragraphs, things, onMark, onMarkMenu, ...rest } = props;
+  const n = node("text_area", { ...rest, ...(onMark ? { mark_menu: true } : {}), rich: { rev: 0, at: 0, remove: 0, insert: paragraphs } }, things ? [things.behind, things.front] : []);
+  const w = win();
+  if (control instanceof Control) control[ATTACH](w, n.id);
+  if (onMark) {
+    w.on(n.id, "mark", (value) => {
+      const at = value as [number, number];
+      const answer = (items: readonly string[]) => w.send({ op: "set", id: n.id, props: { mark_menu: { at, items } } });
+      Promise.resolve(onMark(at)).then(answer, () => answer([]));
+    });
+    w.on(n.id, "mark_menu", (value) => {
+      const { at, item } = value as { at: [number, number]; item: string };
+      onMarkMenu?.(item, at);
+    });
+    onCleanup(() => w.handlers.delete(n.id));
+  }
   return n;
 }
 

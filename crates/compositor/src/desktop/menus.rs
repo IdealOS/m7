@@ -10,6 +10,12 @@ use crate::apps::{MenuItem, menu_prop};
 /// choosing it does nothing); the action it is follows, if it's one. Other items'
 /// values are app items' labels, so it starts with a character none of those can.
 pub(super) const DISABLED_ITEM: &str = "\u{0}off:";
+/// The start of the value of an item an app has for a mark (`mark_menu`), which its label follows.
+const MARK_ITEM: &str = "\u{0}mark:";
+/// The value of the item that's there until those come.
+const MARK_WAITS: &str = "\u{0}off:mark";
+/// The most items an app may have for a mark.
+const MOST_MARK_ITEMS: usize = 20;
 /// The start of the value of an item that's an action; its id follows.
 const ACTION_ITEM: &str = "\u{0}do:";
 
@@ -93,11 +99,23 @@ impl Desktop {
             if self.focus != Some(text) {
                 self.set_focus(Some(text));
             }
-            let mut items = self.edit_items(cmds);
+            // On a mark, what its app says can be done about it comes first. The app
+            // hears which one, and the menu fills in when it answers.
+            let mark = self.mark_at(text, x, y);
+            let mut items: Items = Vec::new();
+            if let Some(Mark { node, from, to }) = mark {
+                self.edit(node, |e| {
+                    e.select_range(from, to);
+                    None
+                });
+                self.event(node, "mark", json!([from, to]));
+                items.push(("One moment\u{2026}".to_owned(), MARK_WAITS.to_owned()));
+            }
+            items.extend(self.edit_items(cmds));
             items.extend(context.map(|n| self.context_items(n)).unwrap_or_default());
             let (labels, values) = items.into_iter().unzip();
             let at = Rect { x, y, w: 0.0, h: 0.0 };
-            self.open_menu(labels, values, 0, at, MenuFor::Edit { context });
+            self.open_menu(labels, values, 0, at, MenuFor::Edit { context, mark });
             self.drag = Some(Drag::Menu { from: (x, y) });
             return Effect::default();
         }
@@ -398,6 +416,37 @@ impl Desktop {
         self.menu.is_some()
     }
 
+    /// Put the items an app has for the mark the open menu is on (`mark_menu`,
+    /// `{at, items}`) in the menu, if they've come: over the rest, where the
+    /// pointer is.
+    pub(super) fn fill_mark_menu(&mut self) {
+        let Some(Menu { purpose: MenuFor::Edit { mark: Some(mark), .. }, values, .. }) = &self.menu else {
+            return;
+        };
+        if values.first().map(String::as_str) != Some(MARK_WAITS) {
+            return;
+        }
+        let Some(answer) = self.prop(mark.node, "mark_menu") else { return };
+        if answer.get("at") != Some(&json!([mark.from, mark.to])) {
+            return;
+        }
+        let given = answer.get("items").and_then(Value::as_array).into_iter().flatten();
+        let items: Vec<String> =
+            given.filter_map(Value::as_str).take(MOST_MARK_ITEMS).map(str::to_owned).collect();
+        let mut menu = self.menu.take().expect("open");
+        let n = items.len();
+        menu.values.splice(..1, items.iter().map(|i| format!("{MARK_ITEM}{i}")));
+        menu.labels.splice(..1, items);
+        menu.subs.splice(..1, vec![Vec::new(); n]);
+        // What's highlighted stays so: the first item, unless it's further down.
+        menu.highlight = if menu.highlight == 0 { 0 } else { menu.highlight + n - 1 };
+        let keys = self.item_keys(&menu.values);
+        let w = self.menu_width(&menu.labels, &keys, 0.0, false);
+        menu.rect = self.fit_menu(menu.rect.x, menu.rect.y, w, menu.labels.len());
+        self.menu = Some(menu);
+        self.draw_menu();
+    }
+
     pub(super) fn close_menu(&mut self) {
         if self.menu.take().is_some() {
             self.scene.apply(SceneOp::Destroy { id: MENU });
@@ -534,9 +583,12 @@ impl Desktop {
             MenuFor::Select(node) => self.choose_option(node, value),
             MenuFor::Menu(node) => self.event(node, "choose", json!(value)),
             MenuFor::Context(node) => self.event(node, "context", json!(value)),
-            MenuFor::Edit { context: Some(node) } => self.event(node, "context", json!(value)),
-            MenuFor::Edit { context: None } => {}
             MenuFor::Emoji(node) => self.put_emoji(node, &value),
+            MenuFor::Edit { mark: Some(m), .. } if let Some(item) = value.strip_prefix(MARK_ITEM) => {
+                self.event(m.node, "mark_menu", json!({"at": [m.from, m.to], "item": item}));
+            }
+            MenuFor::Edit { context: Some(node), .. } => self.event(node, "context", json!(value)),
+            MenuFor::Edit { context: None, .. } => {}
             MenuFor::Launcher { .. } if value == SLEEP_ITEM => self.sleep_machine(),
             MenuFor::Launcher { .. } if value == RESTART_ITEM => self.ask(Ask::Restart),
             MenuFor::Launcher { .. } if value == SHUT_DOWN_ITEM => self.ask(Ask::ShutDown),

@@ -1462,8 +1462,12 @@ the changes it had made by then. Both sides must make an edit the same way:
 compositor's tests and Writer's both run. The other events are `select`, `paragraph`
 (`{key, at}`: a list's or an indent's key, for the app to act on), `pages`
 (`{page, pages}`) and `lost` (the change's `rev` is too old: send the whole document).
-Other props are `typing` (the look of what's typed next), `zoom`, `highlight` and
-`readOnly`. The SDK's `richText` wraps it.
+Other props are `typing` (the look of what's typed next), `zoom`, `highlight`, `marks`
+(mistakes, underlined; the user's edits move them along until the app sets them again) and
+`readOnly`. With a `mark_menu` prop (`true` at first), a secondary click on a mark selects it,
+opens the text's menu and sends `mark`, `[from, to]`. The app answers by setting `mark_menu`
+to `{at: [from, to], items}`, up to 20 labels that go at the top of that menu, and hears
+`mark_menu`, `{at, item}`, if one is chosen. The SDK's `richText` wraps it.
 
 A `graph` draws a history: one bar per number in `values` (0 to 1, oldest first,
 at most 600), right-aligned in `count` slots, in `color` (the accent by default)

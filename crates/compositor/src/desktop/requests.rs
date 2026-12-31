@@ -593,6 +593,7 @@ impl Desktop {
                         }
                         self.catch_up_focus();
                         self.refresh_menu();
+                        self.fill_mark_menu();
                         if self.apps.take_retitled() {
                             self.show_minimized();
                         }
