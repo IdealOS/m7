@@ -43,12 +43,15 @@ struct Film {
 }
 
 impl Film {
-    fn open(fetched: Fetched) -> Result<Film, BusError> {
+    fn fetched(fetched: Fetched) -> Result<Film, BusError> {
+        match fetched {
+            Fetched::Blob { fd, mime, .. } if mime == "video/mp4" => Film::open(File::from(fd)),
+            _ => Err(error(code::NOT_CUTTABLE, "this video can't be cut: it isn't an MP4 file")),
+        }
+    }
+
+    fn open(mut file: File) -> Result<Film, BusError> {
         let not = |why: &str| error(code::NOT_CUTTABLE, format!("this video can't be cut: {why}"));
-        let mut file = match fetched {
-            Fetched::Blob { fd, mime, .. } if mime == "video/mp4" => File::from(fd),
-            _ => return Err(not("it isn't an MP4 file")),
-        };
         let again = file.try_clone().map_err(|e| error(code::UNREADABLE, e.to_string()))?;
         let c = Container::open(again).map_err(|e| error(code::UNREADABLE, e))?;
         let (frame_rate, frames) = (c.frame_rate(), c.frames());
@@ -224,7 +227,7 @@ pub async fn points(bus: &Client, who: &str, params: Value, encoder: MakeEncoder
     let p: DescribeParams = parse(params)?;
     let fetched = fetch(bus, who, &p.doc).await?;
     let found = blocking(move || {
-        let film = Film::open(fetched)?;
+        let film = Film::fetched(fetched)?;
         let mut points: Vec<u32> = film.keyframes().map(|k| k.0).collect();
         points.dedup();
         let exact = recode::can(&encoder, &film.movie, film.frame_rate);
@@ -242,7 +245,7 @@ pub async fn cut(bus: &Client, who: &str, params: Value, tools: Tools) -> Result
     }
     let fetched = fetch(bus, who, &p.doc).await?;
     let parts = p.parts;
-    let mut new = blocking(move || write(fetched, &parts, &tools)).await?;
+    let mut new = blocking(move || write(Film::fetched(fetched)?, &parts, &tools)).await?;
 
     // videod's own `probe` says what it is and makes its poster, if a decoder's free.
     let copy = new.try_clone().map_err(|e| error(code::UNREADABLE, e.to_string()))?;
@@ -279,9 +282,13 @@ pub async fn cut(bus: &Client, who: &str, params: Value, tools: Tools) -> Result
     Ok(serde_json::to_value(CutResult { doc: made.id }).expect("serializes"))
 }
 
+/// `parts` of the MP4 file `file` as a new one, which has no name.
+pub fn cut_file(file: File, parts: &[CutPart], tools: &Tools) -> Result<File, BusError> {
+    write(Film::open(file)?, parts, tools)
+}
+
 /// Write the new file, and leave it at its start.
-fn write(fetched: Fetched, parts: &[CutPart], tools: &Tools) -> Result<File, BusError> {
-    let mut film = Film::open(fetched)?;
+fn write(mut film: Film, parts: &[CutPart], tools: &Tools) -> Result<File, BusError> {
     let plan = film.plan(parts)?;
     let scratch = &tools.scratch;
     let failed = |e: std::io::Error| error(code::UNREADABLE, format!("writing the new video: {e}"));

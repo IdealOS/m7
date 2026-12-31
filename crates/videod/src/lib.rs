@@ -16,7 +16,7 @@
 //! is kept for the next attachment: a paused video shows again at once.
 
 pub mod container;
-mod cut;
+pub mod cut;
 mod describe;
 pub mod hls;
 pub mod player;
