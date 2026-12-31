@@ -43,6 +43,8 @@
     "pages": "library",
     "passwordsd": "program",
     "docx": "library",
+    "ooxml": "library",
+    "xlsx": "library",
     "pdf": "library",
     "pdf-bench": "tool",
     "pdfd": "program",

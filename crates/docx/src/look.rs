@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use crate::writing::Look;
-use crate::xml::Element;
+use ooxml::Element;
 
 /// Writer's ink (`styles.ts`), which text with no colour of its own is.
 const INK: &str = "#1f2328";

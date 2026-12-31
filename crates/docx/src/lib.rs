@@ -2,25 +2,22 @@
 //!
 //! [`read`] takes a file's bytes, which may be anyone's, so it runs in
 //! `import-reader`'s sandbox, and has limits of its own: how much is unpacked
-//! ([`package`]), and how much XML makes how many elements ([`xml`]). What Writer
+//! and how much XML makes how many elements ([`ooxml`]). What Writer
 //! can't show is left out and counted ([`Writing::left_out`]), never dropped
 //! silently. [`write()`] makes a file of a document.
 
 mod look;
-mod package;
 mod page;
 mod read;
 mod styles;
 mod write;
 mod writing;
-mod xml;
 
 pub use read::read;
 pub use write::write;
 pub use writing::{Cell, Column, Image, Look, Page, Para, Picture, Run, Table, Writing};
 
-/// The largest file read, in bytes.
-pub const MAX_FILE: usize = 64 * 1024 * 1024;
+pub use ooxml::MAX_FILE;
 /// The largest a document may be, as JSON: what Writer keeps (its `MAX_DATA`).
 pub const MAX_DATA: usize = 900_000;
 
@@ -52,3 +49,14 @@ impl std::fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+impl From<ooxml::Error> for Error {
+    fn from(e: ooxml::Error) -> Error {
+        match e {
+            ooxml::Error::Locked => Error::Locked,
+            ooxml::Error::Old => Error::Old,
+            ooxml::Error::Damaged => Error::NotWord,
+            ooxml::Error::TooBig => Error::TooBig,
+        }
+    }
+}

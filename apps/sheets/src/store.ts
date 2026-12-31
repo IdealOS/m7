@@ -6,6 +6,7 @@ import { countText } from "../../../sdk/src/count.ts";
 import type { Area } from "./address.ts";
 import { Calc } from "./calc.ts";
 import { fromCsv } from "./csv.ts";
+import { fromExcel, missing } from "./excel.ts";
 import { type Edit, edited, redone, start, undone } from "./history.ts";
 import { asData, type Change, changeOf, make, type Part, PARTS, patchFor, type Puts, readSheet, type Sheet } from "./sheet.ts";
 import type { Scalar } from "./values.ts";
@@ -21,6 +22,8 @@ const none = (): Names => ({ cells: new Set(), looks: new Set(), widths: new Set
 
 export interface Store {
   id: string;
+  /** What the file it's a copy of had that it hasn't, until that's been read. */
+  imported: () => string;
   /** The sheet as it is now. It's changed in place: this is heard when it is. */
   sheet: () => Sheet;
   /** What a cell comes to. */
@@ -38,14 +41,30 @@ export interface Store {
   flush: () => Promise<void>;
 }
 
+/** The sheet of the file a document was made of, if it hasn't been opened yet: the field
+ * it's in, and what of it isn't here, in words: the document's `imported`, until it's been read. */
+function fileIn(data: Record<string, unknown>): { field: "csv" | "excel"; sheet: Sheet; lost: string } | null {
+  const { csv, excel } = data;
+  if (typeof csv === "string") {
+    const { sheet, rows, cols } = fromCsv(csv);
+    const over = [rows && countText(rows, "row", "rows"), cols && countText(cols, "column", "columns")].filter(Boolean).join(" and ");
+    return { field: "csv", sheet, lost: over && `Left out of this copy: ${over}, as the file is bigger than a spreadsheet can be.` };
+  }
+  if (typeof excel === "object" && excel !== null) {
+    const given = excel as Record<string, unknown>;
+    const { sheet, answers } = fromExcel(given);
+    return { field: "excel", sheet, lost: missing(given, answers) };
+  }
+  return null;
+}
+
 /** Keeps `first`, the document as it was when it was opened. */
 export function store(first: Doc, onProblem: (text: string) => void): Store {
   const { id } = first;
   const live = db.live({ type: SPREADSHEET, where: { $id: id }, limit: 1 });
-  // One made of a CSV file has the file's text until it's first opened, which is now.
-  let csv = typeof first.data["csv"] === "string";
-  const made = csv ? fromCsv(first.data["csv"] as string) : null;
-  const now = made?.sheet ?? readSheet(first.data);
+  // One made of a file has what was in the file until it's first opened, which is now.
+  let from = fileIn(first.data);
+  const now = from?.sheet ?? readSheet(first.data);
   const calc = new Calc(now.cells);
   /** The sheet as db has it. */
   let saved = readSheet(first.data);
@@ -82,11 +101,10 @@ export function store(first: Doc, onProblem: (text: string) => void): Store {
     if (doc && !saving) untrack(() => take(doc));
   });
 
-  const lost = made && (made.rows || made.cols) ? `The file is bigger than a spreadsheet can be: ${[made.rows && countText(made.rows, "row", "rows"), made.cols && countText(made.cols, "column", "columns")].filter(Boolean).join(" and ")} aren't here.` : "";
   const save = async () => {
-    while (csv || PARTS.some((p) => pending[p].size)) {
+    while (from || PARTS.some((p) => pending[p].size)) {
       const cells = patchFor(now, pending, saved);
-      const patch = csv ? { ...cells, csv: null } : cells;
+      const patch = from ? { ...cells, [from.field]: null, ...(from.lost ? { imported: from.lost } : {}) } : cells;
       if (!patch) {
         pending = none();
         return;
@@ -101,7 +119,7 @@ export function store(first: Doc, onProblem: (text: string) => void): Store {
         for (const part of PARTS) for (const n of sent[part]) pending[part].add(n);
         throw e;
       }
-      csv = false;
+      from = null;
       take(doc);
       // Only what a save said goes: what else there is to say stays until it's dismissed.
       if (failed) onProblem("");
@@ -134,9 +152,8 @@ export function store(first: Doc, onProblem: (text: string) => void): Store {
     apply(next[0].change, back);
     return next[0].area;
   };
-  if (made) {
+  if (from) {
     for (const part of PARTS) for (const n of now[part].keys()) pending[part].add(n);
-    if (lost) onProblem(lost);
     void flush();
   }
   onCleanup(() => {
@@ -146,6 +163,10 @@ export function store(first: Doc, onProblem: (text: string) => void): Store {
 
   return {
     id,
+    imported: () => {
+      const text = live()[0]?.data["imported"];
+      return typeof text === "string" ? text : "";
+    },
     sheet: () => (version(), now),
     value: (name) => (version(), calc.value(name)),
     edit: (puts, area, run) => {
@@ -160,7 +181,7 @@ export function store(first: Doc, onProblem: (text: string) => void): Store {
     redo: () => step(redone, false),
     canUndo: () => history().past.length > 0,
     canRedo: () => history().future.length > 0,
-    unsaved: () => csv || PARTS.some((p) => pending[p].size > 0) || saving !== undefined,
+    unsaved: () => from !== null || PARTS.some((p) => pending[p].size > 0) || saving !== undefined,
     flush,
   };
 }

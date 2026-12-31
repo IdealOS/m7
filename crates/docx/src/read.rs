@@ -3,12 +3,11 @@
 use std::collections::{BTreeMap, HashMap};
 
 use crate::look::{Fonts, Said, Theme};
-use crate::package::{Links, Package};
 use crate::page::{TWIPS, page};
 use crate::styles::{Lists, Shape, Styles, heading, lined};
 use crate::writing::{Cell, Column, Image, Look, Page, Para, Picture, Run, Table, Writing};
-use crate::xml::Element;
 use crate::{Error, MAX_DATA, look};
+use ooxml::{Element, Links, Package};
 
 /// The largest picture, all of them, and how many.
 const MAX_IMAGE: u64 = 25 * 1024 * 1024;

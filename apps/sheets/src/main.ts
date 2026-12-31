@@ -9,7 +9,7 @@
 
 import style from "./style.css";
 import {
-  agoText, button, colorPicker, db, dialog, each, effect, hstack, installedPalettes, label, listStatus, memo, menu, onCleanup, opens, openWindow, request, select, signal, split, textField, untrack, virtualList, vstack, windowsKept,
+  agoText, button, colorPicker, db, dialog, each, effect, hstack, icon, installedPalettes, label, listStatus, memo, menu, onCleanup, opens, openWindow, request, select, signal, split, textField, untrack, virtualList, vstack, windowsKept,
   type AppAction, type Doc,
 } from "moxonkit";
 import { toCsv } from "./csv.ts";
@@ -208,6 +208,13 @@ const main = await openWindow(
           paints("paint-bucket", "fill"),
           button({ icon: "sigma", label: "Total", class: "flat", onClick: g.total }),
           menu({ label: "Rows & Columns", options: () => LINES.map((x) => x.name()), onChoose: (n) => LINES.find((x) => untrack(x.name) === n)?.run() }),
+        ),
+        // What the file it's a copy of had that it hasn't.
+        hstack(
+          { gap: 8, padding: [6, 12], align: "center", hidden: () => s.imported() === "" },
+          icon({ name: "info", color: "$muted" }),
+          label({ text: s.imported, size: 12, color: "$muted", grow: 1 }),
+          button({ label: "Dismiss", onClick: () => void db.update(doc.id, { imported: null }).catch(fail) }),
         ),
         g.bar,
         g.node,

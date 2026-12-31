@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::look::{Said, Theme};
-use crate::xml::Element;
+use ooxml::Element;
 
 /// How many styles one may be based on, in a row.
 const DEEPEST: usize = 20;

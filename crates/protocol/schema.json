@@ -6073,6 +6073,11 @@
           "type": "string"
         },
         {
+          "const": "excel",
+          "description": "`.xlsx`: a `Spreadsheet`. `.xls` too, which is refused.",
+          "type": "string"
+        },
+        {
           "const": "video",
           "description": "`.mp4`, `.m4v`, `.mov` and `.mkv`: a `Video`.",
           "type": "string"

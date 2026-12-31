@@ -1,0 +1,14 @@
+[package]
+name = "ooxml"
+description = "What Word and Excel files have in common: a zip of XML parts, and the relationships between them."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+quick-xml = { version = "0.41", default-features = false }
+# Only what Office files use, in Rust: no other compression, and no encryption.
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }

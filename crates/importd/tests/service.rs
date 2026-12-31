@@ -969,6 +969,39 @@ async fn a_writing_is_saved_as_a_word_file() {
     assert!(call(&c, "save_word", gone).await.is_err());
 }
 
+/// An Excel file opened is a `Spreadsheet` with what's in it, and one that can't be read says why.
+#[tokio::test]
+async fn an_excel_file_opened_is_a_spreadsheet() {
+    let dir = TempDir(std::env::temp_dir().join(format!("importd-excel-{}", std::process::id())));
+    let files = dir.0.join("files");
+    std::fs::create_dir_all(&files).unwrap();
+    let sheet = json!({
+        "name": "Sheet1", "cells": {"A1": {"v": 2.5}, "B1": {"v": 5.0, "f": "=A1*2"}},
+        "looks": {"A1": {"format": "money", "symbol": "£", "places": 2}}, "widths": {"A": 145}, "left_out": {},
+    });
+    std::fs::write(files.join("Budget.xlsx"), xlsx::write(&serde_json::from_value(sheet.clone()).unwrap()))
+        .unwrap();
+    std::fs::write(files.join("old.xls"), [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]).unwrap();
+    std::fs::write(files.join("fake.xlsx"), include_bytes!("../../docx/tests/files/trip.docx")).unwrap();
+    let c = start(&dir.0, &files).await;
+    let opened = session_stand_in(&dir.0).await;
+    let source = json!({"dir": {"path": files.to_str().unwrap()}});
+    let open = |path: &str| call(&c, "open", json!({"source": source, "path": path}));
+
+    let doc = open("Budget.xlsx").await.unwrap()["doc"].as_str().unwrap().to_owned();
+    assert_eq!(*opened.lock().unwrap(), [json!({"doc": doc})]);
+    let made = docs(&c, "Spreadsheet").await.remove(0);
+    assert_eq!((&made.id, &made.data["title"], &made.data["excel"]), (&doc, &json!("Budget"), &sheet));
+    assert_eq!(made.data["source"]["path"], "Budget.xlsx");
+    assert_eq!(open("Budget.xlsx").await.unwrap()["doc"], doc.as_str(), "once");
+
+    let e = open("old.xls").await.unwrap_err().to_string();
+    assert!(e.contains("Save it as .xlsx in Excel"), "{e}");
+    let e = open("fake.xlsx").await.unwrap_err().to_string();
+    assert!(e.contains("isn't an Excel file"), "{e}");
+    assert_eq!(docs(&c, "Spreadsheet").await.len(), 1);
+}
+
 /// A CSV file opened is a `Spreadsheet` with its text; importing the folder it's in leaves it.
 #[tokio::test]
 async fn a_csv_file_opened_is_a_spreadsheet_and_no_import_takes_one() {

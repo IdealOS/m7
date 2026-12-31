@@ -1,0 +1,276 @@
+//! A [`Sheet`] as a workbook.
+
+use std::collections::HashMap;
+use std::fmt::Write;
+
+use crate::look::Look;
+use crate::read::{Cell, Sheet, Value, letters, place};
+
+const HEAD: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#;
+const MAIN: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+const LINK: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const PACKAGE: &str = "http://schemas.openxmlformats.org/package/2006";
+const TYPE: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml";
+/// Functions newer than the format, which Excel knows only by a longer name.
+const NEWER: [&str; 6] = ["CONCAT", "TEXTJOIN", "IFS", "IFNA", "XLOOKUP", "DAYS"];
+
+/// `s` as an Excel file.
+pub fn write(s: &Sheet) -> Vec<u8> {
+    ooxml::packed(parts(s).iter().map(|(name, text)| (*name, text.as_bytes())))
+}
+
+/// The parts of the file `s` makes, each with its name, in the order they go in it.
+fn parts(s: &Sheet) -> Vec<(&'static str, String)> {
+    // The first is how a cell usually looks.
+    let mut looks = vec![Look::default()];
+    let rows = rows(s, &mut looks);
+    let mut cols = String::new();
+    let mut widths: Vec<(u32, u32)> =
+        s.widths.iter().filter_map(|(name, w)| Some((place(&format!("{name}1"))?.1, *w))).collect();
+    widths.sort_unstable();
+    for (col, w) in widths {
+        let (n, w) = (col + 1, f64::from(w.saturating_sub(5)) / 7.0);
+        let _ = write!(cols, r#"<col min="{n}" max="{n}" width="{w:.4}" customWidth="1"/>"#);
+    }
+    if !cols.is_empty() {
+        cols = format!("<cols>{cols}</cols>");
+    }
+    vec![
+        (
+            "[Content_Types].xml",
+            format!(
+                r#"{HEAD}<Types xmlns="{PACKAGE}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="{TYPE}.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="{TYPE}.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="{TYPE}.styles+xml"/></Types>"#
+            ),
+        ),
+        (
+            "_rels/.rels",
+            format!(
+                r#"{HEAD}<Relationships xmlns="{PACKAGE}/relationships"><Relationship Id="rId1" Type="{LINK}/officeDocument" Target="xl/workbook.xml"/></Relationships>"#
+            ),
+        ),
+        (
+            "xl/workbook.xml",
+            // Excel works everything out again when it opens it.
+            format!(
+                r#"{HEAD}<workbook xmlns="{MAIN}" xmlns:r="{LINK}"><sheets><sheet name="{}" sheetId="1" r:id="rId1"/></sheets><calcPr fullCalcOnLoad="1"/></workbook>"#,
+                escaped(&sheet_name(&s.name))
+            ),
+        ),
+        (
+            "xl/_rels/workbook.xml.rels",
+            format!(
+                r#"{HEAD}<Relationships xmlns="{PACKAGE}/relationships"><Relationship Id="rId1" Type="{LINK}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="{LINK}/styles" Target="styles.xml"/></Relationships>"#
+            ),
+        ),
+        ("xl/styles.xml", styles(&looks)),
+        (
+            "xl/worksheets/sheet1.xml",
+            format!(r#"{HEAD}<worksheet xmlns="{MAIN}">{cols}<sheetData>{rows}</sheetData></worksheet>"#),
+        ),
+    ]
+}
+
+/// The rows, with each look they use put in `looks`.
+fn rows(s: &Sheet, looks: &mut Vec<Look>) -> String {
+    let mut all: Vec<((u32, u32), &str)> =
+        s.cells.keys().chain(s.looks.keys()).filter_map(|n| Some((place(n)?, n.as_str()))).collect();
+    all.sort_unstable();
+    all.dedup();
+    // Where each look is in `looks`, by all it says.
+    let mut found = HashMap::new();
+    let mut out = String::new();
+    let mut open = None;
+    for ((row, col), name) in all {
+        if open != Some(row) {
+            out += if open.is_some() { "</row>" } else { "" };
+            let _ = write!(out, r#"<row r="{}">"#, row + 1);
+            open = Some(row);
+        }
+        let _ = write!(out, r#"<c r="{}{}""#, letters(col), row + 1);
+        if let Some(look) = s.looks.get(name) {
+            let i = *found.entry(format!("{look:?}")).or_insert_with(|| {
+                looks.push(look.clone());
+                looks.len() - 1
+            });
+            let _ = write!(out, r#" s="{i}""#);
+        }
+        out += &s.cells.get(name).map_or("/>".to_owned(), cell);
+    }
+    out + if open.is_some() { "</row>" } else { "" }
+}
+
+/// The rest of a `c` with `cell` in it.
+fn cell(cell: &Cell) -> String {
+    let formula = cell.formula.as_deref().and_then(|f| f.strip_prefix('='));
+    let f = formula.map(|f| format!("<f>{}</f>", escaped(&excels(f)))).unwrap_or_default();
+    match &cell.value {
+        None if f.is_empty() => "/>".to_owned(),
+        None => format!(">{f}</c>"),
+        Some(Value::Yes(b)) => format!(r#" t="b">{f}<v>{}</v></c>"#, u8::from(*b)),
+        Some(Value::Number(n)) => format!(">{f}<v>{n}</v></c>"),
+        Some(Value::Text(t)) if f.is_empty() => {
+            format!(r#" t="inlineStr"><is><t xml:space="preserve">{}</t></is></c>"#, escaped(t))
+        }
+        Some(Value::Text(t)) if is_error(t) => format!(r#" t="e">{f}<v>{t}</v></c>"#),
+        Some(Value::Text(t)) => format!(r#" t="str">{f}<v>{}</v></c>"#, escaped(t)),
+    }
+}
+
+fn is_error(t: &str) -> bool {
+    ["#DIV/0!", "#N/A", "#NAME?", "#NULL!", "#NUM!", "#REF!", "#VALUE!"].contains(&t)
+}
+
+/// `f` with newer functions by the names files have for them.
+fn excels(f: &str) -> String {
+    let mut out = String::new();
+    // Every other part is in quotes, and only text.
+    for (i, part) in f.split('"').enumerate() {
+        if i > 0 {
+            out.push('"');
+        }
+        if i % 2 == 1 {
+            out += part;
+            continue;
+        }
+        let mut word = String::new();
+        for c in part.chars() {
+            if c.is_ascii_alphanumeric() || c == '.' || c == '_' {
+                word.push(c);
+                continue;
+            }
+            if c == '(' && NEWER.contains(&word.to_ascii_uppercase().as_str()) {
+                out += "_xlfn.";
+            }
+            out += &word;
+            word.clear();
+            // Between arguments, files always have a comma.
+            out.push(if c == ';' { ',' } else { c });
+        }
+        out += &word;
+    }
+    out
+}
+
+/// A name a sheet may have: 31 characters at most, and none of a few.
+fn sheet_name(title: &str) -> String {
+    let good: String =
+        title.chars().map(|c| if r"[]:*?/\".contains(c) || c.is_control() { ' ' } else { c }).collect();
+    // Excel counts them as UTF-16 does.
+    let mut long = 0;
+    let short: String = good
+        .trim_matches([' ', '\''])
+        .chars()
+        .take_while(|c| {
+            long += c.len_utf16();
+            long <= 31
+        })
+        .collect();
+    let short = short.trim_matches([' ', '\'']);
+    if short.is_empty() || short.eq_ignore_ascii_case("history") {
+        "Sheet1".to_owned()
+    } else {
+        short.to_owned()
+    }
+}
+
+fn styles(looks: &[Look]) -> String {
+    let (mut codes, mut fonts, mut fills, mut cells) =
+        (String::new(), String::new(), String::new(), String::new());
+    let mut filled = 2;
+    for (i, l) in looks.iter().enumerate() {
+        let mut font = String::new();
+        font += if l.bold { "<b/>" } else { "" };
+        font += if l.italic { "<i/>" } else { "" };
+        font += r#"<sz val="11"/>"#;
+        if let Some(c) = l.color.as_deref().and_then(argb) {
+            let _ = write!(font, r#"<color rgb="{c}"/>"#);
+        }
+        let _ = write!(fonts, r#"<font>{font}<name val="Calibri"/></font>"#);
+        // Excel has the first two fills to itself.
+        let fill = l.fill.as_deref().and_then(argb).map_or(0, |c| {
+            let _ = write!(
+                fills,
+                r#"<fill><patternFill patternType="solid"><fgColor rgb="{c}"/><bgColor indexed="64"/></patternFill></fill>"#
+            );
+            filled += 1;
+            filled - 1
+        });
+        let format = code_of(l).map_or(0, |code| {
+            let id = 164 + i;
+            let _ = write!(codes, r#"<numFmt numFmtId="{id}" formatCode="{}"/>"#, escaped(&code));
+            id
+        });
+        let _ = write!(
+            cells,
+            r#"<xf numFmtId="{format}" fontId="{i}" fillId="{fill}" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1""#
+        );
+        cells += &match l.align.as_deref() {
+            Some(a @ ("left" | "center" | "right")) => {
+                format!(r#" applyAlignment="1"><alignment horizontal="{a}"/></xf>"#)
+            }
+            _ => "/>".to_owned(),
+        };
+    }
+    let codes = if codes.is_empty() {
+        codes
+    } else {
+        format!(r#"<numFmts count="{}">{codes}</numFmts>"#, codes.matches("<numFmt ").count())
+    };
+    let n = looks.len();
+    format!(
+        r#"{HEAD}<styleSheet xmlns="{MAIN}">{codes}<fonts count="{n}">{fonts}</fonts><fills count="{filled}"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>{fills}</fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="{n}">{cells}</cellXfs></styleSheet>"#
+    )
+}
+
+/// The number format that shows what `l` does, None for the usual.
+fn code_of(l: &Look) -> Option<String> {
+    let f = &l.format;
+    let to = |whole: &str, usual: u32| match f.places.unwrap_or(usual).min(10) as usize {
+        0 => whole.to_owned(),
+        n => format!("{whole}.{}", "0".repeat(n)),
+    };
+    Some(match f.format.as_deref() {
+        Some("number") => to("#,##0", 0),
+        Some("percent") => to("0", 0) + "%",
+        Some("date") => "yyyy-mm-dd".to_owned(),
+        Some("money") => {
+            let sign: String = f.symbol.as_deref().unwrap_or("$").chars().filter(|&c| c != '"').collect();
+            let number = to("#,##0", 2);
+            format!("\"{sign}\"{number};-\"{sign}\"{number}")
+        }
+        _ => {
+            f.places?;
+            to("0", 0)
+        }
+    })
+}
+
+/// `#rrggbb` as files have it.
+fn argb(color: &str) -> Option<String> {
+    let hex = color.strip_prefix('#').filter(|h| h.len() == 6 && h.bytes().all(|b| b.is_ascii_hexdigit()))?;
+    Some(format!("FF{}", hex.to_ascii_uppercase()))
+}
+
+/// `s` as XML has it. A character it can't have is written `_x0001_`, and so is the `_` of
+/// text that already looks like that.
+fn escaped(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for (i, c) in s.char_indices() {
+        match c {
+            '&' => out += "&amp;",
+            '<' => out += "&lt;",
+            '>' => out += "&gt;",
+            '"' => out += "&quot;",
+            '_' if matches!(s.as_bytes()[i..], [_, b'x', a, b, c, d, b'_', ..] if [a, b, c, d].iter().all(u8::is_ascii_hexdigit)) =>
+            {
+                out += "_x005F_";
+            }
+            '\n' | '\t' => out.push(c),
+            c if c < ' ' || c == '\u{fffe}' || c == '\u{ffff}' => {
+                let _ = write!(out, "_x{:04X}_", u32::from(c));
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}

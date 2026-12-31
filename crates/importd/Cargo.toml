@@ -22,6 +22,7 @@ ureq.workspace = true
 sandbox = { path = "../sandbox" }
 pdf = { path = "../pdf" }
 docx = { path = "../docx" }
+xlsx = { path = "../xlsx" }
 drives = { path = "../drives" }
 # Computers sharing files, found on the network.
 mdns = { path = "../mdns" }
