@@ -1,5 +1,5 @@
 //! `zimd [--socket PATH] [--dir DIR]`: run the `zim` service, for the ZIM
-//! archives in DIR (by default `~/.local/share/idealos/zim`; the device's
+//! archives in DIR (by default `~/.local/share/moxon/zim`; the device's
 //! session.conf says `/data/zim`). Its helper, `zim-worker`, is found beside it.
 
 use std::sync::Arc;

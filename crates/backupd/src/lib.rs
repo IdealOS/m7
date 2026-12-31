@@ -1405,5 +1405,5 @@ fn hostname() -> String {
         .ok()
         .map(|h| h.trim().to_owned())
         .filter(|h| !h.is_empty())
-        .unwrap_or_else(|| "idealos".into())
+        .unwrap_or_else(|| "moxon".into())
 }

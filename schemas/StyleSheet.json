@@ -6,7 +6,7 @@
   "type": "object",
   "required": ["target", "css"],
   "properties": {
-    "target": { "type": "string", "minLength": 1, "description": "system, or app: and an app id", "examples": ["system", "app:org.idealos.notes"] },
+    "target": { "type": "string", "minLength": 1, "description": "system, or app: and an app id", "examples": ["system", "app:org.moxon-os.notes"] },
     "css": { "type": "string", "maxLength": 65536 }
   },
   "x-indexes": ["target"]

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "moxon": {
-    "id": "org.idealos.writer",
+    "id": "org.moxon-os.writer",
     "name": "Writer",
     "autostart": false,
     "permissions": [
@@ -12,7 +12,7 @@
       { "type": "Document", "access": ["read", "create"] },
       { "type": "Image", "access": ["read"] },
       { "type": "Palette", "access": ["read"] },
-      { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["org.idealos.writer.page", "org.idealos.writer.spelling"] } } },
+      { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["org.moxon-os.writer.page", "org.moxon-os.writer.spelling"] } } },
       { "capability": "service:session" },
       { "capability": "service:print" },
       { "capability": "service:spell" }

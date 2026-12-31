@@ -16,7 +16,7 @@ const apps: AppEntry[] = [
   "Settings",
   "Voice Lab",
   "Terminal",
-].map((name) => ({ id: `org.idealos.${name.toLowerCase().replace(/ /g, "-")}`, name }));
+].map((name) => ({ id: `org.moxon-os.${name.toLowerCase().replace(/ /g, "-")}`, name }));
 
 const names = (typed: string) => matchApps(apps, typed).map((m) => m.app.name);
 
@@ -53,11 +53,11 @@ test("the selection wraps around the results", () => {
 
 test("app documents become entries, without the assistant", () => {
   const docs = [
-    { data: { id: "org.idealos.mail", name: "Mail" } },
-    { data: { id: "org.idealos.assistant", name: "Assistant" } },
+    { data: { id: "org.moxon-os.mail", name: "Mail" } },
+    { data: { id: "org.moxon-os.assistant", name: "Assistant" } },
     { data: { id: "org.x.nameless" } },
   ];
-  assert.deepEqual(appEntries(docs, "org.idealos.assistant"), [{ id: "org.idealos.mail", name: "Mail" }]);
+  assert.deepEqual(appEntries(docs, "org.moxon-os.assistant"), [{ id: "org.moxon-os.mail", name: "Mail" }]);
 });
 
 test("a window's actions are found by label, but for those it can't do now", () => {

@@ -17,7 +17,7 @@ use protocol::remote::{
 use russh::keys::PublicKey;
 use serde_json::{Value, json};
 
-const APP: &str = "org.idealos.editor";
+const APP: &str = "org.moxon-os.editor";
 
 async fn call(c: &Client, method: &str, params: Value) -> Value {
     match c.request(SERVICE, method, params.clone()).await {

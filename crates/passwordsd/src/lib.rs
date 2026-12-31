@@ -526,7 +526,7 @@ mod tests {
         assert_eq!(list["entries"][0]["username"], "josh");
         assert!(list["entries"][0].get("password").is_none(), "no passwords in lists");
 
-        let other = Sender::App { app: "org.idealos.mail".into(), conn: 3 };
+        let other = Sender::App { app: "org.moxon-os.mail".into(), conn: 3 };
         for (m, p) in [
             ("list", json!({})),
             ("matches", json!({"origin": "https://bsky.app"})),

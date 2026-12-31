@@ -10,7 +10,7 @@ use protocol::weblite::{SERVICE, WebLitePage, WebLitePicture};
 use serde_json::{Value, json};
 use weblited::{Weblited, fake, worker};
 
-const APP: &str = "org.idealos.web-lite";
+const APP: &str = "org.moxon-os.web-lite";
 const OTHER: &str = "org.example.other";
 
 /// The first bytes of blob `hash`, as dbd gives it to `c`, or why it won't.

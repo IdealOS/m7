@@ -108,7 +108,7 @@ fn apps_menu_with_widgets(d: &mut Desktop, at: (f32, f32)) {
     let out = right_click(d, at);
     let [Out::Request { token, .. }] = &out[..] else { panic!("{out:?}") };
     let docs = json!({"docs": [
-        {"id": "a", "type": "App", "created": 1, "updated": 1, "data": {"id": "org.idealos.notes", "name": "Notes"}},
+        {"id": "a", "type": "App", "created": 1, "updated": 1, "data": {"id": "org.moxon-os.notes", "name": "Notes"}},
         {"id": "b", "type": "App", "created": 1, "updated": 1, "data": {
             "id": protocol::scene::WIDGETS_APP, "name": "Widgets",
             "widgets": [{"id": "digital-clock", "name": "Digital Clock"}, {"id": "analog-clock", "name": "Analog Clock"}]

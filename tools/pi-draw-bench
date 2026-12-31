@@ -13,7 +13,7 @@
 # V3D_DEBUG or MESA_SHADER_CACHE_DISABLE; a VALUE can't hold spaces or quotes.
 #
 # It builds this checkout's kms-probe in the build VM (as tools/deploy-one does) and
-# pushes it to /data/<branch>/bin, not /opt/idealos/bin, so it replaces nobody's
+# pushes it to /data/<branch>/bin, not /opt/moxon/bin, so it replaces nobody's
 # binary. Then it restarts session without the compositor (the display goes dark),
 # runs the bench --runs times (default 2, to see how much runs differ), puts the
 # session config back and restarts session, and copies the results here. It leaves

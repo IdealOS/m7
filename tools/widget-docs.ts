@@ -88,7 +88,7 @@ function shoot(name: string, appShot: string) {
   mkdirSync(join(dir, "src"), { recursive: true });
   writeFileSync(
     join(dir, "package.json"),
-    JSON.stringify({ name: `widget-${name}`, version: "0.0.0", idealos: { id: `org.idealos.widget-docs.${name.toLowerCase()}`, name } }),
+    JSON.stringify({ name: `widget-${name}`, version: "0.0.0", idealos: { id: `org.moxon-os.widget-docs.${name.toLowerCase()}`, name } }),
   );
   writeFileSync(
     join(dir, "src", "main.ts"),

@@ -1,15 +1,15 @@
 {
   "docs": [
-    {"type": "Note", "as": "trip", "by": "org.idealos.notes", "data": {"title": "Lisbon trip", "body": "Fly out on Friday morning.\nStay near the river.\nBook the tile museum."}},
-    {"type": "TodoItem", "as": "paint", "by": "org.idealos.todo", "data": {"title": "Pick paint colours", "done": false}},
-    {"type": "Contact", "as": "rosa", "by": "org.idealos.contacts", "data": {"name": "Rosa Mendes", "emails": [{"value": "rosa@example.com"}]}},
-    {"type": "Note", "as": "soup", "by": "org.idealos.notes", "data": {"title": "Leek and potato soup", "body": "Three leeks, four potatoes, a litre of stock."}}
+    {"type": "Note", "as": "trip", "by": "org.moxon-os.notes", "data": {"title": "Lisbon trip", "body": "Fly out on Friday morning.\nStay near the river.\nBook the tile museum."}},
+    {"type": "TodoItem", "as": "paint", "by": "org.moxon-os.todo", "data": {"title": "Pick paint colours", "done": false}},
+    {"type": "Contact", "as": "rosa", "by": "org.moxon-os.contacts", "data": {"name": "Rosa Mendes", "emails": [{"value": "rosa@example.com"}]}},
+    {"type": "Note", "as": "soup", "by": "org.moxon-os.notes", "data": {"title": "Leek and potato soup", "body": "Three leeks, four potatoes, a litre of stock."}}
   ],
   "changes": [
-    {"doc": "@soup", "by": "org.idealos.notes", "ago": 9000000, "delete": true},
-    {"doc": "@rosa", "by": "org.idealos.contacts", "ago": 7200000, "update": {"company": "Alder Street Studio"}},
-    {"doc": "@paint", "by": "org.idealos.todo", "ago": 3000000, "update": {"done": true}},
-    {"doc": "@trip", "by": "org.idealos.notes", "ago": 700000, "update": {"body": "Fly out on Thursday morning.\nStay near the river.\nBook the tile museum."}},
-    {"doc": "@trip", "by": "org.idealos.notes", "ago": 600000, "update": {"body": "Fly out on Thursday evening.\nStay near the river.\nBook the tile museum.", "pinned": true}}
+    {"doc": "@soup", "by": "org.moxon-os.notes", "ago": 9000000, "delete": true},
+    {"doc": "@rosa", "by": "org.moxon-os.contacts", "ago": 7200000, "update": {"company": "Alder Street Studio"}},
+    {"doc": "@paint", "by": "org.moxon-os.todo", "ago": 3000000, "update": {"done": true}},
+    {"doc": "@trip", "by": "org.moxon-os.notes", "ago": 700000, "update": {"body": "Fly out on Thursday morning.\nStay near the river.\nBook the tile museum."}},
+    {"doc": "@trip", "by": "org.moxon-os.notes", "ago": 600000, "update": {"body": "Fly out on Thursday evening.\nStay near the river.\nBook the tile museum.", "pinned": true}}
   ]
 }

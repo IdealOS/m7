@@ -441,7 +441,7 @@ fn host_label(name: &str) -> String {
         .take(40)
         .collect();
     let label = label.trim_matches('-');
-    if label.is_empty() { "idealos".into() } else { label.into() }
+    if label.is_empty() { "moxon".into() } else { label.into() }
 }
 
 pub(crate) fn now_ms() -> i64 {
@@ -453,7 +453,7 @@ fn hostname() -> String {
         .ok()
         .map(|h| h.trim().to_owned())
         .filter(|h| !h.is_empty())
-        .unwrap_or_else(|| "idealos".into())
+        .unwrap_or_else(|| "moxon".into())
 }
 
 #[cfg(test)]
@@ -478,6 +478,6 @@ mod tests {
     #[test]
     fn names_become_labels() {
         assert_eq!(host_label("Josh's Pi"), "josh-s-pi");
-        assert_eq!(host_label("日本"), "idealos");
+        assert_eq!(host_label("日本"), "moxon");
     }
 }

@@ -9,7 +9,7 @@
 set -u
 # (Overridable for tools/clock.test.ts.)
 SAVED=${CLOCK_SAVED:-/data/clock}
-BUILT=${CLOCK_BUILT:-/etc/idealos/built}
+BUILT=${CLOCK_BUILT:-/etc/moxon/built}
 
 seconds() { [ -r "$1" ] && read -r s <"$1" && case "$s" in '' | *[!0-9]*) ;; *) echo "$s"; return ;; esac; echo 0; }
 

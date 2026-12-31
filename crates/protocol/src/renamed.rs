@@ -1,9 +1,10 @@
 //! The system's own apps by their ids from before the rename to Moxon (#1596):
 //! `org.idealos.mail` is now `org.moxon-os.mail`.
 //!
-//! Only for converting what a device has stored under an old id, which each service
-//! does with its own data as it starts. **Never for deciding what a running app may
-//! do:** taking an old id for the new app would trust any app that called itself
+//! For converting what a device has stored under an old id, which each service does
+//! with its own data as it starts, and for an app to keep hold of what it made under
+//! its old id ([`before`]). **Never for deciding what an app with an old id may do:**
+//! taking it for the new app would trust any app that called itself
 //! `org.idealos.passwords`. For the same reason these are the 43 apps there were,
 //! and not whatever starts with the old prefix.
 
@@ -74,6 +75,13 @@ pub fn app(id: &str) -> Option<String> {
     APPS.contains(&name).then(|| format!("{NEW}{name}"))
 }
 
+/// The old id of the app whose new one is `id`; none if it had none. What a document
+/// or a change recorded as its maker says this for good, and it's the app's still.
+pub fn before(id: &str) -> Option<String> {
+    let name = id.strip_prefix(NEW)?;
+    APPS.contains(&name).then(|| format!("{OLD}{name}"))
+}
+
 /// A setting's key that starts with an old id (`org.idealos.editor.windows`), with
 /// the new one.
 pub fn key(key: &str) -> Option<String> {
@@ -117,6 +125,9 @@ mod tests {
         for other in ["org.idealos.mine", "org.idealos.mail.x", "org.idealos.", "org.moxon-os.mail", "mail"] {
             assert_eq!(app(other), None, "{other}");
         }
+        for other in ["org.idealos.mail", "org.moxon-os.mine", "org.example.mail"] {
+            assert_eq!(before(other), None, "{other}");
+        }
         assert_eq!(key("org.idealos.editor.windows").as_deref(), Some("org.moxon-os.editor.windows"));
         for other in ["org.idealos.editor", "org.idealos.mine.windows", "mail.sidebar"] {
             assert_eq!(key(other), None, "{other}");
@@ -127,6 +138,7 @@ mod tests {
         }
         for (old, new) in apps() {
             assert!(crate::bus::valid_app_id(&new), "{new}");
+            assert_eq!(before(&new).as_ref(), Some(&old));
             assert_eq!(app(&old), Some(new));
         }
     }

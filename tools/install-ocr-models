@@ -1,7 +1,7 @@
 #!/bin/sh
 # Put the OCR models modeld reads scanned PDFs with (crates/modeld/src/ocr.rs) in a
 # device's models directory, /data/models/ocrs, or with --local in this Mac's,
-# ~/.local/share/idealos/models/ocrs (for make mac). They aren't in the image:
+# ~/.local/share/moxon/models/ocrs (for make mac). They aren't in the image:
 # ocrs's text detection and recognition models (about 12 MB, ocrs 0.14), fetched
 # from the ocrs project's model host and checked against the SHA-256 sums below,
 # and kept in target/models so they're fetched once. The ocrs project says those

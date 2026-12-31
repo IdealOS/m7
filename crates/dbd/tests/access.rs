@@ -551,6 +551,46 @@ async fn sql_reads_only_views_of_types_an_app_reads_all_of() {
     assert!(call(&tool, "sql", sql("SELECT count(*) FROM tracks")).await.is_ok());
 }
 
+/// What Draw made as `org.idealos.draw` is still its own as `org.moxon-os.draw`, and
+/// not the other way round.
+#[tokio::test]
+async fn a_renamed_app_keeps_what_it_made_under_its_old_id() {
+    let s = Setup::start("renamed").await;
+    let [was, is, other] = ["org.idealos.draw", "org.moxon-os.draw", "org.moxon-os.mail"];
+    let make = || {
+        Rule::Data(perm::DataRule {
+            doc_type: "Note".into(),
+            access: vec![Access::Create],
+            filter: Default::default(),
+        })
+    };
+    s.grant(&[(was, make()), (is, make())]).await;
+    let (old, new, mail) = (s.bus.app(was).await, s.bus.app(is).await, s.bus.app(other).await);
+    let before = create(&old, "Note", json!({"title": "before"})).await.unwrap();
+    let after = create(&new, "Note", json!({"title": "after"})).await.unwrap();
+
+    let all = json!({"type": "Note"});
+    let (mut both, mut seen) = (vec![before.id.clone(), after.id.clone()], query(&new, all.clone()).await);
+    both.sort();
+    seen.sort();
+    assert_eq!(seen, both);
+    assert_eq!(
+        query(&old, all.clone()).await,
+        std::slice::from_ref(&before.id),
+        "an old id gets nothing new"
+    );
+    assert!(denied(call(&old, "get", json!({"id": after.id})).await));
+    assert!(query(&mail, all).await.is_empty());
+
+    call(&old, "update", json!({"id": before.id, "patch": {"title": "changed"}})).await.unwrap();
+    let sets = call(&new, "changes", json!({})).await.unwrap();
+    assert_eq!(sets["change_sets"].as_array().unwrap().len(), 3, "its own, by either id");
+    let set = json!({"change_set": sets["change_sets"][0]["id"]});
+    assert!(denied(call(&mail, "undo", set.clone()).await));
+    call(&new, "undo", set).await.unwrap();
+    assert_eq!(call(&new, "get", json!({"id": before.id})).await.unwrap()["data"]["title"], "before");
+}
+
 #[tokio::test]
 async fn the_history_capability_sees_and_undoes_what_every_app_did() {
     let s = Setup::start("history").await;

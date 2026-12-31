@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "moxon": {
-    "id": "org.idealos.monitor",
+    "id": "org.moxon-os.monitor",
     "name": "Activity Monitor",
     "category": "System",
     "autostart": false,

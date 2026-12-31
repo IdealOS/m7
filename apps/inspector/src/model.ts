@@ -88,7 +88,7 @@ export function describe(n: InspectNode, parentName?: string): string {
   return s;
 }
 
-/** `Counter · org.idealos.counter #3`: a window, for the window menu (its number keeps two alike apart). */
+/** `Counter · org.moxon-os.counter #3`: a window, for the window menu (its number keeps two alike apart). */
 export function windowName(w: InspectWindow): string {
   return `${w.title} · ${w.owner ?? "system"} #${w.window}`;
 }

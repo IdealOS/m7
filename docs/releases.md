@@ -19,7 +19,7 @@ same image, and on Linux `tools/pack-release 0.1.0-beta.1` checks and packs it.
 
 A release image is the dev image without what makes that one easy to get into: no
 development SSH key, no SSH until its owner turns on Allow SSH in Settings (which gives
-them a password), no writable `/opt/idealos` overlay and no
+them a password), no writable `/opt/moxon` overlay and no
 `/data/session.conf`. Its version is in `/etc/os-release` and Settings' About.
 `tools/pack-release` looks for each of those inside the finished image, and refuses one
 that has any.

@@ -47,7 +47,7 @@ Exceptions today:
 | [`print`](https://github.com/moxonhq/moxon-os/tree/main/crates/print) | Printing to AirPrint and IPP Everywhere printers: what a printer takes (IPP), how pages go on its paper, and PWG raster. | `mdns`, `pdf` |
 | [`sandbox`](https://github.com/moxonhq/moxon-os/tree/main/crates/sandbox) | Sandboxes set up between fork and exec: a network namespace, Landlock, seccomp, another user and resource limits. |  |
 | [`v4l2`](https://github.com/moxonhq/moxon-os/tree/main/crates/v4l2) | Just enough of V4L2 for the Pi 4's codecs: the device wrapper the compositor's screen sharing and videod share, the H.264 and HEVC decoders, and Annex B splitting. | `hevc` |
-| [`va`](https://github.com/moxonhq/moxon-os/tree/main/crates/va) | Video decoded by a PC's graphics, through libva when the system has it: H.264, frames as dma-bufs in the graphics' own tiles. | `h264`, `v4l2` |
+| [`va`](https://github.com/moxonhq/moxon-os/tree/main/crates/va) | Video decoded by a PC's graphics, through libva when the system has it: H.264 and H.265, frames as dma-bufs in the graphics' own tiles. | `h264`, `hevc`, `v4l2` |
 | [`webfilter`](https://github.com/moxonhq/moxon-os/tree/main/crates/webfilter) | Which requests of a web page are for adverts or trackers: for Web and Web Lite, which don't make them. |  |
 | [`webimage`](https://github.com/moxonhq/moxon-os/tree/main/crates/webimage) | Pictures from the web for the html node (Feeds' articles, Mail's remote pictures): found in a simple HTML tree, fetched through the sandboxed net-fetch, and checked before they're kept. | `fetch` |
 

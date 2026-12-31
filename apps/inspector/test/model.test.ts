@@ -115,7 +115,7 @@ test("windows: the Inspector's own left out, and the chosen one kept while it's 
     workspace: 1,
     active: false,
   });
-  const all = [w(3, "Inspector", "org.idealos.inspector"), w(1, "Counter", "conn:33"), w(2, "Shell")];
+  const all = [w(3, "Inspector", "org.moxon-os.inspector"), w(1, "Counter", "conn:33"), w(2, "Shell")];
   const shown = others(all, 3);
   assert.deepEqual(shown.map((x) => x.window), [1, 2]);
   assert.equal(windowName(shown[0]), "Counter · conn:33 #1");

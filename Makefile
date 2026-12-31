@@ -22,7 +22,7 @@ bench:             ## Redraw every frame and log frame times
 bus:               ## Run the message bus broker here (osctl and services find it with no setup)
 	cargo run --release -p busd
 
-db:                ## Run the database service here, on a running `make bus` (data in ~/.local/share/idealos)
+db:                ## Run the database service here, on a running `make bus` (data in ~/.local/share/moxon)
 	cargo run --release -p dbd
 
 audio:             ## Run the audio service here, on a running `make bus` and `make db`, playing through this Mac's speakers
@@ -199,7 +199,7 @@ style-watch:       ## make style-watch HOST=localhost:2222 (or HOST=mac) FILE=my
 pi-state:          ## make pi-state HOST=192.168.1.50: services, power, network, display and session's log
 	tools/pi-state $(HOST) $(or $(PORT),22)
 
-pi-shot:           ## make pi-shot HOST=192.168.1.50 OUT=shot.png [APP=org.idealos.editor]: a screenshot from the device
+pi-shot:           ## make pi-shot HOST=192.168.1.50 OUT=shot.png [APP=org.moxon-os.editor]: a screenshot from the device
 	tools/pi-shot $(HOST) $(or $(OUT),pi-shot.png) "$(APP)" $(or $(PORT),22)
 
 pi-report:         ## make pi-report HOST=idealos.local: hardware report and Spike A-D numbers

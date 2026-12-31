@@ -8,7 +8,10 @@
 //! write can't move a document out of the app's reach or into another's.
 //!
 //! The documents an app created are matched with `$createdBy`, which compares the
-//! creator the store recorded, not anything in the document's data. An app may
+//! creator the store recorded, not anything in the document's data. For one of the
+//! system's apps that's also its id from before the rename to Moxon
+//! ([`protocol::renamed`]), and never the other way round: an app with an old id has
+//! no hold on what the new one made. An app may
 //! also read its own `App` document (the installer made it), which is how
 //! app-host, running as the app, finds the app's code.
 
@@ -33,6 +36,12 @@ impl Scope {
     /// Whether the app holds capability `name`.
     pub fn has(&self, name: &str) -> bool {
         self.grants.has(name)
+    }
+
+    /// Whether `who`, the recorded maker of a document or a change, is the app: by its
+    /// id, or by the one it had before it was renamed.
+    pub fn made_by(&self, who: &str) -> bool {
+        who == self.app || protocol::renamed::before(&self.app).as_deref() == Some(who)
     }
 
     /// The documents of `doc_type` the app may read: its own, and those a read
@@ -85,6 +94,7 @@ impl Scope {
     /// lists, since a filter may hold only so many terms and a list is one.
     fn own_or(&self, doc_type: &str, want: impl Fn(&DataRule) -> bool) -> Map<String, Value> {
         let mut any = vec![json!({"$createdBy": self.app})];
+        any.extend(protocol::renamed::before(&self.app).map(|old| json!({"$createdBy": old})));
         let mut ids = Vec::new();
         for r in self.rules(doc_type, want) {
             match r.one_document() {
@@ -149,6 +159,19 @@ mod tests {
             "its own App document, to find its code"
         );
         assert_eq!(Value::Object(s.write("App")), json!({"$createdBy": "org.x.app"}), "but not change it");
+    }
+
+    #[test]
+    fn a_renamed_app_keeps_what_it_made_and_its_old_id_gets_nothing_new() {
+        let scope = |app: &str| Scope::new(app, AppGrants::default());
+        let new = scope("org.moxon-os.draw");
+        let both = json!({"$or": [{"$createdBy": "org.moxon-os.draw"}, {"$createdBy": "org.idealos.draw"}]});
+        assert_eq!((Value::Object(new.read("Note")), Value::Object(new.write("Note"))), (both.clone(), both));
+        assert!(new.made_by("org.moxon-os.draw") && new.made_by("org.idealos.draw"));
+        assert!(!new.made_by("org.idealos.mail"));
+        let old = scope("org.idealos.draw");
+        assert_eq!(Value::Object(old.read("Note")), json!({"$createdBy": "org.idealos.draw"}));
+        assert!(!old.made_by("org.moxon-os.draw"));
     }
 
     #[test]

@@ -24,7 +24,7 @@ impl Drop for Dir {
 
 const NOTES: &str = "org.example.notes";
 const OLD: &str = "org.example.old";
-const INSPECTOR: &str = "org.idealos.inspector";
+const INSPECTOR: &str = "org.moxon-os.inspector";
 const MAIN: &str = "apps/notes/src/main.ts";
 
 /// Install app `id`, its code the file `name` holding `text`.

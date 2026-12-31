@@ -7,7 +7,7 @@
 // shorter name, then by name.
 
 export interface AppEntry {
-  /** The app's id, such as org.idealos.mail. */
+  /** The app's id, such as org.moxon-os.mail. */
   id: string;
   /** Its name, as the Apps menu shows it. */
   name: string;

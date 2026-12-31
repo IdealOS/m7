@@ -1,4 +1,4 @@
-//! H.264 decoded by the graphics.
+//! A stream decoded by the graphics.
 //!
 //! From outside it works as the Pi's decoders do (`v4l2::hevc_decoder`): feed it access
 //! units, take pictures in the order they're shown, hand their buffers back.
@@ -15,10 +15,9 @@ use std::ops::Range;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::time::Duration;
 
-use h264::{Sequence, Sps};
 use v4l2::pictures::Pictures;
 
-use crate::fill::{self, Told};
+use crate::fill::{Codec, Shape};
 use crate::sys::{self, Id, Lib};
 
 /// Pictures queued with the graphics at once: the one they're on, and two behind it, so
@@ -112,7 +111,7 @@ pub struct Frame {
     pub stamp: u64,
 }
 
-pub struct Decoder {
+pub struct Decoder<C: Codec> {
     graphics: Graphics,
     config: Id,
     /// Made with the surfaces.
@@ -124,9 +123,9 @@ pub struct Decoder {
     /// Pictures with the graphics, and their surfaces, the oldest first.
     inside: VecDeque<(u64, u32)>,
     pictures: Pictures,
-    stream: Sequence,
-    /// The parameters it was set up for.
-    sps: Sps,
+    stream: C,
+    /// What it was set up for.
+    shape: Shape,
     next_id: u64,
     stopping: bool,
     /// Pictures lost: those it couldn't read, and those the graphics failed on.
@@ -137,36 +136,31 @@ pub struct Decoder {
     pub patched: u32,
 }
 
-impl Decoder {
+impl<C: Codec> Decoder<C> {
     /// A decoder for `stream`, which has its parameter sets already.
-    pub fn open(stream: Sequence) -> Result<Decoder, String> {
-        let sps = Decoder::check(&stream)?;
-        Decoder::with(Graphics::open()?, stream, sps)
+    pub fn open(stream: C) -> Result<Decoder<C>, String> {
+        let shape = Self::check(&stream)?;
+        Decoder::with(Graphics::open()?, stream, shape)
     }
 
-    fn check(stream: &Sequence) -> Result<Sps, String> {
-        let sps = stream.sps().ok_or("the stream's parameters are missing")?.as_ref().clone();
-        match fill::unsupported(&sps) {
-            Some(why) => Err(format!("the graphics can't decode this H.264 video: {why}")),
-            None => Ok(sps),
-        }
+    fn check(stream: &C) -> Result<Shape, String> {
+        stream.shape().map_err(|why| format!("the graphics can't decode this {} video: {why}", C::NAME))
     }
 
-    fn with(graphics: Graphics, stream: Sequence, sps: Sps) -> Result<Decoder, String> {
+    fn with(graphics: Graphics, stream: C, shape: Shape) -> Result<Decoder<C>, String> {
         let mut config = sys::INVALID_ID;
-        // High takes in the profiles below it.
         // SAFETY: a display that's started, no attributes, and a place for the answer.
         let made = unsafe {
             (graphics.lib.create_config)(
                 graphics.display,
-                sys::PROFILE_H264_HIGH,
+                shape.profile,
                 sys::ENTRYPOINT_VLD,
                 std::ptr::null_mut(),
                 0,
                 &mut config,
             )
         };
-        graphics.check(made, "the graphics don't decode H.264")?;
+        graphics.check(made, &format!("the graphics don't decode {}", C::NAME))?;
         Ok(Decoder {
             graphics,
             config,
@@ -177,7 +171,7 @@ impl Decoder {
             inside: VecDeque::new(),
             pictures: Pictures::default(),
             stream,
-            sps,
+            shape,
             next_id: 1,
             stopping: false,
             errors: 0,
@@ -191,22 +185,22 @@ impl Decoder {
         self.graphics.vendor()
     }
 
-    pub fn sps(&self) -> &Sps {
-        &self.sps
+    pub fn shape(&self) -> &Shape {
+        &self.shape
     }
 
     /// Buffers it needs, besides those the caller holds on to.
     pub fn min_buffers(&self) -> u32 {
         // Those the stream keeps, the one being decoded, and one so that the next can be
         // queued before what this one let go of is free.
-        self.sps.max_kept() as u32 + 2
+        self.shape.max_kept + 2
     }
 
     /// Start with `count` buffers for pictures: how they're laid out, and each as a dma-buf
     /// for the display to import.
     pub fn start(&mut self, count: u32) -> Result<(Layout, Vec<OwnedFd>), String> {
         let (lib, display) = (self.graphics.lib, self.graphics.display);
-        let (width, height) = (u32::from(self.sps.width) * 16, u32::from(self.sps.height) * 16);
+        let (width, height) = (self.shape.width, self.shape.height);
         let mut nv12 = sys::SurfaceAttrib {
             kind: sys::ATTRIB_PIXEL_FORMAT,
             flags: sys::ATTRIB_SETTABLE,
@@ -290,9 +284,8 @@ impl Decoder {
                 e.fourcc, object.modifier, e.num_objects, e.num_layers, l.num_planes
             ));
         }
-        let (left, top, width, height) = self.sps.visible();
         let layout = Layout {
-            visible: (left.into(), top.into(), width.into(), height.into()),
+            visible: self.shape.visible,
             stride: l.pitch[0],
             chroma_offset: l.offset[1],
             tiled: object.modifier == Y_TILED,
@@ -315,23 +308,22 @@ impl Decoder {
         let step = match self.stream.next(data, units, id) {
             Ok(step) => step,
             Err(e) => {
-                self.lost(e.to_string());
+                self.lost(e);
                 return Ok(true);
             }
         };
         let mut decoding = false;
         if let Some(picture) = &step.picture {
-            self.patched += u32::from(picture.missing > 0);
-            let sps = &picture.sps;
-            if (sps.width, sps.height, sps.visible()) != (self.sps.width, self.sps.height, self.sps.visible())
-                || fill::unsupported(sps).is_some()
-                || sps.max_kept() > self.sps.max_kept()
-            {
+            self.patched += u32::from(C::missing(picture) > 0);
+            let same = C::shape_of(picture).is_ok_and(|s| {
+                (s.width, s.height, s.visible) == (self.shape.width, self.shape.height, self.shape.visible)
+                    && s.profile == self.shape.profile
+                    && s.max_kept <= self.shape.max_kept
+            });
+            if !same {
                 return Err("the video changes size partway, which isn't supported".into());
             }
-            let surface = |id| Some(self.surfaces[self.holds.iter().position(|&h| h == Some(id))?]);
-            let sent = fill::told(picture, self.surfaces[into as usize], surface)
-                .and_then(|mut told| self.submit(into, &mut told, picture, data));
+            let sent = self.submit(into, picture, data);
             match sent {
                 Ok(()) => {
                     decoding = true;
@@ -354,17 +346,11 @@ impl Decoder {
     }
 
     /// Queue a picture with the graphics.
-    fn submit(&self, into: u32, told: &mut Told, picture: &h264::Picture, data: &[u8]) -> Result<(), String> {
+    fn submit(&self, into: u32, picture: &C::Picture, data: &[u8]) -> Result<(), String> {
         let context = self.context.ok_or("the decoder isn't started")?;
         let mut buffers = Buffers { graphics: &self.graphics, context, ids: Vec::new() };
-        buffers.add(sys::PICTURE_PARAMETERS, &mut told.picture)?;
-        buffers.add(sys::SCALING_LISTS, &mut told.scaling)?;
-        for (slice, of) in told.slices.iter_mut().zip(&picture.slices) {
-            let unit = data.get(of.unit.clone()).ok_or("a slice that isn't there")?;
-            buffers.add(sys::SLICE_PARAMETERS, slice)?;
-            // SAFETY: it's only copied from, whatever C's signature says.
-            unsafe { buffers.add_bytes(sys::SLICE_DATA, unit.as_ptr().cast_mut().cast(), unit.len())? };
-        }
+        let surface = |id| Some(self.surfaces[self.holds.iter().position(|&h| h == Some(id))?]);
+        C::tell(picture, data, self.surfaces[into as usize], &surface, &mut buffers)?;
         let (lib, display) = (self.graphics.lib, self.graphics.display);
         // SAFETY: the context, surface and buffers are this display's.
         unsafe {
@@ -463,7 +449,7 @@ impl Decoder {
     }
 }
 
-impl Drop for Decoder {
+impl<C: Codec> Drop for Decoder<C> {
     fn drop(&mut self) {
         self.drain();
         let (lib, display) = (self.graphics.lib, self.graphics.display);
@@ -483,16 +469,23 @@ impl Drop for Decoder {
 }
 
 /// What a picture's told with, destroyed when dropped.
-struct Buffers<'a> {
+pub struct Buffers<'a> {
     graphics: &'a Graphics,
     context: Id,
     ids: Vec<Id>,
 }
 
 impl Buffers<'_> {
-    fn add<T>(&mut self, kind: c_int, value: &mut T) -> Result<(), String> {
+    pub(crate) fn add<T>(&mut self, kind: c_int, value: &mut T) -> Result<(), String> {
         // SAFETY: `value` is that many bytes.
         unsafe { self.add_bytes(kind, (&raw mut *value).cast(), size_of::<T>()) }
+    }
+
+    /// A slice's parameters, then its unit.
+    pub(crate) fn add_slice<T>(&mut self, parameters: &mut T, unit: &[u8]) -> Result<(), String> {
+        self.add(sys::SLICE_PARAMETERS, parameters)?;
+        // SAFETY: it's only copied from, whatever C's signature says.
+        unsafe { self.add_bytes(sys::SLICE_DATA, unit.as_ptr().cast_mut().cast(), unit.len()) }
     }
 
     /// # Safety

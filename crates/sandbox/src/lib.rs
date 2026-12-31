@@ -83,7 +83,7 @@ pub enum Limit {
 /// The system paths every app may read and execute from, besides its program's
 /// own directory: programs, libraries, the dynamic loader's cache and the time zone.
 pub const SYSTEM_PATHS: &[&str] =
-    &["/usr", "/lib", "/lib64", "/bin", "/sbin", "/opt/idealos", "/etc/ld.so.cache", "/etc/localtime"];
+    &["/usr", "/lib", "/lib64", "/bin", "/sbin", "/opt/moxon", "/etc/ld.so.cache", "/etc/localtime"];
 
 impl Spec {
     /// The usual sandbox for an app whose program is `program`.
@@ -132,13 +132,13 @@ fn program_dir(program: &Path) -> Option<PathBuf> {
         .and_then(|d| std::fs::canonicalize(d).ok())
 }
 
-/// The runtime directory for app `app`: under `/run/idealos-apps` when session
+/// The runtime directory for app `app`: under `/run/moxon-apps` when session
 /// may write there (on the device), else under `$XDG_RUNTIME_DIR` or the temp
-/// directory. It isn't under `/run/idealos`, where the bus's socket is: that
+/// directory. It isn't under `/run/moxon`, where the bus's socket is: that
 /// directory stays root's alone.
 pub fn runtime_dir(app: &str) -> PathBuf {
     let base = if is_writable(Path::new("/run")) {
-        PathBuf::from("/run/idealos-apps")
+        PathBuf::from("/run/moxon-apps")
     } else {
         std::env::var_os("XDG_RUNTIME_DIR")
             .map(PathBuf::from)
@@ -612,7 +612,7 @@ mod linux {
 
     /// Where a sandbox's root is built, in its own mount namespace (so it's
     /// never seen outside it): an empty directory of session's.
-    const ROOT_DIR: &str = "/run/idealos-sandbox";
+    const ROOT_DIR: &str = "/run/moxon-sandbox";
 
     fn c(path: impl AsRef<std::path::Path>) -> io::Result<CString> {
         cstr(path.as_ref())
@@ -1265,9 +1265,9 @@ mod tests {
 
     #[test]
     fn app_users_are_steady_and_out_of_the_way() {
-        assert_eq!(app_user("org.idealos.mail"), app_user("org.idealos.mail"));
-        assert_ne!(app_user("org.idealos.mail"), app_user("org.idealos.notes"));
-        for id in ["a", "org.idealos.mail", "com.example.a-very-long-app-name"] {
+        assert_eq!(app_user("org.moxon-os.mail"), app_user("org.moxon-os.mail"));
+        assert_ne!(app_user("org.moxon-os.mail"), app_user("org.moxon-os.notes"));
+        for id in ["a", "org.moxon-os.mail", "com.example.a-very-long-app-name"] {
             let u = app_user(id);
             assert!((APP_USERS..2 * APP_USERS).contains(&u), "{id}: {u}");
         }

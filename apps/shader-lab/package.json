@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "moxon": {
-    "id": "org.idealos.shader-lab",
+    "id": "org.moxon-os.shader-lab",
     "name": "Shader Lab",
     "category": "Developer",
     "autostart": false
