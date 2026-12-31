@@ -3140,6 +3140,7 @@ export type NodeKind =
    * text (`html`) goes to the app's `paste` listener instead, to put in
    * as it likes (the Editor, as Markdown). With `readOnly: true` nothing the
    * user does changes it: its text can be selected, copied and scrolled.
+   * With `emoji: true` a colon and a letter list the emoji with such a name.
    */
   | "text_area"
   /**

@@ -1256,6 +1256,7 @@ dependencies = [
  "bytemuck",
  "drawing",
  "drm",
+ "emojis",
  "env_logger",
  "glyphon",
  "input",

@@ -278,7 +278,13 @@ impl Desktop {
 
     /// How wide a menu of `labels` is: as wide as its longest, at least `min`,
     /// with room for `keys` and for a chevron if some items have submenus.
-    fn menu_width(&mut self, labels: &[String], keys: &[Option<String>], min: f32, chevrons: bool) -> f32 {
+    pub(super) fn menu_width(
+        &mut self,
+        labels: &[String],
+        keys: &[Option<String>],
+        min: f32,
+        chevrons: bool,
+    ) -> f32 {
         let font = crate::draw::text_font(
             &self.scene.style(ROOT),
             &Props::from_iter([("size".to_owned(), json!(MENU_TEXT))]),
@@ -292,7 +298,7 @@ impl Desktop {
 
     /// Where a menu `w` wide of `rows` items opens at (`x`, `y`): moved left or up
     /// if it would leave the screen.
-    fn fit_menu(&self, x: f32, y: f32, w: f32, rows: usize) -> Rect {
+    pub(super) fn fit_menu(&self, x: f32, y: f32, w: f32, rows: usize) -> Rect {
         let (screen_w, screen_h) = self.seat.bounds();
         let x = if x + w > screen_w { (screen_w - w).max(0.0) } else { x };
         let h = rows as f32 * ROW + 8.0;
@@ -385,6 +391,11 @@ impl Desktop {
         if changed {
             self.draw_menu();
         }
+    }
+
+    /// Whether a menu, or a select's or an emoji list, is open.
+    pub fn menu_is_open(&self) -> bool {
+        self.menu.is_some()
     }
 
     pub(super) fn close_menu(&mut self) {
@@ -525,6 +536,7 @@ impl Desktop {
             MenuFor::Context(node) => self.event(node, "context", json!(value)),
             MenuFor::Edit { context: Some(node) } => self.event(node, "context", json!(value)),
             MenuFor::Edit { context: None } => {}
+            MenuFor::Emoji(node) => self.put_emoji(node, &value),
             MenuFor::Launcher { .. } if value == SLEEP_ITEM => self.sleep_machine(),
             MenuFor::Launcher { .. } if value == RESTART_ITEM => self.ask(Ask::Restart),
             MenuFor::Launcher { .. } if value == SHUT_DOWN_ITEM => self.ask(Ask::ShutDown),

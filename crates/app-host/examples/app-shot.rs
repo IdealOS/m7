@@ -589,10 +589,13 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let window = if setup.last_window { own.iter().max() } else { own.first() }.copied();
     let window = window.ok_or("no window")?;
     // Click its title bar, so it's always shown active (otherwise that depends
-    // on whether the desktop looked for the frontmost window before now).
+    // on whether the desktop looked for the frontmost window before now). Not with a
+    // list open from the last step (emoji, as they're typed): that would put it away.
     let frame = desktop.apps.frame_of(window).ok_or("the window closed")?;
     let r = desktop.scene.local_rect(frame).ok_or("the window closed")?;
-    click(&mut desktop, &bridge, r.x + r.w / 2.0, r.y + 10.0);
+    if !desktop.menu_is_open() {
+        click(&mut desktop, &bridge, r.x + r.w / 2.0, r.y + 10.0);
+    }
     if setup.fit {
         bridge.send(desktop.fit_window_to_content(window));
     }

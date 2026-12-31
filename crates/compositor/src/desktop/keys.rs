@@ -25,6 +25,9 @@ impl Desktop {
         if self.global_action(&chord) != Some(Standard::ShowShortcuts.into()) {
             self.hide_shortcuts();
         }
+        if self.emoji_key(key, mods) {
+            return Effect::default();
+        }
         if self.menu.is_some() {
             // An open menu has the keyboard, but for the system's own chords.
             match self.global_action(&chord) {
@@ -122,6 +125,9 @@ impl Desktop {
             Some(NodeKind::TextArea) if key == Key::Escape && self.leave_words(node) => true,
             Some(NodeKind::TextField | NodeKind::TextArea) => {
                 self.text_key(node, key, typing);
+                if matches!(key, Key::Char(_) | Key::Backspace) {
+                    self.complete_emoji(node);
+                }
                 true
             }
             Some(NodeKind::Button) if activate => {

@@ -973,6 +973,64 @@ fn markdown_tasks_are_checkboxes() {
     assert!(d.edits[&area].text().starts_with("- [ ] milk"));
 }
 
+/// In a text area with `emoji`, a colon and a letter list the emoji with such names,
+/// while the typing goes on; Return or Tab puts one in, and Escape puts the list away.
+#[test]
+fn emoji_are_typed_by_name() {
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "text_area", "props": {"grow": 1, "emoji": true}},
+            {"op": "create", "id": 3, "type": "vstack", "props": {"padding": 10}},
+            {"op": "insert", "parent": 3, "child": 2, "index": 0},
+            {"op": "insert", "parent": 1, "child": 3, "index": 0}
+        ]),
+    );
+    let area = global(&d, w, 2);
+    let middle = center(&mut d, area);
+    click(&mut d, middle);
+    let text = |d: &Desktop| d.edits[&area].text().to_owned();
+    let listed = |d: &Desktop| d.menu.as_ref().map(|m| m.values.clone()).unwrap_or_default();
+    typed(&mut d, "at 10:30 :");
+    assert_eq!(listed(&d), [""; 0]);
+    typed(&mut d, "t");
+    assert_eq!(listed(&d).len(), 8);
+    typed(&mut d, "ad");
+    assert_eq!((text(&d).as_str(), listed(&d)[0].as_str()), ("at 10:30 :tad", "🎉"));
+    key(&mut d, Key::Enter);
+    assert_eq!((text(&d).as_str(), d.menu.is_none()), ("at 10:30 🎉", true));
+    // The arrows choose another, and Backspace widens the list again.
+    typed(&mut d, " :hearz");
+    assert!(d.menu.is_none(), "none called that");
+    key(&mut d, Key::Backspace);
+    let second = listed(&d)[1].clone();
+    key(&mut d, Key::Down);
+    key(&mut d, Key::Tab);
+    assert_eq!(text(&d), format!("at 10:30 🎉 {second}"));
+    assert_eq!(d.focus, Some(area), "Tab didn't move the focus");
+    // Put away, it stays away for this name, and Return is a new line.
+    typed(&mut d, " :s");
+    key(&mut d, Key::Escape);
+    typed(&mut d, "m");
+    assert!(d.menu.is_none());
+    key(&mut d, Key::Enter);
+    assert!(text(&d).ends_with(" :sm\n"));
+    // A whole name needs no list.
+    typed(&mut d, ":+1:");
+    assert!(text(&d).ends_with("\n👍") && d.menu.is_none());
+    // A press elsewhere puts it away.
+    typed(&mut d, " :s");
+    assert!(d.menu.is_some());
+    click(&mut d, middle);
+    assert!(d.menu.is_none());
+    // Without the prop there's none.
+    commit(&mut d, 8, w, json!([{"op": "set", "id": 2, "props": {"emoji": false}}]));
+    typed(&mut d, " :s");
+    assert!(d.menu.is_none());
+}
+
 /// Code's own editing keys, in a text area with `tabs`: Mod-; comments lines
 /// out and back, Alt-Up and Alt-Down move them, Mod-Shift-D copies them, and
 /// the bracket by the caret is outlined with its pair, which Mod-Shift-\ goes
