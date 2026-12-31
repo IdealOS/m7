@@ -201,6 +201,7 @@ import {
 } from "./datetime.ts";
 import { chatSection } from "./chat-part.ts";
 import { computersPart } from "./computers-part.ts";
+import { mailOptions } from "./mail-options.ts";
 import { BLOCK_ADS_KEY, blocksAds } from "./web.ts";
 import { LANGUAGE_KEY, languageFrom, languageLabel, languageOf, languageOptions, samples } from "./language.ts";
 import { codeWords, lastLine, backupPlaceLine, limitFrom, limitLabel, LIMITS, progressLine, kindSyncs, recoveryCodeText, SYNC_KINDS, syncChange, syncLine, typedBackProblem } from "./offsite.ts";
@@ -1686,6 +1687,8 @@ function mailSection(shown: () => boolean): UiNode {
       muted("Older mail is fetched back to this day, and mail from before it is removed from this device, a batch every few minutes. Gmail keeps all of it."),
     ),
     note(message),
+    subheading("In the Mail app"),
+    mailOptions(),
     picker.node,
   );
 }

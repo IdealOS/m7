@@ -1,1 +1,8 @@
-{"mail": true, "steps": ["Mail"]}
+{
+  "mail": true,
+  "docs": [
+    { "type": "Setting", "data": { "key": "mail.openLinksIn", "value": "web-lite" } },
+    { "type": "Setting", "data": { "key": "mail.pictureSenders", "value": ["news@tram.example", "rosa@example.com"] } }
+  ],
+  "steps": ["Mail"]
+}

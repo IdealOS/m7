@@ -9,6 +9,7 @@
     "category": "Internet",
     "autostart": false,
     "opens": ["Bookmark"],
+    "schemes": ["https", "http"],
     "permissions": [
       { "capability": "service:weblite" },
       { "capability": "service:session" },

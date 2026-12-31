@@ -1287,7 +1287,7 @@ sandboxed `app-host`.
 | `info` | none | version, hostname, kernel, machine, uptime, services | apps with `service:session` |
 | `about` | none | session's build stamp; each system binary's path, size, file time and build stamp; the third-party crates (from Cargo.lock); the displays plugged in (from /sys/class/drm, named from their EDID) | apps with `service:session` |
 | `open` | `{doc}` | `{app}` | system, tools, and apps with `service:session` |
-| `open_url` | `{url}` | `{app}` | system, tools, and apps with `service:session` |
+| `open_url` | `{url, app?}` | `{app}` | system, tools, and apps with `service:session` |
 | `windows` | `{workspace, windows}`: each app window's app, place, size and state, bottom to top | null | the compositor |
 | `saved_windows` | none | the same, as last reported: the windows of the apps session is starting again | the compositor |
 | `suspend` | `{lid_closed, wake_after}` or none | `{secs, timed}`: how long it slept, and whether `wake_after` seconds being up woke it, once the device is awake again; `unavailable` where it can't sleep, and for 5 s after waking | system |
@@ -1319,7 +1319,8 @@ opening an older one grants it again. The app hears of each document on its
 
 `open_url` shows an `https:` or `http:` address in the app whose manifest lists
 its scheme in `schemes` (the Web app: `"schemes": ["https", "http"]`), in the
-same way, with no grant. Feeds opens items' pages in Web with it. It also
+same way, with no grant. With `app` it opens in that app instead, which must list
+the scheme too: Mail opens links in Web Lite so, if the user chose that. Feeds opens items' pages in Web with it. It also
 takes a Settings section, `settings:` and its name (`settings:bluetooth`),
 which opens in Settings (`"schemes": ["settings"]`): help pages link to them. A `mailto:`
 address starts a message in Mail, which isn't sent until the user sends it.

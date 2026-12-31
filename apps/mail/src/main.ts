@@ -57,6 +57,7 @@ import {
 import { openComposer } from "./compose.ts";
 import { inviteCard } from "./invitecard.ts";
 import { labelPicker, type Picking } from "./labels.ts";
+import { alwaysShows, linkApp, LINKS_KEY, PICTURE_SENDERS_KEY, sendersFrom, withSender } from "./options.ts";
 import { changed, dropped, WAIT, waiting, withChanges, type Changes } from "./pending.ts";
 import {
   boxFor,
@@ -143,7 +144,7 @@ const SMALLER = "Smaller Text";
 const NORMAL = "Normal Text Size";
 const HELP = "Help";
 const TEXT_MENU = [BIGGER, SMALLER, NORMAL];
-const MENU: MenuItem[] = ["new-document", "find", "print", "mail.reply", "mail.archive", "delete", "zoom-in", "zoom-out", "zoom-reset", "mail.help"].map((action) => ({ action }));
+const MENU: MenuItem[] = ["new-document", "find", "print", "mail.reply", "mail.archive", "delete", "zoom-in", "zoom-out", "zoom-reset", "app-settings", "mail.help"].map((action) => ({ action }));
 /** What Mail does, by name: set once the window is built. */
 let actions: () => AppAction[] = () => [];
 
@@ -160,6 +161,9 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
   const [boxKey, setBoxKey] = signal("INBOX");
   const [search, setSearch] = signal("");
   const [openId, setOpenId] = signal<string | null>(null);
+  // What Settings > Mail says: the app links open in, and whose pictures show.
+  const linksIn = stored(LINKS_KEY, linkApp);
+  const pictureSenders = stored(PICTURE_SENDERS_KEY, sendersFrom);
   /** A web link followed in an email that couldn't be opened, shown to copy, and why. */
   const [webLink, setWebLink] = signal<string | null>(null);
   const [linkError, setLinkError] = signal("");
@@ -171,7 +175,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
     const asked = ++linkAsked;
     setWebLink(null);
     if (action.kind === "compose") return write(action.draft);
-    opens.openUrl(action.href).catch((e: Error) => {
+    opens.openUrl(action.href, linksIn.value()).catch((e: Error) => {
       if (asked !== linkAsked) return;
       setLinkError(`Couldn’t open the link: ${e.message}`);
       setWebLink(action.href);
@@ -330,6 +334,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
     textStore.save(scale);
   };
   const help = () => void openHelp({ title: "Mail Help" });
+  const settings = () => void opens.openUrl("settings:mail").catch((e: Error) => setProblem(`Couldn’t open Settings: ${e.message}`));
   const zoom = (item: string) => setTextScale(item === NORMAL ? 1 : nextTextScale(textScale(), item === BIGGER ? 1 : -1));
 
   const bar = toolbar(
@@ -602,6 +607,16 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
     });
     const hidingPictures = () =>
       tree() !== null && (e()?.showWebImages !== true || picturesGone()) && hasWebPictures(tree());
+    /** Have maild fetch them, anew if they were let go. */
+    const showPictures = () => {
+      const x = e();
+      if (x) db.update(x.id, picturesGone() ? { showWebImages: true, webImages: null } : { showWebImages: true }).catch((err: Error) => setProblem(err.message));
+    };
+    // From a sender whose pictures always show, they're asked for at once.
+    const showUnasked = memo(() => hidingPictures() && alwaysShows(e()!, pictureSenders.value()));
+    effect(() => {
+      if (showUnasked()) untrack(showPictures);
+    });
     // While maild fetches the pictures asked for: how they're coming.
     const [pictures, setPictures] = signal<Progress | null>(null);
     let following: string | null = null;
@@ -760,13 +775,14 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
       listStatus({ loading: fetching }),
       label({ text: () => e()?.text || "(no text)", size: () => Math.round(TEXT * textScale()), hidden: () => fetching() || tree() !== null }),
       hstack(
-        { gap: 8, align: "center", padding: [6, 10], class: "pictures", hidden: () => !hidingPictures() },
+        { gap: 8, align: "center", padding: [6, 10], class: "pictures", hidden: () => !hidingPictures() || showUnasked() },
         icon({ name: "image-off", color: "$muted" }),
         label({ text: "Pictures from the web are hidden, so the sender can't tell you opened this.", size: 12, color: "$muted", grow: 1 }),
+        button({ label: "Show pictures", onClick: showPictures }),
         button({
-          label: "Show pictures",
-          // Asked again after they were let go: maild fetches them anew.
-          onClick: () => e() && void db.update(e()!.id, picturesGone() ? { showWebImages: true, webImages: null } : { showWebImages: true }),
+          label: "Always from this sender",
+          hidden: () => e()?.labels.includes("SPAM") === true,
+          onClick: () => e() && pictureSenders.save(withSender(pictureSenders.value(), e()!.from.address)),
         }),
       ),
       progressBar({ value: pictures, noun: "pictures", padding: [6, 10], hidden: () => pictures() === null }),
@@ -929,6 +945,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
       { id: "zoom-in", label: BIGGER, run: () => zoom(BIGGER) },
       { id: "zoom-out", label: SMALLER, run: () => zoom(SMALLER) },
       { id: "zoom-reset", label: NORMAL, run: () => zoom(NORMAL) },
+      { id: "app-settings", run: settings },
       { id: "mail.help", label: HELP, run: help },
     ];
   };

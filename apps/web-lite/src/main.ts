@@ -262,8 +262,8 @@ await openWindow(
       go(url);
     });
 
-    // A bookmark opened in the app, from another app or `osctl app open` (the
-    // one it was started for first): its page.
+    // A bookmark or a web address opened in the app, from another app or `osctl
+    // app open` (the one it was started for first): its page.
     onCleanup(
       opens.onOpen(
         (doc, type) => {
@@ -278,8 +278,9 @@ await openWindow(
           );
         },
         (error) => {
-          if (error) console.error("Web Lite stopped hearing of bookmarks:", error.message);
+          if (error) console.error("Web Lite stopped hearing of pages to open:", error.message);
         },
+        go,
       ),
     );
 

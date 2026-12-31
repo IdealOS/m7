@@ -126,6 +126,9 @@ site serves itself still shows.
 
 The mail account, how much of its mail is on this device, and how far back to keep it.
 
+Below that, how the Mail app works: whether web links in messages open in Web or Web
+Lite, and the senders whose pictures from the web always show.
+
 ![Settings' Mail panel](screenshots/apps/settings-mail.png)
 
 ## Chat
