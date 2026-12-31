@@ -32,6 +32,7 @@
     "jellyfind": "program",
     "js-bench": "tool",
     "keyframes": "library",
+    "mp4": "library",
     "kms-probe": "tool",
     "loro-interop": "tool",
     "maild": "program",

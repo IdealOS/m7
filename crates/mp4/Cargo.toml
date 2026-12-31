@@ -1,0 +1,8 @@
+[package]
+name = "mp4"
+description = "MP4 files: written a sample at a time, their sample tables read, and cut at keyframes without decoding anything."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
