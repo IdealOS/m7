@@ -3586,6 +3586,11 @@ export type PageEvent =
   | { event: "load"; load: Load }
   /** Whether there's somewhere to go back or forward to. */
   | { event: "history"; back: boolean; forward: boolean }
+  /**
+   * Memory is short, so the page was let go while it was hidden and can't be
+   * loaded again yet: `reload` tries again. `load` events say when it's back.
+   */
+  | { event: "no_room" }
   /** The page's content process failed; the stream ends after this. */
   | { event: "crashed"; reason: string };
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { opening, refusal, startFrom, type Refusal } from "../src/opening.ts";
+import { opening, refusal, startFrom, type PageNews, type Refusal } from "../src/opening.ts";
 
 const failure = (code: string, message: string) => Object.assign(new Error(message), { code });
 const noMemory = () => failure("limit_exceeded", "not enough memory for another page: 734 MB in use, over the 500 MB budget");
@@ -19,15 +19,17 @@ function setup(answers: (Error | null)[]) {
   const went: string[] = [];
   const said: (Refusal | null)[] = [];
   const failed: string[] = [];
-  let ready = () => {};
+  let news: PageNews | undefined;
+  let reloads = 0;
   let pages = 0;
   const page = {
     navigate: (url: string) => (url === "bad" ? Promise.reject(new Error("not an address")) : (went.push(url), Promise.resolve())),
+    reload: () => (reloads++, Promise.resolve()),
   };
   const o = opening({
-    open: (url, r) => {
+    open: (url, on) => {
       asked.push(url);
-      ready = r;
+      news = on;
       const e = answers.shift();
       return e ? Promise.reject(e) : Promise.resolve(page);
     },
@@ -37,7 +39,7 @@ function setup(answers: (Error | null)[]) {
     fallbackMs: 5000,
     timer: (() => 0) as unknown as typeof setTimeout,
   });
-  return { o, asked, went, said, failed, ready: () => ready(), pages: () => pages };
+  return { o, asked, went, said, failed, ready: () => news?.ready(), news: () => news!, reloads: () => reloads, pages: () => pages };
 }
 
 test("a page that opens takes addresses once it's ready", async () => {
@@ -66,6 +68,24 @@ test("a page refused for want of memory is said, and tried again on request (#51
   assert.equal(t.said.at(-1), null, "it opened");
   assert.equal(t.pages(), 1);
   assert.deepEqual(t.asked, ["https://servo.org", "https://servo.org", "https://servo.org"]);
+});
+
+test("a page let go while hidden, with no room to load it again, is said and tried again", async () => {
+  const t = setup([null]);
+  await t.o.start("https://servo.org");
+  t.news().loading();
+  assert.equal(t.said.length, 1, "an ordinary load says nothing");
+  t.news().noRoom();
+  assert.match(t.said.at(-1)?.title ?? "", /enough memory/);
+  t.o.retry();
+  assert.deepEqual([t.reloads(), t.asked.length], [1, 1], "the same page, not another");
+  t.news().noRoom();
+  assert.match(t.said.at(-1)?.title ?? "", /enough memory/, "still no room");
+  t.o.retry();
+  t.news().loading();
+  assert.equal(t.said.at(-1), null, "it's back");
+  t.o.retry();
+  assert.equal(t.reloads(), 2, "nothing to try again");
 });
 
 test("the address asked for while there's no page is the one tried again", async () => {

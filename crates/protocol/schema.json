@@ -8399,6 +8399,19 @@
           "type": "object"
         },
         {
+          "description": "Memory is short, so the page was let go while it was hidden and can't be\nloaded again yet: `reload` tries again. `load` events say when it's back.",
+          "properties": {
+            "event": {
+              "const": "no_room",
+              "type": "string"
+            }
+          },
+          "required": [
+            "event"
+          ],
+          "type": "object"
+        },
+        {
           "description": "The page's content process failed; the stream ends after this.",
           "properties": {
             "event": {
