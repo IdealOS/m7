@@ -59,8 +59,8 @@ use protocol::import::{
     FindCoversParams, FindCoversResult, FoundCover, ImportParams, ImportStatus, Kind, Login, LoginParams,
     LoginsResult, LogoutParams, MAX_COPY_FILE_BYTES, MAX_COVER_SEARCH, MAX_ERRORS, MAX_IMPORT_FILE_BYTES,
     MAX_OPEN_FILE_BYTES, MAX_READ_TEXT_BYTES, MAX_TEXT_BYTES, OpenFileParams, OpenPathParams, OpenResult,
-    Origin, RemoteShare, SOURCE_FIELD, SavePdfParams, SaveTextParams, SavedPdf, SharesParams, SharesResult,
-    Source, TextFile, UsbDrive, code, method,
+    Origin, RemoteShare, SOURCE_FIELD, SaveCsvParams, SavePdfParams, SaveTextParams, SavedCsv, SavedPdf,
+    SharesParams, SharesResult, Source, TextFile, UsbDrive, code, method,
 };
 use protocol::progress::{CountingReader, Progress, Reporter};
 use protocol::secrets;
@@ -120,6 +120,8 @@ struct Service {
     watchers: Mutex<std::collections::HashMap<u64, tokio::task::AbortHandle>>,
     /// Numbers mount points, so a browse and an import can mount at once.
     mounts: AtomicU64,
+    /// Held while a CSV file's document is made or replaced.
+    saving_csv: tokio::sync::Mutex<()>,
     /// Reads music and pictures; started per import (one runs at a time).
     reader: Arc<Mutex<Reader>>,
 }
@@ -137,20 +139,15 @@ fn may_use_text_files(from: Option<&Sender>) -> bool {
     }
 }
 
-/// Whether `from` may call `method`, as far as Sheets goes: it may look for drives and save
-/// text, which has to be a `.csv` file (see [`may_save_as`]), and nothing else.
-fn sheets_may(from: Option<&Sender>, method: &str) -> bool {
-    !is_sheets(from) || [method::DRIVES, method::SAVE_TEXT].contains(&method)
-}
-
-fn is_sheets(from: Option<&Sender>) -> bool {
-    matches!(from, Some(Sender::App { app, .. }) if app == protocol::import::SHEETS_APP)
-}
-
-/// Whether `from` may save text as what `params` calls it.
-fn may_save_as(from: Option<&Sender>, params: &Value) -> bool {
-    let csv = |name: &str| name.to_ascii_lowercase().ends_with(".csv");
-    may_use_text_files(from) || is_sheets(from) && params["name"].as_str().is_some_and(csv)
+/// Whether `from` may call `method` as far as CSV files go: Sheets may have one saved, and
+/// nothing else; and only it (and tools) may.
+fn may_with_csv_files(from: Option<&Sender>, method: &str) -> bool {
+    let saving = method == method::SAVE_CSV;
+    match from {
+        Some(Sender::App { app, .. }) => (app == protocol::import::SHEETS_APP) == saving,
+        Some(Sender::Conn(_)) => true,
+        _ => !saving,
+    }
 }
 
 /// Who may have a PDF saved: printd, once the user has said so in the print dialog.
@@ -336,6 +333,9 @@ impl Service {
                 Ok(v)
             }
             method::STATUS => Ok(to_value(self.status.borrow().clone())),
+            method::SAVE_CSV => {
+                self.save_csv(parse(params)?).await.map(to_value).map_err(|e| error(code::UNREACHABLE, e))
+            }
             method::REFRESH => self.refresh().await.map(to_value),
             other => Err(error(bus_code::BAD_REQUEST, format!("import has no method {other:?}"))),
         }
@@ -1341,6 +1341,32 @@ impl Service {
         Ok(SavedPdf { doc: doc.id })
     }
 
+    /// `save_csv`: keep `p.text` as the CSV file of the `Spreadsheet` `p.doc`, in place of the
+    /// one made of it before.
+    async fn save_csv(&self, p: SaveCsvParams) -> Result<SavedCsv, String> {
+        let sheet: Doc = self.db(db::method::GET, json!({"id": p.doc})).await?;
+        if sheet.doc_type != "Spreadsheet" {
+            return Err("it isn't a spreadsheet".to_owned());
+        }
+        let title = sheet.data.get("title").and_then(Value::as_str).map(str::trim).unwrap_or_default();
+        let title = if title.is_empty() { "Untitled" } else { title };
+        let blob = self.store_bytes(p.text.as_bytes()).await?;
+        let link = json!({"$link": p.doc});
+        let data = json!({
+            "title": title, "blob": {"$blob": blob}, "type": "text/csv", "size": p.text.len(), "spreadsheet": link,
+        });
+        // One at a time, or two made at once would each be a file of its own.
+        let _one = self.saving_csv.lock().await;
+        let before =
+            json!({"type": "SheetFile", "where": {"type": "text/csv", "$linksTo": p.doc}, "limit": 1});
+        let before: DocsResult = self.db(db::method::QUERY, before).await?;
+        let saved: Doc = match before.docs.into_iter().next() {
+            Some(d) => self.db(db::method::UPDATE, json!({"id": d.id, "patch": data})).await?,
+            None => self.db(db::method::CREATE, json!({"type": "SheetFile", "data": data})).await?,
+        };
+        Ok(SavedCsv { doc: saved.id })
+    }
+
     /// Store `bytes` (a cover picture) as a blob, unless dbd has it already: its hash.
     async fn store_bytes(&self, bytes: &[u8]) -> Result<String, String> {
         let mut h = ::db::sha256::Sha256::default();
@@ -1734,6 +1760,7 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
         status: tokio::sync::watch::Sender::new(ImportStatus::default()),
         watchers: Mutex::default(),
         mounts: AtomicU64::new(0),
+        saving_csv: tokio::sync::Mutex::new(()),
         reader,
     });
     // The Activity Monitor hears of each import and refresh.
@@ -1754,9 +1781,13 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
     );
     while let Some(incoming) = requests.next().await {
         match incoming {
-            Incoming::Request { id, method, from, .. } if !sheets_may(from.as_ref(), &method) => {
-                let refused = error(bus_code::PERMISSION_DENIED, "Sheets may only save .csv files");
-                let _ = bus.respond(id, Err(refused)).await;
+            Incoming::Request { id, method, from, .. } if !may_with_csv_files(from.as_ref(), &method) => {
+                let refused = if method == method::SAVE_CSV {
+                    "only Sheets may save CSV files"
+                } else {
+                    "Sheets may only save CSV files"
+                };
+                let _ = bus.respond(id, Err(error(bus_code::PERMISSION_DENIED, refused))).await;
             }
             Incoming::Request { id, method, stream, .. } if method == method::WATCH => {
                 if !stream {
@@ -1842,14 +1873,13 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
                     let _ = bus.respond(id, answer).await;
                 });
             }
-            Incoming::Request { id, method, params, from, .. }
-                if [method::READ_TEXT, method::DELETE_TEXT].contains(&method.as_str())
-                    && !may_use_text_files(from.as_ref())
-                    || method == method::SAVE_TEXT && !may_save_as(from.as_ref(), &params) =>
+            Incoming::Request { id, method, from, .. }
+                if [method::READ_TEXT, method::SAVE_TEXT, method::DELETE_TEXT].contains(&method.as_str())
+                    && !may_use_text_files(from.as_ref()) =>
             {
                 let refused = error(
                     bus_code::PERMISSION_DENIED,
-                    "only the Passwords app may read and write text files, and Sheets save .csv files",
+                    "only the Passwords app may read and write text files",
                 );
                 let _ = bus.respond(id, Err(refused)).await;
             }
@@ -1897,20 +1927,15 @@ mod sheets_tests {
     fn sheets_may_save_csv_files_and_nothing_else() {
         let app = |id: &str| Some(Sender::App { app: id.to_owned(), conn: 1 });
         let (sheets, files) = (app(protocol::import::SHEETS_APP), app("org.moxon-os.files"));
-        for m in [method::IMPORT, method::OPEN, method::BROWSE, method::READ_TEXT, method::DELETE_TEXT] {
-            assert!(!sheets_may(sheets.as_ref(), m), "{m}");
-            assert!(sheets_may(files.as_ref(), m), "{m}");
+        for m in
+            [method::IMPORT, method::OPEN, method::BROWSE, method::DRIVES, method::SAVE_TEXT, method::UNDO]
+        {
+            assert!(!may_with_csv_files(sheets.as_ref(), m), "{m}");
+            assert!(may_with_csv_files(files.as_ref(), m), "{m}");
         }
-        assert!(
-            sheets_may(sheets.as_ref(), method::DRIVES) && sheets_may(sheets.as_ref(), method::SAVE_TEXT)
-        );
-        let named = |name: &str| json!({"serial": "1A2B-3C4D", "name": name, "text": ""});
-        assert!(may_save_as(sheets.as_ref(), &named("Budget.csv")));
-        for bad in [named("autorun.inf"), named("csv"), Value::Null] {
-            assert!(!may_save_as(sheets.as_ref(), &bad), "{bad}");
-        }
-        assert!(!may_save_as(files.as_ref(), &named("Budget.csv")) && !may_save_as(None, &named("a.csv")));
-        assert!(may_save_as(app(protocol::passwords::APP).as_ref(), &named("Moxon Passwords.csv")));
+        assert!(may_with_csv_files(sheets.as_ref(), method::SAVE_CSV));
+        assert!(!may_with_csv_files(files.as_ref(), method::SAVE_CSV));
+        assert!(!may_with_csv_files(None, method::SAVE_CSV));
     }
 }
 

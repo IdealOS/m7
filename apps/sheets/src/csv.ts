@@ -156,9 +156,3 @@ export function toCsv(s: Sheet, value: (name: string) => Scalar): string {
   // Excel takes a file for UTF-8 only if it says so.
   return /[^\x00-\x7f]/.test(out) ? `\ufeff${out}` : out;
 }
-
-/** A name for the file that a USB drive takes. */
-export function fileName(title: string): string {
-  const name = title.replace(/[\\/:*?"<>|\x00-\x1f]/g, "-").replace(/\.csv$/i, "").replace(/^[.\s]+|[.\s]+$/g, "").slice(0, 100).trim();
-  return `${name || "Untitled"}.csv`;
-}

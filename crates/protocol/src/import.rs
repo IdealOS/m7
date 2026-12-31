@@ -41,7 +41,7 @@ use serde::{Deserialize, Serialize};
 /// The name importd claims.
 pub const SERVICE: &str = "import";
 
-/// Sheets, which may list the drives and save a `.csv` file on one, and nothing else.
+/// Sheets, the one app that may have a CSV file saved, and all it may ask for.
 pub const SHEETS_APP: &str = "org.moxon-os.sheets";
 
 /// The document field holding where an imported document came from: `{from,
@@ -73,6 +73,7 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 /// | `open_file` | [`OpenFileParams`] and one descriptor | [`OpenResult`]: the same, for a file another service sends (maild: an email's attachment) |
 /// | `import_file` | [`OpenFileParams`] and one descriptor | [`OpenResult`]: the same, but it isn't opened; for backupd only (a file sent from another computer) |
 /// | `save_pdf` | [`SavePdfParams`] and one descriptor | [`SavedPdf`]: the PDF is a document; for printd only |
+/// | `save_csv` | [`SaveCsvParams`] | [`SavedCsv`]: a `Spreadsheet` as a CSV file; for Sheets only |
 /// | `copy_file` | [`OpenPathParams`] | [`CopiedFile`]: the file, read in as a blob, for the clipboard |
 /// | `read_text` | [`OpenPathParams`] | [`TextFile`]: what a text file says, kept nowhere |
 /// | `save_text` | [`SaveTextParams`] | null: the file is on the drive |
@@ -84,9 +85,9 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 ///
 /// `read_text` is for the Passwords app only: it reads another password manager's
 /// export, which mustn't end up in the database (or its backups) as a blob would.
-/// Two methods write to a USB drive. `save_text`, for that app and Sheets, makes a new
-/// file at its top (an export of the vault, or a spreadsheet as a `.csv` file), and
-/// `delete_text`, for the Passwords app only, deletes a `.csv` or `.json` file (an export that's been imported).
+/// Beside it, and for that app only too, are the two methods that write to a USB
+/// drive: `save_text` makes a new file at its top (an export of the vault), and
+/// `delete_text` deletes a `.csv` or `.json` file (an export that's been imported).
 /// Shares are never written to.
 ///
 /// `copy_file` reads one file of at most [`MAX_COPY_FILE_BYTES`] into db as a
@@ -103,6 +104,9 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 /// Save as PDF in the print dialog. Its document is as an imported file's is, unless one of
 /// the same contents is there already. It isn't opened, isn't an import `status` tells
 /// of, and works while one runs. One that fails leaves nothing behind.
+///
+/// `save_csv` keeps the text Sheets made of a `Spreadsheet` as a `SheetFile`, which saving
+/// the same one again replaces. Nothing is written to a drive. It works while an import runs.
 ///
 /// One import (or refresh) runs at a time; `status` tells where it is and `watch` follows it. Everything one
 /// import makes is one change set ([`ImportStatus::change_set`]), which `undo`
@@ -131,6 +135,7 @@ pub mod method {
     pub const OPEN_FILE: &str = "open_file";
     pub const IMPORT_FILE: &str = "import_file";
     pub const SAVE_PDF: &str = "save_pdf";
+    pub const SAVE_CSV: &str = "save_csv";
     pub const COPY_FILE: &str = "copy_file";
     pub const READ_TEXT: &str = "read_text";
     pub const SAVE_TEXT: &str = "save_text";
@@ -282,6 +287,21 @@ pub struct SavePdfParams {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SavedPdf {
+    pub doc: String,
+}
+
+/// Params of `save_csv`: the `Spreadsheet`, and what its file is to say.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SaveCsvParams {
+    pub doc: String,
+    pub text: String,
+}
+
+/// Result of `save_csv`: the `SheetFile`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SavedCsv {
     pub doc: String,
 }
 

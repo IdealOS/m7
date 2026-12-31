@@ -921,6 +921,18 @@ async fn a_csv_file_opened_is_a_spreadsheet_and_no_import_takes_one() {
     assert_eq!(made.data["source"]["path"], "Budget.csv");
     assert_eq!(open("Budget.csv").await.unwrap()["doc"], doc, "once");
     assert_eq!(opened.lock().unwrap().len(), 2);
+
+    // Saved, it's a file in the database, which saving again replaces.
+    let save = async |doc: &Value, text: &str| call(&c, "save_csv", json!({"doc": doc, "text": text})).await;
+    let file = save(&doc, "Item,Cost\r\n").await.unwrap()["doc"].clone();
+    assert_eq!(save(&doc, "Item\r\n").await.unwrap()["doc"], file);
+    let kept = docs(&c, "SheetFile").await;
+    assert_eq!((kept.len(), json!(kept[0].id)), (1, file.clone()));
+    assert_eq!((&kept[0].data["title"], &kept[0].data["size"]), (&json!("Budget"), &json!(6)));
+    assert_eq!(kept[0].data["spreadsheet"]["$link"], doc);
+    assert_eq!(blob(&c, kept[0].data["blob"]["$blob"].as_str().unwrap()).await, b"Item\r\n");
+    assert!(save(&file, "x").await.unwrap_err().to_string().contains("isn't a spreadsheet"));
+
     for (path, why) in [("photo.csv", "isn't a text file"), ("long.csv", "too long")] {
         let e = open(path).await.unwrap_err();
         assert!(e.to_string().contains(why), "{path}: {e}");

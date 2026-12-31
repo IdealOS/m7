@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { Calc } from "../src/calc.ts";
-import { csvRows, fileName, fromCsv, toCsv } from "../src/csv.ts";
+import { csvRows, fromCsv, toCsv } from "../src/csv.ts";
 import { shown } from "../src/sheet.ts";
 
 const cells = (text: string) => Object.fromEntries(fromCsv(text).sheet.cells);
@@ -75,10 +75,4 @@ test("a sheet is saved as what it comes to, and opens again the same", () => {
   assert.equal(save("Café,£4.50\n"), "\ufeffCafé,4.5\r\n", "Excel is told it's UTF-8");
   assert.equal(save("00123,=== x,'tis\n"), "00123,=== x,'tis\r\n");
   assert.equal(save(""), "");
-});
-
-test("a file's name is one a drive takes", () => {
-  assert.equal(fileName("Garden budget"), "Garden budget.csv");
-  assert.equal(fileName(" ../a/b: c?.csv"), "-a-b- c-.csv");
-  assert.equal(fileName("..."), "Untitled.csv");
 });
