@@ -5,10 +5,11 @@
 //! restore. A test needn't have room for the blobs: each is checked against its hash as
 //! it comes, and let go ([`Files::Check`]).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use backup_crypto::{ObjectKind, VaultKey, decrypt};
 use db::export::{DocParts, Reader};
@@ -20,6 +21,7 @@ use super::client::Client;
 use super::files::Parts;
 use super::format::{At, BlobEntry, FORMAT, Manifest, Piece, VERSION};
 use super::run::{Progress, Source};
+use super::state::State;
 use super::{Error, Result};
 
 /// The file a backup's password vault is restored to, still sealed.
@@ -53,13 +55,36 @@ pub fn newest(client: &Client, device: &str) -> Result<Option<String>> {
 }
 
 /// What a restore does with the backup's blobs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Files {
+pub enum Files<'a> {
     /// Write them to `blobs/`.
     Keep,
     /// Check that each comes back whole, and write none: a few GB of photos and music
     /// needn't fit on the disk a second time.
-    Check,
+    Check(Check<'a>),
+}
+
+/// A check that can stop and carry on later: at a slow connection's speed it takes
+/// hours, and the device may restart or want to back up before it's done.
+pub struct Check<'a> {
+    /// Where the blobs already checked are kept.
+    pub state: &'a mut State,
+    /// The time now, and what a blob must have been checked after not to be again (ms
+    /// since the epoch).
+    pub now: i64,
+    pub since: i64,
+    /// Set to stop it.
+    pub stop: &'a AtomicBool,
+}
+
+impl Files<'_> {
+    fn go_on(&self) -> Result<()> {
+        match self {
+            Files::Check(c) if c.stop.load(Ordering::Relaxed) => {
+                Err(Error::Local("stopped for a backup; it carries on later".into()))
+            }
+            _ => Ok(()),
+        }
+    }
 }
 
 /// Rebuild backup `name` in `dir`, which mustn't exist: the database, `blobs/` (if
@@ -70,7 +95,7 @@ pub fn restore(
     client: &Client,
     name: &str,
     dir: &Path,
-    files: Files,
+    files: &mut Files,
     progress: Progress,
 ) -> Result<Restored> {
     let mut downloaded = 0;
@@ -94,7 +119,7 @@ pub fn restore(
     std::fs::create_dir_all(dir).map_err(|e| io(dir, e))?;
     // The documents' pieces are kept until the end, and a document is stored with its
     // JSON copy, search words and indexes.
-    let kept = if files == Files::Keep { blobs } else { 0 };
+    let kept = if matches!(files, Files::Keep) { blobs } else { 0 };
     let needs = kept + docs * 4 + LEAVE_FREE;
     if let Some((_, free)) = crate::drives::space(dir)
         && free < needs
@@ -111,9 +136,9 @@ pub fn restore(
     let mut pieces = Pieces::new(vault, client, &manifest.packs, later, &spool, downloaded)?;
     let local = |e: db::Error| Error::Local(format!("rebuilding the database: {e}"));
     let mut store = db::Store::open(&db::file_in(dir).map_err(|e| io(dir, e))?).map_err(local)?;
-    let blobs = match files {
-        Files::Keep => Some(db::Blobs::new(dir.join("blobs")).map_err(local)?),
-        Files::Check => None,
+    let (blobs, checked) = match files {
+        Files::Keep => (Some(db::Blobs::new(dir.join("blobs")).map_err(local)?), HashSet::new()),
+        Files::Check(c) => (None, c.state.tested(c.since)?),
     };
     let mut done = 0;
     progress(0, total);
@@ -123,13 +148,20 @@ pub fn restore(
     let mut in_packs: Vec<&BlobEntry> = manifest.blobs.iter().collect();
     in_packs.sort_by_key(|b| b.pieces.first().and_then(Piece::pack));
     for b in in_packs {
-        bring_back(blobs.as_ref(), &mut pieces, b)?;
+        if !checked.contains(&b.hash) {
+            files.go_on()?;
+            bring_back(blobs.as_ref(), &mut pieces, b)?;
+            if let Files::Check(c) = files {
+                c.state.add_tested(&b.hash, c.now)?;
+            }
+        }
         store.add_blob(&b.hash, b.size).map_err(local)?;
         done += b.size;
         progress(done, total);
     }
     let (mut set, mut refused) = (None, Vec::new());
     for d in &manifest.docs {
+        files.go_on()?;
         let mut parts = Vec::with_capacity(d.pieces.len());
         for p in &d.pieces {
             parts.push(pieces.get(p)?);
@@ -176,9 +208,9 @@ pub fn restore(
 /// Where a test restores to.
 pub struct Scratch<'a> {
     pub dir: &'a Path,
-    /// Leave what was restored there, blobs and all, rather than delete it once
-    /// compared.
-    pub keep: bool,
+    /// [`Files::Keep`] leaves what was restored there, blobs and all; otherwise it's
+    /// deleted once compared.
+    pub files: Files<'a>,
 }
 
 /// Restore the newest backup of `device` into `scratch` (replacing what an earlier test
@@ -193,13 +225,13 @@ pub fn test(
     now: i64,
     progress: Progress,
 ) -> Result<(OffsiteTested, Option<String>)> {
-    let Scratch { dir, keep } = scratch;
-    let files = if keep { Files::Keep } else { Files::Check };
+    let Scratch { dir, mut files } = scratch;
+    let keep = matches!(files, Files::Keep);
     let _ = remove(dir);
     let result = (|| {
         let name = newest(client, device)?
             .ok_or_else(|| Error::Local("there's no backup of this device on the server yet".into()))?;
-        let restored = match restore(vault, client, &name, dir, files, progress) {
+        let restored = match restore(vault, client, &name, dir, &mut files, progress) {
             // It can't all be brought back: the worst a test can find.
             Err(Error::Damaged { object, why }) => {
                 let report = OffsiteTested {
@@ -254,6 +286,11 @@ pub fn test(
         if result.is_ok() {
             removed?;
         }
+    }
+    if let (Ok((report, _)), Files::Check(c)) = (&result, files)
+        && report.problem_count == 0
+    {
+        c.state.forget_tested()?;
     }
     result
 }

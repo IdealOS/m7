@@ -126,8 +126,11 @@ contents go up under another name (the record keeps the damaged names).
 
 backupd tests the newest backup by itself once a week, and after a test that found
 problems, as soon as there's a newer backup. It starts 15 minutes after backupd does at
-the earliest; a test that couldn't be done (no network, no room) is tried again a day
-later. After every backup, the manifest and up to four objects are also read back and
+the earliest; a test that couldn't be finished (no network, no room, a restart) is tried
+again an hour later, or once backupd is up again. It carries on from there: each blob
+that came back whole is noted in `offsite.db`, and isn't downloaded again for a week or
+until a test gets to the end. Only the packs, with the documents, come again. A backup
+doesn't wait for a test: the test stops after the file it's on. After every backup, the manifest and up to four objects are also read back and
 decrypted; the backup counts only if they're whole. When a place's backups need the
 person, see `places` in [api.md](api.md) and [`health.rs`](../crates/backupd/src/health.rs).
 
