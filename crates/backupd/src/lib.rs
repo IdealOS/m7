@@ -34,6 +34,7 @@ pub mod set;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -57,6 +58,7 @@ use tokio::sync::Notify;
 use bus_client::service::{error, is_up, parse, to_value, wait_for_service};
 use drives::Drives;
 use health::Kept;
+use offsite::restore::{Check, Files};
 use set::BackupSet;
 
 /// How often backupd looks for drives.
@@ -67,8 +69,9 @@ pub const ON_PLUG_IN: Duration = Duration::from_secs(60 * 60);
 pub const EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 /// How often sync runs while it's on.
 pub const SYNC_EVERY: Duration = Duration::from_secs(60);
-/// After an automatic test that couldn't be done, how long until the next try.
-const TEST_RETRY: Duration = Duration::from_secs(24 * 60 * 60);
+/// After an automatic test that couldn't be finished, how long until the next try, which
+/// carries on from there.
+const TEST_RETRY: Duration = Duration::from_secs(60 * 60);
 /// How long dbd gets to put every document back.
 const DB_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
@@ -138,6 +141,8 @@ struct Service {
     drive_lock: tokio::sync::Mutex<()>,
     /// Held while offsite backup is set up or backing up.
     offsite_lock: tokio::sync::Mutex<()>,
+    /// Stops the test under way, if it's one that can carry on later.
+    test_stop: Mutex<Option<Arc<AtomicBool>>>,
     /// Held during a sync round.
     sync_lock: tokio::sync::Mutex<()>,
     /// Held while files sent from another computer are imported.
@@ -805,10 +810,16 @@ impl Service {
     }
 
     async fn offsite_back_up(self: &Arc<Self>) -> Result<OffsiteBackedUp, BusError> {
-        let _held = self
-            .offsite_lock
-            .try_lock()
-            .map_err(|_| error(code::BUSY, "an offsite backup is already in progress"))?;
+        // A test can take hours: it stops after the file it's on, and carries on later.
+        let test = self.test_stop.lock().expect("test lock").take();
+        let _held = if let Some(stop) = test {
+            stop.store(true, Ordering::Relaxed);
+            self.offsite_lock.lock().await
+        } else {
+            self.offsite_lock
+                .try_lock()
+                .map_err(|_| error(code::BUSY, "an offsite backup is already in progress"))?
+        };
         let keys = self
             .offsite_keys()
             .await?
@@ -882,6 +893,8 @@ impl Service {
             .offsite_lock
             .try_lock()
             .map_err(|_| error(code::BUSY, "an offsite backup is in progress"))?;
+        let stop = Arc::new(AtomicBool::new(false));
+        *self.test_stop.lock().expect("test lock") = (!p.keep).then(|| stop.clone());
         let keys = self
             .offsite_keys()
             .await?
@@ -895,10 +908,16 @@ impl Service {
             let live = offsite::run::Source { db: &db, blobs: &blobs, passwords: None };
             let client = keys.client(0);
             let vault = &keys.vault;
-            let scratch = offsite::restore::Scratch { dir: &dir, keep: p.keep };
-            let (report, damaged) =
-                offsite::restore::test(vault, &client, &device, &live, scratch, now_ms(), &mut progress)?;
             let mut state = offsite::state::State::open(&record)?;
+            let now = now_ms();
+            let files = if p.keep {
+                Files::Keep
+            } else {
+                Files::Check(Check { state: &mut state, now, since: now - health::TEST_EVERY, stop: &stop })
+            };
+            let scratch = offsite::restore::Scratch { dir: &dir, files };
+            let (report, damaged) =
+                offsite::restore::test(vault, &client, &device, &live, scratch, now, &mut progress)?;
             if let Some(object) = damaged {
                 state.add_damaged(&object)?;
             }
@@ -910,6 +929,7 @@ impl Service {
             Ok(report)
         })
         .await;
+        *self.test_stop.lock().expect("test lock") = None;
         self.update(|s| {
             let o = &mut s.status.offsite;
             o.testing = None;
@@ -1261,6 +1281,7 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
         changed: Notify::new(),
         drive_lock: tokio::sync::Mutex::new(()),
         offsite_lock: tokio::sync::Mutex::new(()),
+        test_stop: Mutex::default(),
         sync_lock: tokio::sync::Mutex::new(()),
         incoming_lock: tokio::sync::Mutex::new(()),
     });

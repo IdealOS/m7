@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS damaged (object TEXT PRIMARY KEY) STRICT;
 -- Where the files of synced documents are, as the vault's devices told (JSON:
 -- [`super::files::Shared`]).
 CREATE TABLE IF NOT EXISTS files (hash TEXT PRIMARY KEY, shared TEXT NOT NULL) STRICT;
+-- Blobs that came back whole in the test under way, and when (ms since the epoch).
+CREATE TABLE IF NOT EXISTS tested (hash TEXT PRIMARY KEY, at INTEGER NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value ANY) STRICT;
 -- Each finished backup's report (JSON), newest kept.
 CREATE TABLE IF NOT EXISTS runs (taken INTEGER PRIMARY KEY, report TEXT NOT NULL) STRICT;
@@ -177,6 +179,8 @@ impl State {
         let gone_shas: HashSet<&str> = gone.iter().map(|(s, _)| s.as_str()).collect();
         for (sha, _) in &gone {
             tx.execute("DELETE FROM pieces WHERE sha256 = ?1", [sha]).map_err(db)?;
+            // A small blob is one piece, so it has the same hash.
+            tx.execute("DELETE FROM tested WHERE hash = ?1", [sha]).map_err(db)?;
         }
         let blobs: Vec<(String, String)> = {
             let mut stmt = tx.prepare("SELECT hash, parts FROM big_blobs").map_err(db)?;
@@ -189,6 +193,7 @@ impl State {
             let parts: Vec<String> = serde_json::from_str(&parts).unwrap_or_default();
             if parts.is_empty() || parts.iter().any(|p| gone_shas.contains(p.as_str())) {
                 tx.execute("DELETE FROM big_blobs WHERE hash = ?1", [&hash]).map_err(db)?;
+                tx.execute("DELETE FROM tested WHERE hash = ?1", [&hash]).map_err(db)?;
             }
         }
         // A device that has one of these files tells the vault where it is again.
@@ -208,6 +213,30 @@ impl State {
         }
         tx.commit().map_err(db)?;
         Ok(gone.len() as u64)
+    }
+
+    /// The blobs that came back whole in a test cut short, if that was after `since`:
+    /// the next test needn't download them again.
+    pub fn tested(&self, since: i64) -> Result<HashSet<String>> {
+        self.conn.execute("DELETE FROM tested WHERE at <= ?1", [since]).map_err(db)?;
+        let mut stmt = self.conn.prepare("SELECT hash FROM tested").map_err(db)?;
+        let hashes = stmt.query_map([], |r| r.get(0)).map_err(db)?;
+        hashes.collect::<rusqlite::Result<_>>().map_err(db)
+    }
+
+    /// Blob `hash` came back whole at `at`.
+    pub fn add_tested(&mut self, hash: &str, at: i64) -> Result<()> {
+        self.conn
+            .prepare_cached("INSERT OR REPLACE INTO tested (hash, at) VALUES (?1, ?2)")
+            .and_then(|mut s| s.execute(params![hash, at]))
+            .map_err(db)?;
+        Ok(())
+    }
+
+    /// A test got to the end: the next one checks everything again.
+    pub fn forget_tested(&mut self) -> Result<()> {
+        self.conn.execute("DELETE FROM tested", []).map_err(db)?;
+        Ok(())
     }
 
     /// `object` came back from the server damaged, or not at all: what it held goes up

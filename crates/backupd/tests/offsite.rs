@@ -5,6 +5,7 @@
 //! document and blob back from it. And a backup cut short carries on where it stopped.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use backup_crypto::{KeyFile, ObjectKind, RecoveryCode, VaultKey, decrypt};
@@ -340,6 +341,21 @@ async fn back_up_offsite_then_restore_with_only_the_recovery_code() {
     call(&c, "offsite_settings", json!({"leave_out_mail": false})).await.unwrap();
     let with_mail = back_up(&c).await;
     assert_eq!((with_mail.docs, with_mail.blobs, with_mail.left_out_docs), (4, 3, 1), "{with_mail:?}");
+
+    // A backup doesn't wait for a test under way: the test gives way to it.
+    let once_testing = async {
+        loop {
+            let status = call(&c, "status", Value::Null).await.unwrap();
+            if !status["offsite"]["testing"].is_null() {
+                return call(&c, "offsite_back_up", Value::Null).await;
+            }
+            tokio::task::yield_now().await;
+        }
+    };
+    let (tested, backed_up) = tokio::join!(call(&c, "offsite_test", json!({})), once_testing);
+    backed_up.unwrap();
+    let stopped = tested.unwrap_err().to_string();
+    assert!(stopped.contains("stopped for a backup"), "{stopped}");
 }
 
 /// What a fresh card gets back: the newest manifest, each document's Loro state (as
@@ -468,7 +484,7 @@ fn a_backup_cut_short_carries_on_where_it_stopped() {
 
 #[test]
 fn a_test_checks_files_without_writing_them() {
-    use backupd::offsite::restore::{Files, newest, restore};
+    use backupd::offsite::restore::{Check, Files, newest, restore};
     use backupd::offsite::run::{Source, Target, back_up};
     use backupd::offsite::{Error, set_up, state::State};
 
@@ -498,11 +514,37 @@ fn a_test_checks_files_without_writing_them() {
     back_up(&live, &target, &mut state, &tmp.0.join("spool"), 1000, &mut |_, _| {}).unwrap();
     let name = newest(&client, &device).unwrap().unwrap();
 
-    let bring = |to: &str, files| {
+    let bring = |to: &str, mut files: Files, progress: &mut dyn FnMut(u64, u64)| {
         let dir = tmp.0.join(to);
-        restore(&keys.vault, &client, &name, &dir, files, &mut |_, _| {}).map(|r| (dir, r))
+        restore(&keys.vault, &client, &name, &dir, &mut files, progress).map(|r| (dir, r))
     };
-    let (dir, checked) = bring("checked", Files::Check).unwrap();
+    // Stopped halfway, then carried on: what was checked isn't downloaded again.
+    let stop = AtomicBool::new(false);
+    let mut record = State::open(&tmp.0.join("record.db")).unwrap();
+    let cut = bring(
+        "cut",
+        Files::Check(Check { state: &mut record, now: 10, since: 0, stop: &stop }),
+        &mut |done, _| stop.store(done > bytes / 2, Ordering::Relaxed),
+    );
+    assert!(matches!(&cut, Err(Error::Local(why)) if why.contains("stopped for a backup")));
+    let halfway = record.tested(0).unwrap().len();
+    assert!((1..25).contains(&halfway), "{halfway} of 25");
+    let stop = AtomicBool::new(false);
+    fn check_at_20<'a>(state: &'a mut State, stop: &'a AtomicBool) -> Files<'a> {
+        Files::Check(Check { state, now: 20, since: 5, stop })
+    }
+    let (_, rest) = bring("rest", check_at_20(&mut record, &stop), &mut |_, _| {}).unwrap();
+    assert_eq!((rest.manifest.blobs.len(), rest.refused.len()), (25, 0));
+    assert_eq!(record.tested(0).unwrap().len(), 25);
+    // Checked too long ago: all of it comes again.
+    assert_eq!(record.tested(20).unwrap().len(), 0);
+    let (dir, checked) = bring("checked", check_at_20(&mut record, &stop), &mut |_, _| {}).unwrap();
+    assert!(
+        rest.downloaded + (8 << 20) < checked.downloaded,
+        "{} of {}",
+        rest.downloaded,
+        checked.downloaded
+    );
     assert!(checked.manifest.packs.len() > 2, "{} packs", checked.manifest.packs.len());
     assert_eq!((checked.manifest.docs.len(), checked.refused.len()), (25, 0));
     assert!(checked.downloaded > bytes, "every file came");
@@ -510,7 +552,7 @@ fn a_test_checks_files_without_writing_them() {
     let left: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|f| f.file_name()).collect();
     assert!(left.iter().all(|f| f.to_string_lossy().starts_with("moxon.db")), "{left:?}");
 
-    let (dir, kept) = bring("kept", Files::Keep).unwrap();
+    let (dir, kept) = bring("kept", Files::Keep, &mut |_, _| {}).unwrap();
     assert_eq!(kept.downloaded, checked.downloaded);
     let written = db::Blobs::new(dir.join("blobs")).unwrap();
     for b in &kept.manifest.blobs {
@@ -526,12 +568,16 @@ fn a_test_checks_files_without_writing_them() {
         .max_by_key(|f| f.metadata().unwrap().len())
         .unwrap();
     std::fs::remove_file(part.path()).unwrap();
-    assert!(matches!(bring("gone", Files::Check), Err(Error::Damaged { .. })));
+    record.forget_tested().unwrap();
+    assert!(matches!(
+        bring("gone", check_at_20(&mut record, &stop), &mut |_, _| {}),
+        Err(Error::Damaged { .. })
+    ));
 }
 
 #[test]
 fn a_backup_damaged_on_the_server_fails_its_test() {
-    use backupd::offsite::restore::{Scratch, newest, test};
+    use backupd::offsite::restore::{Check, Files, Scratch, newest, test};
     use backupd::offsite::run::{Source, Target, back_up};
     use backupd::offsite::{Error, set_up, state::State};
 
@@ -556,8 +602,11 @@ fn a_backup_damaged_on_the_server_fails_its_test() {
     assert_eq!(newest(&client, "0123456789abcdef").unwrap(), None);
 
     let dir = tmp.0.join("scratch");
+    let stop = AtomicBool::new(false);
     let run = || {
-        let scratch = Scratch { dir: &dir, keep: false };
+        let mut record = State::open(&tmp.0.join("record.db")).unwrap();
+        let files = Files::Check(Check { state: &mut record, now: 2000, since: 0, stop: &stop });
+        let scratch = Scratch { dir: &dir, files };
         test(&keys.vault, &client, &device, &live, scratch, 2000, &mut |_, _| {})
     };
     assert_eq!(run().unwrap().0.problem_count, 0);
