@@ -238,3 +238,54 @@ fn a_link_opens_with_command_held_and_is_in_the_pdf() {
     assert!(has("(https://moxon.example/a%20b)"), "the link is there");
     assert!(!has("javascript"), "only safe ones are");
 }
+
+#[test]
+fn selecting_over_cells_takes_whole_rows_and_delete_empties_them() {
+    let mut d = desk();
+    let cell = |row: &str, col: &str, text: &str| json!({"runs": [{"text": text}], "cell": {"table": "t", "row": row, "column": col}});
+    let (w, node) = doc(
+        &mut d,
+        json!([
+            {"runs": [{"text": "before"}]},
+            cell("1", "a", "one"), cell("1", "b", "two"),
+            cell("2", "a", "three"), cell("2", "b", "four"),
+            {"runs": [{"text": "after"}]},
+        ]),
+    );
+    set(&mut d, w, json!({"tables": {"t": {"columns": [{"id": "a"}, {"id": "b"}]}}}));
+    let text = |d: &Desktop| d.edits[&node].text().to_owned();
+    let (one, two) = (on_letter(&mut d, node, 8), on_letter(&mut d, node, 12));
+    assert!(two.0 > one.0 + 50.0 && (two.1 - one.1).abs() < 1.0, "side by side: {one:?} {two:?}");
+
+    // Backspace at a cell's start does nothing.
+    click(&mut d, one);
+    key(&mut d, Key::Home);
+    assert_eq!(edits(&key(&mut d, Key::Backspace)), [] as [Value; 0]);
+    assert_eq!(text(&d), "before\none\ntwo\nthree\nfour\nafter");
+
+    // Tab is the app's, wherever in the cell.
+    key(&mut d, Key::End);
+    let out = key(&mut d, Key::Tab);
+    assert!(events(&out).iter().any(|e| e.1 == "paragraph" && e.2 == json!({"key": "indent", "at": 10})));
+
+    // Dragged from one cell to the next, all of the row is selected.
+    d.input(Input::MotionTo { x: one.0, y: one.1 });
+    d.input(Input::Button { pressed: true });
+    d.input(Input::MotionTo { x: two.0, y: two.1 });
+    assert_eq!(d.edits[&node].selection(), Some((7, 14)));
+    // Back in the cell it's from, only what's dragged over.
+    d.input(Input::MotionTo { x: one.0 + 1.0, y: one.1 });
+    assert!(d.edits[&node].selection().is_none_or(|(a, b)| a >= 7 && b <= 10));
+    d.input(Input::MotionTo { x: two.0, y: two.1 });
+    d.input(Input::Button { pressed: false });
+
+    // Each cell's text goes by itself, and the app hears they're one edit.
+    let said = edits(&key(&mut d, Key::Backspace));
+    let each: Vec<_> =
+        said.iter().map(|s| (s["at"].clone(), s["remove"].clone(), s["more"].clone())).collect();
+    assert_eq!(each, [(json!(11), json!(3), json!(true)), (json!(7), json!(3), Value::Null)]);
+    assert_eq!(text(&d), "before\n\n\nthree\nfour\nafter");
+    assert_eq!(d.edits[&node].caret(), 7);
+    key(&mut d, Key::Char('x'));
+    assert_eq!(text(&d), "before\nx\n\nthree\nfour\nafter");
+}

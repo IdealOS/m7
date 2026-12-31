@@ -1221,6 +1221,28 @@ export interface RichParagraph {
   readonly picture?: { readonly blob: string; readonly w: number; readonly h: number };
   /** What a {@link pinned} thing knows it by, to go where it goes. */
   readonly name?: string;
+  /** The cell of a table it's in: see {@link RichTable}. */
+  readonly cell?: RichCell;
+}
+
+/** Which cell of a table a paragraph is in, by ids. A cell's paragraphs come one after the
+ * other, and so do a row's, its cells in the order of the columns. Every cell has at least
+ * one paragraph. It can't have a `break` or a `section`. */
+export interface RichCell {
+  readonly table: string;
+  readonly row: string;
+  readonly column: string;
+}
+
+/** How a table in a {@link richText} looks. Its rows and what's in them are paragraphs, each
+ * with a `cell`. */
+export interface RichTable {
+  /** From the left; `w` is each one's share of the text's width (1). */
+  readonly columns: readonly { readonly id: string; readonly w?: number }[];
+  /** Its first row is a heading: shaded, and again at the top of each page it goes on to. */
+  readonly head?: boolean;
+  /** Whether there are lines round its cells (true). */
+  readonly lines?: boolean;
 }
 
 /** An edit the user made to a {@link richText}: at character `at`, `remove` of them
@@ -1233,6 +1255,8 @@ export interface RichEdit {
   readonly rev: number;
   readonly seen: number;
   readonly look: TextLook;
+  /** More of the same edit comes after this one: over cells of a table, it's one in each. */
+  readonly more?: boolean;
 }
 
 /** The app's change to a {@link richText}: paragraphs `at` to `at + remove` go and
@@ -1248,7 +1272,8 @@ export interface RichChange {
 }
 
 /** A key that means something else in a list or at a paragraph's start than in plain
- * text, for the app to do. `at` is the caret. */
+ * text, for the app to do. `at` is the caret. In a table's cell, Tab is `"indent"` and
+ * Shift+Tab `"outdent"`. */
 export interface ParagraphKey {
   readonly key: "backspace" | "enter" | "indent" | "outdent";
   readonly at: number;
@@ -1358,6 +1383,8 @@ export interface RichTextProps extends Common {
   things?: PageThings;
   /** What its text makes room for. */
   avoid?: Prop<readonly Avoid[]>;
+  /** How its tables look, by their ids. Paragraphs in one that isn't here are as any others. */
+  tables?: Prop<Readonly<Record<string, RichTable>>>;
   /** Where the paragraphs that have something pinned to them are, by `name`: the page,
    * and how far down that each starts. */
   onParas?: (at: Readonly<Record<string, { page: number; y: number }>>) => void;

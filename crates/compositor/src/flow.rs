@@ -49,6 +49,13 @@ const NARROWEST: f32 = 96.0;
 const PIECES: usize = 512;
 /// The gap between a list's marker and its text.
 const MARKER_GAP: f32 = 8.0;
+/// Round the text of a table's cell: at its sides, and over and under it.
+const CELL_PAD: (f32, f32) = (7.0, 4.0);
+/// Over and under a table, at least.
+const TABLE_GAP: f32 = 8.0;
+/// A table's lines, and what's behind its heading row.
+const TABLE_LINES: &str = "#a9b0b8ff";
+const TABLE_HEAD: &str = "#eef0f3ff";
 /// Between pages, and round them.
 const GAP: f32 = 24.0;
 /// The most pages an app may ask for past what the text needs.
@@ -118,6 +125,28 @@ pub struct Shape {
     picture: Option<(String, f32, f32)>,
     /// What things placed on its page know it by (see [`Flow::anchor`]).
     name: Option<Arc<str>>,
+    /// The cell it's in, if it's in a table.
+    cell: Option<Cell>,
+}
+
+/// Which cell of a table a paragraph is in, by the ids of its table, row and column. A
+/// cell's paragraphs are together, as are a row's, its columns in order.
+#[derive(Debug, Clone, PartialEq)]
+struct Cell {
+    table: Arc<str>,
+    row: Arc<str>,
+    col: Arc<str>,
+}
+
+impl Cell {
+    fn of(v: &Value) -> Option<Cell> {
+        let id = |k: &str| v.get(k).and_then(Value::as_str).filter(|s| !s.is_empty()).map(Arc::from);
+        Some(Cell { table: id("table")?, row: id("row")?, col: id("column")? })
+    }
+
+    fn same_row(&self, other: &Cell) -> bool {
+        self.table == other.table && self.row == other.row
+    }
 }
 
 impl Shape {
@@ -130,6 +159,7 @@ impl Shape {
             let side = |k: &str| p.get(k).and_then(Value::as_f64).map(|v| (v as f32).clamp(1.0, 4000.0));
             Some((p.get("blob")?.as_str()?.to_owned(), side("w")?, side("h")?))
         });
+        let cell = m.get("cell").and_then(Cell::of);
         Shape {
             align: match m.get("align").and_then(Value::as_str) {
                 Some("center") => crate::scene::Align::Center,
@@ -147,10 +177,12 @@ impl Shape {
                 .map(|s| s.chars().take(16).collect())
                 .unwrap_or_default(),
             keep: on("keep"),
-            breaks: on("break"),
-            section: m.get("section").and_then(Paper::of),
+            // A page starts before a table or after it, not in it.
+            breaks: on("break") && cell.is_none(),
+            section: m.get("section").and_then(Paper::of).filter(|_| cell.is_none()),
             picture,
             name: m.get("name").and_then(Value::as_str).filter(|n| !n.is_empty()).map(Arc::from),
+            cell,
         }
     }
 }
@@ -512,6 +544,102 @@ impl Rich {
         look
     }
 
+    fn cell(&self, i: usize) -> Option<&Cell> {
+        self.paras.get(i)?.shape.cell.as_ref()
+    }
+
+    fn start_of(&self, i: usize) -> usize {
+        self.paras[..i].iter().map(|p| p.chars() + 1).sum()
+    }
+
+    /// Whether `at` is in a table's cell.
+    pub fn in_cell(&self, at: usize) -> bool {
+        self.cell(self.place(at).0).is_some()
+    }
+
+    /// Whether the break before `at`, or after it, is the edge of a table's cell: it isn't
+    /// one to take out.
+    pub fn at_edge(&self, at: usize, after: bool) -> bool {
+        let (i, off) = self.place(at);
+        let other = if after { Some(i + 1) } else { i.checked_sub(1) };
+        let there = if after { off == self.paras.get(i).map_or(0, |p| p.chars()) } else { off == 0 };
+        there && other.is_some_and(|o| o < self.paras.len() && self.cell(o) != self.cell(i))
+    }
+
+    /// Edit `s` as edits that each leave a table's cells apart, in the order to make them,
+    /// the last being the one that types. A cell it's all of is left empty, and a table goes
+    /// only if it's all of that. None if it's one of those as it is.
+    pub fn apart(&self, s: &Splice) -> Option<Vec<Splice>> {
+        let (from, to) = (s.at, s.at + s.delete);
+        let ((i, _), (j, end)) = (self.place(from), self.place(to));
+        if self.paras.get(i..=j)?.iter().all(|p| p.shape.cell == self.paras[i].shape.cell) {
+            return None;
+        }
+        // The table a cell is in, if some of it is left.
+        let whole = |k: usize| {
+            let table = &self.cell(k)?.table;
+            let of = |k: usize| self.cell(k).is_some_and(|c| c.table == *table);
+            let first = (0..k).rev().take_while(|&k| of(k)).last().unwrap_or(k);
+            let last = (k..self.paras.len()).take_while(|&k| of(k)).last().unwrap_or(k);
+            Some(first > i || (first == i && from == self.start_of(i))).filter(|w| *w && last < j)
+        };
+        let mut out: Vec<(Option<&Cell>, usize, usize)> = Vec::new();
+        let (mut at, mut known) = (self.start_of(i), None::<(&str, bool)>);
+        for k in i..=j {
+            let cell = self.cell(k).filter(|c| match known {
+                Some((table, goes)) if *table == *c.table => !goes,
+                _ => {
+                    let goes = whole(k).is_some();
+                    known = Some((&c.table, goes));
+                    !goes
+                }
+            });
+            let n = self.paras[k].chars();
+            let (a, b) = (at.max(from), if k == j { at + end } else { at + n });
+            match out.last_mut() {
+                Some(last) if last.0 == cell => last.2 = b,
+                _ => out.push((cell, a, b)),
+            }
+            at += n + 1;
+        }
+        let mut made: Vec<Splice> = out
+            .iter()
+            .enumerate()
+            .map(|(k, &(_, a, b))| Splice {
+                at: a,
+                delete: b - a,
+                insert: if k == 0 { s.insert.clone() } else { String::new() },
+            })
+            .filter(|s| s.delete > 0 || !s.insert.is_empty())
+            .collect();
+        made.reverse();
+        Some(made)
+    }
+
+    /// A selection from `anchor` to `caret` with all of each table row it's in, if it's in
+    /// more than one cell.
+    pub fn widened(&self, anchor: usize, caret: usize) -> (usize, usize) {
+        let (from, to) = (anchor.min(caret), anchor.max(caret));
+        let ((i, _), (j, _)) = (self.place(from), self.place(to));
+        if self.cell(i) == self.cell(j) {
+            return (anchor, caret);
+        }
+        let beside =
+            |a: &usize, b: usize| self.cell(*a).zip(self.cell(b)).is_some_and(|(a, b)| a.same_row(b));
+        let from = match self.cell(i) {
+            Some(_) => self.start_of((0..=i).rev().take_while(|k| beside(k, i)).last().unwrap_or(i)),
+            None => from,
+        };
+        let to = match self.cell(j) {
+            Some(_) => {
+                let last = (j..self.paras.len()).take_while(|k| beside(k, j)).last().unwrap_or(j);
+                self.start_of(last) + self.paras[last].chars()
+            }
+            None => to,
+        };
+        if anchor <= caret { (from, to) } else { (to, from) }
+    }
+
     /// The pictures in it, by blob.
     pub fn pictures(&self) -> impl Iterator<Item = &str> {
         self.paras.iter().filter_map(|p| p.shape.picture.as_ref().map(|p| p.0.as_str()))
@@ -641,6 +769,8 @@ struct Row {
 
 /// How wide the text column of some paper is, and how tall.
 type Room = (f32, f32);
+/// A paragraph with nothing beside it, and the room it's in: what its rows go by.
+type Whole = (Piece, Room);
 
 /// Where a paragraph starts: its page, and how far down that page's text.
 type Top = (usize, f32);
@@ -651,6 +781,70 @@ struct Placed {
     para: usize,
     row: usize,
     y: f32,
+    /// From where to where down nothing outside of what it's in is: a table's row, or only
+    /// it. These are in order all through a document, as `y` isn't in a table's row.
+    span: (f32, f32),
+}
+
+/// How a table looks, as its app says: `{columns: [{id, w}], head, lines}`.
+#[derive(Debug, Clone, PartialEq)]
+struct TableLook {
+    /// Each column's id, and its left and width as shares of the room across.
+    columns: Vec<(Arc<str>, f32, f32)>,
+    /// Its first row is a heading, on each page it's on.
+    head: bool,
+    lines: bool,
+}
+
+impl TableLook {
+    fn of(v: &Value) -> Option<TableLook> {
+        let said: Vec<(Arc<str>, f32)> = v
+            .get("columns")?
+            .as_array()?
+            .iter()
+            .filter_map(|c| {
+                let w = c.get("w").and_then(Value::as_f64).unwrap_or(1.0) as f32;
+                Some((c.get("id")?.as_str()?.into(), if w.is_finite() { w.clamp(0.001, 1e6) } else { 1.0 }))
+            })
+            .collect();
+        let all: f32 = said.iter().map(|c| c.1).sum();
+        let mut left = 0.0;
+        let columns: Vec<_> = said
+            .into_iter()
+            .map(|(id, w)| {
+                left += w / all;
+                (id, left - w / all, w / all)
+            })
+            .collect();
+        let on = |k: &str| v.get(k).and_then(Value::as_bool);
+        (!columns.is_empty()).then(|| TableLook {
+            columns,
+            head: on("head") == Some(true),
+            lines: on("lines") != Some(false),
+        })
+    }
+}
+
+/// A table where it goes.
+#[derive(Debug, Clone, Default)]
+struct Grid {
+    paras: std::ops::Range<usize>,
+    rows: Vec<GridRow>,
+    /// The lines between its columns, across the text column, its sides too.
+    edges: Vec<f32>,
+    head: bool,
+    lines: bool,
+    /// Where its heading row is again, down the pages after its first.
+    again: Vec<f32>,
+}
+
+/// A row of a table: its cells' paragraphs, and where it is, a part for each page.
+#[derive(Debug, Clone, Default)]
+struct GridRow {
+    paras: std::ops::Range<usize>,
+    /// Each with its left and width, padding and all.
+    cells: Vec<(std::ops::Range<usize>, f32, f32)>,
+    parts: Vec<(f32, f32)>,
 }
 
 /// What a thing on the pages is placed from: the top of a page, or of a paragraph.
@@ -762,6 +956,7 @@ struct Laid {
     beside: HashMap<usize, Arc<[Row]>>,
     sheets: Sheets,
     height: f32,
+    grids: Vec<Grid>,
 }
 
 /// A page to export: where it is as things are placed, and what's on it.
@@ -770,6 +965,18 @@ pub type Page = (Rect, Frame);
 /// What of a document shows: see [`Flow::frame`].
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Frame(pub Value);
+
+/// What's drawn of a document, as [`crate::draw`] takes it.
+#[derive(Default)]
+struct Drawn {
+    texts: Vec<Value>,
+    under: Vec<Value>,
+    /// A table's, which go over the rest of what's under the text.
+    lines: Vec<Value>,
+    over: Vec<Value>,
+    pictures: Vec<Value>,
+    links: Vec<Value>,
+}
 
 pub struct Flow {
     pub rich: Rich,
@@ -782,7 +989,7 @@ pub struct Flow {
     /// The room across, at the document's size.
     width: f32,
     /// Each paragraph's rows, by its id, and the room on a page they're broken for.
-    rows: HashMap<u32, (Room, Arc<[Row]>)>,
+    rows: HashMap<u32, (Whole, Arc<[Row]>)>,
     /// The rows of pieces that aren't the whole of one, by its id too.
     pieces: HashMap<(u32, PieceKey), Arc<[Row]>>,
     /// The rows of the paragraphs that aren't in one piece, by which they are.
@@ -794,6 +1001,12 @@ pub struct Flow {
     firsts: Vec<usize>,
     /// Where each paragraph would start if what goes with it took no room.
     tops: Arc<[Top]>,
+    /// How its tables look, by their ids, and where they are.
+    tables: HashMap<Arc<str>, TableLook>,
+    grids: Vec<Grid>,
+    /// The left and width of the cell each paragraph is in, padding and all; none at all if
+    /// there are no tables.
+    cells: Vec<Option<(f32, f32)>>,
     /// What its text makes room for.
     avoid: Vec<Avoid>,
     /// `tops` without the thing named, as last asked for.
@@ -821,6 +1034,9 @@ impl Default for Flow {
             placed: Vec::new(),
             firsts: Vec::new(),
             tops: Arc::from([]),
+            tables: HashMap::new(),
+            grids: Vec::new(),
+            cells: Vec::new(),
             avoid: Vec::new(),
             without: None,
             pages: 1,
@@ -862,6 +1078,17 @@ impl Flow {
         }
     }
 
+    /// How the tables look, by id: `{columns: [{id, w}], head, lines}`, a column's `w` being
+    /// its share of the room across. A paragraph in one that isn't here is as any other.
+    pub fn set_tables(&mut self, all: Option<&Value>) {
+        let all = all.and_then(Value::as_object).into_iter().flatten();
+        let tables = all.filter_map(|(id, v)| Some((Arc::from(id.as_str()), TableLook::of(v)?))).collect();
+        if self.tables != tables {
+            self.tables = tables;
+            self.stale = true;
+        }
+    }
+
     fn forget(&mut self) {
         self.rows.clear();
         self.pieces.clear();
@@ -882,8 +1109,16 @@ impl Flow {
         n.checked_sub(1).map(|n| self.sections[n].1).or(self.paper)
     }
 
-    /// How wide the column paragraph `i` is in is, and how tall.
+    /// How wide the column paragraph `i` is in is, and how tall: its page's, or its cell's.
     fn room(&self, i: usize) -> Room {
+        let (wide, tall) = self.page_room(i);
+        match self.cells.get(i).copied().flatten() {
+            Some((_, w)) => ((w - 2.0 * CELL_PAD.0).max(20.0), tall - 2.0 * CELL_PAD.1),
+            None => (wide, tall),
+        }
+    }
+
+    fn page_room(&self, i: usize) -> Room {
         self.paper_of(i).map_or((self.width, f32::MAX), |p| p.room())
     }
 
@@ -896,8 +1131,9 @@ impl Flow {
 
     /// Paragraph `i` with nothing beside it: as wide as its column.
     fn whole(&self, i: usize) -> Piece {
-        let left = self.rich.paras[i].shape.indent;
-        Piece { from: 0, left, wrap: (self.room(i).0 - left).max(20.0) }
+        let indent = self.rich.paras[i].shape.indent;
+        let cell = self.cells.get(i).copied().flatten().map_or(0.0, |c| c.0 + CELL_PAD.0);
+        Piece { from: 0, left: cell + indent, wrap: (self.room(i).0 - indent).max(20.0) }
     }
 
     /// `piece` of paragraph `i`'s text, shaped.
@@ -922,12 +1158,12 @@ impl Flow {
 
     fn rows_of(&mut self, fonts: &mut FontSystem, i: usize) -> Arc<[Row]> {
         let p = self.rich.paras[i].clone();
-        let room = self.room(i);
-        if let Some((_, rows)) = self.rows.get(&p.id).filter(|r| r.0 == room) {
+        let whole = (self.whole(i), self.room(i));
+        if let Some((_, rows)) = self.rows.get(&p.id).filter(|r| r.0 == whole) {
             return rows.clone();
         }
-        let rows = self.broken(fonts, i, self.whole(i));
-        self.rows.insert(p.id, (room, rows.clone()));
+        let rows = self.broken(fonts, i, whole.0);
+        self.rows.insert(p.id, (whole, rows.clone()));
         rows
     }
 
@@ -1062,7 +1298,9 @@ impl Flow {
             let own = self.rich.paras.iter().enumerate();
             self.sections.extend(own.filter_map(|(i, p)| Some((i, p.shape.section?))));
         }
+        let grids = self.find_tables();
         let all: Vec<Arc<[Row]>> = (0..n).map(|i| self.rows_of(fonts, i)).collect();
+        self.grids = grids;
         if self.rows.len() > 2 * n + 64 {
             let live: std::collections::HashSet<u32> = self.rich.paras.iter().map(|p| p.id).collect();
             self.rows.retain(|id, _| live.contains(id));
@@ -1080,6 +1318,86 @@ impl Flow {
         self.sheets = laid.sheets;
         (self.placed, self.firsts, self.tops) = (laid.placed, laid.firsts, laid.tops.into());
         self.beside = laid.beside;
+        self.grids = laid.grids;
+    }
+
+    /// The tables there are, but for where they are, and with that, each cell's room across.
+    fn find_tables(&mut self) -> Vec<Grid> {
+        self.cells.clear();
+        let mut grids: Vec<Grid> = Vec::new();
+        if self.tables.is_empty() {
+            return grids;
+        }
+        let n = self.rich.paras.len();
+        let mut i = 0;
+        while i < n {
+            let found = self.rich.cell(i).and_then(|c| Some((c.clone(), self.tables.get(&c.table)?)));
+            let Some((first, look)) = found else {
+                i += 1;
+                continue;
+            };
+            let wide = self.page_room(i).0;
+            let mut grid = Grid { head: look.head, lines: look.lines, ..Grid::default() };
+            grid.edges = look.columns.iter().map(|c| c.1 * wide).chain([wide]).collect();
+            self.cells.resize(n, None);
+            let start = i;
+            while let Some(cell) = self.rich.cell(i).filter(|c| c.table == first.table) {
+                let new = i == start || !self.rich.cell(i - 1).is_some_and(|c| c.same_row(cell));
+                if new {
+                    grid.rows.push(GridRow { paras: i..i, ..GridRow::default() });
+                }
+                let row = grid.rows.last_mut().expect("just pushed");
+                // One that isn't in the table is as its last.
+                let col = look.columns.iter().find(|c| c.0 == cell.col).or(look.columns.last());
+                let (left, w) = col.map_or((0.0, wide), |c| (c.1 * wide, c.2 * wide));
+                self.cells[i] = Some((left, w));
+                match row.cells.last_mut().filter(|c| c.1 == left) {
+                    Some(c) => c.0.end = i + 1,
+                    None => row.cells.push((i..i + 1, left, w)),
+                }
+                row.paras.end = i + 1;
+                i += 1;
+            }
+            grid.paras = start..i;
+            grids.push(grid);
+        }
+        grids
+    }
+
+    /// Each row of the text in cell `paras` with how far down the cell's text it is, and how
+    /// tall that is.
+    fn in_cell(&self, all: &[Arc<[Row]>], paras: std::ops::Range<usize>) -> (Vec<(usize, usize, f32)>, f32) {
+        let (mut y, mut out) = (0.0_f32, Vec::new());
+        for i in paras.clone() {
+            if i > paras.start {
+                y += self.rich.paras[i - 1].shape.after.max(self.rich.paras[i].shape.before);
+            }
+            for (k, r) in all[i].iter().enumerate() {
+                out.push((i, k, y));
+                y += r.h;
+            }
+        }
+        (out, y)
+    }
+
+    /// The table paragraph `i` is in, and which of its rows.
+    fn grid_of(&self, i: usize) -> Option<(&Grid, usize)> {
+        let g = self.grids.partition_point(|g| g.paras.end <= i);
+        let g = self.grids.get(g).filter(|g| g.paras.contains(&i))?;
+        Some((g, g.rows.partition_point(|r| r.paras.end <= i)))
+    }
+
+    /// Which placed rows paragraphs `paras` have.
+    fn placed_of(&self, paras: std::ops::Range<usize>) -> std::ops::Range<usize> {
+        let at = |i: usize| self.firsts.get(i).copied().unwrap_or(self.placed.len());
+        at(paras.start)..at(paras.end)
+    }
+
+    /// Of the cells of a table's row, the paragraphs of the one at `x`, from the column's
+    /// left.
+    fn cell_at(row: &GridRow, x: f32) -> std::ops::Range<usize> {
+        let k = row.cells.partition_point(|c| c.1 <= x).saturating_sub(1);
+        row.cells.get(k).map_or(row.paras.clone(), |c| c.0.clone())
     }
 
     /// Where every row goes, `all` being each paragraph's. Rows go under what they're to
@@ -1115,7 +1433,122 @@ impl Flow {
         };
         // The page, and how far down its text.
         let (mut page, mut y, mut gap) = (0_usize, 0.0_f32, 0.0_f32);
+        let mut grids = std::mem::take(&mut self.grids).into_iter().peekable();
         for (i, rows) in all.iter().enumerate() {
+            if laid.grids.last().is_some_and(|g| i < g.paras.end) {
+                continue;
+            }
+            if let Some(mut grid) = grids.next_if(|g| g.paras.start == i) {
+                let (paper, room) = (self.paper_of(i), self.page_room(i).1);
+                if y > 0.0 {
+                    y += gap.max(TABLE_GAP);
+                }
+                laid.sheets.have(page, paper);
+                let mut here = on(&bands, &laid.sheets, page);
+                let mut places: Vec<(usize, usize, f32, (f32, f32))> = Vec::new();
+                grid.again.clear();
+                let mut head = 0.0;
+                let more = grid.rows.len() > 1;
+                for (nth, row) in grid.rows.iter_mut().enumerate() {
+                    row.parts.clear();
+                    let cells: Vec<_> = row.cells.iter().map(|c| self.in_cell(all, c.0.clone())).collect();
+                    let tall = cells.iter().map(|c| c.1).fold(0.0, f32::max) + 2.0 * CELL_PAD.1;
+                    let clear = |here: &[Band], y: f32, h: f32| {
+                        let whole: Vec<Band> = here.iter().map(|b| Band { across: None, ..*b }).collect();
+                        room_for(&whole, y, h, 1.0, 0.0, 0.0).0
+                    };
+                    // A heading comes with the row under it, if it can: one line's worth.
+                    let under = if nth == 0 && grid.head && more { tall.min(40.0) } else { 0.0 };
+                    let mut to = clear(&here, y, tall);
+                    let fresh = |y: f32, here: &[Band]| y <= head && here.is_empty();
+                    // It's broken over pages only if it's too tall for one of its own.
+                    while to + tall + under > room && head + tall <= room && !fresh(y, &here) {
+                        page += 1;
+                        laid.sheets.have(page, paper);
+                        here = on(&bands, &laid.sheets, page);
+                        y = clear(&here, 0.0, head + tall);
+                        if head > 0.0 {
+                            grid.again.push(laid.sheets.text_top(page) + y);
+                            y += head;
+                        }
+                        to = clear(&here, y, tall);
+                    }
+                    y = to;
+                    let start = places.len();
+                    // How far each cell has got.
+                    let mut done = vec![0; cells.len()];
+                    loop {
+                        // Down to what's to avoid there, if anything is.
+                        let under = here.iter().map(|b| b.top).filter(|t| *t > y).fold(room, f32::min);
+                        let most = (under - y - 2.0 * CELL_PAD.1).max(0.0);
+                        let (mut used, mut left) = (0.0_f32, false);
+                        let top = laid.sheets.text_top(page);
+                        for ((rows, _), done) in cells.iter().zip(&mut done) {
+                            let from = rows.get(*done).map_or(0.0, |r| r.2);
+                            while let Some(&(p, k, at)) = rows.get(*done) {
+                                let h = all[p][k].h;
+                                // A page to itself holds at least a line, however tall.
+                                if at - from + h > most + 0.01 && !(at == from && y <= head) {
+                                    left = true;
+                                    break;
+                                }
+                                places.push((p, k, top + y + CELL_PAD.1 + at - from, (0.0, 0.0)));
+                                used = used.max(at - from + h);
+                                *done += 1;
+                            }
+                        }
+                        if used > 0.0 || !left {
+                            let h = used + 2.0 * CELL_PAD.1;
+                            row.parts.push((top + y, top + y + h));
+                            y += h;
+                        }
+                        if !left {
+                            break;
+                        }
+                        page += 1;
+                        laid.sheets.have(page, paper);
+                        here = on(&bands, &laid.sheets, page);
+                        y = clear(&here, 0.0, head + 40.0);
+                        if head > 0.0 {
+                            grid.again.push(laid.sheets.text_top(page) + y);
+                            y += head;
+                        }
+                    }
+                    let span = (row.parts[0].0, row.parts[row.parts.len() - 1].1);
+                    places[start..].iter_mut().for_each(|p| p.3 = span);
+                    // Each cell's rows were put down a page at a time.
+                    places[start..].sort_by_key(|p| (p.0, p.1));
+                    if nth == 0 && grid.head && row.parts.len() == 1 && tall < room / 3.0 {
+                        head = tall;
+                    }
+                    let on_page = laid.sheets.at(span.0);
+                    let down = span.0 - laid.sheets.text_top(on_page);
+                    for p in row.paras.clone() {
+                        laid.tops.push((on_page, down));
+                        // The rows under it make room for what goes with it.
+                        let name = self.rich.paras[p].shape.name.as_deref();
+                        let aside = laid.sheets.get(on_page).map_or(0.0, |s| s.0.margins[3]);
+                        for a in name.and_then(|n| with.get(n)).into_iter().flatten() {
+                            let band =
+                                Band { top: down + a.y, bottom: down + a.y + a.h, across: across(a, aside) };
+                            let mut there = on(&bands, &laid.sheets, on_page);
+                            there.push(band);
+                            bands.insert(on_page, there);
+                        }
+                    }
+                    here = on(&bands, &laid.sheets, page);
+                }
+                let mut places = places.into_iter().peekable();
+                for p in grid.paras.clone() {
+                    laid.firsts.push(laid.placed.len());
+                    while let Some((para, row, y, span)) = places.next_if(|x| x.0 == p) {
+                        laid.placed.push(Placed { para, row, y, span });
+                    }
+                }
+                gap = TABLE_GAP;
+                laid.grids.push(grid);
+                continue;
+            }
             let para = self.rich.paras[i].clone();
             let s = &para.shape;
             let paper = self.paper_of(i);
@@ -1132,8 +1565,14 @@ impl Flow {
             let next = match all.get(i + 1) {
                 Some(next) if s.keep && !starts(&self.rich.paras[i + 1].shape) => {
                     let least = if next.len() <= 3 { next.len() } else { 2 };
-                    s.after.max(self.rich.paras[i + 1].shape.before)
-                        + next[..least].iter().map(|r| r.h).sum::<f32>()
+                    // With a table's first row, all of it.
+                    if let Some(g) = grids.peek().filter(|g| g.paras.start == i + 1) {
+                        let cells = g.rows[0].cells.iter().map(|c| self.in_cell(all, c.0.clone()).1);
+                        s.after.max(TABLE_GAP) + cells.fold(0.0, f32::max) + 2.0 * CELL_PAD.1
+                    } else {
+                        s.after.max(self.rich.paras[i + 1].shape.before)
+                            + next[..least].iter().map(|r| r.h).sum::<f32>()
+                    }
                 }
                 _ => 0.0,
             };
@@ -1187,7 +1626,8 @@ impl Flow {
                 }
                 let top = laid.sheets.text_top(page);
                 for (row, to) in fill.rows.iter().take(fit) {
-                    laid.placed.push(Placed { para: i, row: done.len(), y: top + to });
+                    let at = top + to;
+                    laid.placed.push(Placed { para: i, row: done.len(), y: at, span: (at, at + row.h) });
                     done.push(*row);
                     y = to + row.h;
                 }
@@ -1221,7 +1661,9 @@ impl Flow {
             return tops.clone();
         }
         let all: Vec<_> = (0..self.rich.paras.len()).map(|i| self.rows_of(fonts, i)).collect();
+        let grids = self.grids.clone();
         let tops: Arc<[Top]> = self.settle(fonts, &all, Some(without)).tops.into();
+        self.grids = grids;
         self.without = Some((without.to_owned(), tops.clone()));
         tops
     }
@@ -1350,32 +1792,77 @@ impl Flow {
         before + para.text[..byte.min(para.text.len())].chars().count()
     }
 
+    /// The placed row of a table's row `row` nearest `y` down, in its cell at `x`, from the
+    /// paper's left as shown.
+    fn in_row(&self, row: &GridRow, x: f32, y: f32) -> usize {
+        let left = self.left(row.parts.first().map_or(0.0, |p| p.0));
+        let placed = self.placed_of(Self::cell_at(row, x / self.zoom - left));
+        let off = |i: &usize| {
+            let top = self.placed[*i].y;
+            (top - y).max(y - top - self.row(*i).h).max(0.0)
+        };
+        let first = placed.start;
+        placed.min_by(|a, b| off(a).total_cmp(&off(b))).unwrap_or(first)
+    }
+
     /// The character nearest (`x`, `y`), from the text's top left as shown.
     pub fn index_at(&mut self, fonts: &mut FontSystem, x: f32, y: f32) -> usize {
         let y = y / self.zoom;
         // The row it's on, or between rows, the nearer.
-        let below = self.placed.partition_point(|p| p.y <= y);
+        let below = self.placed.partition_point(|p| p.span.0 <= y);
         let on = below.saturating_sub(1);
-        let i = match self.placed.get(below) {
-            Some(next) if below > 0 && next.y - y < y - (self.placed[on].y + self.row(on).h) => below,
+        let mut i = match self.placed.get(below) {
+            Some(next) if below > 0 && next.span.0 - y < y - self.placed[on].span.1 => below,
             _ => on,
         };
-        if self.placed.is_empty() { 0 } else { self.nearest(fonts, i, x) }
+        if self.placed.is_empty() {
+            return 0;
+        }
+        if let Some((grid, row)) = self.grid_of(self.placed[i].para) {
+            i = self.in_row(&grid.rows[row], x, y);
+        }
+        self.nearest(fonts, i, x)
+    }
+
+    /// The placed row under row `i`, or over it, at `x` from the text's left as shown: in a
+    /// table, in its cell, and then in the cell under or over that.
+    fn row_beside(&self, i: usize, down: bool, x: f32) -> Option<usize> {
+        let step = |i: usize| if down { Some(i + 1) } else { i.checked_sub(1) };
+        let end = if down { f32::MIN } else { f32::MAX };
+        let mut to = step(i);
+        if let Some((grid, row)) = self.grid_of(self.placed[i].para) {
+            let here = &grid.rows[row];
+            let cell = here.cells.iter().find(|c| c.0.contains(&self.placed[i].para));
+            let cell = self.placed_of(cell.map_or(here.paras.clone(), |c| c.0.clone()));
+            if let Some(to) = to.filter(|to| cell.contains(to)) {
+                return Some(to);
+            }
+            if let Some(next) = step(row).and_then(|r| grid.rows.get(r)) {
+                return Some(self.in_row(next, x, end));
+            }
+            let table = self.placed_of(grid.paras.clone());
+            to = if down { Some(table.end) } else { table.start.checked_sub(1) };
+        }
+        let to = to.filter(|to| *to < self.placed.len())?;
+        match self.grid_of(self.placed[to].para) {
+            Some((grid, row)) => Some(self.in_row(&grid.rows[row], x, end)),
+            None => Some(to),
+        }
     }
 
     /// Where the caret goes from `at` by `by` rows down (or up): the place there
     /// nearest where it is across. At the first and last, the text's ends.
     pub fn row_step(&mut self, fonts: &mut FontSystem, at: usize, by: isize) -> usize {
-        let Some(i) = self.row_holding(at) else { return at };
-        let to = i as isize + by;
-        if to < 0 {
-            return 0;
-        }
-        if to as usize >= self.placed.len() {
-            return self.rich.paras.iter().map(|p| p.chars() + 1).sum::<usize>() - 1;
-        }
+        let Some(mut i) = self.row_holding(at) else { return at };
         let (x, ..) = self.caret(fonts, at);
-        self.nearest(fonts, to as usize, x)
+        for _ in 0..by.unsigned_abs() {
+            match self.row_beside(i, by > 0, x) {
+                Some(to) => i = to,
+                None if by < 0 => return 0,
+                None => return self.rich.paras.iter().map(|p| p.chars() + 1).sum::<usize>() - 1,
+            }
+        }
+        self.nearest(fonts, i, x)
     }
 
     /// How many rows `view` px of the document, as shown, is about, from `at`.
@@ -1464,13 +1951,13 @@ impl Flow {
     ) -> Frame {
         let z = self.zoom;
         let (from, to) = (from / z, to / z);
-        let first = self.placed.partition_point(|p| p.y < from);
+        let first = self.placed.partition_point(|p| p.span.0 < from);
         // The row before may reach into it, tall as a picture is.
         let mut start = first;
-        while start > 0 && self.placed[start - 1].y + self.row(start - 1).h > from {
+        while start > 0 && self.placed[start - 1].span.1 > from {
             start -= 1;
         }
-        let end = self.placed.partition_point(|p| p.y < to);
+        let end = self.placed.partition_point(|p| p.span.0 < to);
         let mut papers = Vec::new();
         let mut texts = Vec::new();
         if !self.sheets.all.is_empty() {
@@ -1489,16 +1976,134 @@ impl Flow {
                 }
             }
         }
-        let (mut under, mut over, mut pictures) = (Vec::new(), Vec::new(), Vec::new());
-        let mut links = Vec::new();
+        let mut out = Drawn { texts, ..Drawn::default() };
+        let mut again = Vec::new();
+        let ink = |x: f32, y: f32, w: f32, h: f32, c: &str| json!([x * z, y * z, w * z, h * z, c]);
+        let line = 1.0 / z.max(1.0);
+        for g in self.grids.iter().filter(|g| {
+            let of = |i: Option<usize>| i.and_then(|i| self.placed.get(i));
+            let rows = self.placed_of(g.paras.clone());
+            of(Some(rows.start)).is_some_and(|p| p.span.0 < to)
+                && of(rows.end.checked_sub(1)).is_some_and(|p| p.span.1 > from)
+        }) {
+            let whole = g.rows[0].parts[0];
+            let copies = g.again.iter().map(|&y| (0, (y, y + whole.1 - whole.0)));
+            let parts = g.rows.iter().enumerate().flat_map(|(k, r)| r.parts.iter().map(move |p| (k, *p)));
+            for (k, (top, bottom)) in parts.chain(copies).filter(|p| p.1.0 < to && p.1.1 > from) {
+                let (left, wide) = (self.left(top), g.edges.last().copied().unwrap_or(0.0));
+                if k == 0 && g.head {
+                    out.under.push(ink(left, top, wide, bottom - top, TABLE_HEAD));
+                }
+                if g.lines {
+                    for y in [top, bottom] {
+                        out.lines.push(ink(
+                            left - line / 2.0,
+                            y - line / 2.0,
+                            wide + line,
+                            line,
+                            TABLE_LINES,
+                        ));
+                    }
+                    let sides = g.edges.iter();
+                    out.lines.extend(
+                        sides.map(|x| ink(left + x - line / 2.0, top, line, bottom - top, TABLE_LINES)),
+                    );
+                }
+            }
+            for (k, y) in
+                g.again.iter().enumerate().filter(|(_, y)| **y < to && **y + whole.1 - whole.0 > from)
+            {
+                again.push((self.placed_of(g.rows[0].paras.clone()), y - whole.0, k as u64 + 1));
+            }
+        }
+        self.draw_rows(fonts, start..end, (0.0, 0), (from, to), ready, &mut out);
+        for (rows, dy, copy) in again {
+            self.draw_rows(fonts, rows, (dy, copy), (f32::MIN, f32::MAX), ready, &mut out);
+        }
+        // Over what's behind words, so that a table's lines are whole.
+        out.under.append(&mut out.lines);
+        let mut sel = Vec::new();
+        if let Some((a, b)) = selected {
+            let ((pa, _), (pb, _)) = (self.byte(a), self.byte(b));
+            let mut at = start;
+            // The rows of a table it's all of are marked whole.
+            for g in &self.grids {
+                for r in g.rows.iter().filter(|_| self.rich.cell(pa) != self.rich.cell(pb)) {
+                    let placed = self.placed_of(r.paras.clone());
+                    if r.paras.start < pa
+                        || r.paras.end > pb + 1
+                        || placed.end <= start
+                        || placed.start >= end
+                    {
+                        continue;
+                    }
+                    let wide = g.edges.last().copied().unwrap_or(0.0);
+                    for &(top, bottom) in &r.parts {
+                        sel.push(Rect {
+                            x: self.left(top) * z,
+                            y: top * z,
+                            w: wide * z,
+                            h: (bottom - top) * z,
+                        });
+                    }
+                }
+            }
+            let whole = |f: &Flow, i: usize| {
+                f.rich.cell(pa) != f.rich.cell(pb)
+                    && f.grid_of(f.placed[i].para).is_some_and(|(g, r)| {
+                        let r = &g.rows[r].paras;
+                        r.start >= pa && r.end <= pb + 1
+                    })
+            };
+            while at < end {
+                let mut to = at + 1;
+                let is = whole(self, at);
+                while to < end && whole(self, to) == is {
+                    to += 1;
+                }
+                if !is {
+                    sel.extend(self.rects(fonts, a, b, at..to));
+                }
+                at = to;
+            }
+        }
+        let sel: Vec<Value> = sel.into_iter().map(|r| json!([r.x, r.y, r.w, r.h])).collect();
+        let Drawn { texts, under, over, pictures, links, .. } = out;
+        Frame(json!({
+            "papers": papers, "under": under, "sel": sel, "texts": texts, "over": over, "pictures": pictures, "links": links,
+        }))
+    }
+
+    /// Draw placed rows `rows`, those that show between `from` and `to`, `dy` down from where
+    /// they are: `copy` says which time that is of a heading row drawn again.
+    fn draw_rows(
+        &mut self,
+        fonts: &mut FontSystem,
+        rows: std::ops::Range<usize>,
+        (dy, copy): (f32, u64),
+        (from, to): (f32, f32),
+        ready: &dyn Fn(&str) -> bool,
+        out: &mut Drawn,
+    ) {
+        let (z, end) = (self.zoom, rows.end);
+        // Of a table's row, some may be on another page.
+        let shows = |y: f32, h: f32| y < to && y + h > from;
         let mut chars: Option<(usize, usize)> = None;
-        let mut i = start;
+        let mut i = rows.start;
         while i < end {
+            if !shows(self.placed[i].y, self.row(i).h) {
+                i += 1;
+                continue;
+            }
             // The rows of one paragraph that are together: on one page, and as wide.
             let (p, row) = (self.placed[i], self.row(i));
             let mut bottom = p.y + row.h;
             let mut n = 1;
-            while i + n < end && self.placed[i + n].para == p.para && self.goes_on(i + n) {
+            while i + n < end
+                && self.placed[i + n].para == p.para
+                && self.goes_on(i + n)
+                && shows(self.placed[i + n].y, self.row(i + n).h)
+            {
                 bottom += self.row(i + n).h;
                 n += 1;
             }
@@ -1516,8 +2121,8 @@ impl Flow {
                 // Level with the text of its row, whose tallest may be another.
                 let y = p.y + (row.h - size * 1.3 * para.shape.line) / 2.0;
                 let mut said = json!({
-                    "slot": para.id as u64 * SLOTS + SLOTS - 2, "x": (x - 200.0 - MARKER_GAP) * z, "y": y * z, "w": 200.0 * z,
-                    "top": p.y * z, "bottom": (p.y + row.h) * z, "size": size * z,
+                    "slot": para.id as u64 * SLOTS + if copy == 0 { SLOTS - 2 } else { SLOTS / 2 + copy % (SLOTS / 4) }, "x": (x - 200.0 - MARKER_GAP) * z, "y": (y + dy) * z, "w": 200.0 * z,
+                    "top": (p.y + dy) * z, "bottom": (p.y + row.h + dy) * z, "size": size * z,
                     "text": para.shape.marker, "align": "right", "line": para.shape.line,
                 });
                 if let Some(f) = &look.family {
@@ -1526,20 +2131,20 @@ impl Flow {
                 if let Some(c) = look.color {
                     said["color"] = json!(hex(c));
                 }
-                texts.push(said);
+                out.texts.push(said);
             }
             if let Some((blob, ..)) = &para.shape.picture {
-                pictures.push(json!({
+                out.pictures.push(json!({
                     "blob": blob, "ready": ready(blob),
-                    "x": (x + row.x) * z, "y": p.y * z, "w": row.w * z, "h": row.h * z,
+                    "x": (x + row.x) * z, "y": (p.y + dy) * z, "w": row.w * z, "h": row.h * z,
                 }));
             } else if !para.text.is_empty() {
                 let part =
                     if row.piece.from > 0 { Arc::new(para.rest(row.piece.from)) } else { para.clone() };
-                texts.push(json!({
-                    "slot": para.id as u64 * SLOTS + self.pieces_above(i) % (SLOTS - 2),
-                    "x": x * z, "y": (p.y - row.above) * z, "w": row.piece.wrap * z,
-                    "top": p.y * z, "bottom": bottom * z, "size": self.font.size * z,
+                out.texts.push(json!({
+                    "slot": para.id as u64 * SLOTS + (self.pieces_above(i) + copy * 3) % (SLOTS - 2),
+                    "x": x * z, "y": (p.y - row.above + dy) * z, "w": row.piece.wrap * z,
+                    "top": (p.y + dy) * z, "bottom": (bottom + dy) * z, "size": self.font.size * z,
                     "text": part.text, "align": align_name(para.shape.align),
                     "runs": run_values(&part, z, self.font.size),
                 }));
@@ -1552,36 +2157,28 @@ impl Flow {
                     }
                     let size = look.size.unwrap_or(self.font.size) * z;
                     let ink = look.color.map(hex);
-                    for r in self.rects(fonts, a, b, i..i + n) {
+                    for mut r in self.rects(fonts, a, b, i..i + n) {
+                        r.y += dy * z;
                         if let Some(c) = look.highlight {
-                            under.push(json!([r.x, r.y, r.w, r.h, hex(c)]));
+                            out.under.push(json!([r.x, r.y, r.w, r.h, hex(c)]));
                         }
                         if let Some(address) = &look.link {
-                            links.push(json!([r.x, r.y, r.w, r.h, &**address]));
+                            out.links.push(json!([r.x, r.y, r.w, r.h, &**address]));
                         }
                         let thick = (size / 16.0).max(1.0);
                         // From the baseline, about a third of an em under the middle.
                         let base = r.y + r.h / 2.0 + size * 0.36;
                         if look.underline {
-                            over.push(json!([r.x, base + size * 0.09, r.w, thick, ink]));
+                            out.over.push(json!([r.x, base + size * 0.09, r.w, thick, ink]));
                         }
                         if look.strike {
-                            over.push(json!([r.x, base - size * 0.3, r.w, thick, ink]));
+                            out.over.push(json!([r.x, base - size * 0.3, r.w, thick, ink]));
                         }
                     }
                 }
             }
             i += n;
         }
-        let sel: Vec<Value> = selected
-            .map(|(a, b)| self.rects(fonts, a, b, start..end))
-            .unwrap_or_default()
-            .into_iter()
-            .map(|r| json!([r.x, r.y, r.w, r.h]))
-            .collect();
-        Frame(json!({
-            "papers": papers, "under": under, "sel": sel, "texts": texts, "over": over, "pictures": pictures, "links": links,
-        }))
     }
 
     /// Where things placed on its pages are measured from across: the first page's left
@@ -1661,11 +2258,14 @@ impl Flow {
 
     /// Whether there are words, or a picture, at (`x`, `y`), from the paper's left.
     pub fn covers(&self, x: f32, y: f32) -> bool {
-        let end = self.placed.partition_point(|p| p.y <= y);
-        let Some(i) = end.checked_sub(1) else { return false };
+        let end = self.placed.partition_point(|p| p.span.0 <= y);
+        let Some(mut i) = end.checked_sub(1) else { return false };
+        if let Some((grid, row)) = self.grid_of(self.placed[i].para) {
+            i = self.in_row(&grid.rows[row], (x + self.paper_left()) * self.zoom, y);
+        }
         let (p, row) = (self.placed[i], self.row(i));
         let left = self.left(p.y) - self.paper_left() + row.piece.left + row.x;
-        y < p.y + row.h && row.w > 0.0 && (left..left + row.w).contains(&x)
+        (p.y..p.y + row.h).contains(&y) && row.w > 0.0 && (left..left + row.w).contains(&x)
     }
 
     fn page_at(&self, y: f32) -> usize {
@@ -1794,6 +2394,229 @@ mod tests {
 
     fn named(name: &str, text: &str) -> Value {
         json!({"name": name, "runs": [{"text": text, "size": 16}]})
+    }
+
+    /// A paragraph in table t's row `row` and column `col`.
+    fn cell(row: &str, col: &str, text: &str) -> Value {
+        json!({"runs": [{"text": text, "size": 16}], "cell": {"table": "t", "row": row, "column": col}})
+    }
+
+    /// `paras` on `paper`, table t's second column three times as wide as its first.
+    fn tabled(paras: Value, paper: Option<Paper>, head: bool) -> (Flow, FontSystem) {
+        let mut fonts = crate::fonts::ui_only();
+        let mut f = Flow { rich: rich(paras), ..Flow::default() };
+        f.set_paper(paper, 1.0);
+        let columns = json!([{"id": "a", "w": 1}, {"id": "b", "w": 3}]);
+        f.set_tables(Some(&json!({"t": {"columns": columns, "head": head}})));
+        f.lay_out(&mut fonts, &Font { size: 16.0, ..Font::default() }, 600.0);
+        (f, fonts)
+    }
+
+    /// Two rows of two cells, with a paragraph before and after.
+    fn small() -> Value {
+        json!([
+            p("before"),
+            cell("1", "a", "one two three four five six"),
+            cell("1", "b", "right"),
+            cell("2", "a", "low"),
+            cell("2", "b", "first"),
+            cell("2", "b", "second"),
+            p("after"),
+        ])
+    }
+
+    /// The first character of the paragraph `text`.
+    fn at(f: &Flow, text: &str) -> usize {
+        f.rich.start_of(f.rich.paras.iter().position(|p| p.text == text).unwrap())
+    }
+
+    #[test]
+    fn a_tables_cells_are_side_by_side_and_its_rows_as_tall_as_the_tallest() {
+        let (mut f, mut fonts) = tabled(small(), None, false);
+        let mut caret = |text: &str| {
+            let i = at(&f, text);
+            f.caret(&mut fonts, i)
+        };
+        let (one, right) = (caret("one two three four five six"), caret("right"));
+        assert_eq!((one.0, right.0), (CELL_PAD.0, 150.0 + CELL_PAD.0));
+        assert_eq!(one.1, right.1, "level");
+        let (low, first, second, after) = (caret("low"), caret("first"), caret("second"), caret("after"));
+        assert_eq!(low.1, first.1);
+        assert!(second.1 >= first.1 + first.2 - 0.01);
+        let lines = f.placed_of(1..2).len() as f32;
+        assert!(lines >= 2.0, "the narrow one wraps");
+        assert!((low.1 - one.1 - lines * one.2 - 2.0 * CELL_PAD.1).abs() < 0.1);
+        assert!((after.1 - second.1 - second.2 - CELL_PAD.1 - TABLE_GAP).abs() < 0.1);
+        // Its lines, and nothing behind its first row.
+        let shown = f.frame(&mut fonts, 0.0, 600.0, None, &|_| false).0;
+        assert_eq!(shown["under"].as_array().unwrap().len(), 2 * (2 + 3));
+        assert_eq!(shown["texts"].as_array().unwrap().len(), 7);
+        // Without a look, they're paragraphs like any others.
+        f.set_tables(None);
+        f.lay_out(&mut fonts, &Font { size: 16.0, ..Font::default() }, 600.0);
+        assert!(f.placed.is_sorted_by_key(|p| p.y as i32) && f.grids.is_empty());
+    }
+
+    #[test]
+    fn a_tables_rows_go_over_pages_with_their_heading() {
+        let mut paras = vec![cell("0", "a", "Name"), cell("0", "b", "Job")];
+        for i in 1..12 {
+            paras.push(cell(&i.to_string(), "a", "x"));
+            paras.push(cell(&i.to_string(), "b", "y"));
+        }
+        paras.push(p("after"));
+        let (mut f, mut fonts) = tabled(json!(paras), Some(PAPER), true);
+        assert!(f.pages() > 1);
+        let g = &f.grids[0];
+        assert!(g.rows.iter().all(|r| r.parts.len() == 1), "none is broken");
+        assert_eq!(g.again.len(), f.sheets.at(g.rows[11].parts[0].0), "one for each page after the first");
+        for r in &g.rows {
+            let page = f.page_at(r.parts[0].0);
+            assert!(r.parts[0].1 <= f.page_top(page) + 200.01, "in the page's text");
+        }
+        assert_eq!(g.again[0], f.page_top(1));
+        let next = g.rows.iter().find(|r| f.page_at(r.parts[0].0) == 1).unwrap();
+        let tall = g.rows[0].parts[0].1 - g.rows[0].parts[0].0;
+        assert!((next.parts[0].0 - f.page_top(1) - tall).abs() < 0.01, "right under the heading");
+        // Both pages have it, by names of their own.
+        let mut slots = Vec::new();
+        for page in 0..2 {
+            let shown = f.page(&mut fonts, page, &|_| false).unwrap().1.0;
+            let texts = shown["texts"].as_array().unwrap().clone();
+            let names: Vec<_> = texts.into_iter().filter(|t| t["text"] == "Name").collect();
+            assert_eq!(names.len(), 1, "page {page}");
+            slots.push(names[0]["slot"].clone());
+        }
+        assert_ne!(slots[0], slots[1]);
+    }
+
+    #[test]
+    fn a_row_taller_than_a_page_is_broken_between_lines() {
+        let long = "word ".repeat(400);
+        let (mut f, mut fonts) = tabled(
+            json!([
+                p("before"),
+                cell("1", "a", "short"),
+                cell("1", "b", &long),
+                cell("2", "a", "next"),
+                cell("2", "b", ""),
+                p("after")
+            ]),
+            Some(PAPER),
+            false,
+        );
+        let parts = f.grids[0].rows[0].parts.clone();
+        assert!(parts.len() >= 3, "{parts:?}");
+        for (page, part) in parts.iter().enumerate() {
+            assert_eq!(f.page_at(part.0), page);
+            assert!(part.1 <= f.page_top(page) + 200.01);
+        }
+        // Every line is on a page once, and the next row is after them all.
+        assert_eq!(f.placed_of(2..3).len(), f.rows_at(2).len());
+        assert!(f.grids[0].rows[1].parts[0].0 >= parts.last().unwrap().1);
+        // The short cell is drawn on the first page alone.
+        let on = |f: &mut Flow, fonts: &mut FontSystem, page| {
+            let shown = f.page(fonts, page, &|_| false).unwrap().1.0;
+            shown["texts"].as_array().unwrap().iter().filter(|t| t["text"] == "short").count()
+        };
+        assert_eq!((on(&mut f, &mut fonts, 0), on(&mut f, &mut fonts, 1)), (1, 0));
+        // A click on the second page is in the long cell.
+        let y = f.page_top(1) + 30.0;
+        let hit = f.index_at(&mut fonts, 300.0, y);
+        assert_eq!(f.rich.place(hit).0, 2);
+        let caret = f.caret(&mut fonts, hit);
+        assert!((caret.1 - y).abs() < 30.0);
+    }
+
+    #[test]
+    fn a_table_goes_under_a_thing_and_a_heading_stays_with_it() {
+        let (mut f, mut fonts) = tabled(small(), Some(PAPER), false);
+        let was = f.grids[0].rows[1].parts[0].0;
+        // Beside where its second row is, but for the table's sake it's under it.
+        let thing = json!([{"on": {"page": 0}, "x": 300, "w": 50, "y": was - f.page_top(0) + 52.0, "h": 10}]);
+        avoiding(&mut f, &mut fonts, thing);
+        let now = f.grids[0].rows[1].parts[0].0;
+        assert!((now - was - 12.0).abs() < 0.1, "{was} {now}");
+        // A heading at the foot of a page goes with the table's first row.
+        let mut list = vec![p("x"); 7];
+        list.push(json!({"runs": [{"text": "Title", "size": 16}], "keep": true}));
+        list.extend(small().as_array().unwrap()[1..].to_vec());
+        let (f, _) = tabled(json!(list), Some(PAPER), false);
+        assert_eq!(f.page_of(at(&f, "Title")), f.page_at(f.grids[0].rows[0].parts[0].0));
+    }
+
+    #[test]
+    fn clicks_and_up_and_down_go_by_cells() {
+        let (mut f, mut fonts) = tabled(small(), None, false);
+        let step = |f: &mut Flow, fonts: &mut FontSystem, from: usize, by| {
+            let to = f.row_step(fonts, from, by);
+            f.rich.place(to).0
+        };
+        for (i, para) in f.rich.paras.clone().iter().enumerate() {
+            let start = f.rich.start_of(i);
+            let (x, y, h) = f.caret(&mut fonts, start);
+            assert_eq!(f.index_at(&mut fonts, x, y + h / 2.0), start, "{}", para.text);
+        }
+        // Under a cell's last line is the padding, still the cell's.
+        let (_, y, h) = f.caret(&mut fonts, at(&f, "right"));
+        let hit = f.index_at(&mut fonts, 400.0, y + h * 1.8);
+        assert_eq!(f.rich.place(hit).0, 2);
+        let right = at(&f, "right");
+        assert_eq!(step(&mut f, &mut fonts, right, 1), 4, "to the cell under it");
+        assert_eq!(step(&mut f, &mut fonts, right, 2), 5, "and down it");
+        assert_eq!(step(&mut f, &mut fonts, right, 3), 6, "and out");
+        assert_eq!(step(&mut f, &mut fonts, right, -1), 0);
+        let (low, second, after) = (at(&f, "low"), at(&f, "second"), at(&f, "after"));
+        assert_eq!(step(&mut f, &mut fonts, low, -1), 1);
+        assert_eq!(step(&mut f, &mut fonts, low, 1), 6);
+        assert_eq!(step(&mut f, &mut fonts, second, -2), 2);
+        assert_eq!(step(&mut f, &mut fonts, after, -1), 3, "the cell over it");
+    }
+
+    #[test]
+    fn edits_leave_cells_apart() {
+        let texts = |r: &Rich| r.paras.iter().map(|p| p.text.clone()).collect::<Vec<_>>();
+        let make = |s: Splice| {
+            let mut r = rich(small());
+            for s in r.apart(&s).unwrap_or(vec![s]) {
+                r.splice(&s, None);
+            }
+            r
+        };
+        let r = rich(small());
+        let start = |text: &str| r.start_of(r.paras.iter().position(|p| p.text == text).unwrap());
+        // Within a cell, or in none, an edit is as it was.
+        assert_eq!(r.apart(&typed(start("first"), 8, "")), None);
+        assert_eq!(r.apart(&typed(0, 3, "x")), None);
+        // From one cell to another, each loses its own.
+        let got = make(typed(start("right") + 2, start("first") + 3 - start("right") - 2, "X"));
+        assert_eq!(texts(&got)[1..], ["one two three four five six", "riX", "", "st", "second", "after"]);
+        assert_eq!(got.paras[2].shape.cell, r.paras[2].shape.cell);
+        // From before the table into it, and out of it.
+        let got = make(typed(3, start("right") - 3, ""));
+        assert_eq!(texts(&got)[..3], ["bef", "", "right"]);
+        let got = make(typed(start("second"), start("after") + 2 - start("second"), ""));
+        assert_eq!(texts(&got)[4..], ["first", "", "ter"]);
+        // All of it and more either side: it goes.
+        let got = make(typed(3, start("after") + 2 - 3, "-"));
+        assert_eq!(texts(&got), ["bef-ter"]);
+        assert_eq!(got.paras[0].shape.cell, None);
+        let all = r.text().chars().count();
+        assert_eq!(texts(&make(typed(0, all, ""))), [""]);
+        // Only the break between two cells: nothing.
+        assert_eq!(r.apart(&typed(start("right") - 1, 1, "")), Some(vec![]));
+        assert!(r.at_edge(start("right"), false) && r.at_edge(start("right") - 1, true));
+        assert!(!r.at_edge(start("second"), false), "a break in a cell goes");
+        // Return in a cell stays in it.
+        let got = make(typed(start("right") + 2, 0, "\n"));
+        assert_eq!(got.paras[3].shape.cell, r.paras[2].shape.cell);
+        // Selected over two cells, it's whole rows.
+        let (a, b) = (start("right") + 1, start("low") + 1);
+        let whole = (start("one two three four five six"), start("second") + 6);
+        assert_eq!(r.widened(a, b), whole);
+        assert_eq!(r.widened(b, a), (whole.1, whole.0));
+        assert_eq!(r.widened(2, a), (2, start("right") + 5));
+        assert_eq!(r.widened(start("first"), start("second") + 1), (start("first"), start("second") + 1));
     }
 
     #[test]

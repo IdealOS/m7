@@ -1472,6 +1472,16 @@ opens the text's menu and sends `mark`, `[from, to]`. The app answers by setting
 to `{at: [from, to], items}`, up to 20 labels that go at the top of that menu, and hears
 `mark_menu`, `{at, item}`, if one is chosen. The SDK's `richText` wraps it.
 
+Paragraphs with a `cell`, `{table, row, column}` (ids), are in a table. A cell's paragraphs
+come one after the other, as do a row's, its cells in the order of the columns. The
+`tables` prop says how each table looks, by its id: `{columns: [{id, w}], head, lines}`,
+where `w` is a column's share of the width, and `head` makes the first row a heading that's
+drawn again on each page the table goes on to. A row goes to the next page whole unless it's
+taller than a page. An edit never joins two cells: one over several is an `edit` in each,
+the last cell's first, with `more` on all but the last of them, and leaves the cells there,
+empty. A table goes only if all of it is selected and more on both sides of it. A selection
+over more than one cell takes in whole rows. `Tab` in a cell is a `paragraph` event.
+
 A `graph` draws a history: one bar per number in `values` (0 to 1, oldest first,
 at most 600), right-aligned in `count` slots, in `color` (the accent by default)
 over its style's background; with `count` fixed it scrolls left as values are
