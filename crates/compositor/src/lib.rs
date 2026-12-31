@@ -81,6 +81,8 @@ pub mod plane_plan;
 pub mod printing;
 pub mod prompt;
 pub mod render;
+#[cfg(test)]
+mod render_tests;
 pub mod reorder;
 pub mod rich;
 pub mod scene;
