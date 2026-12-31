@@ -42,6 +42,7 @@ Exceptions today:
 | [`httpfile`](https://github.com/moxonhq/moxon-os/tree/main/crates/httpfile) | A file on a web server read as a local one: Read and Seek over HTTP Range requests, read ahead on a thread of its own. | `mdns` |
 | [`keyframes`](https://github.com/moxonhq/moxon-os/tree/main/crates/keyframes) | Where a video file's keyframes are, from its index (Matroska Cues, MP4 sample tables), and a Matroska file read so that symphonia seeks in it rightly. |  |
 | [`mdns`](https://github.com/moxonhq/moxon-os/tree/main/crates/mdns) | Looks up .local names (Bonjour / multicast DNS) for the services that reach servers on the home network, since the device's own resolver doesn't, and finds what's offered there. |  |
+| [`mp4`](https://github.com/moxonhq/moxon-os/tree/main/crates/mp4) | MP4 files: written a sample at a time, their sample tables read, and cut at keyframes without decoding anything. |  |
 | [`ooxml`](https://github.com/moxonhq/moxon-os/tree/main/crates/ooxml) | What Word and Excel files have in common: a zip of XML parts, and the relationships between them. |  |
 | [`osfonts`](https://github.com/moxonhq/moxon-os/tree/main/crates/osfonts) | The system's built-in fonts, and which of them each CSS family means. |  |
 | [`pages`](https://github.com/moxonhq/moxon-os/tree/main/crates/pages) | An HTML page or plain text as a PDF: laid out as on screen, split into pages of paper, its text real text. | `osfonts`, `pdf`, `protocol` |
