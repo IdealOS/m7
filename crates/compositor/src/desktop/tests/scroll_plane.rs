@@ -10,7 +10,6 @@ use crate::damage::DamageTracker;
 use crate::headless::Offscreen;
 use crate::pictures::{Buffers, Choice, choose, free, next};
 use crate::scene::{DrawList, Layer, Rgba};
-use crate::scroll_plane;
 
 const SCREEN: (u32, u32) = (1280, 800);
 /// The picture's buffer: as wide as what's shown, and about 1.6 times as tall.
@@ -154,7 +153,7 @@ impl Screen {
         let none = [Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }];
         let lift = match d.scene.scrolled() {
             Some((node, why)) => {
-                scroll_plane::lift(&list, node).map_err(|w| w.or(why).unwrap_or("not shown"))
+                canvas_plane::lift_scroll(&list, node).map_err(|w| w.or(why).unwrap_or("not shown"))
             }
             None => Err("nothing scrolled"),
         };
