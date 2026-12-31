@@ -39,8 +39,8 @@
 //! 10-bit video, with the modifier [`columns_modifier`]. `stride` is then a column's
 //! width, 128, and `chroma_offset` where the first column's chroma starts.
 //!
-//! Intel's decoders write NV12 in the tiles their graphics read fastest:
-//! [`DRM_FORMAT_MOD_Y_TILED`]. `stride` is then a row of pixels' bytes across all the
+//! Intel's decoders write NV12, or [`DRM_FORMAT_P010`] for 10-bit video, in the tiles
+//! their graphics read fastest: [`DRM_FORMAT_MOD_Y_TILED`]. `stride` is then a row of pixels' bytes across all the
 //! tiles, as if they were rows, and each plane starts at a tile.
 //!
 //! **Pixels an app draws itself.** An app has no name on the bus to attach to, so it
@@ -244,6 +244,8 @@ pub enum Matrix {
 pub const DRM_FORMAT_ABGR8888: u32 = u32::from_le_bytes(*b"AB24");
 /// `NV12`: 8-bit luma, then 8-bit Cb and Cr interleaved at half size each way.
 pub const DRM_FORMAT_NV12: u32 = u32::from_le_bytes(*b"NV12");
+/// `P010`: as NV12 with 10-bit samples, each at the top of a little-endian 16-bit word.
+pub const DRM_FORMAT_P010: u32 = u32::from_le_bytes(*b"P010");
 /// `P030`: as NV12 with 10-bit samples, three to a little-endian 32-bit word.
 pub const DRM_FORMAT_P030: u32 = u32::from_le_bytes(*b"P030");
 /// Pixels in rows, one after another, with no tiling.

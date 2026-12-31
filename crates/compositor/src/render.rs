@@ -795,7 +795,7 @@ pub(crate) enum Planes {
     /// RGBA, drawn as it is.
     Rgba(wgpu::TextureView),
     /// Video, converted to RGBA ([`crate::yuv`]) before it's drawn.
-    Nv12 { luma: wgpu::TextureView, chroma: wgpu::TextureView, colour: protocol::surface::Colour },
+    Nv12 { luma: wgpu::TextureView, chroma: wgpu::TextureView, colour: protocol::surface::Colour, ten: bool },
     /// Video in columns, converted the same: each column's luma and chroma.
     Columns(std::sync::Arc<[crate::yuv::Column]>, crate::surface::Columns),
 }
@@ -2030,7 +2030,7 @@ impl Renderer {
                 Planes::Rgba(view) => (view, true),
                 // Video is converted as each frame arrives (a new blob), into the
                 // surface's target, then drawn as any image is; its rows go top down.
-                Planes::Nv12 { luma, chroma, colour } => {
+                Planes::Nv12 { luma, chroma, colour, ten } => {
                     let target = self
                         .video_targets
                         .entry(buffer.set)
@@ -2040,7 +2040,7 @@ impl Renderer {
                         })
                         .clone();
                     let converter = self.nv12.get_or_insert_with(|| crate::yuv::Nv12Converter::new(device));
-                    converter.convert(device, queue, &luma, &chroma, colour, &target);
+                    converter.convert(device, queue, &luma, &chroma, (colour, ten), &target);
                     (target, false)
                 }
                 Planes::Columns(columns, format) => {
@@ -3626,16 +3626,17 @@ pub struct ImportedVideo {
     luma: wgpu::TextureView,
     chroma: wgpu::TextureView,
     colour: protocol::surface::Colour,
+    ten: bool,
 }
 
 impl ImportedVideo {
-    /// Import NV12 dma-buf `buffer`'s planes. Fails as the renderer would.
+    /// Import NV12 (or P010) dma-buf `buffer`'s planes. Fails as the renderer would.
     pub fn import(
         device: &wgpu::Device,
         buffer: &crate::surface::SharedBuffer,
     ) -> Result<ImportedVideo, String> {
         match shared_planes(device, buffer)? {
-            Planes::Nv12 { luma, chroma, colour } => Ok(ImportedVideo { luma, chroma, colour }),
+            Planes::Nv12 { luma, chroma, colour, ten } => Ok(ImportedVideo { luma, chroma, colour, ten }),
             Planes::Rgba(_) | Planes::Columns(..) => Err("not NV12 in rows".into()),
         }
     }
@@ -3648,7 +3649,7 @@ impl ImportedVideo {
         converter: &mut crate::yuv::Nv12Converter,
         target: &wgpu::TextureView,
     ) {
-        converter.convert(device, queue, &self.luma, &self.chroma, self.colour, target);
+        converter.convert(device, queue, &self.luma, &self.chroma, (self.colour, self.ten), target);
     }
 }
 
@@ -3669,12 +3670,14 @@ pub(crate) fn shared_planes(
         SharedFormat::Rgba => {
             Planes::Rgba(import_plane(device, buffer, F::Rgba8UnormSrgb, rows, w, h, buffer.offset)?)
         }
-        SharedFormat::Nv12 { chroma_offset, colour, tiled } => {
+        SharedFormat::Nv12 { chroma_offset, colour, tiled, ten } => {
             let modifier = if tiled { DRM_FORMAT_MOD_Y_TILED } else { rows };
+            let (one, two) = if ten { (F::R16Unorm, F::Rg16Unorm) } else { (F::R8Unorm, F::Rg8Unorm) };
             Planes::Nv12 {
-                luma: import_plane(device, buffer, F::R8Unorm, modifier, w, h, buffer.offset)?,
-                chroma: import_plane(device, buffer, F::Rg8Unorm, modifier, w / 2, h / 2, chroma_offset)?,
+                luma: import_plane(device, buffer, one, modifier, w, h, buffer.offset)?,
+                chroma: import_plane(device, buffer, two, modifier, w / 2, h / 2, chroma_offset)?,
                 colour,
+                ten,
             }
         }
         SharedFormat::Columns(c) => {
@@ -3721,6 +3724,9 @@ fn import_plane(
     use wgpu::hal;
     if !device.features().contains(wgpu::Features::VULKAN_EXTERNAL_MEMORY_DMA_BUF) {
         return Err("the GPU's driver can't import dma-bufs".into());
+    }
+    if !device.features().contains(format.required_features()) {
+        return Err(format!("the GPU can't sample {format:?}"));
     }
     let fd = buffer.fd.try_clone().map_err(|e| format!("its descriptor: {e}"))?;
     let size = wgpu::Extent3d { width, height, depth_or_array_layers: 1 };
@@ -3776,6 +3782,8 @@ fn samples(device: &wgpu::hal::vulkan::Device, format: wgpu::TextureFormat, modi
     let format = match format {
         wgpu::TextureFormat::R8Unorm => vk::Format::R8_UNORM,
         wgpu::TextureFormat::Rg8Unorm => vk::Format::R8G8_UNORM,
+        wgpu::TextureFormat::R16Unorm => vk::Format::R16_UNORM,
+        wgpu::TextureFormat::Rg16Unorm => vk::Format::R16G16_UNORM,
         _ => return false,
     };
     let instance = device.shared_instance().raw_instance();

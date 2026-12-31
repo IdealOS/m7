@@ -74,17 +74,19 @@ impl Codec for Sequence {
 fn shape(sps: &Sps) -> Result<Shape, String> {
     let (left, top, width, height) = sps.visible();
     let depth = (sps.depth_luma, sps.depth_chroma);
-    if let Some(why) = unsupported(sps.chroma_format, depth, (width, height)) {
+    if let Some(why) = unsupported(sps.chroma_format, depth, (width, height), &[8, 10]) {
         return Err(why);
     }
     let c = &sps.colour;
+    let ten = sps.depth_luma == 10;
     Ok(Shape {
         width: sps.width.into(),
         height: sps.height.into(),
         visible: (left.into(), top.into(), width.into(), height.into()),
         max_kept: sps.max_kept.into(),
         colour: Colour { transfer: c.transfer, matrix: c.matrix, full_range: c.full_range },
-        profile: sys::PROFILE_HEVC_MAIN,
+        ten,
+        profile: if ten { sys::PROFILE_HEVC_MAIN10 } else { sys::PROFILE_HEVC_MAIN },
     })
 }
 

@@ -1,5 +1,5 @@
-// NV12 video to RGBA: one full-target triangle sampling the luma plane (R8) and the
-// half-size chroma plane (RG8: Cb, Cr), through the affine matrix yuv.rs works out
+// NV12 or P010 video to RGBA: one full-target triangle sampling the luma plane (R8 or
+// R16) and the half-size chroma plane (RG8 or RG16: Cb, Cr), through the affine matrix yuv.rs works out
 // for the frame's colour matrix and range. The target is sRGB, so the gamma-encoded
 // R'G'B' the matrix gives is written as the linear value that encodes back to it:
 // the stored bytes are the video's own, as an image's are.

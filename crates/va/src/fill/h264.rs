@@ -75,7 +75,7 @@ fn shape(sps: &Sps) -> Result<Shape, String> {
     let why = if sps.lossless {
         Some("it's lossless".into())
     } else {
-        unsupported(sps.chroma_format, depth, (width, height))
+        unsupported(sps.chroma_format, depth, (width, height), &[8])
     };
     if let Some(why) = why {
         return Err(why);
@@ -87,6 +87,7 @@ fn shape(sps: &Sps) -> Result<Shape, String> {
         visible: (left.into(), top.into(), width.into(), height.into()),
         max_kept: sps.max_kept() as u32,
         colour: Colour { transfer: c.transfer, matrix: c.matrix, full_range: c.full_range },
+        ten: false,
         // High takes in the profiles below it.
         profile: sys::PROFILE_H264_HIGH,
     })

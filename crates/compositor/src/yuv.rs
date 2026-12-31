@@ -11,6 +11,9 @@
 //! copy in CMA, which runs out first (docs/spikes.md, Spike L), and the same frames
 //! can go to an overlay plane as they are.
 //!
+//! 10-bit video from Intel's decoders is the same with 16-bit samples (P010), in R16 and
+//! RG16 textures.
+//!
 //! The Pi 4's H.265 decoder writes columns 128 bytes wide instead ([`Columns`]), which
 //! its Vulkan driver has no format for. [`ColumnConverter`] samples each column as
 //! textures of its own and draws it as a strip of the picture.
@@ -52,7 +55,7 @@ pub struct Nv12Converter {
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
-    params: HashMap<(Matrix, bool), wgpu::Buffer>,
+    params: HashMap<(Matrix, bool, bool), wgpu::Buffer>,
 }
 
 impl Nv12Converter {
@@ -159,7 +162,8 @@ impl Nv12Converter {
         )
     }
 
-    /// Convert the frame in `luma` (R8) and `chroma` (RG8, half size) into `target`,
+    /// Convert the frame in `luma` (R8) and `chroma` (RG8, half size) into `target`, or if
+    /// `ten`, in R16 and RG16 with 10-bit samples at the top,
     /// submitted now: later submissions (the frame that draws it) see the result.
     /// A new bind group every time: v3dv copies a linear texture into a tiled one
     /// when a bind group sampling it is first bound, and keeps showing that copy.
@@ -169,11 +173,15 @@ impl Nv12Converter {
         queue: &wgpu::Queue,
         luma: &wgpu::TextureView,
         chroma: &wgpu::TextureView,
-        colour: Colour,
+        (colour, ten): (Colour, bool),
         target: &wgpu::TextureView,
     ) {
-        let params = self.params.entry((colour.matrix, colour.full_range)).or_insert_with(|| {
-            let m = matrix(colour);
+        let params = self.params.entry((colour.matrix, colour.full_range, ten)).or_insert_with(|| {
+            let mut m = matrix(colour);
+            if ten {
+                // The top byte is the 8-bit code the matrix is for: 0xff00 is its 1.0.
+                m[..3].iter_mut().flatten().for_each(|v| *v *= 65535.0 / 65280.0);
+            }
             let bytes: Vec<u8> = m.iter().flatten().flat_map(|v| v.to_le_bytes()).collect();
             let buffer = gpu_work::buffer(
                 device,
@@ -548,7 +556,14 @@ mod tests {
         let chroma = plane(device, queue, wgpu::TextureFormat::Rg8Unorm, w / 2, h / 2, &c);
         let target = Nv12Converter::target(device, w, h);
         let mut conv = Nv12Converter::new(device);
-        conv.convert(device, queue, &luma, &chroma, LIMITED_709, &target.create_view(&Default::default()));
+        conv.convert(
+            device,
+            queue,
+            &luma,
+            &chroma,
+            (LIMITED_709, false),
+            &target.create_view(&Default::default()),
+        );
         let px = read(device, queue, &target, w, h);
         // The middle of each quadrant, away from where filtering blends them.
         let at = |x: u32, y: u32| {
@@ -564,7 +579,14 @@ mod tests {
             assert!(close(at(x, y), want), "({x}, {y}): {:?}, wanted {want:?}", at(x, y));
         }
         // Read as BT.601, the same red is visibly off.
-        conv.convert(device, queue, &luma, &chroma, LIMITED_601, &target.create_view(&Default::default()));
+        conv.convert(
+            device,
+            queue,
+            &luma,
+            &chroma,
+            (LIMITED_601, false),
+            &target.create_view(&Default::default()),
+        );
         let px601 = read(device, queue, &target, w, h);
         let i = ((w + 13) * 4) as usize;
         // BT.601 gives that red less of itself (~233 against 255).
@@ -574,6 +596,35 @@ mod tests {
             px601[i],
             px[i]
         );
+        // The same frame in 10 bits.
+        if !device.features().contains(wgpu::Features::TEXTURE_FORMAT_16BIT_NORM) {
+            return eprintln!("no 16-bit textures: 10-bit skipped");
+        }
+        let wide =
+            |v: &[u8]| -> Vec<u8> { v.iter().flat_map(|&b| (u16::from(b) << 8).to_le_bytes()).collect() };
+        let luma = plane(device, queue, wgpu::TextureFormat::R16Unorm, w, h, &wide(&y));
+        let chroma = plane(device, queue, wgpu::TextureFormat::Rg16Unorm, w / 2, h / 2, &wide(&c));
+        conv.convert(
+            device,
+            queue,
+            &luma,
+            &chroma,
+            (LIMITED_709, true),
+            &target.create_view(&Default::default()),
+        );
+        let ten = read(device, queue, &target, w, h);
+        assert!(ten.iter().zip(&px).all(|(a, b)| a.abs_diff(*b) <= 1), "{ten:?}, and in 8 bits {px:?}");
+        // And its two more bits count: half a step of an 8-bit code of grey.
+        let grey = |code: u16| (0..w * h).flat_map(|_| (code << 6).to_le_bytes()).collect::<Vec<u8>>();
+        let middle = vec![0x80; (w * h / 2) as usize].iter().flat_map(|&b| [0, b]).collect::<Vec<u8>>();
+        let chroma = plane(device, queue, wgpu::TextureFormat::Rg16Unorm, w / 2, h / 2, &middle);
+        let shades = [400, 402, 404, 406].map(|code| {
+            let luma = plane(device, queue, wgpu::TextureFormat::R16Unorm, w, h, &grey(code));
+            let view = target.create_view(&Default::default());
+            conv.convert(device, queue, &luma, &chroma, (LIMITED_709, true), &view);
+            read(device, queue, &target, w, h)[0]
+        });
+        assert!(shades[3] >= shades[0] + 2 && shades.is_sorted(), "{shades:?}");
     }
 
     /// A dma-buf holding `bytes`, if this machine lets us make one (`/dev/udmabuf`).

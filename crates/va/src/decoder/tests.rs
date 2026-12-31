@@ -39,6 +39,8 @@ struct Driver {
     modifier: u64,
     /// What it was last set up to decode.
     profile: c_int,
+    /// What its surfaces are made of.
+    fourcc: u32,
     /// Surfaces the caller is showing.
     shown: Vec<Id>,
     wrong: Vec<String>,
@@ -134,7 +136,7 @@ extern "C" fn destroy(_: Display, _: Id) -> Status {
 }
 extern "C" fn create_surfaces(
     _: Display,
-    _: u32,
+    sampling: u32,
     _: u32,
     _: u32,
     out: *mut Id,
@@ -144,8 +146,13 @@ extern "C" fn create_surfaces(
 ) -> Status {
     // SAFETY: as many as it says.
     let (out, attrib) = unsafe { (std::slice::from_raw_parts_mut(out, count as usize), &*attrib) };
-    assert_eq!((attribs, attrib.kind, attrib.value), (1, 1, 0x3231_564e));
+    assert_eq!((attribs, attrib.kind), (1, 1));
     driver(|d| {
+        // NV12, or P010 for H.265's Main 10.
+        let ten = d.profile == 18;
+        let pixels = if ten { (0x100, 0x3031_3050) } else { (1, 0x3231_564e) };
+        assert_eq!((sampling, attrib.value), pixels);
+        d.fourcc = pixels.1 as u32;
         let s = d.answer("surfaces");
         if s == 0 {
             d.open += 1;
@@ -169,7 +176,7 @@ extern "C" fn export(_: Display, _: Id, kind: u32, _: u32, out: *mut c_void) -> 
     // SAFETY: the structure that kind is described by.
     let out = unsafe { &mut *out.cast::<Exported>() };
     let fd = File::open("/dev/null").unwrap().into_raw_fd();
-    out.fourcc = sys::FOURCC_NV12;
+    out.fourcc = driver(|d| d.fourcc);
     (out.num_objects, out.num_layers) = (1, 1);
     out.objects[0] = sys::Object { fd, size: 0, modifier: driver(|d| d.modifier) };
     out.layers[0].num_planes = 2;
@@ -240,8 +247,7 @@ extern "C" fn end(_: Display, _: Id) -> Status {
             return 0;
         }
         let given: Vec<(c_int, Vec<u8>)> = ids.iter().map(|id| d.buffers[id].clone()).collect();
-        let (name, refs) =
-            if d.profile == sys::PROFILE_HEVC_MAIN { h265(into, &given) } else { h264(into, &given) };
+        let (name, refs) = if matches!(d.profile, 17 | 18) { h265(into, &given) } else { h264(into, &given) };
         d.queue.push_back(Queued { surface: into, name, refs });
         0
     })
@@ -422,6 +428,7 @@ fn whole<C: Codec>(name: &str, (data, units, expected): (Vec<u8>, Vec<Vec<Range<
         let (layout, fds) = d.start(d.min_buffers() + spare).unwrap();
         assert_eq!(fds.len() as u32, d.min_buffers() + spare);
         assert_eq!((layout.stride, layout.chroma_offset, layout.tiled), (256, 256 * 192, true));
+        assert_eq!(layout.ten, name == "ten-slices");
         assert_eq!(play(&mut d, &data, &units, held), expected, "{name}, {spare} spare");
         assert_eq!((d.errors, d.patched), (0, 0), "{name}: {:?}", d.last_error);
         drop(d);
@@ -434,7 +441,7 @@ fn whole_clips_come_out_in_order_with_no_reference_written_over() {
     for name in CLIPS {
         whole::<h264::Sequence>(name, clip(name));
     }
-    for name in ["pyramid", "layers", "odd", "apple"] {
+    for name in ["pyramid", "layers", "odd", "apple", "ten-slices"] {
         whole::<hevc::Sequence>(name, clip265(name));
     }
 }
@@ -531,9 +538,6 @@ fn what_it_cant_do_is_an_error_that_says_why() {
     let (data, units, _) = clip("ten");
     let e = open(&data, &units[0]).err().unwrap();
     assert!(e.contains("4:2:0"), "{e}");
-    let (data, units, _) = clip265("ten-slices");
-    let e = open_as::<hevc::Sequence>(&data, &units[0]).err().unwrap();
-    assert!(e.contains("H.265") && e.contains("10-bit"), "{e}");
     driver(|d| d.refuses = "config");
     let (data, units, _) = clip265("odd");
     let e = open_as::<hevc::Sequence>(&data, &units[0]).err().unwrap();

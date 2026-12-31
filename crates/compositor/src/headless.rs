@@ -238,8 +238,11 @@ impl Offscreen {
             .map_err(|e| format!("no GPU adapter: {e}"))?;
         let desc = wgpu::DeviceDescriptor {
             // Rendering straight into KMS scanout buffers (direct scanout) needs
-            // dma-buf import; ask for it wherever the driver has it.
-            required_features: adapter.features() & wgpu::Features::VULKAN_EXTERNAL_MEMORY_DMA_BUF,
+            // dma-buf import, and 10-bit video 16-bit textures; ask for them wherever
+            // the driver has them.
+            required_features: adapter.features()
+                & (wgpu::Features::VULKAN_EXTERNAL_MEMORY_DMA_BUF
+                    | wgpu::Features::TEXTURE_FORMAT_16BIT_NORM),
             // lavapipe, V3DV and virgl all need the conservative limits.
             required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
             // Small memory blocks (8 to 64 MB, not 128 to 256): on a Pi 4 the driver

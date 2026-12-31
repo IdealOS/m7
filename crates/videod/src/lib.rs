@@ -37,7 +37,7 @@ use protocol::bus::valid_app_id;
 use protocol::db::{self, Doc};
 use protocol::surface::{
     self as wire, AttachParams, DRM_FORMAT_MOD_LINEAR, DRM_FORMAT_MOD_Y_TILED, DRM_FORMAT_NV12,
-    DRM_FORMAT_P030, DmabufLayout, ReleaseParams, SizeParams, SurfacePart, columns_modifier,
+    DRM_FORMAT_P010, DRM_FORMAT_P030, DmabufLayout, ReleaseParams, SizeParams, SurfacePart, columns_modifier,
 };
 use protocol::video::{
     self, DEFAULT_FRAME_RATE, DescribeParams, MAX_SESSIONS, OpenVideoParams, PictureInfo, ProbeResult,
@@ -161,13 +161,15 @@ impl Session {
     fn buffers_part(&self) -> Option<(Value, Vec<OwnedFd>)> {
         let (l, fds) = self.buffers.as_ref()?;
         let fds = fds.iter().map(|f| f.try_clone()).collect::<Result<Vec<_>, _>>().ok()?;
-        let (fourcc, modifier) = match l.columns {
-            None if l.tiled => (DRM_FORMAT_NV12, DRM_FORMAT_MOD_Y_TILED),
-            None => (DRM_FORMAT_NV12, DRM_FORMAT_MOD_LINEAR),
-            Some(c) => {
-                let fourcc = if c.ten { DRM_FORMAT_P030 } else { DRM_FORMAT_NV12 };
-                (fourcc, columns_modifier(c.rows))
-            }
+        let modifier = match l.columns {
+            None if l.tiled => DRM_FORMAT_MOD_Y_TILED,
+            None => DRM_FORMAT_MOD_LINEAR,
+            Some(c) => columns_modifier(c.rows),
+        };
+        let fourcc = match l.columns {
+            _ if !l.ten => DRM_FORMAT_NV12,
+            None => DRM_FORMAT_P010,
+            Some(_) => DRM_FORMAT_P030,
         };
         let dmabuf = DmabufLayout {
             fourcc,

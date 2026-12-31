@@ -423,7 +423,7 @@ mod tests {
     }
 
     fn nv12() -> SharedFormat {
-        SharedFormat::Nv12 { chroma_offset: 1920 * 1088, colour: Colour::default(), tiled: false }
+        SharedFormat::Nv12 { chroma_offset: 1920 * 1088, colour: Colour::default(), tiled: false, ten: false }
     }
 
     fn video(r: Rect) -> ImageItem {

@@ -1,5 +1,5 @@
 //! Where decoded frames come from: the Pi 4's hardware decoders (`h264` and `h265`), a PC's
-//! graphics (`graphics`, H.264 only so far), or in tests a stand-in that writes frames
+//! graphics (`graphics`), or in tests a stand-in that writes frames
 //! itself ([`fake`]). Either way the frames are a fixed set of buffers, shared as dma-bufs
 //! (or files, in tests), each handed out with [`Polled::Frame`] and given back with
 //! [`Source::requeue`].
@@ -16,6 +16,8 @@ use crate::stream::Demux;
 /// the start, chroma at `chroma_offset`, the picture `width` x `height` from the
 /// top left. Or in columns, `stride` wide, each with its chroma at `chroma_offset`. Or
 /// each plane in Intel's Y tiles ([`va::tiles`]), `stride` bytes across all of them.
+/// Samples may be 10-bit: in columns three to a little-endian 32-bit word, otherwise each at
+/// the top of a 16-bit one (P010).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Layout {
     pub width: u32,
@@ -25,14 +27,13 @@ pub struct Layout {
     pub colour: Colour,
     pub columns: Option<Columns>,
     pub tiled: bool,
+    pub ten: bool,
 }
 
 /// Frames in columns [`protocol::surface::COLUMN`] bytes wide, as the H.265 decoder
 /// writes them.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Columns {
-    /// Three 10-bit samples to a little-endian 32-bit word, rather than 8-bit samples.
-    pub ten: bool,
     /// Rows from the start of one column to the next.
     pub rows: u32,
 }
@@ -186,6 +187,7 @@ mod h264 {
                 colour: colour(f.colorspace, f.ycbcr_enc, f.quantization),
                 columns: None,
                 tiled: false,
+                ten: false,
             };
             log::info!(
                 "videod: decoding {}x{} (coded {}x{}, pitch {}) into {} buffers",
@@ -325,7 +327,8 @@ mod graphics {
             }
             self.ready = true;
             log::info!(
-                "videod: decoding {} {width}x{height} into {} buffers{}, with {}",
+                "videod: decoding{} {} {width}x{height} into {} buffers{}, with {}",
+                if l.ten { " 10-bit" } else { "" },
                 C::NAME,
                 buffers.len(),
                 if l.tiled { " in tiles" } else { "" },
@@ -341,6 +344,7 @@ mod graphics {
                 colour: coded_colour(c.transfer, c.matrix, c.full_range)?,
                 columns: None,
                 tiled: l.tiled,
+                ten: l.ten,
             };
             Ok(Polled::Ready { layout, buffers })
         }
@@ -478,8 +482,9 @@ mod h265 {
                 stride: COLUMN,
                 chroma_offset: l.luma_rows * COLUMN,
                 colour: hevc_colour(&self.dec.sps().colour)?,
-                columns: Some(Columns { ten: l.ten, rows: l.column_rows }),
+                columns: Some(Columns { rows: l.column_rows }),
                 tiled: false,
+                ten: l.ten,
             };
             Ok(Polled::Ready { layout, buffers })
         }
@@ -633,6 +638,7 @@ pub mod fake {
                     colour: Colour::default(),
                     columns: None,
                     tiled: false,
+                    ten: false,
                 };
                 let buffers = self.buffers.iter().map(|f| f.try_clone().map(OwnedFd::from));
                 return Ok(Polled::Ready {

@@ -38,7 +38,7 @@ pub fn check(
         offset: 0,
         // What x264 marks its streams with unless told otherwise; the probe doesn't
         // read the stream's VUI.
-        format: SharedFormat::Nv12 { chroma_offset, colour: Colour::default(), tiled: false },
+        format: SharedFormat::Nv12 { chroma_offset, colour: Colour::default(), tiled: false, ten: false },
     };
     let wait = || device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
     let t = Instant::now();
