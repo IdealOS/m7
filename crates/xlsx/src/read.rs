@@ -2,10 +2,11 @@
 
 use std::collections::BTreeMap;
 
-use ooxml::{Element, Package};
+use ooxml::{Element, Link, Package};
 use serde::{Deserialize, Serialize};
 
 use crate::look::{Look, looks, theme_colors};
+use crate::names::Names;
 use crate::{COLUMNS, Error, MAX_DATA, ROWS};
 
 /// What's in a cell, or what its formula came to. An error is text such as `#DIV/0!`.
@@ -119,12 +120,13 @@ pub fn read(bytes: &[u8]) -> Result<Sheet, Error> {
 
     let all: Vec<&Element> = book.child("sheets").ok_or(Error::NotExcel)?.all("sheet").collect();
     let shows = |s: &&&Element| matches!(s.attr("state"), None | Some("visible"));
-    let first = all.iter().find(shows).or(all.first()).ok_or(Error::NotExcel)?;
+    let index = all.iter().position(|s| shows(&s)).unwrap_or(0);
+    let first = all.get(index).ok_or(Error::NotExcel)?;
     let link = first.attr("id").and_then(|id| links.get(id)).filter(|l| l.kind == "worksheet" && !l.outside);
     let part = &link.ok_or(Error::NotExcel)?.target;
     let sheet = file.xml(part)?.ok_or(Error::NotExcel)?;
-    let beside = file.links(part)?;
-    let beside = |kind| beside.of(kind).map_or(Ok(None), |l| file.extra(&l.target));
+    let near = file.links(part)?;
+    let beside = |kind| near.of(kind).map_or(Ok(None), |l| file.extra(&l.target));
 
     let some = |kind| links.of(kind).map_or(Ok(None), |l| file.extra(&l.target));
     let strings = some("sharedStrings")?;
@@ -137,7 +139,9 @@ pub fn read(bytes: &[u8]) -> Result<Sheet, Error> {
             out.left_out.insert(kind.to_owned(), n as u32);
         }
     };
-    count("sheet", all.len() - 1);
+    let others = all.iter().enumerate().filter(|(i, _)| *i != index).map(|(_, s)| s);
+    let link = |s: &Element| s.attr("id").and_then(|id| links.get(id));
+    count("sheet", others.filter(|s| link(s).is_none_or(|l| !blank(&file, l))).count());
     count("merged", sheet.child("mergeCells").map_or(0, |m| m.children.len()));
     let drawn: Vec<Element> = beside("drawing")?.map_or(Vec::new(), |d| d.children);
     let drawn =
@@ -149,6 +153,12 @@ pub fn read(bytes: &[u8]) -> Result<Sheet, Error> {
         "comment",
         beside("comments")?.and_then(|c| c.child("commentList").map(|l| l.children.len())).unwrap_or(0),
     );
+
+    let mut tables = Vec::new();
+    for (_, l) in near.all().filter(|(_, l)| l.kind == "table" && !l.outside) {
+        tables.extend(file.extra(&l.target)?);
+    }
+    let names = Names::of(&book, index, &out.name, &tables);
 
     for c in sheet.child("cols").iter().flat_map(|c| c.all("col")) {
         let (Some(from), Some(to), Some(w)) = (c.number("min"), c.number("max"), c.number("width")) else {
@@ -202,6 +212,7 @@ pub fn read(bytes: &[u8]) -> Result<Sheet, Error> {
                 // Its days are counted from 1904, not 1900.
                 *n += 1462.0;
             }
+            cell.formula = cell.formula.map(|f| names.plain(&f, row));
             let empty = cell == Cell::default();
             // An empty cell's look is kept only if it shows.
             if look != Look::default() && (!empty || look.fill.is_some()) {
@@ -220,6 +231,18 @@ pub fn read(bytes: &[u8]) -> Result<Sheet, Error> {
     }
     let long = serde_json::to_vec(&out).map_or(usize::MAX, |v| v.len());
     if long > MAX_DATA { Err(Error::TooLong) } else { Ok(out) }
+}
+
+/// Whether there's nothing on the sheet at `link`, as on the two more Excel used to start with.
+fn blank(file: &Package, link: &Link) -> bool {
+    /// More than one with nothing on it takes.
+    const MOST: u64 = 64 * 1024;
+    let sheet = file.bytes(&link.target, MOST).ok().flatten().and_then(|b| Element::parse(&b).ok());
+    let bare = |s: Element| {
+        let mut cells = s.child("sheetData").into_iter().flat_map(|d| &d.children).flat_map(|r| &r.children);
+        !cells.any(|c| !c.children.is_empty()) && s.child("drawing").is_none()
+    };
+    link.kind == "worksheet" && sheet.is_some_and(bare)
 }
 
 fn cell_of(c: &Element, strings: &[String]) -> Cell {
