@@ -1,7 +1,7 @@
 // Saving: a new video is asked its name, and made by videod of what's kept.
 
 import { button, dialog, hstack, label, opens, progress, signal, textField, video, type UiNode } from "moxonkit";
-import type { Covers } from "./covers.ts";
+import type { Cover, Overlay } from "../../../sdk/src/protocol.ts";
 import { clock, length, type Film, parts, type Pieces } from "./pieces.ts";
 
 export interface Saving {
@@ -19,7 +19,7 @@ function why(e: unknown): string {
   return `It couldn't be saved: ${e instanceof Error ? e.message : String(e)}`;
 }
 
-export function saving(doc: string, film: Film, title: () => string, pieces: () => Pieces, covers: () => Covers): Saving {
+export function saving(doc: string, film: Film, title: () => string, pieces: () => Pieces, drawn: () => Promise<{ covers: readonly Cover[]; overlays: readonly Overlay[] }>): Saving {
   const [state, setState] = signal<State>({ at: "closed" });
   const [name, setName] = signal("");
   const [problem, setProblem] = signal("");
@@ -32,7 +32,8 @@ export function saving(doc: string, film: Film, title: () => string, pieces: () 
     if (at() !== "asking") return;
     setProblem("");
     setState({ at: "saving" });
-    video.cut(doc, name().trim() || `${title()} (edited)`, parts(pieces()), covers()).then(
+    const [called, kept] = [name().trim() || `${title()} (edited)`, parts(pieces())];
+    drawn().then((on) => video.cut(doc, called, kept, on)).then(
       (made) => setState({ at: "saved", doc: made }),
       (e: unknown) => {
         setProblem(why(e));

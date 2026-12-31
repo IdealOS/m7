@@ -11302,6 +11302,7 @@ dependencies = [
  "libc",
  "log",
  "mp4",
+ "png",
  "protocol",
  "serde",
  "serde_json",

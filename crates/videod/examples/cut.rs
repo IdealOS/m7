@@ -3,14 +3,16 @@
 //!
 //! cargo run --release -p videod --example cut -- IN.mp4 OUT.mp4 FROM-TO...
 //!
-//! With FILL=FROM-TO or BLUR=FROM-TO, the middle of the picture is covered in those frames.
+//! With FILL=FROM-TO or BLUR=FROM-TO, the middle of the picture is covered in those
+//! frames; with LAY=FROM-TO=IN.png, that picture's laid on them, its top left a tenth in.
 
 use std::fs::File;
 use std::sync::Arc;
 use std::time::Instant;
 
-use protocol::video::{Cover, CoverKind, CutPart};
+use protocol::video::{Cover, CoverKind, CutPart, Overlay};
 use videod::cut::{Place, Tools, cut_file};
+use videod::lay::Drawn;
 
 fn main() -> Result<(), String> {
     let mut args = std::env::args().skip(1);
@@ -27,6 +29,14 @@ fn main() -> Result<(), String> {
             Some(Cover { from, to, x: 0.25, y: 0.25, w: 0.5, h: 0.5, kind })
         })
         .collect();
+    let mut overlays = Vec::new();
+    if let Ok(lay) = std::env::var("LAY") {
+        let (when, path) = lay.split_once('=').ok_or("LAY is FROM-TO=IN.png")?;
+        let CutPart { from, to } = range(when.into()).ok_or("LAY is FROM-TO=IN.png")?;
+        let png = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+        overlays.push((Overlay { from, to, x: 0.1, y: 0.1, blob: String::new() }, png));
+    }
+    let drawn = Drawn { covers, overlays };
     // Nothing else has the decoder.
     let (places, mut asked) = tokio::sync::mpsc::unbounded_channel::<tokio::sync::oneshot::Sender<_>>();
     std::thread::spawn(move || {
@@ -44,7 +54,7 @@ fn main() -> Result<(), String> {
     };
     let started = Instant::now();
     let film = File::open(&from).map_err(|e| format!("{from}: {e}"))?;
-    let mut new = cut_file(film, &parts, &covers, &tools).map_err(|e| e.message)?;
+    let mut new = cut_file(film, &parts, &drawn, &tools).map_err(|e| e.message)?;
     println!("cut in {:.2} s", started.elapsed().as_secs_f64());
     let mut out = File::create(&to).map_err(|e| format!("{to}: {e}"))?;
     std::io::copy(&mut new, &mut out).map_err(|e| format!("{to}: {e}"))?;

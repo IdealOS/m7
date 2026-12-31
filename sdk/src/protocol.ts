@@ -1486,6 +1486,11 @@ export type CutParams = {
   parts: CutPart[];
   /** What to hide: this takes a `Video` whose cut points say `exact`. */
   covers?: Cover[];
+  /**
+   * Pictures to lay over the film's, on top of any covers, in this order: captions, say.
+   * As with covers, for a `Video` whose cut points say `exact`.
+   */
+  overlays?: Overlay[];
 };
 
 /**
@@ -3664,6 +3669,20 @@ export type OutputsResult = {
    * default, or nowhere).
    */
   current?: string | null;
+};
+
+/**
+ * A picture laid over the frames `from` up to, not including, `to`, counted as the
+ * original has them: pixel for pixel, seen through where it's see-through.
+ */
+export type Overlay = {
+  from: number;
+  to: number;
+  /** Where its top left is, as parts of the film's width and height. */
+  x: number;
+  y: number;
+  /** The hash of a PNG the app may read. */
+  blob: string;
 };
 
 /** A part of `open`'s streamed answer. */
