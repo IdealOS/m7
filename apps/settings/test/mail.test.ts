@@ -14,6 +14,10 @@ import {
   keepFrom,
   keepLabel,
   keepOptions,
+  LINK_APPS,
+  linkAppFrom,
+  linkValue,
+  sendersFrom,
   signInLabel,
   signInProblem,
   sizeText,
@@ -91,4 +95,15 @@ test("signing in: the button's label, and what a failed sign-in says", () => {
   assert.equal(signInProblem("rejected", "Google said no: access_denied"), "Google didn't sign you in: Google said no: access_denied");
   assert.match(signInProblem("no_client", "x"), /osctl mail login/);
   assert.equal(signInProblem("timeout", "slow"), "Couldn't sign in: slow");
+});
+
+test("links open in Web unless Web Lite was chosen, and each choice is read back as itself", () => {
+  assert.equal(linkAppFrom(undefined), "Web");
+  assert.equal(linkAppFrom("something else"), "Web");
+  for (const app of LINK_APPS) assert.equal(linkAppFrom(linkValue(app)), app);
+});
+
+test("the senders whose pictures show are listed in order, each once", () => {
+  assert.deepEqual(sendersFrom(["b@x.example", "a@x.example", 4, "", "b@x.example"]), ["a@x.example", "b@x.example"]);
+  assert.deepEqual(sendersFrom(null), []);
 });

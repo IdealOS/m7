@@ -16,7 +16,8 @@
 //! list of [`Do`]s, which the main loop carries out.
 //!
 //! `open_url {url}` takes one request, db `query` of the installed apps, to
-//! find the one whose manifest lists the address's scheme in `schemes`. The
+//! find the one whose manifest lists the address's scheme in `schemes` (the one
+//! `app` names, if it does, or else the first by app id). The
 //! address then goes to that app the same way, with no grant: an address is
 //! not a document.
 
@@ -61,6 +62,8 @@ enum Stage {
     FindingUrlApp {
         url: String,
         scheme: String,
+        /// The app asked for, if any.
+        wanted: Option<String>,
     },
 }
 
@@ -128,7 +131,7 @@ impl Opens {
 
     /// `open_url` request `id` from `from`.
     pub fn open_url(&mut self, id: u64, from: Option<&Sender>, params: Value) -> Vec<Do> {
-        let Ok(OpenUrlParams { url }) = serde_json::from_value::<OpenUrlParams>(params) else {
+        let Ok(OpenUrlParams { url, app }) = serde_json::from_value::<OpenUrlParams>(params) else {
             return refuse(id, code::BAD_REQUEST, "open_url takes {\"url\": \"https://...\"}");
         };
         if from.is_none() {
@@ -141,6 +144,9 @@ impl Opens {
                 "only https:, http:, mailto: and settings: addresses can be opened",
             );
         };
+        if app.as_deref().is_some_and(|a| !protocol::bus::valid_app_id(a)) {
+            return refuse(id, code::BAD_REQUEST, "`app` is an app's id");
+        }
         let job = self.next_job;
         self.next_job += 1;
         self.jobs.insert(
@@ -150,7 +156,7 @@ impl Opens {
                 doc: String::new(),
                 at: None,
                 app: None,
-                stage: Stage::FindingUrlApp { url: url.trim().to_string(), scheme },
+                stage: Stage::FindingUrlApp { url: url.trim().to_string(), scheme, wanted: app },
             },
         );
         vec![Do::Call {
@@ -242,12 +248,29 @@ impl Opens {
                 todo.push(Do::Respond { id: job.request, result: Ok(answer) });
                 todo
             }
-            Stage::FindingUrlApp { url, scheme } => {
+            Stage::FindingUrlApp { url, scheme, wanted } => {
                 let Ok(DocsResult { docs }) = serde_json::from_value::<DocsResult>(value) else {
                     return refuse(job.request, "failed", "db's answer wasn't a list of apps");
                 };
-                let Some(app) = app_listing(&docs, "schemes", &scheme) else {
-                    return refuse(job.request, "not_found", format!("no app opens {scheme}: addresses"));
+                let app = match wanted {
+                    Some(w) if apps_listing(&docs, "schemes", &scheme).any(|a| a == w) => w,
+                    Some(w) => {
+                        return refuse(
+                            job.request,
+                            "not_found",
+                            format!("{w} doesn't open {scheme}: addresses"),
+                        );
+                    }
+                    None => match app_listing(&docs, "schemes", &scheme) {
+                        Some(app) => app,
+                        None => {
+                            return refuse(
+                                job.request,
+                                "not_found",
+                                format!("no app opens {scheme}: addresses"),
+                            );
+                        }
+                    },
                 };
                 let opened =
                     OpenedDoc { doc: String::new(), doc_type: String::new(), url: Some(url), at: None };
@@ -626,6 +649,43 @@ mod tests {
         let none = json!({"docs": []});
         let (todo, _) = run(&mut o, start, &[Ok(none)]);
         assert!(matches!(&todo[..], [Do::Respond { result: Err(e), .. }] if e.code == "not_found"));
+    }
+
+    #[test]
+    fn a_web_address_opens_in_the_app_asked_for_if_it_shows_them() {
+        let mut o = Opens::default();
+        let apps = json!({"docs": [
+            {"id": "a1", "type": "App", "created": 1, "updated": 1,
+             "data": {"id": "org.idealos.web-lite", "name": "Web Lite", "schemes": ["https", "http"]}},
+            {"id": "a2", "type": "App", "created": 1, "updated": 1,
+             "data": {"id": "org.idealos.web", "name": "Web", "schemes": ["https", "http"]}},
+            {"id": "a3", "type": "App", "created": 1, "updated": 1,
+             "data": {"id": "org.idealos.mail", "name": "Mail", "schemes": ["mailto"]}}
+        ]});
+        let mail = app("org.idealos.mail");
+        let mut open = |params: Value| {
+            let start = o.open_url(1, Some(&mail), params);
+            run(&mut o, start, &[Ok(apps.clone())]).0
+        };
+        let opened = |todo: &[Do]| match todo {
+            [Do::Launch(app), Do::Respond { result: Ok(_), .. }] => Some(app.clone()),
+            _ => None,
+        };
+        let url = "https://a.example/";
+        let asked = open(json!({"url": url, "app": "org.idealos.web-lite"}));
+        assert_eq!(opened(&asked).as_deref(), Some("org.idealos.web-lite"));
+        // Not asked for, it's Web, whichever was installed first.
+        assert_eq!(opened(&open(json!({"url": url}))).as_deref(), Some("org.idealos.web"));
+        // One that doesn't show web pages, or isn't there, isn't started.
+        for other in ["org.idealos.mail", "org.x.gone"] {
+            let todo = open(json!({"url": url, "app": other}));
+            assert!(
+                matches!(&todo[..], [Do::Respond { result: Err(e), .. }] if e.code == "not_found"),
+                "{other}"
+            );
+        }
+        let todo = o.open_url(2, Some(&mail), json!({"url": url, "app": "../x"}));
+        assert!(matches!(&todo[..], [Do::Respond { result: Err(e), .. }] if e.code == code::BAD_REQUEST));
     }
 
     #[test]

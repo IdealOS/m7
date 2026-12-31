@@ -20,7 +20,8 @@
 //!
 //! `open_url` shows a web address (`https:` or `http:`) in the app whose
 //! manifest lists its scheme in `schemes` (the Web app), the same way: on its
-//! `opens` stream, starting it if it isn't running. No grant is needed, since
+//! `opens` stream, starting it if it isn't running. Where several apps list it
+//! (Web and Web Lite), `app` picks one. No grant is needed, since
 //! an address is not a document. A mail address (`mailto:`) goes to Mail, which
 //! starts a message.
 //!
@@ -410,6 +411,11 @@ pub struct OpenUrlParams {
     /// An `https:`, `http:` or `mailto:` address, or a Settings section
     /// (`settings:` and its name), at most [`MAX_URL`] bytes.
     pub url: String,
+    /// The app to open it in, by id, when more than one opens such addresses
+    /// (Web and Web Lite): it must list the scheme in its manifest's `schemes`.
+    /// Without it, the first such app by id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
 }
 
 /// The longest address `open_url` takes.

@@ -141,3 +141,23 @@ export function signInProblem(code: string, message: string): string {
       return `Couldn't sign in: ${message}`;
   }
 }
+
+// --- How the Mail app works --------------------------------------------------------
+
+/** The setting for the app Mail opens web links in: "web-lite", or else Web. */
+export const LINKS_KEY = "mail.openLinksIn";
+/** The setting with the senders whose pictures from the web Mail always shows. */
+export const PICTURE_SENDERS_KEY = "mail.pictureSenders";
+
+const WEB_LITE = "Web Lite";
+/** The apps web links can open in, the usual one first. */
+export const LINK_APPS: string[] = ["Web", WEB_LITE];
+/** The one of them a stored value means. */
+export const linkAppFrom = (v: unknown): string => (v === "web-lite" ? WEB_LITE : "Web");
+/** What's stored for one of them. */
+export const linkValue = (app: string): string => (app === WEB_LITE ? "web-lite" : "web");
+
+/** The senders in a stored value, in order. */
+export function sendersFrom(v: unknown): string[] {
+  return Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string" && x !== ""))].sort() : [];
+}
