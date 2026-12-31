@@ -697,6 +697,7 @@ crates/chatd-matrix the Matrix chat service: an account's rooms and messages as 
 crates/chatd-imessage the chat service on the device: conversations a Mac shares, kept as documents, to read
 crates/computer-link the encrypted connection between two of the user's computers
 crates/remoted      the remote service: files on other machines over SSH, as documents written back as they change
+crates/spelld       the spell service: checks spelling with Hunspell dictionaries (American English built in)
 crates/schedd       the sched service: wakes apps at times they set, launching them if they aren't running
 crates/pdfd         the pdf service: a Document's pages drawn into surfaces, each document read by a sandboxed worker
 crates/drives       finding FAT and exFAT volumes on USB drives and mounting them, for backupd and importd

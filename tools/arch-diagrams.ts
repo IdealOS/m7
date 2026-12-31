@@ -327,6 +327,7 @@ export function detailSvg(asOf: string): string {
     [["synthd", "Synthesized sound effects, mixed by audiod"], ["modeld", "On-device models: OCR for scanned PDFs"]],
     [["passwordsd", "Website logins, locked by a passphrase"], ["printd", "AirPrint printers and the print queue"]],
     [["schedd", "Wakes apps at times they set (alarms)"], ["jellyfind", "A Jellyfin server's library → documents"]],
+    [["spelld", "Spelling, with Hunspell dictionaries"]],
     [["browser-host", "Servo, drawing pages offscreen"], ["remoted", "Files on other machines, over SSH"]],
     [["zimd", "Offline wikis from ZIM files, sandboxed"], ["computersd", "Other computers' mouse and keyboard"]],
     [["chatd-imessage", "A Mac's messages, from computersd → documents"], ["chatd-matrix", "Matrix rooms → documents; secrets in secretsd"]],

@@ -879,6 +879,36 @@ fn pointed_out(o: &mut Out, p: &Props, origin: (f32, f32), clip: Rect, style: &S
     }
 }
 
+/// A checkbox over each task that shows in a Markdown text area (`_tasks`), as a
+/// checkbox widget looks.
+fn checkboxes(o: &mut Out, p: &Props, origin: (f32, f32), clip: Rect, style: &Style) {
+    let (accent, edge) = (style.var("accent"), style.var("muted"));
+    for (i, t) in p.get("_tasks").and_then(Value::as_array).into_iter().flatten().enumerate() {
+        let n = |i: usize| t.get(i).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+        let at = Rect { x: (origin.0 + n(0)).round(), y: (origin.1 + n(1)).round(), w: n(2), h: n(2) };
+        let on = t.get(3).and_then(Value::as_bool) == Some(true);
+        let fill = if on { accent } else { Rgba::TRANSPARENT };
+        o.quad_clipped(at, fill, if on { accent } else { edge }, 1.5, theme::radius::S.min(n(2) / 4.0), clip);
+        if on && let Some(check) = crate::fonts::icon("check") {
+            let size = (n(2) * 0.78).round();
+            o.label(
+                TASK_KEY + i as u32,
+                None,
+                check.to_string(),
+                &crate::fonts::icon_font(size),
+                style.var("accent-text"),
+                Align::Center,
+                false,
+                line_in(at, size),
+                clip,
+            );
+        }
+    }
+}
+
+/// The first key of a text area's checkmarks, past any line number's.
+const TASK_KEY: u32 = 1 << 16;
+
 /// The paper of a text area's document, with its text's top left at `origin`.
 fn papers(o: &mut Out, d: &Value, origin: (f32, f32), clip: Rect) {
     for r in d.get("papers").and_then(Value::as_array).into_iter().flatten() {
@@ -1497,6 +1527,7 @@ pub fn draw(
                             text: style.color,
                             muted: var("muted"),
                             accent: var("accent"),
+                            task: if p.contains_key("_tasks") { Rgba::TRANSPARENT } else { var("accent") },
                             code: var("syntax-code"),
                             keyword: var("syntax-keyword"),
                             string: var("syntax-string"),
@@ -1508,6 +1539,7 @@ pub fn draw(
                     });
                 }
             }
+            checkboxes(&mut o, p, origin, inner_clip, style);
             if focused && !apart {
                 area_caret(&mut o, p, origin, inner_clip, style, line);
             }

@@ -7,7 +7,7 @@
 // links each into DIR/apps for `app-host --install` (installed apps are what the
 // menu lists), with autostart on for the APPs named and off for the rest (off for
 // all with --no-autostart: run-hosted's watchers launch the APPs instead), and
-// writes DIR/session.conf: busd, permd, dbd, audiod, maild --fake, btd --fake, pdfd, printd, feedd, weatherd, zimd, weblited, speechd, synthd, schedd, remoted, computersd, modeld, secretsd, passwordsd, sociald, importd,
+// writes DIR/session.conf: busd, permd, dbd, audiod, maild --fake, btd --fake, pdfd, printd, feedd, weatherd, zimd, weblited, speechd, synthd, schedd, spelld, remoted, computersd, modeld, secretsd, passwordsd, sociald, importd,
 // browser-host (the web service, with --web: the binary run-hosted built) and the
 // compositor, each with the bus connection session makes for it, and devd, which
 // saves the Inspector's edits into this repository's apps. With --demo, importd
@@ -73,6 +73,8 @@ export function sessionConf(repo: string, dir: string, node: string = process.ex
     `synth       always  bus=system  ${bin}/synthd`,
     // Wakeups for apps, kept in DIR/sched.
     `sched       always  bus=system  ${bin}/schedd --state ${join(dir, "sched")}`,
+    // Spelling: American English, and any dictionaries put in DIR/dictionaries.
+    `spell       always  bus=system  ${bin}/spelld --state ${join(dir, "dictionaries")}`,
     // Files on other machines over SSH; servers kept in DIR/remote.
     `remote      always  bus=system  ${bin}/remoted --state ${join(dir, "remote")}`,
     // Other computers' mouse and keyboard: off, and there's no backup service here for

@@ -206,6 +206,22 @@ and lets it go. In MB, with the page closed and resident memory trimmed:
 | theverge | 159 | 0 | 688 | 849 |
 | google-docs | 178 | 0 | 682 | 868 |
 
+## Going from page to page
+
+The bench opens each site in a view of its own. In the Web app one view goes from
+site to site, and Servo keeps the pages it left in memory, up to 20
+(`session_history_max_length`), so that Back is instant. browser-host now keeps one.
+Resident and swapped out, in MB, in the Web app, live, with adverts blocked:
+
+| After opening | 20 kept | 1 kept, first run | 1 kept, second run |
+| --- | --: | --: | --: |
+| arstechnica | 206 | 240 | 249 |
+| and theguardian | 385 | 389 | 384 |
+| and theverge | 705 | 584 | 620 |
+
+The Verge on its own took 407. Back once shows the page before at once; Back again
+loads the one before that afresh, which had its text within 2 seconds here.
+
 ## What this means for the next phases
 
 In the order the numbers suggest:

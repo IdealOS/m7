@@ -7225,6 +7225,27 @@
       ],
       "type": "object"
     },
+    "Misspelling": {
+      "description": "Where a misspelled word is in a text, in UTF-16 code units.",
+      "properties": {
+        "end": {
+          "description": "Just past its last character.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "start": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "type": "object"
+    },
     "Mods": {
       "description": "Modifier keys held.",
       "properties": {
@@ -12050,6 +12071,148 @@
       ],
       "type": "object"
     },
+    "SpellCheckParams": {
+      "description": "`check`'s params.",
+      "properties": {
+        "language": {
+          "description": "A language tag. `en` takes whichever English there is; `en-GB` takes\nonly that, as another's spellings would be wrong.",
+          "type": "string"
+        },
+        "texts": {
+          "description": "The pieces of text, at most `MAX_TEXT` bytes together.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "language",
+        "texts"
+      ],
+      "type": "object"
+    },
+    "SpellCheckResult": {
+      "description": "`check`'s result.",
+      "properties": {
+        "misspellings": {
+          "description": "For each text, its misspelled words in order.",
+          "items": {
+            "items": {
+              "$ref": "#/$defs/Misspelling"
+            },
+            "type": "array"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "misspellings"
+      ],
+      "type": "object"
+    },
+    "SpellLanguagesResult": {
+      "description": "`languages`' result.",
+      "properties": {
+        "languages": {
+          "description": "The languages that can be checked, as tags such as `en-US`, in order.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "languages"
+      ],
+      "type": "object"
+    },
+    "SpellLicenceParams": {
+      "description": "`licence`'s params.",
+      "properties": {
+        "language": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "language"
+      ],
+      "type": "object"
+    },
+    "SpellLicenceResult": {
+      "description": "`licence`'s result.",
+      "properties": {
+        "text": {
+          "description": "The dictionary's licence and credits. Empty if none came with it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
+    "SpellSuggestParams": {
+      "description": "`suggest`'s params.",
+      "properties": {
+        "language": {
+          "type": "string"
+        },
+        "word": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "language",
+        "word"
+      ],
+      "type": "object"
+    },
+    "SpellSuggestResult": {
+      "description": "`suggest`'s result.",
+      "properties": {
+        "suggestions": {
+          "description": "What it may have been meant to be, likeliest first: at most\n`MAX_SUGGESTIONS`, and maybe none.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "suggestions"
+      ],
+      "type": "object"
+    },
+    "SpellWordParams": {
+      "description": "`learn`'s and `forget`'s params.",
+      "properties": {
+        "word": {
+          "description": "One word, at most `MAX_WORD` characters. In small letters it's right\nwith a capital too; learned with a capital, only with it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "word"
+      ],
+      "type": "object"
+    },
+    "SpellWordsResult": {
+      "description": "`words`' result.",
+      "properties": {
+        "words": {
+          "description": "The words learned, in alphabetical order.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "words"
+      ],
+      "type": "object"
+    },
     "SpliceParams": {
       "description": "Params of `splice`: edit the text at field `path` (dotted, such as `body` or\n`notes.summary`) of document `id`: at character `at`, delete `delete`\ncharacters, then insert `insert`. The field becomes collaborative text (it reads\nas a plain string everywhere), so concurrent edits merge and each splice is its\nown change in history. Positions count Unicode characters, not bytes.",
       "properties": {
@@ -15739,6 +15902,14 @@
       "description": "The longest text speechd's speak takes, in bytes.",
       "value": 2000
     },
+    "MAX_SPELL_TEXT": {
+      "description": "The most text one spelling check takes, in bytes over all its texts.",
+      "value": 1048576
+    },
+    "MAX_SPELL_WORD": {
+      "description": "The longest word that can be learned, in characters.",
+      "value": 100
+    },
     "MAX_STREAMS": {
       "description": "Most streamed requests one connection may have open at once; they don't count against `MAX_PENDING_REQUESTS`.",
       "value": 256
@@ -15870,6 +16041,14 @@
     "SPEECH_SERVICE": {
       "description": "The name speechd claims.",
       "value": "speech"
+    },
+    "SPELLING_WORD_TYPE": {
+      "description": "The type of the documents holding the person's own words.",
+      "value": "SpellingWord"
+    },
+    "SPELL_SERVICE": {
+      "description": "The name spelld claims.",
+      "value": "spell"
     },
     "SYNTH_SERVICE": {
       "description": "The name synthd claims.",

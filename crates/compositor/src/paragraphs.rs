@@ -342,6 +342,23 @@ impl Paragraphs {
         shown
     }
 
+    /// The tasks (Markdown's `- [ ]`) that show between `from` and `to` (from the
+    /// text's top): each one's paragraph, the byte its box is at there, and whether
+    /// it's checked. A code block has none.
+    pub fn tasks_between(&mut self, fonts: &mut FontSystem, from: f32, to: f32) -> Vec<(usize, usize, bool)> {
+        if self.highlight.is_none_or(|h| h.syntax != Syntax::Markdown) {
+            return Vec::new();
+        }
+        let shown = self.tops_between(fonts, from, to);
+        shown
+            .into_iter()
+            .filter(|&(i, _)| i == 0 || self.states[i - 1] == State::Normal)
+            .filter_map(|(i, _)| {
+                syntax::task(self.buffer.lines[i].text()).map(|(at, checked)| (i, at, checked))
+            })
+            .collect()
+    }
+
     /// The whole text's height: exact as far down as `through` (laying out the
     /// paragraphs to there) and for paragraphs already laid out, estimated for the
     /// rest from their length and the average character width so far. Scrolling

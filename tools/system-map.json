@@ -59,6 +59,7 @@
     "share-probe": "tool",
     "sociald": "program",
     "speechd": "program",
+    "spelld": "program",
     "synthd": "program",
     "sysmond": "program",
     "v4l2": "library",

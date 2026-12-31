@@ -315,6 +315,34 @@ describe("a note's format", () => {
     expect((await saved("a"))?.body).toBe(body);
   });
 
+  it("shows a Markdown note's tasks as checkboxes, which a click or a key checks", async () => {
+    const body = "- [ ] milk\n1. [x] eggs\n\n```\n- [ ] code\n```\n\nbread";
+    const { user, open, saved } = await setup([note("a", "Shopping", body, undefined, { format: "markdown" })]);
+    const text = await open("Shopping");
+    const boxes = () => within(text.field).getAllByRole("checkbox");
+    expect(boxes().map((b) => b.getAttribute("aria-checked"))).toEqual(["false", "true"]);
+    // The code block's isn't one, and a number stays.
+    expect(text.field.textContent).toContain("1. ");
+    expect(text.field.textContent).toContain("- [ ] code");
+    await user.click(boxes()[0]);
+    expect(text.value()).toBe(body.replace("[ ] milk", "[x] milk"));
+    await waitFor(async () => expect((await saved("a"))?.body).toBe(text.value()));
+    // Both are checked, so the shortcut unchecks both.
+    const mac = navigator.platform.startsWith("Mac");
+    const press = () =>
+      fireEvent.keyDown(text.field, { key: "U", keyCode: 85, shiftKey: true, metaKey: mac, ctrlKey: !mac });
+    text.select(8, 20);
+    press();
+    expect(text.value()).toBe(body.replace("[x] eggs", "[ ] eggs"));
+    // A line that isn't a task becomes one.
+    text.select(text.value().length);
+    press();
+    expect(text.value()).toMatch(/\n- \[ \] bread$/);
+    expect(text.caret()).toBe(text.value().length);
+    await text.undo();
+    expect(text.value()).toMatch(/\nbread$/);
+  });
+
   it("keeps another format when the text is edited", async () => {
     const { user, open, saved } = await setup([note("a", "main.rs", "fn main() {}", undefined, { format: "rust" })]);
     const body = await open("main.rs");

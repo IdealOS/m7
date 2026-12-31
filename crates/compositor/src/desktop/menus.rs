@@ -153,6 +153,9 @@ impl Desktop {
         };
         let enabled = match edit {
             Some(cmd) => self.edit_enabled(cmd),
+            None if *action == Action::Standard(protocol::keymap::Standard::ToggleCheckbox) => {
+                self.task_focus().is_some()
+            }
             None if code => self.code_focus().is_some(),
             None => here.as_ref().is_some_and(|a| a.enabled && !a.held),
         };

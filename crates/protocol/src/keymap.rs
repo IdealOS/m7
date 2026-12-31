@@ -133,6 +133,7 @@ actions! {
         MoveLineUp "move-line-up" "Move Line Up",
         MoveLineDown "move-line-down" "Move Line Down",
         DuplicateLine "duplicate-line" "Duplicate Line",
+        ToggleCheckbox "toggle-checkbox" "Check Off",
         GoToBracket "go-to-bracket" "Go to Matching Bracket",
     }
     App {

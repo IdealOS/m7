@@ -64,6 +64,7 @@ import {
   nextSort,
   vstack,
   remote,
+  spelling,
   wakeups,
   widgetHost,
   nextBoundary,
@@ -1974,6 +1975,31 @@ test("a style that follows a signal restyles the window as it changes", async ()
   assert.equal(sets().length, 1, "the same sheet isn't sent again");
   assert.deepEqual(await win.setStyle(null), [{ line: 1, col: 1, message: "a mistake" }], "its mistakes");
   assert.deepEqual(sets().at(-1), { window: 3, style: null });
+});
+
+test("spelling asks spelld, and gives positions for slice", async () => {
+  const host = fresh();
+  const text = "\u{1F600} I beleive you";
+  host.answer = (_to, method) =>
+    ({ check: { misspellings: [[{ start: 5, end: 12 }]] }, suggest: { suggestions: ["believe"] }, words: { words: ["Moxon"] }, languages: { languages: ["en-US"] } })[
+      method
+    ] ?? null;
+  assert.deepEqual(await spelling.languages(), ["en-US"]);
+  const [wrong] = await spelling.check("en-US", [text]);
+  const word = text.slice(wrong![0]!.start, wrong![0]!.end);
+  assert.equal(word, "beleive");
+  assert.deepEqual(await spelling.suggest("en-US", word), ["believe"]);
+  await spelling.learn("Moxon");
+  await spelling.forget("Mxon");
+  assert.deepEqual(await spelling.words(), ["Moxon"]);
+  assert.deepEqual(host.requests, [
+    { to: "spell", method: "languages", params: {} },
+    { to: "spell", method: "check", params: { language: "en-US", texts: [text] } },
+    { to: "spell", method: "suggest", params: { language: "en-US", word: "beleive" } },
+    { to: "spell", method: "learn", params: { word: "Moxon" } },
+    { to: "spell", method: "forget", params: { word: "Mxon" } },
+    { to: "spell", method: "words", params: {} },
+  ]);
 });
 
 test("wakeups set, cancel and list through sched, and onWake hears each as it comes due", async () => {
