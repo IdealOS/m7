@@ -243,6 +243,17 @@ pub fn connect_with(
                                 });
                                 Ok(())
                             }
+                            Out::KeepFilm { token, job } => {
+                                let bus = sender.clone();
+                                let (replies, woken) = (replies.clone(), woken.clone());
+                                tokio::spawn(async move {
+                                    let result = keep_film(&bus, *job).await;
+                                    if replies.send(Call::Reply { token, result }).is_ok() {
+                                        woken();
+                                    }
+                                });
+                                Ok(())
+                            }
                             Out::ReadSource { id, app, file } => {
                                 let bus = sender.clone();
                                 tokio::spawn(async move {
@@ -1167,6 +1178,24 @@ async fn keep_shot(
         .map_err(bus_error)?;
     let saved = serde_json::from_value(reply.result).map_err(|e| failed(e.to_string()))?;
     Ok(serde_json::json!(crate::desktop::KeptShot { saved, width, height }))
+}
+
+/// Have importd make a recording of the screen a `Video`, once it's all written.
+async fn keep_film(
+    bus: &Client,
+    job: crate::desktop::FilmJob,
+) -> Result<serde_json::Value, protocol::bus::BusError> {
+    use protocol::import;
+    let failed = |message: String| protocol::bus::BusError { code: "unavailable".into(), message };
+    let written = tokio::task::spawn_blocking(move || job.film.wait());
+    let file = written.await.map_err(|e| failed(e.to_string()))?.map_err(failed)?;
+    let params =
+        serde_json::json!(import::OpenFileParams { name: job.name, from: "Screen Recording".into() });
+    let reply = bus
+        .request_with(import::SERVICE, import::method::SAVE_CAPTURE, params, vec![file.into()], None)
+        .await
+        .map_err(bus_error)?;
+    Ok(reply.result)
 }
 
 /// Blob `hash`'s bytes, read from the descriptor `get_blob` answers with. For

@@ -1263,15 +1263,7 @@ impl Service {
             Kind::Video => {
                 let (found, poster) = self.probe(opened, file).await?;
                 self.store_blob(opened, file, &hash).await?;
-                // A poster that can't be stored leaves the video without one.
-                let poster = match poster {
-                    Some(fd) => self
-                        .put_any_blob(fd)
-                        .await
-                        .map_err(|e| log::warn!("importd: {}: its poster: {e}", file.path))
-                        .ok(),
-                    None => None,
-                };
+                let poster = self.keep_poster(poster, &file.path).await;
                 video(&found, stem(name), video_type(name), &hash, poster.as_deref(), &origin)
             }
             _ => {
@@ -1402,8 +1394,10 @@ impl Service {
     /// beside any import that runs.
     async fn save_capture(&self, p: OpenFileParams, fd: OwnedFd) -> Result<SavedCapture, String> {
         let name = file_name(&p.name);
-        if kinds::kind_of(&name) != Kind::Image {
-            return Err(format!("{name} isn't a picture"));
+        match kinds::kind_of(&name) {
+            Kind::Image => {}
+            Kind::Video => return self.save_film(&name, p.from, fd).await,
+            _ => return Err(format!("{name} is neither a picture nor a video")),
         }
         let n = self.mounts.fetch_add(1, Ordering::Relaxed);
         let dir = self.config.mounts.join(format!("capture-{}-{n}", std::process::id()));
@@ -1564,10 +1558,41 @@ impl Service {
         .map_err(|e| e.to_string())?
     }
 
+    /// `save_capture` of a recording. It's read where it is: it can be larger than all of
+    /// memory, where [`Self::save_capture`] puts a picture.
+    async fn save_film(&self, name: &str, from: String, fd: OwnedFd) -> Result<SavedCapture, String> {
+        use std::io::{Seek, SeekFrom};
+        let film = std::fs::File::from(fd);
+        // They all read the same open file, one after the other, each from its start.
+        let again = |f: &std::fs::File| -> Result<std::fs::File, String> {
+            let mut f = f.try_clone().map_err(|e| e.to_string())?;
+            f.seek(SeekFrom::Start(0)).map_err(|e| format!("reading it: {e}"))?;
+            Ok(f)
+        };
+        let size = film.metadata().map_err(|e| e.to_string())?.len();
+        let (found, poster) = self.probe_file(again(&film)?.into()).await?;
+        let hash = self.put_any_blob(again(&film)?.into()).await?;
+        let poster = self.keep_poster(poster, name).await;
+        let origin =
+            Origin { from, path: name.into(), hash: hash.clone(), size: Some(size), imported: now_ms() };
+        let data = video(&found, stem(name), video_type(name), &hash, poster.as_deref(), &origin);
+        let doc: Doc = self.db(db::method::CREATE, json!({"type": "Video", "data": data})).await?;
+        Ok(SavedCapture { doc: doc.id, blob: hash })
+    }
+
+    /// Store a video's poster; one that can't be leaves the video without.
+    async fn keep_poster(&self, poster: Option<OwnedFd>, path: &str) -> Option<String> {
+        let kept = self.put_any_blob(poster?).await;
+        kept.map_err(|e| log::warn!("importd: {path}: its poster: {e}")).ok()
+    }
+
     /// Have videod say what video `file` is, and decode its poster frame. videod
     /// reads containers anyway (as it plays them); importd never does.
     async fn probe(&self, opened: &Opened, file: &File) -> Result<(ProbeResult, Option<OwnedFd>), String> {
-        let fd: OwnedFd = opened.open(&file.path).map_err(|e| format!("opening it: {e}"))?.into();
+        self.probe_file(opened.open(&file.path).map_err(|e| format!("opening it: {e}"))?.into()).await
+    }
+
+    async fn probe_file(&self, fd: OwnedFd) -> Result<(ProbeResult, Option<OwnedFd>), String> {
         let reply = self
             .bus
             .request_with(video::SERVICE, video::method::PROBE, Value::Null, vec![fd], Some(PROBE_TIMEOUT))

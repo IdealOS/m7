@@ -217,6 +217,8 @@ impl Desktop {
                     self.list_apps(None);
                 }
                 shell::Action::Workspace(n) => self.switch_workspace(n),
+                // One thing at a time: what else there is, it then says.
+                shell::Action::StopSharing if self.recording() => self.stop_recording(),
                 shell::Action::StopSharing => {
                     self.stop_control();
                     self.stop_sharing(None);

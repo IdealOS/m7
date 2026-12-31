@@ -1203,6 +1203,37 @@ async fn a_picture_of_the_screen_is_saved_as_a_photo() {
     assert_eq!(docs(&c, "Image").await.len(), 1);
 }
 
+/// `save_capture` makes a video of a recording, whose file it reads where it is.
+#[tokio::test]
+async fn a_recording_of_the_screen_is_saved_as_a_video() {
+    let dir = TempDir(std::env::temp_dir().join(format!("importd-film-{}", std::process::id())));
+    let files = dir.0.join("files");
+    std::fs::create_dir_all(&files).unwrap();
+    let c = start(&dir.0, &files).await;
+    let screen = Client::connect(&dir.0.join("bus.sock")).await.unwrap();
+    screen.claim(protocol::scene::SERVICE).await.unwrap();
+    let save = async |bytes: &[u8]| {
+        let fd = bus_client::service::memory_file(bytes).unwrap();
+        let params = json!({"name": "Screen Recording 2026-12-31.mp4", "from": "Screen Recording"});
+        screen.request_with(protocol::import::SERVICE, "save_capture", params, vec![fd], None).await
+    };
+    save(b"not a film").await.unwrap_err();
+    assert!(docs(&c, "Video").await.is_empty());
+
+    let film = include_bytes!("../../videod/testdata/clip.mp4");
+    let saved: protocol::import::SavedCapture =
+        serde_json::from_value(save(film).await.unwrap().result).unwrap();
+    let made = docs(&c, "Video").await.pop().unwrap();
+    assert_eq!(made.id, saved.doc);
+    assert_eq!(made.data["title"], json!("Screen Recording 2026-12-31"));
+    assert_eq!(made.data["type"], json!("video/mp4"));
+    assert_eq!(made.data["video"]["$blob"], json!(saved.blob));
+    assert_eq!(made.data["source"]["from"], json!("Screen Recording"));
+    assert_eq!(made.data["source"]["size"], json!(film.len()));
+    assert!(made.data["duration"].as_f64().unwrap() > 0.0, "{:?}", made.data);
+    assert_eq!(blob(&c, &saved.blob).await, film);
+}
+
 /// `copy_file` reads one file into a blob for the clipboard and imports
 /// nothing; a folder, a path out of the source and a missing file are refused.
 #[tokio::test]

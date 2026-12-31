@@ -22,6 +22,7 @@ renderer = { path = "../renderer" }
 ui = { path = "../ui" }
 simplehtml.workspace = true
 protocol.workspace = true
+mp4.workspace = true
 serde_json.workspace = true
 serde.workspace = true
 rustc-hash.workspace = true

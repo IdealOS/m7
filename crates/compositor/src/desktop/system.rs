@@ -38,12 +38,18 @@ impl Desktop {
         self.withdraw_prompt(|a| matches!(a, Ask::Viewer { .. }));
     }
 
-    /// The top bar's word on who else sees the screen or controls it.
+    /// The top bar's word on who else sees the screen or controls it, and whether it's
+    /// being recorded.
     pub(super) fn show_sharing(&mut self) {
         let label = match (self.sharing.indicator(), self.controlled()) {
             (shared, false) => shared,
             (None, true) => Some("● Controlled"),
             (Some(_), true) => Some("● Shared, controlled"),
+        };
+        let label = match label {
+            _ if !self.recording() => label,
+            None => Some("● Recording"),
+            Some(_) => Some("● Recording, shared"),
         };
         shell::set_sharing(&mut self.scene, label);
     }
@@ -59,6 +65,8 @@ impl Desktop {
     /// press or pointer motion (after [`sleep::GRACE`]) wakes it.
     pub fn sleep(&mut self) {
         self.close_menu();
+        // There's nothing more to see.
+        self.stop_recording();
         if self.sleep.sleep(Instant::now()) {
             log::info!("desktop: asleep");
             // Asleep, the device may be left alone: lock the password vault.
@@ -69,9 +77,9 @@ impl Desktop {
     }
 
     /// When the display goes to sleep by itself if nothing is touched before: never
-    /// while it's shared, so a viewer watching isn't left with a dark screen.
+    /// while it's shared, so a viewer watching isn't left with a dark screen, or recorded.
     pub(super) fn idle_sleep_at(&self) -> Option<Instant> {
-        if self.sharing.wanted() {
+        if self.sharing.wanted() || self.recording() {
             return None;
         }
         self.sleep.idle_until()
@@ -233,7 +241,7 @@ impl Desktop {
             Some(Hold::Music)
         } else if self.video_at.is_some_and(|t| now.saturating_duration_since(t) < VIDEO_STOPPED) {
             Some(Hold::Video)
-        } else if self.sharing.wanted() || self.controlled() {
+        } else if self.sharing.wanted() || self.recording() || self.controlled() {
             Some(Hold::Shared)
         } else {
             remote_login().then_some(Hold::RemoteLogin)

@@ -68,6 +68,8 @@ pub fn fit_stream(screen: (u32, u32), limit: (u32, u32)) -> (u32, u32) {
 /// One coded frame.
 pub struct Packet {
     pub data: Vec<u8>,
+    /// What [`Pipeline::submit`] was given with the frame.
+    pub seq: u64,
     pub keyframe: bool,
     /// From handing the scanout buffer over to the coded bytes coming back.
     pub latency: Duration,
@@ -329,6 +331,7 @@ impl Pipeline {
             if d.bytesused > 0 && d.flags & v4l2::BUF_FLAG_ERROR == 0 {
                 let data = self.packets[d.index as usize].bytes(d.bytesused as usize);
                 out.push(Packet {
+                    seq: d.stamp,
                     // Full range from the ISP, limited from the encoder's own conversion.
                     data: vui::signal_bt601(data, self.isp.is_some()).unwrap_or_else(|| data.to_vec()),
                     keyframe: d.flags & v4l2::BUF_FLAG_KEYFRAME != 0,

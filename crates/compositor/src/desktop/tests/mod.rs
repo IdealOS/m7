@@ -39,6 +39,7 @@ mod placed;
 mod plane_plan;
 mod pointer;
 mod prompts;
+mod recording;
 mod returning;
 mod scroll_plane;
 mod scrolling;

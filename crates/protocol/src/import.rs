@@ -82,7 +82,7 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 /// | `open_file` | [`OpenFileParams`] and one descriptor | [`OpenResult`]: the same, for a file another service sends (maild: an email's attachment) |
 /// | `import_file` | [`OpenFileParams`] and one descriptor | [`OpenResult`]: the same, but it isn't opened; for backupd only (a file sent from another computer) |
 /// | `save_pdf` | [`SavePdfParams`] and one descriptor | [`SavedPdf`]: the PDF is a document; for printd only |
-/// | `save_capture` | [`OpenFileParams`] and one descriptor | [`SavedCapture`]: a picture of the screen is an `Image`; for the compositor only |
+/// | `save_capture` | [`OpenFileParams`] and one descriptor | [`SavedCapture`]: a picture of the screen is an `Image`, a recording of it (`.mp4`) a `Video`; for the compositor only |
 /// | `save_csv` | [`SaveCsvParams`] | [`SavedCsv`]: a `Spreadsheet` as a CSV file; for Sheets only |
 /// | `save_excel` | [`SaveExcelParams`] | [`SavedExcel`]: a `Spreadsheet` as an Excel file; for Sheets only |
 /// | `save_word` | [`SaveWordParams`] | [`SavedWord`]: a `Writing` as a Word file; for Writer only |
@@ -122,7 +122,7 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 /// the same contents is there already. It isn't opened, isn't an import `status` tells
 /// of, and works while one runs. One that fails leaves nothing behind.
 ///
-/// `save_capture` keeps a picture the compositor took of the screen, as an import of its
+/// `save_capture` keeps a picture or recording the compositor made of the screen, as an import of its
 /// file would. It isn't an import `status` tells of, and works while one runs.
 ///
 /// `save_csv` keeps the text Sheets made of a `Spreadsheet` as a `SheetFile`, `save_excel`

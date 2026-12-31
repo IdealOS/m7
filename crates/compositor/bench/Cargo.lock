@@ -384,6 +384,7 @@ dependencies = [
  "kurbo",
  "libc",
  "log",
+ "mp4",
  "osfonts",
  "png",
  "pollster",
@@ -1446,6 +1447,10 @@ dependencies = [
  "wasi",
  "windows-sys 0.61.2",
 ]
+
+[[package]]
+name = "mp4"
+version = "0.1.0"
 
 [[package]]
 name = "naga"
