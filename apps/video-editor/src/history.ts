@@ -1,20 +1,28 @@
-// The edits made, to undo. Each step is the pieces as they were.
+// The edits made, to undo. Each step is the whole edit as it was.
 
+import type { Covers } from "./covers.ts";
 import type { Pieces } from "./pieces.ts";
 
+export interface Edit {
+  readonly pieces: Pieces;
+  readonly covers: Covers;
+}
+
 export interface History {
-  readonly past: readonly Pieces[];
-  readonly now: Pieces;
-  readonly future: readonly Pieces[];
+  readonly past: readonly Edit[];
+  readonly now: Edit;
+  readonly future: readonly Edit[];
 }
 
 /** The most steps kept. */
 const STEPS = 200;
 
-export const start = (now: Pieces): History => ({ past: [], now, future: [] });
+export const start = (now: Edit): History => ({ past: [], now, future: [] });
 
-export const edited = (h: History, now: Pieces): History =>
-  now === h.now ? h : { past: [...h.past, h.now].slice(-STEPS), now, future: [] };
+export const edited = (h: History, change: Partial<Edit>): History => {
+  const now = { ...h.now, ...change };
+  return now.pieces === h.now.pieces && now.covers === h.now.covers ? h : { past: [...h.past, h.now].slice(-STEPS), now, future: [] };
+};
 
 export function undo(h: History): History {
   const last = h.past.at(-1);

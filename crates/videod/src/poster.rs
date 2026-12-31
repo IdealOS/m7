@@ -93,7 +93,7 @@ fn frame_rgb(layout: &Layout, fd: &OwnedFd) -> Result<Rgb, String> {
 
 /// Tell the kernel the CPU starts (or ends) reading a dma-buf the decoder wrote,
 /// so caches agree. A plain file (a test's buffer) has no such call: no matter.
-fn sync(fd: &OwnedFd, start: bool) {
+pub(crate) fn sync(fd: &OwnedFd, start: bool) {
     #[cfg(target_os = "linux")]
     {
         use std::os::fd::AsRawFd;

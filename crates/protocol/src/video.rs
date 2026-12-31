@@ -272,6 +272,38 @@ pub struct CutParams {
     pub doc: String,
     pub title: String,
     pub parts: Vec<CutPart>,
+    /// What to hide: this takes a `Video` whose cut points say `exact`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub covers: Vec<Cover>,
+}
+
+/// The most covers in one `cut`.
+pub const MAX_COVERS: usize = 200;
+
+/// A box to hide in the frames `from` up to, not including, `to`, counted as the original
+/// has them. Its place and size are parts of the picture's: 0 is its left or top, and 1
+/// all of its width or height.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Cover {
+    pub from: u32,
+    pub to: u32,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    pub kind: CoverKind,
+}
+
+/// How a box is hidden.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum CoverKind {
+    /// Filled in: nothing's left of what was there.
+    Fill,
+    /// Blurred, coarsely. It's still made of what was there.
+    Blur,
 }
 
 /// Frames `from` up to, not including, `to`: each a cut point, or `to` the end; or any

@@ -12,11 +12,14 @@ use std::time::{Duration, Instant};
 
 use h264_encoder::{Config, Frame, Packet, Profile};
 use mp4::{Movie, Sample, Track, h264};
+use protocol::video::Cover;
 
 use crate::container::to_annex_b;
+use crate::cover::{self, Picture};
+use crate::poster::sync;
 use crate::source::{Layout, MakeSource, Polled};
 use crate::stop::{InUse, stopping};
-use crate::stream::Demux;
+use crate::stream::{Demux, Mapped};
 
 /// How long the decoder may give nothing before it's given up on.
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -57,6 +60,8 @@ pub struct Group {
     pub samples: Range<usize>,
     /// Which of them are wanted, counted in the order they're shown.
     pub keep: Range<usize>,
+    /// The frame its keyframe is.
+    pub first: u32,
 }
 
 /// What an encoder is to make for `t`'s pictures, `width` x `height`.
@@ -94,8 +99,9 @@ fn shown(t: &Track, group: &Range<usize>) -> Vec<usize> {
     order
 }
 
-/// The wanted pictures of each of `groups`, coded again and written to `out`: where each
-/// is in it, and how long it's shown.
+/// The wanted pictures of each of `groups`, coded again with `covers` on them and written to
+/// `out`: where each is in it, and how long it's shown.
+#[allow(clippy::too_many_arguments)]
 pub fn recode(
     make: &MakeSource,
     encoder: &MakeEncoder,
@@ -103,14 +109,15 @@ pub fn recode(
     movie: &Movie,
     frame_rate: f64,
     groups: &[Group],
+    covers: &[Cover],
     out: &mut File,
 ) -> Result<Vec<Vec<Sample>>, String> {
     let t = movie.picture().ok_or("it has no picture")?;
     // As they'll come from the encoder: how long each lasts, and which group's first.
     let mut made: Vec<Vec<Sample>> = Vec::new();
     // What the decoder's pictures are, in turn: for one that's wanted, whether it's to be
-    // a keyframe.
-    let mut wanted: Vec<Option<bool>> = Vec::new();
+    // a keyframe, and which frame it is.
+    let mut wanted: Vec<Option<(bool, u32)>> = Vec::new();
     for g in groups {
         let order = shown(t, &g.samples);
         let time = |rank: usize| {
@@ -124,7 +131,8 @@ pub fn recode(
             )
         };
         let after = t.samples[g.samples.start].after;
-        wanted.extend((0..order.len()).map(|r| g.keep.contains(&r).then_some(r == g.keep.start)));
+        let want = |r: usize| g.keep.contains(&r).then_some((r == g.keep.start, g.first + r as u32));
+        wanted.extend((0..order.len()).map(want));
         made.push(
             g.keep
                 .clone()
@@ -167,11 +175,25 @@ pub fn recode(
                     ready.as_mut().ok_or("a picture before the decoder was ready")?;
                 let wants = *wanted.get(pictures).ok_or("the decoder gave more pictures than there are")?;
                 pictures += 1;
-                if let Some(keyframe) = wants {
-                    let fd = buffers.get(index as usize).ok_or("a picture in no buffer")?.as_fd();
-                    let rows = layout.chroma_offset / layout.stride.max(1);
-                    let frame = Frame::DmaBuf { fd, stride: layout.stride, rows };
-                    packets.take(encoder.encode(frame, coded, keyframe)?)?;
+                if let Some((keyframe, number)) = wants {
+                    let fd = buffers.get(index as usize).ok_or("a picture in no buffer")?;
+                    let new = if covers.is_empty() {
+                        let rows = layout.chroma_offset / layout.stride.max(1);
+                        let frame = Frame::DmaBuf { fd: fd.as_fd(), stride: layout.stride, rows };
+                        encoder.encode(frame, coded, keyframe)?
+                    } else {
+                        // An encoder takes either kind, so those with no cover are copied too.
+                        let mut picture = copied(layout, fd)?;
+                        let stride = layout.stride as usize;
+                        let (luma, chroma) = picture.split_at_mut(layout.chroma_offset as usize);
+                        for c in covers.iter().filter(|c| (c.from..c.to).contains(&number)) {
+                            let (width, height) = (layout.width as usize, layout.height as usize);
+                            cover::hide(&mut Picture { width, height, stride, luma, chroma }, c);
+                        }
+                        let frame = Frame::Nv12 { y: luma, y_stride: stride, uv: chroma, uv_stride: stride };
+                        encoder.encode(frame, coded, keyframe)?
+                    };
+                    packets.take(new)?;
                     coded += 1;
                 }
                 source.requeue(index)?;
@@ -194,6 +216,17 @@ pub fn recode(
         return Err("the encoder didn't start a part with a keyframe".into());
     }
     Ok(made)
+}
+
+/// Buffer `fd`'s picture, in memory. The buffer's own isn't cached: one copy of it all is
+/// far quicker than reading it here and there, and it's the decoder's to write in.
+fn copied(layout: &Layout, fd: &OwnedFd) -> Result<Vec<u8>, String> {
+    let len = layout.chroma_offset as usize + layout.stride as usize * (layout.height as usize / 2);
+    let map = Mapped::map(fd, len)?;
+    sync(fd, true);
+    let copy = map.to_vec();
+    sync(fd, false);
+    Ok(copy)
 }
 
 /// Where the encoder's packets go.
@@ -290,8 +323,11 @@ pub mod fake {
 
     impl Encoder for Fake {
         fn encode(&mut self, frame: Frame, at: u64, keyframe: bool) -> Result<Vec<Packet>, String> {
-            let Frame::DmaBuf { fd, .. } = frame else { return Err("not a dma-buf".into()) };
-            let n = first(fd)?;
+            let n = match frame {
+                Frame::DmaBuf { fd, .. } => first(fd)?,
+                Frame::Nv12 { y, .. } => y[0],
+                Frame::Planar { .. } => return Err("not NV12".into()),
+            };
             let mut data = Vec::new();
             if keyframe {
                 data.extend_from_slice(&[0, 0, 0, 1, 0x67, 100, 0, 30, 1, 0, 0, 0, 1, 0x68, 1]);

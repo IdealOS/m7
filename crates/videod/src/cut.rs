@@ -18,7 +18,8 @@ use protocol::BusError;
 use protocol::bus::code as bus_code;
 use protocol::db;
 use protocol::video::{
-    self, CutParams, CutPart, CutPoints, CutResult, DescribeParams, MAX_PARTS, ProbeResult, code,
+    self, Cover, CutParams, CutPart, CutPoints, CutResult, DescribeParams, MAX_COVERS, MAX_PARTS,
+    ProbeResult, code,
 };
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
@@ -78,7 +79,7 @@ impl Film {
     }
 
     /// What each of `parts` is made of.
-    fn plan(&self, parts: &[CutPart]) -> Result<Vec<Vec<Piece>>, BusError> {
+    fn plan(&self, parts: &[CutPart], covers: &[Cover]) -> Result<Vec<Vec<Piece>>, BusError> {
         let bad = |why: &str| error(bus_code::BAD_REQUEST, why);
         if parts.is_empty() || parts.len() > MAX_PARTS {
             return Err(bad("cut takes from one part to a thousand"));
@@ -91,8 +92,12 @@ impl Film {
         if parts.iter().any(|p| p.to > last) {
             return Err(bad("a part ends by the video's end"));
         }
+        let fine = |c: &Cover| c.from < c.to && [c.x, c.y, c.w, c.h].iter().all(|n| n.is_finite());
+        if covers.len() > MAX_COVERS || !covers.iter().all(fine) {
+            return Err(bad("covers are at most two hundred boxes, each over some frames"));
+        }
         let groups = self.groups();
-        let plan: Vec<Vec<Piece>> = parts.iter().map(|p| self.pieces(&groups, p)).collect();
+        let plan: Vec<Vec<Piece>> = parts.iter().map(|p| self.pieces(&groups, p, covers)).collect();
         if plan.iter().any(Vec::is_empty) { Err(bad("a part has no pictures")) } else { Ok(plan) }
     }
 
@@ -119,30 +124,32 @@ impl Film {
         }
     }
 
-    /// `part`: copied from its first keyframe on, after what's before that, if anything.
-    fn pieces(&self, groups: &[(u32, Range<usize>)], part: &CutPart) -> Vec<Piece> {
-        let ((mut g, rank), (last, most)) = (self.place(groups, part.from), self.place(groups, part.to));
+    /// `part`: its pictures copied, but those that a cover's on, or that can't be decoded
+    /// without some that aren't as they were or aren't there.
+    fn pieces(&self, groups: &[(u32, Range<usize>)], part: &CutPart, covers: &[Cover]) -> Vec<Piece> {
+        let ((g, rank), (last, most)) = (self.place(groups, part.from), self.place(groups, part.to));
         let mut out = Vec::new();
-        if rank > 0 {
-            let samples = groups[g].1.clone();
-            let to = if g == last { most } else { samples.len() };
-            out.push(Piece::Coded(Group { samples, keep: rank..to }));
-            g += 1;
-        }
-        if g > last || (g, 0) == (last, most) {
-            return out;
-        }
-        let from = groups[g].1.start;
-        let whole = groups.get(last).map_or_else(|| groups[groups.len() - 1].1.end, |g| g.1.start);
-        // The start of a group can be copied too, unless pictures left out are needed for it.
-        let end = groups.get(last).map(|g| g.1.clone()).filter(|_| most > 0);
-        let straight = end.as_ref().is_some_and(|g| self.in_order(g));
-        let copied = from..whole + if straight { most } else { 0 };
-        if !copied.is_empty() {
-            out.push(Piece::Copied(copied));
-        }
-        if let Some(samples) = end.filter(|_| !straight) {
-            out.push(Piece::Coded(Group { samples, keep: 0..most }));
+        for (i, (first, samples)) in groups.iter().enumerate().skip(g) {
+            let from = if i == g { rank } else { 0 };
+            let to = if i < last { samples.len() } else { most };
+            if i > last || from >= to {
+                break;
+            }
+            // All from the first that's covered are coded again, to the next keyframe.
+            let covered = |r: &usize| covers.iter().any(|c| (c.from..c.to).contains(&(first + *r as u32)));
+            let coded = if from > 0 { from } else { (0..to).find(covered).unwrap_or(to) };
+            // The start of a group can be copied, unless pictures after it are needed.
+            let coded = if coded < samples.len() && !self.in_order(samples) { from } else { coded };
+            if coded > from {
+                let copied = samples.start..samples.start + coded;
+                match out.last_mut() {
+                    Some(Piece::Copied(r)) if r.end == copied.start => r.end = copied.end,
+                    _ => out.push(Piece::Copied(copied)),
+                }
+            }
+            if coded < to {
+                out.push(Piece::Coded(Group { samples: samples.clone(), keep: coded..to, first: *first }));
+            }
         }
         out
     }
@@ -155,7 +162,13 @@ impl Film {
     }
 
     /// `plan` with what's to be coded again coded, into `made`.
-    fn code(&self, plan: Vec<Vec<Piece>>, tools: &Tools, made: &mut File) -> Result<Vec<Part>, BusError> {
+    fn code(
+        &self,
+        plan: Vec<Vec<Piece>>,
+        covers: &[Cover],
+        tools: &Tools,
+        made: &mut File,
+    ) -> Result<Vec<Part>, BusError> {
         let groups: Vec<Group> = plan
             .iter()
             .flatten()
@@ -165,7 +178,10 @@ impl Film {
             Vec::new()
         } else {
             if !recode::can(&tools.make_encoder, &self.movie, self.frame_rate) {
-                return Err(error(bus_code::BAD_REQUEST, "a part starts at a cut point"));
+                return Err(error(
+                    bus_code::BAD_REQUEST,
+                    "this video is only cut at cut points, with nothing covered",
+                ));
             }
             let (ask, answer) = oneshot::channel();
             let _ = tools.places.send(ask);
@@ -173,7 +189,7 @@ impl Film {
                 error(bus_code::LIMIT_EXCEEDED, "the video decoder is in use: close a video and try again")
             })?;
             let (source, encoder) = (&tools.make_source, &tools.make_encoder);
-            recode::recode(source, encoder, &self.file, &self.movie, self.frame_rate, &groups, made)
+            recode::recode(source, encoder, &self.file, &self.movie, self.frame_rate, &groups, covers, made)
                 .map_err(|e| error(code::UNREADABLE, format!("coding pictures again: {e}")))?
         };
         let mut coded = coded.into_iter();
@@ -245,8 +261,8 @@ pub async fn cut(bus: &Client, who: &str, params: Value, tools: Tools) -> Result
         return Err(error(bus_code::PERMISSION_DENIED, "videos are cut by apps"));
     }
     let fetched = fetch(bus, who, &p.doc).await?;
-    let parts = p.parts;
-    let mut new = blocking(move || write(Film::fetched(fetched)?, &parts, &tools)).await?;
+    let (parts, covers) = (p.parts, p.covers);
+    let mut new = blocking(move || write(Film::fetched(fetched)?, &parts, &covers, &tools)).await?;
 
     // videod's own `probe` says what it is and makes its poster, if a decoder's free.
     let copy = new.try_clone().map_err(|e| error(code::UNREADABLE, e.to_string()))?;
@@ -284,13 +300,13 @@ pub async fn cut(bus: &Client, who: &str, params: Value, tools: Tools) -> Result
 }
 
 /// `parts` of the MP4 file `file` as a new one, which has no name.
-pub fn cut_file(file: File, parts: &[CutPart], tools: &Tools) -> Result<File, BusError> {
-    write(Film::open(file)?, parts, tools)
+pub fn cut_file(file: File, parts: &[CutPart], covers: &[Cover], tools: &Tools) -> Result<File, BusError> {
+    write(Film::open(file)?, parts, covers, tools)
 }
 
 /// Write the new file, and leave it at its start.
-fn write(mut film: Film, parts: &[CutPart], tools: &Tools) -> Result<File, BusError> {
-    let plan = film.plan(parts)?;
+fn write(mut film: Film, parts: &[CutPart], covers: &[Cover], tools: &Tools) -> Result<File, BusError> {
+    let plan = film.plan(parts, covers)?;
     let scratch = &tools.scratch;
     let failed = |e: std::io::Error| error(code::UNREADABLE, format!("writing the new video: {e}"));
     bus_client::paths::private_dir(scratch).map_err(|e| error(code::UNREADABLE, e))?;
@@ -300,7 +316,7 @@ fn write(mut film: Film, parts: &[CutPart], tools: &Tools) -> Result<File, BusEr
         return Err(error(code::NO_SPACE, "there isn't enough free space on the disk to save the video"));
     }
     let mut made = nameless(scratch).map_err(failed)?;
-    let parts = film.code(plan, tools, &mut made)?;
+    let parts = film.code(plan, covers, tools, &mut made)?;
     let out = nameless(scratch).map_err(failed)?;
     let out = mp4::join(&mut film.file, &film.movie, &mut made, &parts, BufWriter::new(out))
         .map_err(|e| error(code::UNREADABLE, e))?;
