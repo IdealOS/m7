@@ -441,7 +441,7 @@ fn stress(gpu: &mut Offscreen) {
             SceneOp::Create {
                 id: 3,
                 kind: NodeKind::Html,
-                props: props(json!({"doc": doc, "firstParty": true, "images": images, "_sizes": sizes})),
+                props: props(json!({"doc": doc, "firstParty": true, "images": images, "_sizes": sizes, "_ready": sizes})),
             },
             SceneOp::Insert { parent: VIEW, child: 3, index: usize::MAX },
         ]);

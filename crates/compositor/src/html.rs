@@ -1847,13 +1847,9 @@ pub fn selection(p: &Props, shape: &[f64]) -> Option<Vec<Rect>> {
 }
 
 /// The blob an html node's `images` gives for Content-ID `cid` (any case), if
-/// its pixels are ready: the desktop lists those in `_sizes`, or in `_ready`
-/// if their size attributes fix their boxes (see [`fixed_pictures`]).
+/// its pixels are ready: the desktop lists those in `_ready`.
 fn image_blob<'a>(p: &'a Props, cid: &str) -> Option<&'a str> {
-    let listed = |key: &str| p.get(key).and_then(Value::as_object).is_some_and(|m| m.contains_key(cid));
-    if !listed("_sizes") && !listed("_ready") {
-        return None;
-    }
+    p.get("_ready")?.as_object()?.get(cid)?;
     image_hash(p, cid)
 }
 
@@ -1866,7 +1862,8 @@ pub fn image_hash<'a>(p: &'a Props, cid: &str) -> Option<&'a str> {
         .as_str()
 }
 
-/// The pictures' own sizes an html node's `_sizes` gives, by Content-ID.
+/// The pictures' own sizes an html node's `_sizes` gives, by Content-ID: known
+/// from their headers, before their pixels are ready.
 pub fn image_size(p: &Props, cid: &str) -> Option<(f32, f32)> {
     let s = p.get("_sizes")?.get(cid)?.as_array()?;
     Some((s.first()?.as_f64()? as f32, s.get(1)?.as_f64()? as f32))

@@ -1044,7 +1044,7 @@ fn pictures_far_below_the_view_are_fetched_only_as_it_scrolls_near() {
     assert!(d.finish_decoding(DECODE_WAIT));
     let node = global(&d, w, 2);
     assert_eq!(prop(&d, node, "_sizes"), json!({"loose": [30, 20], "odd": [30, 20]}));
-    assert_eq!(prop(&d, node, "_ready"), json!({"near": true}));
+    assert_eq!(prop(&d, node, "_ready"), json!({"near": true, "loose": true, "odd": true}));
     d.relayout();
     let drawn: Vec<String> =
         d.draw_list().layers.iter().flat_map(|l| l.images.iter().map(|i| i.blob.clone())).collect();
