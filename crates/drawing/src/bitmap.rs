@@ -30,9 +30,9 @@ pub fn png(page: &Page) -> Result<Vec<u8>, String> {
     let (w, h) = (map.width(), map.height());
     let rgba = map.take_demultiplied();
     // Most pictures can't be seen through, and are a quarter smaller to pack without alpha.
-    let solid = rgba.chunks_exact(4).all(|p| p[3] == 255);
+    let solid = rgba.as_chunks::<4>().0.iter().all(|p| p[3] == 255);
     let (color, data) = if solid {
-        (png::ColorType::Rgb, rgba.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect())
+        (png::ColorType::Rgb, rgba.as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1], p[2]]).collect())
     } else {
         (png::ColorType::Rgba, rgba)
     };
