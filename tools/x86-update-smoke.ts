@@ -169,11 +169,11 @@ async function run(): Promise<void> {
     osctl db create Note '{"title":"kept-note"}'
     printf '[connection]\\nid=Kept\\ntype=wifi\\n[wifi]\\nssid=Kept\\n' >/data/etc/NetworkManager/system-connections/Kept.nmconnection
     chmod 600 /data/etc/NetworkManager/system-connections/Kept.nmconnection
-  const setUp = await vault("setup");
-  check("a password vault is set up", /unlocked/.test(setUp), setUp);
     mkdir -p /opt/${was.dir}/bin; cp /usr/bin/compositor /opt/${was.dir}/bin/
     echo >>/opt/${was.dir}/apps/settings/package.json
     cp /etc/${was.dir}/session.conf /data/old-session.conf; sync`);
+  const setUp = await vault("setup");
+  check("a password vault is set up", /unlocked/.test(setUp), setUp);
   const every = { settings: 1, sheets: 1, widgets: 2, grants: 1, alarms: 1, apps: 1, running: 1 };
   if (renaming) {
     const alarm = { apps: { "org.idealos.clock": { set: { wake: { at: Date.now() + 9e9 } } } } };
