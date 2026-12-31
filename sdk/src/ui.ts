@@ -2919,7 +2919,7 @@ export interface AppWindow {
    */
   setStyle(css: string | null): Promise<StyleError[]>;
   /**
-   * Write `canvas`, one of this window's, as an SVG or PDF file drawn as it is on
+   * Write `canvas`, one of this window's, as an SVG, PDF or JPEG file drawn as it is on
    * screen: its `page` if it has one, else all that's on it, whatever its view
    * shows and even if it's hidden. Several make a PDF with a page each, and a
    * `richText` one with all its pages. The file
@@ -2929,6 +2929,9 @@ export interface AppWindow {
    * With `sheets`, a PDF has those instead of a page each: the pages, by number from
    * 0, are placed on them at their own size, turned by quarters, as often as you like.
    * That's how to print ten business cards to a sheet, or a card that folds.
+   *
+   * A JPEG has a pixel for each of the canvas's own, at most 4096 each way: give it a
+   * `page` the size the picture is to be.
    */
   exportCanvas(canvas: UiNode | readonly UiNode[], options: { format: ExportFormat; title?: string; sheets?: readonly ExportSheet[] }): Promise<ExportCanvasResult>;
 }

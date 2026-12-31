@@ -11,7 +11,8 @@
 //! downloaded, and apps can't bring their own yet.
 //!
 //! Also built in, by name: Space Grotesk (variable) and Space Mono (regular, bold
-//! and their italics). Space Mono is `monospace` everywhere, the terminal's too.
+//! and their italics). Space Mono is `monospace` everywhere, the terminal's too. And
+//! Anton, one heavy, narrow weight much like Impact, for captions and posters.
 //!
 //! Emoji are drawn in Noto Color Emoji, also built in: pictures in the font (CBDT,
 //! 136 x 128 pixels each), scaled to the text's size. [`emoji`] finds them in a
@@ -26,6 +27,7 @@
 //! Lucide (1.84.0, from `lucide-static`) is under the ISC License:
 //! `fonts/Lucide-LICENSE.txt`. Space Grotesk and Space Mono are under the SIL Open
 //! Font License 1.1: `fonts/SpaceGrotesk-LICENSE.txt` and `fonts/SpaceMono-LICENSE.txt`.
+//! So is Anton (`ofl/anton` in <https://github.com/google/fonts>): `fonts/Anton-LICENSE.txt`.
 //! Noto Color Emoji (2.057, for Unicode 18: `2D/fonts/NotoColorEmoji.ttf` at tag
 //! `v2026-09-24-unicode18_0` of <https://github.com/googlefonts/noto-emoji>) is
 //! under it too: `fonts/NotoColorEmoji-LICENSE.txt`.
@@ -51,7 +53,8 @@ const EMOJI: &[u8] = include_bytes!("../fonts/NotoColorEmoji.ttf");
 /// The emoji font's family name inside its file.
 pub const EMOJI_FAMILY: &str = "Noto Color Emoji";
 /// Other built-in fonts, available by family name.
-const EXTRA: [&[u8]; 5] = [
+const EXTRA: [&[u8]; 6] = [
+    include_bytes!("../fonts/Anton-Regular.ttf"),
     include_bytes!("../fonts/SpaceGrotesk.ttf"),
     include_bytes!("../fonts/SpaceMono-Regular.ttf"),
     include_bytes!("../fonts/SpaceMono-Bold.ttf"),

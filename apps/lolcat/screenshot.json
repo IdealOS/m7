@@ -1,0 +1,27 @@
+{
+  "docs": [
+    {
+      "type": "Lolcat",
+      "data": {
+        "picture": {
+          "blob": {
+            "$blob": {
+              "file": "assets/sprigy-sink-front.jpg"
+            }
+          },
+          "w": 1280,
+          "h": 960,
+          "turn": 0
+        },
+        "top": "I can haz",
+        "bottom": "bubble bath?",
+        "zoom": 1,
+        "x": 0.5,
+        "y": 0.5,
+        "size": 1,
+        "outline": 1
+      }
+    }
+  ],
+  "steps": []
+}

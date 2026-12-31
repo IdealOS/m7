@@ -34,7 +34,7 @@ Exceptions today:
 | [`computer-link`](https://github.com/moxonhq/moxon-os/tree/main/crates/computer-link) | The encrypted connection between two of the user's computers, for sharing a mouse and keyboard. | `protocol` |
 | [`db`](https://github.com/moxonhq/moxon-os/tree/main/crates/db) | The document store behind the db service: Loro documents, a SQLite JSON copy, queries and search. | `protocol` |
 | [`docx`](https://github.com/moxonhq/moxon-os/tree/main/crates/docx) | Word files as Writer's documents: reads a .docx, and says what it left out. | `ooxml` |
-| [`drawing`](https://github.com/moxonhq/moxon-os/tree/main/crates/drawing) | Vector pages, written as SVG and PDF: what a canvas is exported as. |  |
+| [`drawing`](https://github.com/moxonhq/moxon-os/tree/main/crates/drawing) | Vector pages, written as SVG, PDF and JPEG: what a canvas is exported as. |  |
 | [`drives`](https://github.com/moxonhq/moxon-os/tree/main/crates/drives) | USB drives: finding FAT and exFAT volumes and mounting them, for backupd and importd. |  |
 | [`fetch`](https://github.com/moxonhq/moxon-os/tree/main/crates/fetch) | Fetching one web page safely for a service (feeds): HTTPS only, public addresses only, every redirect checked, time and size capped. Its net-fetch helper runs it sandboxed. | `protocol`, `sandbox` |
 | [`h264`](https://github.com/moxonhq/moxon-os/tree/main/crates/h264) | H.264 headers: parameter sets, slice headers, and which pictures each one refers to and when each is shown. What a decoder that only does the pixels, as Intel's graphics have, needs told about every frame. | `hevc` |

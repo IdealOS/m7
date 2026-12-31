@@ -464,6 +464,28 @@ fn one_blob_shown_at_two_sizes_decodes_once_for_the_bigger() {
     assert_eq!(decoded_size(&d2, &hash), Some((16, 8)));
 }
 
+/// What's on a canvas can be zoomed, so a thumbnail of the same picture beside it
+/// doesn't settle for the thumbnail's pixels.
+#[test]
+fn a_picture_on_a_canvas_decodes_whole_though_a_thumbnail_shows_it_too() {
+    let mut d = desk();
+    let (w, hash) = same_blob_at(&mut d, &[(4, 2)], "fill");
+    assert!(d.finish_decoding(DECODE_WAIT));
+    assert_eq!(decoded_size(&d, &hash), Some((4, 2)));
+    let ops = json!([
+        {"op": "create", "id": 20, "type": "canvas", "props": {"w": 20, "h": 10}},
+        {"op": "create", "id": 21, "type": "image", "props": {"blob": hash, "x": 0, "y": 0, "w": 8, "h": 4}},
+        {"op": "insert", "parent": 20, "child": 21, "index": 0},
+        {"op": "insert", "parent": 2, "child": 20, "index": 1},
+    ]);
+    let out = d.call(request(41, "commit", json!({"window": w, "ops": ops}), false));
+    let me = Some("org.example.test".to_owned());
+    assert!(out.contains(&Out::FetchBlob { hash: hash.clone(), app: me.clone() }), "{out:?}");
+    d.call(Call::Blob { hash: hash.clone(), app: me, result: Ok(COLOR_JPEG.to_vec()) });
+    assert!(d.finish_decoding(DECODE_WAIT));
+    assert_eq!(decoded_size(&d, &hash), Some((32, 16)));
+}
+
 #[test]
 fn cover_crops_to_the_box_and_contain_fits_inside_it() {
     let mut d = desk();

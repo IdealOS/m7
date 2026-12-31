@@ -85,8 +85,8 @@ impl Desktop {
             return Err(format!("export 1 to {} canvases", export::MAX_PAGES));
         }
         export::check(&p.sheets, p.format)?;
-        if p.format == Format::Svg && p.canvases.len() > 1 {
-            return Err("an SVG is one canvas; a PDF can have several".into());
+        if p.format != Format::Pdf && p.canvases.len() > 1 {
+            return Err("an SVG or a JPEG is one canvas; a PDF can have several".into());
         }
         let mut canvases = Vec::with_capacity(p.canvases.len());
         for &own in &p.canvases {

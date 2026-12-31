@@ -1,0 +1,16 @@
+/* Lolcat Maker's look. The captions are in Anton, which is much like Impact. */
+.caption { font-family: "Anton"; }
+
+.side { background: var(--surface); border-right: 1px solid var(--border); }
+.panel { background: var(--surface); border-left: 1px solid var(--border); }
+.glass { background: transparent; border-color: transparent; }
+
+.cat { border: 2px solid transparent; border-radius: 8px; }
+.cat:hover { border-color: var(--border); }
+.picked, .picked:hover { border-color: var(--accent); }
+
+.heading { font-weight: bold; }
+.small { font-size: 12px; }
+.muted { color: var(--muted); }
+.hint { font-size: 12px; color: var(--muted); }
+.err { font-size: 12px; color: var(--danger); }
