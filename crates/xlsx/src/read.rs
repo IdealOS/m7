@@ -40,6 +40,9 @@ pub struct Sheet {
     pub looks: BTreeMap<String, Look>,
     /// In pixels.
     pub widths: BTreeMap<String, u32>,
+    /// How many `rows` and `cols`, from the first, stay in view while the rest scroll.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub frozen: BTreeMap<String, u32>,
 }
 
 /// An Excel file's sheets, in the order of their tabs.
@@ -234,6 +237,23 @@ fn sheet_of(
         let w = (w * 7.0 + 5.0).round().clamp(24.0, 800.0) as u32;
         for col in (from as u32).max(1)..=(to as u32).min(COLUMNS) {
             out.widths.insert(letters(col - 1), w);
+        }
+    }
+
+    let view = sheet.child("sheetViews").and_then(|v| v.child("sheetView"));
+    // Others only split the window in two.
+    let pane = view
+        .and_then(|v| v.child("pane"))
+        .filter(|p| matches!(p.attr("state"), Some("frozen" | "frozenSplit")));
+    if let (Some(view), Some(pane)) = (view, pane) {
+        // They're counted from the first in sight. Those before it are out of reach there,
+        // and are kept in view here.
+        let (row, col) = view.attr("topLeftCell").and_then(place).unwrap_or_default();
+        for (kind, split, first, most) in [("rows", "ySplit", row, ROWS), ("cols", "xSplit", col, COLUMNS)] {
+            let n = pane.number(split).unwrap_or(0.0) as u32;
+            if n > 0 {
+                out.frozen.insert(kind.to_owned(), n.saturating_add(first).min(most - 1));
+            }
         }
     }
 

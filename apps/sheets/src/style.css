@@ -19,6 +19,7 @@
 .cells { background: var(--surface); }
 .line { background: rgb(0 0 0 / 11%); }
 @dark { .line { background: rgb(255 255 255 / 3%); } }
+.edge { background: var(--border); }
 .italic { font-style: italic; }
 /* Over the cells, so they show through. */
 .selected { background: rgb(0 0 0 / 8%); border: 1px solid var(--accent); }

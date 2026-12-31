@@ -66,6 +66,26 @@ export function around(edges: readonly number[], x: number, y: number, w: number
   return { top, left, bottom: Math.min(count - 1, bottom), right: Math.min(COLUMNS - 1, right) };
 }
 
+/** Where the part that scrolls starts: `rows` down and `cols` across, after those kept in view. */
+export interface Kept {
+  readonly rows: number;
+  readonly cols: number;
+}
+/** What's kept in view of the first `rows` and `cols` in a window this large: no more than
+ * leaves some room for the rest to scroll in. */
+export function keptOf(edges: readonly number[], rows: number, cols: number, room: { readonly width: number; readonly height: number }, seen = ALL): Kept {
+  const [w, h] = [room.width * 0.8 - 240, room.height - 340];
+  let across = 0;
+  while (across < cols && edges[across + 1]! <= w) across++;
+  return { rows: Math.max(0, Math.min(seen.place(rows), Math.floor(h / ROW))), cols: across };
+}
+/** The part of `a`, as `around` has it, that one pane draws: of the rows, those `kept` or
+ * those that scroll, and the same of the columns. It may have nothing in it. */
+export const paneOf = (a: Area, k: Kept, top: boolean, left: boolean): Area => ({
+  ...(top ? { top: 0, bottom: k.rows - 1 } : { top: Math.max(a.top, k.rows), bottom: a.bottom }),
+  ...(left ? { left: 0, right: k.cols - 1 } : { left: Math.max(a.left, k.cols), right: a.right }),
+});
+
 /** Something drawn for a cell: its fill, or its text. */
 export interface Drawn {
   readonly key: string;

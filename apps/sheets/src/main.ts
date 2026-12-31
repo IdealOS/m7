@@ -68,7 +68,7 @@ const main = await openWindow(
     height: HEIGHT,
     style,
     keep: () => openId() ?? undefined,
-    menu: [{ action: "new-document" }, { action: "sheets.total" }, { action: "sheets.fill-down" }, { action: "sheets.fill-right" }, { action: "sheets.sort-up" }, { action: "sheets.sort-down" }, { action: "sheets.filter" }, { action: "sheets.show-all" }, { action: "sheets.row-above" }, { action: "sheets.row-below" }, { action: "sheets.column-left" }, { action: "sheets.column-right" }, { action: "sheets.delete-rows" }, { action: "sheets.delete-columns" }, { action: "sheets.plain" }, { action: "sheets.new-sheet" }, { action: "sheets.rename-sheet" }, { action: "sheets.delete-sheet" }, { action: "sheets.save-excel" }, { action: "sheets.save-csv" }, { action: "sheets.delete" }],
+    menu: [{ action: "new-document" }, { action: "sheets.total" }, { action: "sheets.fill-down" }, { action: "sheets.fill-right" }, { action: "sheets.sort-up" }, { action: "sheets.sort-down" }, { action: "sheets.filter" }, { action: "sheets.show-all" }, { action: "sheets.row-above" }, { action: "sheets.row-below" }, { action: "sheets.column-left" }, { action: "sheets.column-right" }, { action: "sheets.delete-rows" }, { action: "sheets.delete-columns" }, { action: "sheets.freeze-rows" }, { action: "sheets.freeze-columns" }, { action: "sheets.unfreeze" }, { action: "sheets.plain" }, { action: "sheets.new-sheet" }, { action: "sheets.rename-sheet" }, { action: "sheets.delete-sheet" }, { action: "sheets.save-excel" }, { action: "sheets.save-csv" }, { action: "sheets.delete" }],
     actions: () => [...actions(), ...editing()],
     onClose: () => {
       const e = now();
@@ -193,6 +193,9 @@ const main = await openWindow(
         { name: () => `Insert ${lines(cols(), "Column")} Right`, run: () => g.insert("col", true) },
         { name: () => `Delete ${lines(rows(), "Row")}`, run: () => g.removeLines("row") },
         { name: () => `Delete ${lines(cols(), "Column")}`, run: () => g.removeLines("col") },
+        { name: () => `Freeze ${g.first("row")}`, run: () => g.freeze("row") },
+        { name: () => `Freeze ${g.first("col")}`, run: () => g.freeze("col") },
+        { name: () => "Unfreeze", run: g.unfreeze },
       ];
       const SORTS: readonly { name: string; run: () => void }[] = [
         { name: "Sort Ascending", run: () => g.sort(false) },
@@ -224,7 +227,7 @@ const main = await openWindow(
           paints("baseline", "color"),
           paints("paint-bucket", "fill"),
           button({ icon: "sigma", label: "Total", class: "flat", onClick: g.total }),
-          menu({ label: "Rows & Columns", options: () => LINES.map((x) => x.name()), onChoose: (n) => LINES.find((x) => untrack(x.name) === n)?.run() }),
+          menu({ label: "Rows & Columns", options: () => LINES.map((x) => x.name()).filter((n) => n !== "Unfreeze" || g.frozen()), onChoose: (n) => LINES.find((x) => untrack(x.name) === n)?.run() }),
           menu({ label: "Sort & Filter", options: SORTS.map((x) => x.name), onChoose: (n) => SORTS.find((x) => x.name === n)?.run() }),
         ),
         // What the file it's a copy of had that it hasn't.
@@ -298,6 +301,9 @@ function editing(): AppAction[] {
     { id: "sheets.column-right", label: "Insert Column Right", run: () => g.insert("col", true) },
     { id: "sheets.delete-rows", label: "Delete Rows", run: () => g.removeLines("row") },
     { id: "sheets.delete-columns", label: "Delete Columns", run: () => g.removeLines("col") },
+    { id: "sheets.freeze-rows", label: `Freeze ${g.first("row")}`, run: () => g.freeze("row") },
+    { id: "sheets.freeze-columns", label: `Freeze ${g.first("col")}`, run: () => g.freeze("col") },
+    { id: "sheets.unfreeze", label: "Unfreeze", enabled: g.frozen(), run: g.unfreeze },
     { id: "sheets.new-sheet", label: "New Sheet", run: t.add },
     { id: "sheets.rename-sheet", label: "Rename Sheet…", run: t.rename },
     { id: "sheets.sheet-left", label: "Move Sheet Left", run: () => t.move(-1) },

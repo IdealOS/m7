@@ -1,5 +1,6 @@
 // The grid: cells on a canvas that the compositor scrolls, with the column letters and
-// row numbers on two more that scroll along with it. Only what's in sight, and some way
+// row numbers on two more that scroll along with it. Rows and columns kept in view are on
+// others, beside it and over it. Only what's in sight, and some way
 // past it, is drawn. What's typed is a draft, in the cell and in the bar above, until
 // Enter, Tab or going elsewhere puts it in.
 
@@ -8,8 +9,8 @@ import {
 } from "moxonkit";
 import { type Area, areaName, areaOf, COLUMNS, letters, nameOf, type Place, ROWS, sizeOf } from "./address.ts";
 import { type Book, type BookPuts, called, cutTo, movedIn } from "./book.ts";
-import { around, boxOf, colAt, type Drawn, drawn, edgesOf, jump, onSheet, ROW, rowAt, rowsIn, SIZE, summed, toSum, usageFor, wantsCell, within, without } from "./layout.ts";
-import { type Axis, cleared, type Clip, clipOf, draftOf, filled, type Lines, type Look, MAX_PLACES, MAX_WIDTH, MIN_WIDTH, pasteArea, pasted, pastedText, type Puts, restyled, rowsOf, type Sheet, shown, textOfRows, typed, usedIn, widthOf } from "./sheet.ts";
+import { around, boxOf, colAt, type Drawn, drawn, edgesOf, jump, keptOf, onSheet, paneOf, ROW, rowAt, rowsIn, SIZE, summed, toSum, usageFor, wantsCell, within, without } from "./layout.ts";
+import { type Axis, cleared, type Clip, clipOf, draftOf, filled, frozenOf, KEPT, type Lines, type Look, MAX_PLACES, MAX_WIDTH, MIN_WIDTH, pasteArea, pasted, pastedText, type Puts, restyled, rowsOf, type Sheet, shown, textOfRows, typed, usedIn, widthOf } from "./sheet.ts";
 import type { Store } from "./store.ts";
 import { columnName, type Condition, type Filter, filtered, followedBy, NONE, sorted, tableAt, tableFor } from "./table.ts";
 import { type Format, isFault, plain, reason } from "./values.ts";
@@ -59,6 +60,14 @@ export interface Grid {
   plainLook: () => void;
   insert: (axis: Axis, after: boolean) => void;
   removeLines: (axis: Axis) => void;
+  /** Have the rows down to the last one selected, or the columns up to it, stay in view. */
+  freeze: (axis: Axis) => void;
+  /** Have everything scroll. */
+  unfreeze: () => void;
+  /** Whether some of it stays in view. */
+  frozen: () => boolean;
+  /** What `freeze` would keep in view, in words: `Rows 1 to 3`. */
+  first: (axis: Axis) => string;
   fill: (across: boolean) => void;
   total: () => void;
   /** Put the selected rows, or the table's, in order by the column the keyboard's in. */
@@ -82,14 +91,24 @@ export interface Grid {
 
 const same = (a: Drawn, b: Drawn) => (Object.keys(a) as (keyof Drawn)[]).every((k) => a[k] === b[k]);
 const equalArea = (a: Area, b: Area) => a.top === b.top && a.left === b.left && a.bottom === b.bottom && a.right === b.right;
+/** Which of the four panes of the grid: the one all of which scrolls, those with the columns
+ * or the rows that stay, and the one with both. */
+interface Pane {
+  readonly top: boolean;
+  readonly left: boolean;
+}
+const PANES: readonly Pane[] = [{ top: false, left: false }, { top: false, left: true }, { top: true, left: false }, { top: true, left: true }];
 const escaped = (t: string) => t.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 /** The last block copied here, to paste as the cells they were, and where it's from. */
 let clip: (Clip & { readonly doc: string; readonly tab: string }) | null = null;
 
 export function grid(o: GridOptions): Grid {
   const { store: s } = o;
-  const cells = canvasControl();
-  const [inCell, inBar] = [textControl(), textControl()];
+  const views = PANES.map(() => canvasControl());
+  /** The one that scrolls has the keyboard for them all. */
+  const cells = views[0]!;
+  const inCells = PANES.map(() => textControl());
+  const inBar = textControl();
 
   // --- What's selected ----------------------------------------------------------------
 
@@ -142,9 +161,23 @@ export function grid(o: GridOptions): Grid {
 
   const [live, setLive] = signal<{ col: number; w: number } | null>(null);
   const edges = memo(() => edgesOf(s.sheet().widths, live()), (a, b) => a.every((x, i) => x === b[i]));
+  const kept = memo(() => keptOf(edges(), frozenOf(s.sheet(), "row"), frozenOf(s.sheet(), "col"), o.room(), rows()), (a, b) => a.rows === b.rows && a.cols === b.cols);
+  /** How large what's kept in view is, which is where the rest starts. */
+  const past = { x: () => edges()[kept().cols]!, y: () => kept().rows * ROW };
+  /** Where on the sheet pane `p` starts. */
+  const start = (p: Pane) => ({ x: p.left ? 0 : untrack(past.x), y: p.top ? 0 : untrack(past.y) });
+  /** The pane cell `p` is in. */
+  const holding = (p: Place) => {
+    const k = untrack(kept);
+    return (untrack(rows).place(p.row) < k.rows ? 2 : 0) + (p.col < k.cols ? 1 : 0);
+  };
+  /** The field in the cell the keyboard's in. */
+  const inCell = () => inCells[holding(untrack(active))]!;
   const show = (p: Place) => {
     const b = boxOf(untrack(edges), { top: p.row, left: p.col, bottom: p.row, right: p.col }, untrack(rows));
-    cells.reveal(b.x, b.y, b.w + 1, b.h + 1);
+    const pane = holding(p);
+    const { x, y } = start(PANES[pane]!);
+    views[pane]!.reveal(b.x - x, b.y - y, b.w + 1, b.h + 1);
   };
   const go = (to: Place, extend = false) => {
     const place = onSheet(to);
@@ -194,8 +227,8 @@ export function grid(o: GridOptions): Grid {
     pointed = null;
     setDraft(text);
     show(untrack(active));
-    inCell.focus();
-    inCell.select(text.length * 2);
+    inCell().focus();
+    inCell().select(text.length * 2);
   };
   const open = () => begin(draftOf(untrack(s.sheet).cells.get(untrack(activeName)), untrack(s.sheet).looks.get(untrack(activeName))));
   const cancel = () => {
@@ -249,6 +282,24 @@ export function grid(o: GridOptions): Grid {
     const l = { axis, at: first, count: first - last - 1, keep };
     putAll(() => movedIn(untrack(s.book), untrack(s.tab), l), 0, undefined, l);
     go({ row: a.top, col: a.left });
+    cells.focus();
+  };
+
+  const freeze = (axis: Axis) => {
+    commit();
+    const a = untrack(area);
+    const n = (axis === "row" ? a.bottom : a.right) + 1;
+    const fits = untrack(() => keptOf(edges(), axis === "row" ? n : 0, axis === "col" ? n : 0, o.room(), rows()));
+    const all = axis === "row" ? fits.rows === untrack(rows).place(n) : fits.cols === n;
+    if (!all) o.onProblem(`There'd be no room left for the other ${axis === "row" ? "rows" : "columns"} to scroll in. Select fewer to keep in view.`);
+    else put(() => ({ frozen: [[KEPT[axis], n]] }), 0);
+    show(untrack(active));
+    cells.focus();
+  };
+  const unfreeze = () => {
+    commit();
+    put(() => ({ frozen: [[KEPT.row, undefined], [KEPT.col, undefined]] }), 0);
+    show(untrack(active));
     cells.focus();
   };
 
@@ -363,7 +414,7 @@ export function grid(o: GridOptions): Grid {
       // Typed before the field had the keyboard.
       else if ([...e.key].length === 1 && !e.mods.logo && !e.mods.ctrl) {
         setDraft(untrack(draft)! + e.key);
-        inCell.select(untrack(draft)!.length * 2);
+        inCell().select(untrack(draft)!.length * 2);
       }
       return;
     }
@@ -385,8 +436,14 @@ export function grid(o: GridOptions): Grid {
 
   let pressed = { at: 0, name: "" };
   let selecting = false;
-  const onTrack = (e: TrackEvent) => {
-    const at = { row: rowAt(e.y, untrack(rows)), col: colAt(untrack(edges), e.x) };
+  /** Where on the sheet something is, that's `at` along a pane or its letters or numbers. A
+   * drag from what's `still` goes on into what's been scrolled up to it. */
+  const placeAt = (axis: "x" | "y", still: boolean, at: number) => {
+    const from = untrack(past[axis]);
+    return !still ? at + from : at < from ? at : at + untrack(view)[axis];
+  };
+  const onTrack = (p: Pane) => (e: TrackEvent) => {
+    const at = { row: rowAt(placeAt("y", p.top, e.y), untrack(rows)), col: colAt(untrack(edges), placeAt("x", p.left, e.x)) };
     if (e.phase === "start") {
       const text = untrack(draft);
       if (text !== null && (wantsCell(text) || pointed)) {
@@ -407,7 +464,7 @@ export function grid(o: GridOptions): Grid {
     if (pointed && untrack(typing)) {
       if (e.phase !== "cancel") setDraft(pointed.before + areaName(areaOf(pointed.from, at)));
       if (e.phase === "move") return;
-      const typedIn = inTheBar ? inBar : inCell;
+      const typedIn = inTheBar ? inBar : inCell();
       typedIn.focus();
       typedIn.select(untrack(draft)!.length * 2);
       return;
@@ -418,13 +475,14 @@ export function grid(o: GridOptions): Grid {
   /** The first of the lines selected by a drag along the letters or the numbers. */
   let line = 0;
   let sizing: { col: number; from: number; w: number } | null = null;
-  const onLetters = (e: TrackEvent) => {
-    const at = colAt(untrack(edges), e.x);
+  const onLetters = (still: boolean) => (e: TrackEvent) => {
+    const x = placeAt("x", still, e.x);
+    const at = colAt(untrack(edges), x);
     if (e.phase === "start") {
       commit();
       cells.focus();
       const all = untrack(edges);
-      const col = all[at + 1]! - e.x <= NEAR ? at : at > 0 && e.x - all[at]! <= NEAR ? at - 1 : null;
+      const col = all[at + 1]! - x <= NEAR ? at : at > (still ? 0 : untrack(kept).cols) && x - all[at]! <= NEAR ? at - 1 : null;
       sizing = col === null ? null : { col, from: e.x, w: widthOf(untrack(s.sheet), col) };
       line = e.add_to_selection ? untrack(active).col : at;
     }
@@ -445,8 +503,8 @@ export function grid(o: GridOptions): Grid {
     setActive({ row: 0, col: line });
     setCorner({ row: ROWS - 1, col: at });
   };
-  const onNumbers = (e: TrackEvent) => {
-    const at = rowAt(e.y, untrack(rows));
+  const onNumbers = (still: boolean) => (e: TrackEvent) => {
+    const at = rowAt(placeAt("y", still, e.y), untrack(rows));
     if (e.phase === "start") {
       commit();
       cells.focus();
@@ -466,105 +524,145 @@ export function grid(o: GridOptions): Grid {
 
   const [view, setView] = signal({ x: 0, y: 0 });
   /** Its rows are by how far down they are. */
-  const ready = memo(() => around(edges(), view().x, view().y, o.room().width, o.room().height, rows().count), equalArea);
+  const ready = memo(() => around(edges(), view().x + past.x(), view().y + past.y(), o.room().width, o.room().height, rows().count), equalArea);
   const right = () => edges()[COLUMNS]!;
   const bottom = () => rows().count * ROW;
   const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
   const one = memo((): Area => ({ top: active().row, left: active().col, bottom: active().row, right: active().col }));
-  /** The cell being typed in is as wide as what's typed, up to a point. */
-  const wide = () => Math.max(boxOf(edges(), one()).w + 1, Math.min(480, (draft()?.length ?? 0) * 8 + 24));
+  /** The cell being typed in is as wide as what's typed, up to a point, and no wider than its pane. */
+  const wide = () => {
+    const box = boxOf(edges(), one());
+    const most = active().col < kept().cols ? past.x() - box.x + 1 : 480;
+    return Math.max(box.w + 1, Math.min(most, (draft()?.length ?? 0) * 8 + 24));
+  };
   /** Where that is, while there is one. */
   const field = memo(() => (typing() ? { ...active(), to: edges()[active().col]! + wide() - 1 } : null), (a, b) => a?.row === b?.row && a?.col === b?.col && a?.to === b?.to);
-  let before = new Map<string, Drawn>();
-  /** What's drawn, each one that's as it was the very same, so it isn't sent again. */
-  const pieces = memo(() => {
-    const all = drawn(s.sheet(), s.value, edges(), ready(), field(), rows()).map((d) => {
-      const was = before.get(d.key);
-      return was && same(was, d) ? was : d;
-    });
-    before = new Map(all.map((d) => [d.key, d]));
-    return all;
-  });
+  const inPane = memo(() => (rows().place(active().row) < kept().rows ? 2 : 0) + (active().col < kept().cols ? 1 : 0));
   type Item = { readonly key: string; readonly make?: () => UiNode; readonly piece?: Drawn };
-  const block = (a: () => Area, props: Parameters<typeof rect>[0]) => {
-    const at = memo(() => boxOf(edges(), a(), rows()));
-    return rect({ x: () => at().x, y: () => at().y, w: () => at().w + 1, h: () => at().h + 1, color: "transparent", ...props });
-  };
-  /** What's over the cells: the selection, what hears the pointer, and the field typed in. */
-  const over: readonly Item[] = [
-    { key: "selected", make: () => block(area, { class: "selected", hidden: () => sizeOf(area()) === 1 }) },
-    { key: "active", make: () => block(one, { class: "active" }) },
-    { key: "pointer", make: () => rect({ x: 0, y: 0, w: right, h: bottom, color: "transparent", onTrack }) },
-    {
-      key: "field",
-      make: () =>
-        textField({
-          x: () => boxOf(edges(), one()).x, y: () => boxOf(edges(), one(), rows()).y, w: wide, h: ROW + 1, size: SIZE, class: "field", hidden: () => !typing(), value: () => draft() ?? "", control: inCell,
-          onChange: (v) => {
-            if (!untrack(typing)) return;
-            [inTheBar, pointed] = [false, null];
-            setDraft(v);
-          },
-          onSubmit: () => enter(1, 0),
-        }),
-    },
-  ];
-  const lines = memo((): Item[] => {
-    const a = ready();
-    return [
-      ...range(a.top, a.bottom).map((r) => ({ key: `r${r}`, make: () => rect({ x: () => edges()[ready().left]!, y: (r + 1) * ROW, w: () => edges()[ready().right + 1]! - edges()[ready().left]!, h: 1, class: "line" }) })),
-      ...range(a.left, a.right).map((c) => ({ key: `c${c}`, make: () => rect({ x: () => edges()[c + 1]!, y: () => ready().top * ROW, w: 1, h: () => (ready().bottom - ready().top + 1) * ROW, class: "line" }) })),
-    ];
+  /** What's drawn in each pane, each one that's as it was the very same, so it isn't sent again. */
+  const drawnIn = PANES.map((p) => {
+    let before = new Map<string, Drawn>();
+    return memo(() => {
+      const all = drawn(s.sheet(), s.value, edges(), paneOf(ready(), kept(), p.top, p.left), field(), rows()).map((d) => {
+        const was = before.get(d.key);
+        return was && same(was, d) ? was : d;
+      });
+      before = new Map(all.map((d) => [d.key, d]));
+      return all;
+    });
   });
-  const drawnPiece = (d: () => Drawn): UiNode =>
-    d().text === null
-      ? rect({ x: () => d().x, y: () => d().y, w: () => d().w + 1, h: ROW + 1, color: () => d().color })
-      : label({ x: () => d().x, y: () => d().y + 4, w: () => d().w, h: ROW - 7, text: () => d().text!, size: SIZE, color: () => d().color, align: () => d().align, weight: () => (d().bold ? "bold" : "normal"), class: () => (d().italic ? "italic" : ""), truncate: true });
-  const wrapped = memo(() => pieces().map((piece): Item => ({ key: piece.key, piece })));
-  const main = canvasEach<Item>(
-    () => [...lines(), ...wrapped(), ...over],
-    (x) => x.key,
-    (x) => {
-      const first = untrack(x);
-      if (first.make) return first.make();
-      const piece = memo(() => x().piece!);
-      return drawnPiece(piece);
-    },
-    {
-      grow: 1, h: "fill", bounds: () => [right() + 1, bottom() + 1], zoom_min: 1, zoom_max: 1, link_x: "x", link_y: "y", control: cells, class: "cells",
-      focusable: true, tabKey: true, onKey, onCopy: () => copy(false), onCut: () => copy(true), onPaste: paste,
-      onView: (v) => setView({ x: v.x, y: v.y }),
-    },
-  );
-  const heads = (axis: Axis) => {
+
+  /** The cells of one pane. What's on it is drawn from its own first cell. */
+  const pane = (p: Pane, index: number) => {
+    const from = { x: () => (p.left ? 0 : past.x()), y: () => (p.top ? 0 : past.y()) };
+    const size = { w: () => (p.left ? past.x() : right() - past.x()), h: () => (p.top ? past.y() : bottom() - past.y()) };
+    const block = (a: () => Area, props: Parameters<typeof rect>[0]) => {
+      const at = memo(() => boxOf(edges(), a(), rows()));
+      return rect({ x: () => at().x - from.x(), y: () => at().y - from.y(), w: () => at().w + 1, h: () => at().h + 1, color: "transparent", ...props });
+    };
+    /** What's over the cells: the edges of what's kept in view, the selection, what hears the
+     * pointer, and the field typed in. */
+    const over: readonly Item[] = [
+      ...(p.left ? [{ key: "side", make: () => rect({ x: past.x, y: 0, w: 1, h: () => size.h() + 1, class: "edge" }) }] : []),
+      ...(p.top ? [{ key: "foot", make: () => rect({ x: 0, y: past.y, w: () => size.w() + 1, h: 1, class: "edge" }) }] : []),
+      { key: "selected", make: () => block(area, { class: "selected", hidden: () => sizeOf(area()) === 1 }) },
+      { key: "active", make: () => block(one, { class: "active" }) },
+      { key: "pointer", make: () => rect({ x: 0, y: 0, w: size.w, h: size.h, color: "transparent", onTrack: onTrack(p) }) },
+      {
+        key: "field",
+        make: () =>
+          textField({
+            x: () => boxOf(edges(), one()).x - from.x(), y: () => boxOf(edges(), one(), rows()).y - from.y(), w: wide, h: ROW + 1, size: SIZE, class: "field", hidden: () => !typing() || inPane() !== index, value: () => draft() ?? "", control: inCells[index]!,
+            onChange: (v) => {
+              if (!untrack(typing)) return;
+              [inTheBar, pointed] = [false, null];
+              setDraft(v);
+            },
+            onSubmit: () => enter(1, 0),
+          }),
+      },
+    ];
+    const mine = memo(() => paneOf(ready(), kept(), p.top, p.left), equalArea);
+    const lines = memo((): Item[] => {
+      const a = mine();
+      if (a.bottom < a.top || a.right < a.left) return [];
+      const [x, w] = [() => edges()[mine().left]! - from.x(), () => edges()[mine().right + 1]! - edges()[mine().left]!];
+      const [y, h] = [() => mine().top * ROW - from.y(), () => (mine().bottom - mine().top + 1) * ROW];
+      return [
+        ...range(a.top, a.bottom).map((r) => ({ key: `r${r}`, make: () => rect({ x, y: () => (r + 1) * ROW - from.y(), w, h: 1, class: "line" }) })),
+        ...range(a.left, a.right).map((c) => ({ key: `c${c}`, make: () => rect({ x: () => edges()[c + 1]! - from.x(), y, w: 1, h, class: "line" }) })),
+      ];
+    });
+    const drawnPiece = (d: () => Drawn): UiNode => {
+      const [x, y] = [() => d().x - from.x(), () => d().y - from.y()];
+      return d().text === null
+        ? rect({ x, y, w: () => d().w + 1, h: ROW + 1, color: () => d().color })
+        : label({ x, y: () => y() + 4, w: () => d().w, h: ROW - 7, text: () => d().text!, size: SIZE, color: () => d().color, align: () => d().align, weight: () => (d().bold ? "bold" : "normal"), class: () => (d().italic ? "italic" : ""), truncate: true });
+    };
+    const wrapped = memo(() => {
+      // Text in a column that's kept in view runs on into those after it.
+      const more = p.left ? [] : drawnIn[index + 1]!().filter((d) => d.text !== null && d.x + d.w > past.x());
+      return [...drawnIn[index]!(), ...more].map((piece): Item => ({ key: piece.key, piece }));
+    });
+    return canvasEach<Item>(
+      () => [...lines(), ...wrapped(), ...over],
+      (x) => x.key,
+      (x) => {
+        const first = untrack(x);
+        if (first.make) return first.make();
+        const piece = memo(() => x().piece!);
+        return drawnPiece(piece);
+      },
+      {
+        ...(p.left ? { w: () => still(past.x()) } : { grow: 1, link_x: "x" }),
+        ...(p.top ? {} : { link_y: "y" }),
+        h: "fill", bounds: () => [size.w() + 1, size.h() + 1], zoom_min: 1, zoom_max: 1, control: views[index]!, class: "cells", tabKey: true, onKey,
+        ...(index === 0 ? { focusable: true, onCopy: () => copy(false), onCut: () => copy(true), onPaste: paste, onView: (v: { x: number; y: number }) => setView({ x: v.x, y: v.y }) } : {}),
+      },
+    );
+  };
+  /** How much room what's kept in view has, with the line after it. */
+  const still = (n: number) => (n ? n + 1 : 0);
+  /** The letters or the numbers, of the lines that are `kept` in view or of the rest. */
+  const heads = (axis: Axis, stays: boolean) => {
     const col = axis === "col";
     const on = (n: number) => () => (col ? n >= area().left && n <= area().right : n >= area().top && n <= area().bottom);
+    const from = () => (stays ? 0 : col ? past.x() : past.y());
+    const long = () => (stays ? (col ? past.x() : past.y()) : (col ? right() : bottom()) - from());
+    const mine = memo(() => {
+      const a = paneOf(ready(), kept(), stays, stays);
+      return col ? range(a.left, a.right) : range(a.top, a.bottom).map((i) => rows().at(i));
+    });
     return canvasEach(
-      () => ["back", ...(col ? range(ready().left, ready().right) : range(ready().top, ready().bottom).map((i) => rows().at(i))).map(String), "pointer"],
+      () => ["back", ...mine().map(String), "pointer"],
       (k) => k,
       (k) => {
         const key = untrack(k);
-        if (key === "back") return rect({ x: 0, y: 0, w: col ? right : GUTTER, h: () => (col ? HEAD : bottom()), class: "head" });
-        if (key === "pointer") return rect({ x: 0, y: 0, w: col ? right : GUTTER, h: () => (col ? HEAD : bottom()), color: "transparent", onTrack: col ? onLetters : onNumbers });
+        const all = { x: 0, y: 0, w: col ? long : GUTTER, h: col ? HEAD : long };
+        if (key === "back") return rect({ ...all, class: "head" });
+        if (key === "pointer") return rect({ ...all, color: "transparent", onTrack: (col ? onLetters : onNumbers)(stays) });
         const n = Number(key);
         const lit = memo(on(n));
         const w = () => (col ? edges()[n + 1]! - edges()[n]! : GUTTER);
         // One for the whole of a head: its back, its edge and its name in a stack.
         return vstack(
-          { x: () => (col ? edges()[n]! : 0), y: () => (col ? 0 : rows().place(n) * ROW), w: () => w() + (col ? 1 : 0), h: col ? HEAD : ROW + 1, justify: "center", class: () => (lit() ? "name lit" : "name") },
+          { x: () => (col ? edges()[n]! - from() : 0), y: () => (col ? 0 : rows().place(n) * ROW - from()), w: () => w() + (col ? 1 : 0), h: col ? HEAD : ROW + 1, justify: "center", class: () => (lit() ? "name lit" : "name") },
           label({ text: col ? letters(n) : String(n + 1), size: 12, align: "center", w: "fill", class: () => (lit() ? "lettering bright" : "lettering") }),
         );
       },
       col
-        ? { grow: 1, h: HEAD, bounds: () => [right() + 1, HEAD], zoom_min: 1, zoom_max: 1, link_x: "x" }
-        : { w: GUTTER, h: "fill", bounds: () => [GUTTER, bottom() + 1], zoom_min: 1, zoom_max: 1, link_y: "y" },
+        ? { ...(stays ? { w: () => still(long()) } : { grow: 1, link_x: "x" }), h: HEAD, bounds: () => [long() + 1, HEAD], zoom_min: 1, zoom_max: 1 }
+        : { ...(stays ? {} : { link_y: "y" }), w: GUTTER, h: "fill", bounds: () => [GUTTER, long() + 1], zoom_min: 1, zoom_max: 1 },
     );
   };
+  const [rest, sides, tops, both] = PANES.map(pane) as [UiNode, UiNode, UiNode, UiNode];
+  // Those with nothing in them have no size, but are there to scroll along with the rest.
   const node = vstack(
     { grow: 1 },
-    hstack({ h: HEAD }, canvas({ w: GUTTER, h: HEAD, page: [GUTTER, HEAD] }, rect({ x: 0, y: 0, w: GUTTER, h: HEAD, class: "head", onClick: selectAll })), heads("col")),
-    hstack({ grow: 1 }, heads("row"), main),
+    hstack({ h: HEAD }, canvas({ w: GUTTER, h: HEAD, page: [GUTTER, HEAD] }, rect({ x: 0, y: 0, w: GUTTER, h: HEAD, class: "head", onClick: selectAll })), heads("col", true), heads("col", false)),
+    hstack({ h: () => still(past.y()) }, heads("row", true), both, tops),
+    hstack({ grow: 1 }, heads("row", false), sides, rest),
   );
 
   const nowTyped = memo(() => draft() ?? draftOf(s.sheet().cells.get(activeName()), s.sheet().looks.get(activeName())));
@@ -651,6 +749,14 @@ export function grid(o: GridOptions): Grid {
     plainLook: () => restyle(() => ({})),
     insert,
     removeLines,
+    freeze,
+    unfreeze,
+    frozen: () => s.sheet().frozen.size > 0,
+    first: (axis) => {
+      const [name, last] = axis === "row" ? ["Row", String(area().bottom + 1)] : ["Column", letters(area().right)];
+      const one = axis === "row" ? "1" : "A";
+      return last === one ? `${name} ${one}` : `${name}s ${one} to ${last}`;
+    },
     fill: (across) => {
       commit();
       const a = within(untrack(s.sheet), untrack(area));

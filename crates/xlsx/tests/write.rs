@@ -44,9 +44,14 @@ fn a_sheet_comes_back_as_it_was() {
             "E2": {"format": "date"}, "C1": {"places": 3},
         },
         "widths": {"B": 145, "AB": 60},
+        "frozen": {"rows": 3, "cols": 1},
     }))
     .unwrap();
     assert_eq!(back(&s), s);
+    for one in ["rows", "cols"] {
+        let s = Sheet { frozen: [(one.to_owned(), 2)].into(), ..s.clone() };
+        assert_eq!(back(&s), s);
+    }
     assert_eq!(back(&Sheet { name: "Empty".into(), ..Sheet::default() }).cells.len(), 0);
 }
 

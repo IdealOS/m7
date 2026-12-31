@@ -60,6 +60,7 @@ test("a sheet goes out with its answers, and comes back the same", () => {
     cells: new Map<string, Cell>([["A1", 2], ["A2", "'=text"], ["A3", true], ["B1", "=A1*2"], ["B2", "=1/0"], ["B3", "=Z9"], ["B4", "''quoted"]]),
     looks: new Map([["A1", { bold: true, format: "money", symbol: "£", places: 2 }]] as const),
     widths: new Map([["B", 140]]),
+    frozen: new Map([["rows", 3]]),
   };
   const calc = Calc.one(sheet.cells);
   const out = toExcel(bookOf(sheet), (n) => calc.value(n));
@@ -71,7 +72,7 @@ test("a sheet goes out with its answers, and comes back the same", () => {
 
   // Text Sheets shows in white says so, for programs that wouldn't.
   const looks = new Map([["A1", { fill: "#223962" }], ["B1", { fill: "#ffe08a" }], ["C1", { fill: "#223962", color: "#ffcc00" }]]);
-  assert.deepEqual((toExcel(bookOf({ cells: new Map(), looks, widths: new Map() }), () => null)["sheets"] as Record<string, unknown>[])[0]!["looks"], {
+  assert.deepEqual((toExcel(bookOf({ cells: new Map(), looks, widths: new Map(), frozen: new Map() }), () => null)["sheets"] as Record<string, unknown>[])[0]!["looks"], {
     A1: { fill: "#223962", color: "#ffffff" }, B1: { fill: "#ffe08a" }, C1: { fill: "#223962", color: "#ffcc00" },
   });
 });

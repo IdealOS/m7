@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { areaOf, nameOf, placeOf } from "../src/address.ts";
+import { areaOf, nameOf, placeOf, ROWS } from "../src/address.ts";
 import { bookOf, type BookPuts, cutTo, movedIn } from "../src/book.ts";
 import { type Cell, MAIN } from "../src/calc.ts";
 import { asData, type Axis, changeOf, cleared, clipOf, draftOf, empty, filled, type Look, make, pasteArea, pasted, pastedText, patchFor, type Puts, readSheet, restyled, rowsOf, shown, textOfRows, typed } from "../src/sheet.ts";
@@ -90,11 +90,11 @@ test("only what changed is saved", () => {
   const old = sheet({ A1: 1, B1: 2 }, { A1: { bold: true, italic: true } });
   const now = sheet({ A1: 1, C1: 3 }, { A1: { italic: true, color: "#000000" } });
   const all = new Set(["A1", "B1", "C1"]);
-  assert.deepEqual(patchFor(now, { cells: all, looks: all, widths: new Set() }, old), {
+  assert.deepEqual(patchFor(now, { cells: all, looks: all, widths: new Set(), frozen: new Set() }, old), {
     cells: { B1: null, C1: 3 },
     looks: { A1: { bold: null, italic: true, color: "#000000" } },
   });
-  assert.equal(patchFor(old, { cells: all, looks: all, widths: all }, old), null);
+  assert.equal(patchFor(old, { cells: all, looks: all, widths: all, frozen: all }, old), null);
 });
 
 test("a row put in moves cells down and formulas with them", () => {
@@ -184,4 +184,21 @@ test("what's cut moves, and formulas go on naming it", () => {
   // Overlapping where it was, and the cut undone before it's pasted.
   const t = sheet(cells);
   assert.deepEqual(after(t, movedTo(t, clip, placeOf("A2")!)), { A2: 5, A3: 7, A4: "=A2+$A$3+D1", B1: "=SUM(A2:A3)", B2: "=SUM(A1:A9)", D1: 1 });
+});
+
+test("what's frozen goes along with rows and columns put in and taken out", () => {
+  const s = readSheet({ frozen: { rows: 3, cols: 1, other: 4 } });
+  const after = (axis: "row" | "col", at: number, count: number, keep: number[] = []) => {
+    const l = { axis, at, count, keep };
+    return Object.fromEntries(only(movedIn(bookOf(s), MAIN, l))!.frozen!);
+  };
+  assert.deepEqual([...s.frozen], [["rows", 3], ["cols", 1]]);
+  assert.deepEqual(after("row", 1, 2), { rows: 5 });
+  assert.deepEqual(after("row", 3, 2), { rows: 3 }, "after the last of them");
+  assert.deepEqual(after("row", 2, -4), { rows: 2 });
+  assert.deepEqual(after("row", 0, -3, [1]), { rows: 1 }, "a hidden one stays");
+  assert.deepEqual(after("row", 0, -5), { rows: undefined });
+  assert.deepEqual(after("col", 0, 1), { cols: 2 });
+  assert.deepEqual([...readSheet({ frozen: { rows: 0, cols: "2" } }).frozen], []);
+  assert.deepEqual([...readSheet({ frozen: { rows: 1e9, cols: 1.5 } }).frozen], [["rows", ROWS - 1]]);
 });
