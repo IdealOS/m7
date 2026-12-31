@@ -27,7 +27,7 @@ use servo::{
 };
 use url::Url;
 
-use crate::dropped::{self, Trail};
+use crate::dropped::{self, Answer, Trail};
 use crate::filter::Filter;
 use crate::gl::GpuContext;
 use crate::surface::{GPU_BUFFERS, Surface, checked};
@@ -153,11 +153,10 @@ struct Live {
     clip: Rc<Clip>,
 }
 
-/// The answer to [`dropped::SAVE`], once it's there: None if the page isn't to be
-/// dropped.
+/// The answer to [`dropped::SAVE`], once it's there.
 struct Saving {
     since: Instant,
-    answer: Rc<RefCell<Option<Option<String>>>>,
+    answer: Rc<RefCell<Option<Answer>>>,
 }
 
 /// An `open` waiting for hidden pages to be dropped.
@@ -630,15 +629,18 @@ impl Host {
         for (pid, page) in &mut self.pages {
             let Some(saving) = &page.saving else { continue };
             let answer = saving.answer.borrow_mut().take();
-            let Some(saved) = answer.or_else(|| (now - saving.since > dropped::SAVE_WAIT).then_some(None))
-            else {
+            let late = || Answer::Keep("it didn't answer".to_owned());
+            let Some(answer) = answer.or_else(|| (now - saving.since > dropped::SAVE_WAIT).then(late)) else {
                 continue;
             };
             page.saving = None;
-            let Some(saved) = saved else {
-                log::info!("browser-host: page {pid} is kept, though it's hidden and memory is short");
-                page.ask_after = Some(now + dropped::ASK_AGAIN);
-                continue;
+            let saved = match answer {
+                Answer::Saved(saved) => saved,
+                Answer::Keep(why) => {
+                    log::info!("browser-host: memory is short, but hidden page {pid} stays: {why}");
+                    page.ask_after = Some(now + dropped::ASK_AGAIN);
+                    continue;
+                }
             };
             let Some(live) = page.live.take() else { continue };
             page.url = live.view.url();
@@ -672,8 +674,8 @@ impl Host {
         page.saving = Some(Saving { since: now, answer });
         live.view.evaluate_javascript(dropped::SAVE, move |r| {
             *to.borrow_mut() = Some(match r {
-                Ok(JSValue::String(s)) => Some(s),
-                _ => None,
+                Ok(JSValue::String(text)) => Answer::from_text(text),
+                other => Answer::Keep(format!("it couldn't say what to keep ({other:?})")),
             });
         });
     }

@@ -88,18 +88,41 @@ impl Trail {
     }
 }
 
-/// A script whose value is what to keep of the page, as text for
-/// [`restore_script`], or false if it shouldn't be dropped: it's playing something,
-/// it asks before it's left, or it holds something that can't be put back (a typed
-/// password, a chosen file, an editor of its own).
+/// What a page answers [`SAVE`] with.
+#[derive(Debug, PartialEq)]
+pub enum Answer {
+    /// What to keep of it, for [`restore_script`].
+    Saved(String),
+    /// It's not to be dropped, and why.
+    Keep(String),
+}
+
+impl Answer {
+    pub fn from_text(text: String) -> Answer {
+        match text.strip_prefix("keep: ") {
+            Some(why) => Answer::Keep(why.to_owned()),
+            None => Answer::Saved(text),
+        }
+    }
+}
+
+/// A script whose value is text for [`Answer::from_text`]. A page shouldn't be
+/// dropped if it's playing sound, if it would ask before it's left (it's told
+/// it's being left, to find out), or if it holds something that can't be put back
+/// (a typed password, a chosen file, an editor of its own).
 pub const SAVE: &str = r#"(() => {
 const fields = Array.from(document.querySelectorAll("input, textarea, select"));
 const secret = (e) => (e.type === "password" || e.type === "file") && e.value !== "";
-if (fields.some(secret)) return false;
-if (Array.from(document.querySelectorAll("video, audio")).some((e) => !e.paused && !e.ended)) return false;
-if (window.onbeforeunload) return false;
-if (document.designMode === "on") return false;
-if (document.querySelector("[contenteditable]:not([contenteditable=false])")) return false;
+if (fields.some(secret)) return "keep: a password or a file is in it";
+const heard = (e) => !e.paused && !e.ended && !e.muted && e.volume > 0 && e.currentTime > 0;
+if (Array.from(document.querySelectorAll("video, audio")).some(heard)) return "keep: it's playing sound";
+const editor = (e) => e.isContentEditable !== false && e.getClientRects().length > 0;
+if (document.designMode === "on" || Array.from(document.querySelectorAll("[contenteditable]:not([contenteditable=false])")).some(editor))
+  return "keep: it has an editor";
+const leave = document.createEvent("BeforeUnloadEvent");
+leave.initEvent("beforeunload", false, true);
+window.dispatchEvent(leave);
+if (leave.defaultPrevented || leave.returnValue) return "keep: it asks before it's left";
 const kept = [];
 fields.forEach((e, i) => {
   if (e.type === "hidden") return;
@@ -206,6 +229,12 @@ mod tests {
         assert_eq!(long.before.len(), MOST);
         long.keep(&[], 0);
         assert_eq!(long.before.len(), MOST);
+    }
+
+    #[test]
+    fn a_page_says_what_to_keep_or_why_not() {
+        assert_eq!(Answer::from_text("keep: it's playing".into()), Answer::Keep("it's playing".into()));
+        assert_eq!(Answer::from_text("{\"x\":0}".into()), Answer::Saved("{\"x\":0}".into()));
     }
 
     #[test]

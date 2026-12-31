@@ -5,6 +5,9 @@
 //! can take 250 MB, and pages already open keep growing (four took 737 MB, which
 //! left the Pi about 100 MB; #519).
 //!
+//! While there's no room for a new page, hidden ones are dropped, the one hidden
+//! longest first ([`crate::dropped`]).
+//!
 //! `BROWSER_HOST_MEMORY_MB` sets the budget (500 by default).
 //!
 //! The budget can't stop a page that's open from growing, and one did: to 900 MB,
