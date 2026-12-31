@@ -24,6 +24,7 @@ import {
   html,
   icon,
   label,
+  listControl,
   listStatus,
   memo,
   menu,
@@ -52,11 +53,14 @@ import {
   type Progress,
   type UiNode,
   type AppAction,
+  type KeyEvent,
   type MenuItem,
 } from "moxonkit";
 import { openComposer } from "./compose.ts";
 import { inviteCard } from "./invitecard.ts";
 import { labelPicker, type Picking } from "./labels.ts";
+import { shortcutList } from "./shortcutlist.ts";
+import { shortcutReader, SHORTCUTS_KEY, shortcutsOn, type Command } from "./shortcuts.ts";
 import { alwaysShows, linkApp, LINKS_KEY, PICTURE_SENDERS_KEY, sendersFrom, withSender } from "./options.ts";
 import { changed, dropped, WAIT, waiting, withChanges, type Changes } from "./pending.ts";
 import {
@@ -373,6 +377,9 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
   const trash = (t: Thread) => {
     void takeOut(t, ["TRASH"], ["INBOX"]).then((emails) => offerUndo(`Moved “${subjectOf(t)}” to the Trash.`, t, ["TRASH"], ["INBOX"], emails));
   };
+  const spam = (t: Thread) => {
+    void takeOut(t, ["SPAM"], ["INBOX"]).then((emails) => offerUndo(`Moved “${subjectOf(t)}” to Spam.`, t, ["SPAM"], ["INBOX"], emails));
+  };
   const [picking, setPicking] = signal<Picking | null>(null);
   const labelAs = (t: Thread, id: string) => {
     const c = toggleLabel(t, id);
@@ -536,6 +543,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
     );
   }
   const searchField = textControl();
+  const threadList = listControl();
   const THREAD_MENU: MenuItem[] = ["mail.archive", "mail.mark-read", "mail.mark-unread", "mail.star", "mail.unstar", "delete"].map((action) => ({ action }));
   const middle = vstack(
     { grow: 1 },
@@ -543,12 +551,13 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
       { gap: 8, padding: 10, align: "center" },
       label({ text: () => box().name, size: 20, weight: "bold", grow: 1 }),
     ),
-    hstack({ padding: [0, 10, 6, 10] }, textField({ search: true, placeholder: "Search", control: searchField, value: search, onChange: setSearch, grow: 1 })),
+    hstack({ padding: [0, 10, 6, 10] }, textField({ search: true, placeholder: "Search", control: searchField, value: search, onChange: setSearch, onSubmit: () => threadList.focus(), grow: 1 })),
     label({ text: () => problem() || loaded() || refused(), class: "err", hidden: () => problem() === "" && loaded() === "" && refused() === "" }),
     listStatus({ loading: threadDocs.loading, empty: emptiness, padding: [4, 12] }),
     virtualList(
       {
         count: () => shown().length,
+        control: threadList,
         rowHeight: THREAD_ROW,
         grow: 1,
         selectable: "single",
@@ -950,8 +959,67 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
     ];
   };
 
+  // --- Gmail's keyboard shortcuts ------------------------------------------------------
+
+  const gmailKeys = stored(SHORTCUTS_KEY, shortcutsOn);
+  const [listing, setListing] = signal(false);
+  const act = (id: string) => () => {
+    const a = actions().find((a) => a.id === id);
+    if (a && a.enabled !== false) a.run?.();
+  };
+  /** Open the conversation `by` rows down from the open one, or the first. */
+  const step = (by: number) => () => {
+    const list = shown();
+    const at = list.findIndex((t) => t.id === openId());
+    const to = list[at < 0 ? 0 : at + by];
+    if (to && to.id !== openId()) open(to);
+  };
+  const goTo = (key: string) => () =>
+    batch(() => {
+      setSearch("");
+      setBoxKey(key);
+      setOpenId(null);
+    });
+  const onOpened = (run: (t: Thread) => unknown) => () => {
+    const t = opened();
+    if (t) run(t);
+  };
+  const commands: Record<Command, () => unknown> = {
+    compose: act("new-document"),
+    search: () => searchField.focus(),
+    older: step(1),
+    newer: step(-1),
+    open: step(0),
+    close: () => setOpenId(null),
+    archive: act("mail.archive"),
+    trash: act("delete"),
+    spam: onOpened((t) => !t.labels.includes("SPAM") && spam(t)),
+    star: onOpened(toggleStar),
+    reply: act("mail.reply"),
+    "reply-all": act("mail.reply-all"),
+    forward: act("mail.forward"),
+    undo: act("undo"),
+    read: act("mail.mark-read"),
+    unread: act("mail.mark-unread"),
+    label: onOpened((t) => setPicking({ mode: "label", thread: t })),
+    move: onOpened((t) => setPicking({ mode: "move", thread: t })),
+    inbox: goTo("INBOX"),
+    starred: goTo("STARRED"),
+    sent: goTo("SENT"),
+    all: goTo("ALL"),
+    help: () => setListing(true),
+  };
+  const readKey = shortcutReader();
+  const onKey = (e: KeyEvent) => {
+    if (!gmailKeys.value()) return;
+    // Out of the search field, so the letters are shortcuts again.
+    if (e.key === "Escape") return threadList.focus();
+    const command = readKey(e, Date.now());
+    if (command) commands[command]();
+  };
+
   return vstack(
-    { grow: 1 },
+    { grow: 1, onKey },
     bar,
     printing.status(),
     split({ ratio: 0.17, grow: 1 }, sidebar, split({ ratio: 0.42, grow: 1 }, middle, right)),
@@ -963,5 +1031,6 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
       toggle: labelAs,
       move: moveTo,
     }),
+    shortcutList({ shown: listing, close: () => setListing(false) }),
   );
 });

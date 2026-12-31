@@ -16,7 +16,7 @@
       { "type": "Label", "access": ["read"] },
       { "type": "MailAccount", "access": ["read"] },
       { "type": "Event", "access": ["read", "write", "create"] },
-      { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["mail.sidebar", "mail.textSize", "mail.pictureSenders", "mail.openLinksIn"] } } },
+      { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["mail.sidebar", "mail.textSize", "mail.pictureSenders", "mail.openLinksIn", "mail.gmailKeys"] } } },
       { "capability": "service:mail" },
       { "capability": "service:model" },
       { "capability": "service:print" },

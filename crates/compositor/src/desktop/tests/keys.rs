@@ -76,7 +76,39 @@ fn command_and_a_letter_goes_up_from_lists_and_fields() {
     for node in [21, 22] {
         assert_eq!(press(node, 'p', true), 1, "{node}");
         assert_eq!(press(node, 'a', true), 0, "{node}");
-        assert_eq!(press(node, 'p', false), 0, "{node}");
+    }
+    assert_eq!(press(21, 'p', false), 0, "typed in the field");
+    // A list has no use for a letter, but Space scrolls this one.
+    assert_eq!(press(22, 'p', false), 1);
+    assert_eq!(press(22, ' ', false), 0);
+}
+
+/// A list with a selection keeps the keys that move through it, and passes the
+/// rest on to the app: a letter that archives the message chosen, say.
+#[test]
+fn a_focused_list_passes_on_the_keys_it_does_not_use() {
+    let mut d = desk();
+    let w = key_window(&mut d, false);
+    commit(
+        &mut d,
+        9,
+        w,
+        json!([
+            {"op": "create", "id": 20, "type": "dialog", "props": {}},
+            {"op": "create", "id": 21, "type": "vlist",
+             "props": {"count": 9, "row_height": 20, "h": 60, "selectable": "single", "selected": [[1, 1]]}},
+            {"op": "insert", "parent": 2, "child": 20, "index": 2},
+            {"op": "insert", "parent": 20, "child": 21, "index": 0},
+            {"op": "listen", "id": 20, "events": ["key"]}
+        ]),
+    );
+    let list = global(&d, w, 21);
+    d.set_focus(Some(list));
+    for own in [Key::Down, Key::Up, Key::End, Key::Home, Key::PageDown, Key::PageUp, Key::Enter] {
+        assert!(keys_heard(&key(&mut d, own)).is_empty(), "{own:?}");
+    }
+    for other in [Key::Char('e'), Key::Char('#'), Key::Delete] {
+        assert_eq!(keys_heard(&key(&mut d, other)).len(), 1, "{other:?}");
     }
 }
 

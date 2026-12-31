@@ -1,0 +1,5 @@
+{
+  "mail": true,
+  "docs": [{ "type": "Setting", "data": { "key": "mail.gmailKeys", "value": true } }],
+  "steps": ["Flat keys", { "type": "?" }]
+}

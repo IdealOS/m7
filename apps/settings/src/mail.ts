@@ -146,6 +146,8 @@ export function signInProblem(code: string, message: string): string {
 
 /** The setting for the app Mail opens web links in: "web-lite", or else Web. */
 export const LINKS_KEY = "mail.openLinksIn";
+/** The setting that turns on Gmail's keyboard shortcuts in Mail: off unless it's true. */
+export const GMAIL_KEYS_KEY = "mail.gmailKeys";
 /** The setting with the senders whose pictures from the web Mail always shows. */
 export const PICTURE_SENDERS_KEY = "mail.pictureSenders";
 
