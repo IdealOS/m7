@@ -195,7 +195,7 @@ and restores them; and backs them up, encrypted, to a backup server
 | `offsite_check_code` | `{recovery_code}` | null: it's this vault's, and can reset the password vault's passphrase (`failed` says what's wrong with it) |
 | `offsite_settings` | `{leave_out_mail?, limit?}` | the `offsite` status |
 
-A drive (`sda1`) is a backup drive once it holds an `idealos-backup` folder. It
+A drive (`sda1`) is a backup drive once it holds a `moxon-backup` folder (or `idealos-backup`, on one set up before the rename). It
 gets a backup when it's set up, whenever it's plugged in and its newest backup
 is over an hour old, and daily while it stays in. A backup is a restore point (see
 `db`) in a file of its own: every document but mail Gmail holds, plus the
@@ -218,8 +218,8 @@ back too (`passwords: {brought_back, problem?}` in the result; see passwordsd's
 `restore`), and undoing leaves them.
 Error codes: `not_found`, `busy`, `not_set_up`, `failed`.
 
-On the drive: `idealos-backup/<device>/backup-<ms>-<change set>.docs` and
-`idealos-backup/blobs/ab/cdef…`. Backups used to be whole databases (`.db`); those
+On the drive: `moxon-backup/<device>/backup-<ms>-<change set>.docs` and
+`moxon-backup/blobs/ab/cdef…`. Backups used to be whole databases (`.db`); those
 still restore, without their mail. Beside each, `.passwords` holds the password vault as
 passwordsd keeps it, sealed under its passphrase. Secrets and Wi-Fi passwords aren't
 backed up, and nothing else on the drive is encrypted.
@@ -611,7 +611,7 @@ Each computer is allowed one or the other (`permission`: `control`, unless it sa
 `messages`), and `control` and `messages` in the list say whether it is, if it asked.
 
 While either is on it listens on TCP port 7381, to addresses of a home network only, and
-answers those looking for `_idealos-control._tcp` over Bonjour. The connection is
+answers those looking for `_moxon-control._tcp` (or `_idealos-control._tcp`, its name before the rename) over Bonjour. The connection is
 `crates/computer-link`'s: Noise (`XXpsk0`), whose shared key comes from the vault's,
 so a computer that doesn't sync with this one is refused at its first message. One
 that does is listed under its own key, and waits until the user allows it: in a prompt

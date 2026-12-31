@@ -29,17 +29,20 @@ pub struct Download {
 }
 
 /// The model Moxon uses: Qwen3.5-0.8B fine-tuned (in moxonhq/model-training)
-/// to sort mail, write SQL and summarize, at 4 bits. v2 added summaries.
+/// to sort mail, write SQL and summarize, at 4 bits. v2 added summaries. Its file keeps
+/// the name it was published under, or devices that have it would fetch it again; the
+/// next one is to be `moxon-…` (#1598).
 pub const MODEL: Download = Download {
-    name: "idealos-0.8b",
+    name: "moxon-0.8b",
     url: "https://github.com/moxonhq/moxon-os/releases/download/llm-idealos-0.8b-v2/idealos-0.8b-v2-q4_0.gguf",
     file: "idealos-0.8b-v2-q4_0.gguf",
     sha256: "771fb0d1e499a2cc35ca60fe3e699f41555b2a1d27479df4f292628663326aae",
     size: 501_450_368,
 };
 
-/// Earlier Moxon models are named so: installing one takes their place.
-const OURS: &str = "idealos-";
+/// Moxon's models are named so (the second from before the rename): installing one takes
+/// the place of those there. Ask knows them by the same (`updateAvailable`).
+const OURS: [&str; 2] = ["moxon-", "idealos-"];
 
 /// Where to fetch a model from, and which.
 #[derive(Clone)]
@@ -142,7 +145,7 @@ fn remove_older(dir: &Path, keep: &str) {
     let Ok(entries) = fs::read_dir(dir) else { return };
     for e in entries.flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
-        if name != keep && name.starts_with(OURS) && name.ends_with(".gguf") {
+        if name != keep && OURS.iter().any(|o| name.starts_with(o)) && name.ends_with(".gguf") {
             match fs::remove_file(e.path()) {
                 Ok(()) => log::info!("modeld: removed the older model {name}"),
                 Err(err) => log::warn!("modeld: couldn't remove the older model {name}: {err}"),
@@ -258,21 +261,31 @@ mod tests {
 
     #[test]
     fn an_update_takes_the_older_models_place_but_not_others() {
+        for (older, newer) in [
+            ("idealos-0.8b-q4_0.gguf", "idealos-0.8b-v2-q4_0.gguf"),
+            ("idealos-0.8b-v2-q4_0.gguf", "moxon-0.8b-v3-q4_0.gguf"),
+            ("moxon-0.8b-v3-q4_0.gguf", "moxon-0.8b-v4-q4_0.gguf"),
+        ] {
+            update(older, newer);
+        }
+    }
+
+    fn update(older: &str, newer: &'static str) {
         let body = vec![3u8; 1000];
         let d = dir("update");
         let llm = d.join(crate::llm::DIR);
         fs::create_dir_all(&llm).unwrap();
-        fs::write(llm.join("idealos-0.8b-q4_0.gguf"), "v1").unwrap();
-        fs::write(llm.join("mine.gguf"), "someone's own").unwrap();
+        fs::write(llm.join(older), "v1").unwrap();
+        fs::write(llm.join("other.gguf"), "someone's own").unwrap();
         let mut dl = download(&body);
-        dl.file = "idealos-0.8b-v2-q4_0.gguf";
+        dl.file = newer;
         let to = install(&Bytes(body), &dl, &d, &AtomicBool::new(false), &mut |_| {}).unwrap();
         let mut left: Vec<String> = fs::read_dir(&llm)
             .unwrap()
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
         left.sort();
-        assert_eq!(left, ["idealos-0.8b-v2-q4_0.gguf", "mine.gguf"]);
+        assert_eq!(left, [newer, "other.gguf"]);
         assert_eq!(crate::llm::find_model(&d), Some(to));
         let _ = fs::remove_dir_all(d);
     }

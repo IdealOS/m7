@@ -2,8 +2,8 @@
 //! restores them, onto this device or a new one.
 //!
 //! backupd claims `backup`, and apps reach it with the `service:backup` grant
-//! (Settings has it). A drive is a backup drive once it holds an `idealos-backup`
-//! folder (`setup` makes one). When one is plugged in, backupd backs up if the
+//! (Settings has it). A drive is a backup drive once it holds a `moxon-backup`
+//! folder (`setup` makes one), or the `idealos-backup` one of a drive set up earlier. When one is plugged in, backupd backs up if the
 //! newest backup on it is over an hour old, and again daily while it stays in. It
 //! mounts the drive only while it reads or writes, so a drive is safe to unplug
 //! whenever nothing is in progress.
@@ -11,7 +11,7 @@
 //! On the drive:
 //!
 //! ```text
-//! idealos-backup/
+//! moxon-backup/
 //!   blobs/ab/cdef…                  every backed-up blob, named by its SHA-256
 //!   <device>/backup-<ms>-<cs>.docs  the documents: when, and the newest change set
 //! ```
@@ -44,7 +44,10 @@ use serde::{Deserialize, Serialize};
 pub const SERVICE: &str = "backup";
 
 /// The folder on a drive that makes it a backup drive.
-pub const FOLDER: &str = "idealos-backup";
+pub const FOLDER: &str = "moxon-backup";
+/// The folder on one set up before the rename to Moxon. It goes on being used, under
+/// that name, so a system from before then still finds its backups (#1598).
+pub const OLD_FOLDER: &str = "idealos-backup";
 
 /// backupd's methods.
 ///
@@ -173,7 +176,7 @@ pub struct Drive {
     pub bytes: u64,
     /// Free space, in bytes, when last looked at.
     pub free: u64,
-    /// Whether it's a backup drive (it holds an `idealos-backup` folder).
+    /// Whether it's a backup drive (it holds a `moxon-backup` folder, or an older drive's `idealos-backup`).
     pub set_up: bool,
     /// This device's newest backup on it.
     #[serde(default, skip_serializing_if = "Option::is_none")]

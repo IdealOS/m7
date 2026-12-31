@@ -31,8 +31,10 @@ use zeroize::Zeroizing;
 
 /// Where a computer that may be controlled listens.
 pub const PORT: u16 = 7381;
-/// Its service type, for finding it on the home network.
-pub const MDNS_SERVICE: &str = "_idealos-control._tcp.local";
+/// Its service type, for finding it on the home network, then the one it had before the
+/// rename to Moxon. A computer answers to both and looks for both, so whichever of two is
+/// updated first still finds the other (#1598).
+pub const MDNS_SERVICES: [&str; 2] = ["_moxon-control._tcp.local", "_idealos-control._tcp.local"];
 /// The biggest frame.
 pub const MAX_FRAME: usize = 65535;
 /// What sealing adds.
@@ -45,6 +47,7 @@ pub const SILENCE: std::time::Duration = std::time::Duration::from_secs(4);
 pub const PING_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
 
 const NOISE: &str = "Noise_XXpsk0_25519_ChaChaPoly_SHA256";
+/// Both ends must say the same, so this kept the old name (#1598). Nobody sees it.
 const PROLOGUE: &[u8] = b"idealos-computers-v1";
 
 /// A computer's own key pair.

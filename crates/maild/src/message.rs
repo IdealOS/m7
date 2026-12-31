@@ -684,7 +684,7 @@ pub fn compose(
     }
     // Base64 never holds "=_", so no part can end the message early.
     let id: String = message_id.chars().filter(char::is_ascii_alphanumeric).take(40).collect();
-    let boundary = format!("=_idealos_{id}");
+    let boundary = format!("=_moxon_{id}");
     line(&mut m, "Content-Type", &format!("multipart/mixed; boundary=\"{boundary}\""));
     m.push_str("\r\n");
     m.push_str(&format!("--{boundary}\r\n"));
@@ -919,7 +919,7 @@ mod tests {
             &p,
             Some(&answering),
             &rfc5322_date(1_796_029_200_000),
-            "<d1@idealos>",
+            "<d1@moxon>",
         ))
         .unwrap();
         let (head, body) = raw.split_once("\r\n\r\n").unwrap();
@@ -931,7 +931,7 @@ mod tests {
                 "Cc: =?UTF-8?B?Wm/Dqw==?= <zoe@example.org>",
                 "Subject: Re: Lunch",
                 "Date: Mon, 30 Nov 2026 09:00:00 +0000",
-                "Message-ID: <d1@idealos>",
+                "Message-ID: <d1@moxon>",
                 "In-Reply-To: <abc@example.com>",
                 "References: <abc@example.com>",
                 "MIME-Version: 1.0",
@@ -1009,10 +1009,10 @@ mod tests {
             ],
             ..Outgoing::default()
         };
-        let raw = String::from_utf8(compose("you@example.com", &p, None, "d", "<d1@idealos>")).unwrap();
+        let raw = String::from_utf8(compose("you@example.com", &p, None, "d", "<d1@moxon>")).unwrap();
         let (head, body) = raw.split_once("\r\n\r\n").unwrap();
-        assert!(head.ends_with("Content-Type: multipart/mixed; boundary=\"=_idealos_d1idealos\""), "{head}");
-        let parts: Vec<&str> = body.split("--=_idealos_d1idealos").collect();
+        assert!(head.ends_with("Content-Type: multipart/mixed; boundary=\"=_moxon_d1moxon\""), "{head}");
+        let parts: Vec<&str> = body.split("--=_moxon_d1moxon").collect();
         assert_eq!(parts.len(), 5, "before, text, two files, the end: {body}");
         assert_eq!(parts[4], "--\r\n");
         let part = |i: usize| parts[i].trim_start_matches("\r\n").split_once("\r\n\r\n").unwrap();

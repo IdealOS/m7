@@ -136,9 +136,10 @@ export interface ModelDownload {
 export type Install = { kind: "idle" } | { kind: "installing" } | { kind: "failed"; message: string };
 
 /** Whether `download` is a newer Moxon model than `model`, the one there now:
- * one Moxon installed earlier, not one someone put there themselves. */
+ * one Moxon installed earlier, not one someone put there themselves. Ours are named
+ * `moxon-…`, or `idealos-…` from before the rename (modeld's `OURS`). */
 export function updateAvailable(model: string | null | undefined, download: ModelDownload | null): boolean {
-  return !!model && !!download && !download.installed && model !== download.file && model.startsWith("idealos-");
+  return !!model && !!download && !download.installed && model !== download.file && /^(moxon|idealos)-/.test(model);
 }
 
 /** The line beside the Install button; `update` when a model is there already. */

@@ -27,7 +27,7 @@ use std::time::Duration;
 use bus_client::service::{bad_request, error, parse, to_value, wait_for_service};
 use bus_client::{CallError, Client, Incoming};
 use computer_link::relay::{self, Allowed};
-use computer_link::{Identity, MDNS_SERVICE, PORT, Peer};
+use computer_link::{Identity, MDNS_SERVICES, PORT, Peer};
 use known::Known;
 use mdns::offer::{Offer, Offering};
 use protocol::backup::{self, ComputersKey};
@@ -386,7 +386,7 @@ impl Service {
         // Its key tells it from another computer of the same name.
         let instance = format!("{}-{}", host_label(&self.config.name), &self.identity.key()[..6]);
         let txt = vec![format!("name={}", self.config.name), format!("key={}", self.identity.key())];
-        let offer = Offer { service: MDNS_SERVICE.into(), instance, port, txt };
+        let offer = Offer { services: MDNS_SERVICES.map(String::from).into(), instance, port, txt };
         self.config.offer.then(|| Offering::start(offer))
     }
 }
