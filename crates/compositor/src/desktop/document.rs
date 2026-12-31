@@ -104,17 +104,60 @@ impl Desktop {
         let flow = self.layout.flow_mut(node).expect("checked");
         // A look chosen for the next letter is for the one typed there.
         let typing = flow.rich.typing.take();
-        if let Some(s) = splice {
-            let look = flow.rich.splice(&s, typing);
-            flow.touch();
-            let said = json!({
-                "at": s.at, "remove": s.delete, "insert": s.insert, "rev": flow.rich.rev, "seen": flow.rich.seen, "look": look.said,
-            });
+        // One over a table's cells is one in each.
+        if let Some(s) = &splice
+            && let Some(each) = flow.rich.apart(s)
+        {
+            let caret = s.at + s.insert.chars().count();
+            let last = each.len();
+            for (k, s) in each.into_iter().enumerate() {
+                self.spliced(node, &s, typing.clone().filter(|_| k + 1 == last), k + 1 < last, None);
+            }
+            let text = self.layout.flow_mut(node).expect("checked").rich.text();
+            if let Some(e) = self.edits.get_mut(&node) {
+                e.set_text(&text);
+                e.select_range(caret, caret);
+            }
             self.set(node, json!({"_value": text}));
-            self.move_marks(node, &s);
-            self.event(node, "edit", said);
+        } else if let Some(s) = splice {
+            self.spliced(node, &s, typing, false, Some(text));
+        } else if let Some(e) = self.edits.get_mut(&node)
+            && e.selection().is_some()
+        {
+            let (anchor, caret) = (e.anchor(), e.caret());
+            let to = flow.rich.widened(anchor, caret);
+            if to != (anchor, caret) {
+                e.select_range(to.0, to.1);
+            }
         }
         self.show_caret(node);
+    }
+
+    /// Make edit `s` in `node`'s document and tell its app, which hears if there's `more` of
+    /// the same one. `text` is the document's after it, if that's known.
+    fn spliced(
+        &mut self,
+        node: NodeId,
+        s: &Splice,
+        typing: Option<std::sync::Arc<Look>>,
+        more: bool,
+        text: Option<String>,
+    ) {
+        let flow = self.layout.flow_mut(node).expect("checked");
+        {
+            let look = flow.rich.splice(s, typing);
+            flow.touch();
+            let text = text.unwrap_or_else(|| flow.rich.text());
+            let mut said = json!({
+                "at": s.at, "remove": s.delete, "insert": s.insert, "rev": flow.rich.rev, "seen": flow.rich.seen, "look": look.said,
+            });
+            if more {
+                said["more"] = json!(true);
+            }
+            self.set(node, json!({"_value": text}));
+            self.move_marks(node, s);
+            self.event(node, "edit", said);
+        }
     }
 
     /// The keys that do something else in a document than in plain text. Whether
@@ -133,11 +176,14 @@ impl Desktop {
                 self.event(node, "paragraph", asks("backspace"));
                 true
             }
+            // A table's cells stay apart.
+            Key::Backspace if alone && flow.rich.at_edge(at, false) => true,
+            Key::Delete if alone && flow.rich.at_edge(at, true) => true,
             Key::Enter if starts == Some((true, true)) => {
                 self.event(node, "paragraph", asks("enter"));
                 true
             }
-            Key::Tab if extend || flow.rich.has_marker(at) || starts.is_some() => {
+            Key::Tab if extend || flow.rich.has_marker(at) || flow.rich.in_cell(at) || starts.is_some() => {
                 self.event(node, "paragraph", asks(if extend { "outdent" } else { "indent" }));
                 true
             }
@@ -223,6 +269,7 @@ impl Desktop {
         let p = &self.scene.node(node).expect("exists").props;
         let paper = p.get("pages").and_then(Paper::of);
         let avoid = p.get("avoid").cloned();
+        let tables = p.get("tables").cloned();
         let zoom = num(p, "zoom", 1.0);
         let scrolled = num(p, "_scroll", 0.0);
         let (caret, selected) = self.edits.get(&node).map_or((0, None), |e| (e.caret(), e.selection()));
@@ -231,6 +278,7 @@ impl Desktop {
         let before = flow.zoom();
         flow.set_paper(paper, zoom);
         flow.set_avoid(avoid.as_ref());
+        flow.set_tables(tables.as_ref());
         let grown = flow.zoom() / before;
         let Some((fonts, flow)) = self.layout.laid_flow(node, &font, width) else { return };
         let tall = objects::round(flow.height() + 2.0 * crate::draw::AREA_TOP);

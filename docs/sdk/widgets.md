@@ -339,6 +339,7 @@ export default () =>
 | `onLost` | `(rev: number) => void` | A change of the app's came too late to make: send the whole document again, as a change from this edit. |
 | `things` | `PageThings` | Things placed on its pages: see {@link pinned}. |
 | `avoid` | `Prop<readonly Avoid[]>` | What its text makes room for. |
+| `tables` | `Prop<Readonly<Record<string, RichTable>>>` | How its tables look, by their ids. Paragraphs in one that isn't here are as any others. |
 | `onParas` | `(at: Readonly<Record<string, { page: number; y: number }>>) => void` | Where the paragraphs that have something pinned to them are, by `name`: the page, and how far down that each starts. |
 
 ## Shapes and pictures
