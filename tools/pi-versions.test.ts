@@ -188,10 +188,11 @@ test(
 test(
   "a save that fails says so and ends, so a deploy goes on",
   device((d) => {
+    mkdirSync(d.root);
     const started = Date.now();
     const r = d.tool("save", HOST);
     assert.equal(r.status, 1, r.out);
-    assert.match(r.out, /nothing to save|No such file/);
+    assert.match(r.out, /nothing to save/);
     assert.ok(Date.now() - started < 30_000);
   }),
 );
