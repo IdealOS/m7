@@ -13,7 +13,7 @@ import { canHaveBacks, canMark, cardPage, CARDS, cardText, kindsFor, pagesOf, sh
 import { countText } from "../../../sdk/src/count.ts";
 import { copied, moved, restacked, type Shape, styled, type Where } from "../../../sdk/src/shapes.ts";
 import { type Raw, shapeNode } from "../../../sdk/src/shapenode.ts";
-import { fromHtml, toHtml, toText } from "./html.ts";
+import { fromHtml, fromTabs, toHtml, toText } from "./html.ts";
 import { drawn, drawnLook, markers } from "./mirror.ts";
 import {
   type Align, atLevel, but, chars, dressed, edit, found, inStyle, lengthOf, type ListKind, lookFor, lookOver, type Para, para, type Paras, pasted, PICTURE, place, plain, PLAIN,
@@ -23,7 +23,7 @@ import { picturePicker } from "./pictures.ts";
 import { anchors, boxable, boxesIn, dropped, kept, made, NEW, type NewShape, type Placed, pageAdded, pageRemoved, placedPicture, pagesFor, pinnedTo, roomFor, textBox, type Things, unflowed, type Wrap } from "./placed.ts";
 import { languageFor, languageName, type Range, speller, wordIn } from "./spelling.ts";
 import { address, type Link, linkAt, linked, shownAddress } from "./links.ts";
-import { type Changed, columnAdded, columnsRemoved, type Held, held, MOST, MOST_COLUMNS, resized, restyled, rowAdded, rowsRemoved, shownTables, tabbed, type Tabled, tableAdded, tableRemoved } from "./tables.ts";
+import { type Changed, columnAdded, columnsRemoved, type Held, held, lifted, MOST, MOST_COLUMNS, put as putTabled, resized, restyled, rowAdded, rowsRemoved, shownTables, tabbed, type Tabled, type Tables, tableAdded, tableRemoved } from "./tables.ts";
 import { store } from "./store.ts";
 import { sheetPicture } from "./sheets.ts";
 import { type Card, type CardId, lengthText, margined, MARGINS, onPaper, type Page, PAPERS, readLength, readPage, room, sheet, sized, type Unit } from "./paper.ts";
@@ -80,7 +80,7 @@ const IGNORE = "Ignore Spelling";
 const ADD = "Add to Dictionary";
 
 /** What was last copied here, which the clipboard has only as HTML. */
-let clip: { text: string; paras: Paras } | null = null;
+let clip: { text: string; bits: Tabled } | null = null;
 /** The same, of things on a page. */
 let clipThings: { text: string; things: Things } | null = null;
 const NAMES: Partial<Record<Shape["kind"], string>> = { rect: "Rectangle", ellipse: "Ellipse", path: "Line", image: "Picture" };
@@ -280,7 +280,8 @@ export function editor(o: EditorOptions): Editor {
 
   // --- Putting things in ----------------------------------------------------------------
 
-  const put = (bits: Paras) => {
+  const put = (bits: Paras, tables: Tables = {}) => {
+    if (!untrack(box) && !untrack(bare)) return retable(putTabled(tabled(), ...range(), { paras: bits, tables }));
     const [now, caret] = pasted(untrack(typed), ...range(), bits);
     change(now, [caret, caret]);
   };
@@ -471,19 +472,20 @@ export function editor(o: EditorOptions): Editor {
   const copy = () => {
     const [from, to] = range();
     if (from === to) return;
-    const bits = slice(untrack(typed), from, to);
+    const cut = lifted(slice(untrack(typed), from, to), untrack(s.now).tables);
+    const bits = cut.paras;
     const text = toText(bits, bits.length > 1 ? markers(bits) : [""]);
-    clip = { text, paras: bits };
+    clip = { text, bits: cut };
     clipThings = null;
-    void setClipboard({ text, html: toHtml(bits) }).catch(fail);
+    void setClipboard({ text, html: toHtml(bits, cut.tables) }).catch(fail);
   };
   const paste = (e: PasteEvent) => {
     if (pasteThings(e.text)) return;
     const inside = untrack(box) !== undefined || untrack(bare);
     if (e.image) return (inside ? placePicture : insertPicture)(e.image.blob, e.image.width, e.image.height);
-    const styled = clip && e.text === clip.text ? clip.paras : e.html ? fromHtml(e.html) : [];
-    const bits = styled.length > 0 ? styled : plain(e.text);
-    if (!inside) return put(bits);
+    const styled = clip && e.text === clip.text ? clip.bits : e.html ? fromHtml(e.html) : null;
+    const { paras: bits, tables } = styled && styled.paras.length > 0 ? styled : (fromTabs(e.text) ?? { paras: plain(e.text), tables: {} });
+    if (!inside) return put(bits, tables);
     if (boxable(bits).length === 0) return;
     // With nowhere to put it, it's in a box of its own.
     if (!untrack(box)) insertBox();

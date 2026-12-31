@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { edited, joined, start, undo } from "../src/history.ts";
+import { fromHtml, fromTabs, toHtml, toText } from "../src/html.ts";
 import { drawn, markers } from "../src/mirror.ts";
-import { asData, edit, lookFor, para, type Para, type Paras, pasted, patchFor, place, PLAIN, readWriting, startOf, textOf, wholeText } from "../src/model.ts";
-import { type Changed, columnAdded, columnsRemoved, held, mergedTables, readTables, resized, restyled, rowAdded, rowsRemoved, tabbed, type Tabled, tableAdded, tableRemoved, tablesPatch, used, whole } from "../src/tables.ts";
+import { asData, edit, lookFor, para, type Para, type Paras, pasted, patchFor, place, PLAIN, readWriting, slice, startOf, textOf, wholeText } from "../src/model.ts";
+import { type Changed, columnAdded, columnsRemoved, held, lifted, mergedTables, put, readTables, resized, restyled, rowAdded, rowsRemoved, tabbed, type Tabled, tableAdded, tableRemoved, tablesPatch, used, whole } from "../src/tables.ts";
 
 const p = (text: string, more: Partial<Para> = {}): Para => para({ runs: text ? [{ text, look: PLAIN }] : [], ...more });
 const c = (row: string, column: string, text: string, more: Partial<Para> = {}): Para => p(text, { cell: { table: "t", row, column }, ...more });
@@ -157,4 +158,92 @@ test("each cell has its own list, and the text area is told of cells", () => {
   assert.deepEqual(markers([c("1", "a", "x", list), c("1", "a", "y", list), c("1", "b", "z", list)]), ["1.", "2.", "1."]);
   const [first] = drawn([c("1", "a", "x")], { w: 600, h: 800 });
   assert.deepEqual(first!.cell, { table: "t", row: "1", column: "a" });
+});
+
+/** What `x` is, its table's cells in `[]`. */
+const shape = (x: Tabled) => x.paras.map((q) => (q.cell ? `[${textOf(q)}]` : textOf(q)));
+
+test("a web page's table is a table, and one that lays out a page isn't", () => {
+  const got = fromHtml(`<p>Before</p><table><caption>Stock</caption><thead><tr><th>Name</th><th>Count</th></tr></thead>
+    <tbody><tr><td>Nails</td><td><b>12</b></td></tr><tr><td><p>Screws</p><p>long</p></td><td></td></tr></tbody></table><p>After</p>`);
+  assert.deepEqual(shape(got), ["Before", "Stock", "[Name]", "[Count]", "[Nails]", "[12]", "[Screws]", "[long]", "[]", "After"]);
+  assert.equal(Object.values(got.tables)[0]!.head, true);
+  assert.deepEqual([2, 3, 4, 5, 9].map((i) => got.paras[i]!.runs[0]!.look.bold), [true, true, undefined, true, undefined]);
+  // Unclosed cells, and ones over several.
+  const spans = fromHtml("<table><tr><td colspan=2>wide<td>c<tr><td rowspan=2>tall<td>x<td>y<tr><td>z<td>w</table>");
+  assert.deepEqual(grid(spans.paras.length ? { ...spans, paras: [...spans.paras, p("")] } : spans), [["wide", "", "c"], ["tall", "x", "y"], ["", "z", "w"]]);
+  const page = fromHtml("<table><tr><td>Menu</td><td><table><tr><td>a</td><td>b</td></tr></table></td></tr></table>");
+  assert.deepEqual([Object.keys(page.tables).length, shape(page)], [1, ["Menu", "[a]", "[b]"]]);
+  assert.deepEqual(shape(fromHtml("<table><tr><td>one</td></tr><tr><td>two</td></tr></table>")), ["one", "two"]);
+  const huge = fromHtml(`<table><tr>${"<td>x</td>".repeat(30)}</tr></table>`);
+  assert.deepEqual([huge.paras.length, huge.tables], [1, {}]);
+  assert.deepEqual(shape(fromHtml("<table><tr><td> </td><td></td></tr></table>")), []);
+});
+
+test("a table copied as HTML or text comes back", () => {
+  const s = { ...small(), tables: { t: { ...tables.t, head: true } } };
+  const html = toHtml(s.paras, s.tables);
+  const back = fromHtml(html);
+  const right = fromHtml(toHtml(s.paras.map((q) => (textOf(q) === "two" ? { ...q, align: "right" as const } : q)), s.tables));
+  assert.deepEqual(right.paras.filter((q) => q.align).map(textOf), ["two"]);
+  assert.deepEqual(grid(back), grid(s));
+  assert.equal(back.paras[1]!.runs[0]!.look.bold ?? false, false, "nothing's bold that wasn't");
+  const [t] = Object.values(back.tables);
+  assert.deepEqual([t!.head, Math.round(t!.columns[1]!.w / t!.columns[0]!.w)], [true, 2]);
+  const text = toText(s.paras, []);
+  assert.equal(text, "before\none\ttwo\nthree\tfour five\nafter");
+  assert.deepEqual(shape(fromTabs("a\tb\r\nc\t\r\n")!), ["[a]", "[b]", "[c]", "[]"]);
+  for (const not of ["a\tb", "a\tb\nc", "\tif x:\n\ty", "a\nb"]) assert.equal(fromTabs(not), null, not);
+});
+
+test("a table is pasted as one, or into the cells from the caret's on", () => {
+  const s = small();
+  const rows = lifted(slice(s.paras, at(s.paras, "one"), at(s.paras, "two") + 3), s.tables);
+  assert.deepEqual(shape(rows), ["[one]", "[two]"]);
+  const cell = lifted(slice(s.paras, at(s.paras, "four"), at(s.paras, "five") + 2), s.tables);
+  assert.deepEqual([shape(cell), cell.tables], [["four", "fi"], {}]);
+
+  // In a line: a table of its own, between its two halves.
+  const mid = put(s, 3, 3, rows)!;
+  assert.deepEqual(shape(mid).slice(0, 5), ["bef", "[one]", "[two]", "ore", "[one]"]);
+  assert.equal(Object.keys(mid.tables).length, 2);
+  assert.equal(new Set(mid.paras.map((q) => q.id)).size, mid.paras.length);
+  assert.equal(textOf(mid.paras[caret(mid)]!), "ore");
+  assert.equal(whole(mid.paras, mid.tables), mid.paras);
+  // At the end, and at the very start, there's still somewhere to type on both sides.
+  const end = put({ paras: [p("a")], tables: {} }, 1, 1, rows)!;
+  assert.deepEqual(shape(end), ["a", "[one]", "[two]", ""]);
+  assert.deepEqual(shape(put({ paras: [p("a")], tables: {} }, 0, 0, rows)!), ["", "[one]", "[two]", "a"]);
+  assert.deepEqual(shape(put({ paras: [p("a")], tables: {} }, 0, 1, rows)!), ["", "[one]", "[two]", ""]);
+
+  // In a cell, it fills those from there on, and there are more if it needs them.
+  const bits = fromTabs("1\t2\n3\t4")!;
+  const into = put(s, at(s.paras, "three"), at(s.paras, "three"), bits)!;
+  assert.deepEqual(grid(into), [["one", "two"], ["1", "2"], ["3", "4"]]);
+  assert.equal(textOf(into.paras[caret(into)]!), "4");
+  assert.deepEqual(grid(put(s, at(s.paras, "two"), at(s.paras, "two"), bits)!), [["one", "1", "2"], ["three", "3", "4"]]);
+  const wide = fromTabs(Array(2).fill(Array(20).fill("x").join("\t")).join("\n"))!;
+  assert.equal(put(s, at(s.paras, "two"), at(s.paras, "two"), wide), null, "too wide");
+  // Text with a table in it is only text in a cell.
+  const both = put(s, at(s.paras, "one"), at(s.paras, "one") + 3, { paras: [p("x"), ...rows.paras], tables: s.tables })!;
+  assert.deepEqual(grid(both)[0], ["x/one/two", "two"]);
+  // Plain text goes in as it always did.
+  assert.deepEqual(shape(put(s, 6, 6, { paras: [p("!")], tables: {} })!)[0], "before!");
+});
+
+test("what spreadsheets copy is a table, as wide as its columns were", () => {
+  const sheets = fromHtml(`<meta charset='utf-8'><google-sheets-html-origin><style type="text/css"><!--td {border: 1px solid #ccc;}br {mso-data-placement:same-cell;}--></style>
+    <table xmlns="http://www.w3.org/1999/xhtml" cellspacing="0" border="1" style="table-layout:fixed;width:0px" data-sheets-root="1"><colgroup><col width="100"/><col width="250"/></colgroup>
+    <tbody><tr style="height:21px;"><td style="font-weight:bold;" data-sheets-value="{&quot;1&quot;:2}">Item</td><td>Cost</td></tr><tr><td>Rent</td><td style="text-align:right;">900</td></tr></tbody></table></google-sheets-html-origin>`);
+  assert.deepEqual(shape(sheets), ["[Item]", "[Cost]", "[Rent]", "[900]"]);
+  assert.equal(sheets.paras[0]!.runs[0]!.look.bold, true);
+  assert.equal(sheets.paras[3]!.align, "right");
+  assert.deepEqual(Object.values(sheets.tables)[0]!.columns.map((c) => c.w), [100, 250]);
+  const excel = fromHtml(`<html xmlns:o="urn:x"><head><meta name=Generator content="Microsoft Excel 15"><style><!--table {mso-displayed-decimal-separator:"\\.";}--></style></head><body link="#0563C1">
+    <table border=0 cellpadding=0 cellspacing=0 width=256 style='border-collapse:collapse;width:192pt'><!--StartFragment-->
+    <col width=64 span=2 style='width:48pt'><col width=128 style='width:96pt'>
+    <tr height=20><td height=20 class=xl65 width=64>a</td><td>b</td><td>c<o:p></o:p></td></tr><tr><td>d</td><td align=right>2</td><td></td></tr><!--EndFragment--></table></body></html>`);
+  assert.deepEqual(shape(excel), ["[a]", "[b]", "[c]", "[d]", "[2]", "[]"]);
+  assert.deepEqual(Object.values(excel.tables)[0]!.columns.map((c) => c.w), [64, 64, 128]);
+  assert.equal(excel.paras[4]!.align, "right");
 });
