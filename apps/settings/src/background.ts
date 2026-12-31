@@ -31,6 +31,8 @@ export function takesGrain(b: Background): boolean {
  */
 export const GLOBE_DAY = "globe-day.jpg";
 export const GLOBE_NIGHT = "globe-night.jpg";
+/** A still picture of the globe, for the preview (`globe_shot` in crates/renderer drew it). */
+export const GLOBE_PREVIEW = "globe-preview.jpg";
 
 /** The globe's maps, by hash. */
 export interface GlobeMaps {
@@ -347,8 +349,8 @@ const through = (colors: string[], angle: number, stops = evenStops(colors.lengt
 
 /**
  * The gradient that shows `b` as a small preview, as the compositor draws it. A
- * flat colour is a gradient from it to itself; a photo previews as its fill, with
- * the image over it.
+ * flat colour is a gradient from it to itself; a photo previews as its fill, and
+ * the globe as the space round it, with a picture over it ({@link previewPicture}).
  */
 export function previewOf(b: Background): Preview {
   switch (b.kind) {
@@ -366,6 +368,22 @@ export function previewOf(b: Background): Preview {
       return through([b.fill, b.fill], 180);
     case "globe":
       return through([SPACE, SPACE], 180);
+  }
+}
+
+/**
+ * The picture that shows `b` as a small preview, if a gradient can't: the photo, or
+ * `globe`, which gives a still picture's blob. It's asked only for the globe, as
+ * looking a file up fails where the app isn't installed, such as in a test.
+ */
+export function previewPicture(b: Background, globe: () => string): { blob: string; fit: Fit } | null {
+  switch (b.kind) {
+    case "photo":
+      return { blob: b.blob, fit: b.fit };
+    case "globe":
+      return { blob: globe(), fit: "cover" };
+    default:
+      return null;
   }
 }
 

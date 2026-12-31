@@ -36,6 +36,7 @@ import {
   FITS,
   GLOBE_DAY,
   GLOBE_NIGHT,
+  GLOBE_PREVIEW,
   GRADIENT_PRESETS,
   KINDS,
   SHAPES,
@@ -52,6 +53,7 @@ import {
   photoOf,
   presetOf,
   previewOf,
+  previewPicture,
   rowsOf,
   savedAs,
   recolor,
@@ -252,6 +254,8 @@ export function desktopSection(shown: () => boolean): UiNode {
     if (p) pick(p.blob);
   };
 
+  const picture = () => previewPicture(bg(), () => asset(GLOBE_PREVIEW));
+
   return vstack(
     { gap: 12, hidden: () => !shown() },
     label({ text: "Desktop", size: 18, weight: "bold" }),
@@ -267,15 +271,15 @@ export function desktopSection(shown: () => boolean): UiNode {
         gradient_stops: () => previewOf(bg()).gradient_stops,
         gradient_angle: () => previewOf(bg()).gradient_angle,
         gradient_shape: () => previewOf(bg()).gradient_shape,
-        hidden: () => kind() === "photo",
+        hidden: () => picture() !== null,
       }),
       each(
         () => {
-          const b = bg();
-          return b.kind === "photo" ? [b] : [];
+          const p = picture();
+          return p ? [p] : [];
         },
-        (b) => b.blob + b.fit,
-        (b) => image({ blob: b().blob, w: 320, h: 160, radius: 8, fit: b().fit }),
+        (p) => p.blob + p.fit,
+        (p) => image({ blob: p().blob, w: 320, h: 160, radius: 8, fit: p().fit }),
       ),
     ),
     // Under the preview, not below the choices, where it could be scrolled out of sight.
