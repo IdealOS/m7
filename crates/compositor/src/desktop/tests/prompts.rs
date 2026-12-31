@@ -211,6 +211,42 @@ fn the_passphrase_is_typed_in_the_prompt_and_given_to_passwordsd() {
     assert!(d.scene.node(prompt::PROMPT).is_none());
 }
 
+/// Click field `i`'s button that shows what's typed.
+fn press_show(d: &mut Desktop, i: usize) {
+    let r = d.shown_prompt.unwrap().shows[i].expect("a button");
+    click(d, (r.x + r.w / 2.0, r.y + r.h / 2.0));
+}
+
+#[test]
+fn a_passphrase_shows_when_its_button_is_pressed() {
+    let mut d = desk();
+    asked(&mut d, 5, passwords_app(), false, false);
+    typed(&mut d, "correct");
+    press_show(&mut d, 0);
+    assert!(prompt_texts(&mut d).contains(&"correct|".to_owned()));
+    typed(&mut d, " horse");
+    assert!(prompt_texts(&mut d).contains(&"correct horse|".to_owned()));
+    press_show(&mut d, 0);
+    assert!(!prompt_texts(&mut d).iter().any(|t| t.contains("horse")));
+
+    // A wrong one is typed again hidden.
+    press_show(&mut d, 0);
+    let (token, ..) = sent_passphrase(&key(&mut d, Key::Enter));
+    let e = BusError { code: "wrong_passphrase".into(), message: "no".into() };
+    d.call(Call::Reply { token, result: Err(e) });
+    typed(&mut d, "right");
+    assert!(prompt_texts(&mut d).contains(&"•••••|".to_owned()));
+
+    // Setting up, each field has its own.
+    let mut d = desk();
+    asked(&mut d, 6, passwords_app(), true, false);
+    typed(&mut d, "one");
+    press_show(&mut d, 1);
+    typed(&mut d, "two");
+    let texts = prompt_texts(&mut d);
+    assert!(texts.contains(&"•••".to_owned()) && texts.contains(&"two|".to_owned()), "{texts:?}");
+}
+
 #[test]
 fn setting_up_asks_twice_and_escape_cancels() {
     let mut d = desk();

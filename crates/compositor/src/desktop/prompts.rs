@@ -46,6 +46,7 @@ impl Desktop {
                     (false, false) => prompt::Vault::Unlock,
                 },
                 [p.fields[0].chars(), p.fields[1].chars(), p.fields[2].chars()],
+                std::array::from_fn(|i| p.shown[i].then(|| p.fields[i].as_str().to_owned())),
                 p.focus,
                 p.status.clone(),
                 p.can_reset,
@@ -146,6 +147,7 @@ impl Desktop {
             reset: false,
             can_reset: None,
             fields: Default::default(),
+            shown: Default::default(),
             focus: 0,
             status: None,
             busy: false,
@@ -194,6 +196,12 @@ impl Desktop {
                     Some(prompt::Choice::Other) => forgot = true,
                     Some(prompt::Choice::Field(i)) => {
                         if let Some(p) = self.shown_passphrase() {
+                            p.focus = i;
+                        }
+                    }
+                    Some(prompt::Choice::Show(i)) => {
+                        if let Some(p) = self.shown_passphrase() {
+                            p.shown[i] = !p.shown[i];
                             p.focus = i;
                         }
                     }
@@ -246,6 +254,7 @@ impl Desktop {
         } else if forgot && !busy {
             if let Some(p) = self.shown_passphrase() {
                 p.fields[0].clear();
+                p.shown = Default::default();
                 (p.reset, p.focus, p.status) = (true, 0, None);
             }
             self.show_prompt();
@@ -319,6 +328,7 @@ impl Desktop {
                 // A mistyped word is easier to fix than to type all twelve again.
                 if !p.reset {
                     p.fields.iter_mut().for_each(Secret::clear);
+                    p.shown = Default::default();
                 }
                 let why = match e.code.as_str() {
                     pw::code::WRONG_PASSPHRASE => {

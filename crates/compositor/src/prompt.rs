@@ -41,6 +41,8 @@ pub enum Choice {
     Other,
     /// A press in text field `i`.
     Field(usize),
+    /// Text field `i`'s button, which shows what's typed or hides it again.
+    Show(usize),
 }
 
 /// Most text fields a prompt has (a recovery code, and a new passphrase typed twice).
@@ -53,6 +55,8 @@ pub struct Shown {
     pub deny: Rect,
     pub other: Option<Rect>,
     pub fields: [Option<Rect>; MAX_FIELDS],
+    /// Each field's button that shows what's typed, if it has one.
+    pub shows: [Option<Rect>; MAX_FIELDS],
 }
 
 impl Shown {
@@ -64,6 +68,8 @@ impl Shown {
             Some(Choice::Deny)
         } else if self.other.as_ref().is_some_and(inside) {
             Some(Choice::Other)
+        } else if let Some(i) = self.shows.iter().position(|s| s.as_ref().is_some_and(inside)) {
+            Some(Choice::Show(i))
         } else {
             self.fields.iter().position(|f| f.as_ref().is_some_and(inside)).map(Choice::Field)
         }
@@ -79,6 +85,8 @@ pub struct Field {
     pub focused: bool,
     /// What's typed, to show it.
     pub words: Option<String>,
+    /// Whether it has a button that shows what's typed or hides it again.
+    pub button: bool,
 }
 
 pub(crate) fn create(id: NodeId, kind: NodeKind, props: Value) -> SceneOp {
@@ -266,18 +274,26 @@ impl Text {
 
 impl Text {
     /// The password vault's passphrase, asked for by `who` (an app id, or `Web`), for
-    /// `task`. `typed` is how many characters each field has; `focus`, which has the
+    /// `task`. `typed` is how many characters each field has, and `shown` what's typed in
+    /// those whose button shows it; `focus`, which has the
     /// focus (one past the fields is "Forgot It…"); `status`, what happened last.
     /// `can_reset`: whether the backup recovery code can reset it, once that's known.
     pub fn passphrase(
         who: &str,
         task: Vault,
         typed: [usize; MAX_FIELDS],
+        shown: [Option<String>; MAX_FIELDS],
         focus: usize,
         status: Option<(String, bool)>,
         can_reset: Option<bool>,
     ) -> Text {
-        let field = |i: usize, label| Field { label, typed: typed[i], focused: focus == i, words: None };
+        let field = |i: usize, label| Field {
+            label,
+            typed: typed[i],
+            focused: focus == i,
+            words: shown[i].clone(),
+            button: true,
+        };
         let who = format!("Asked by {}", clip(who, 60));
         match task {
             Vault::SetUp => Text {
@@ -323,7 +339,7 @@ impl Text {
                 ],
                 note: None,
                 fields: vec![
-                    Field { words: Some(words), ..field(0, "Recovery code") },
+                    Field { words: Some(words), button: false, ..field(0, "Recovery code") },
                     field(1, "New passphrase"),
                     field(2, "Again"),
                 ],
@@ -353,6 +369,8 @@ pub enum Vault {
 const FIELD_LABEL: f32 = 20.0;
 const FIELD_H: f32 = 34.0;
 const FIELD_GAP: f32 = 10.0;
+/// How wide a field's button that shows what's typed is.
+const SHOW_W: f32 = 36.0;
 
 /// The ops that show prompt `t` on a `w` by `h` screen, with `allow_focused`
 /// saying which button has the focus, and where its buttons are.
@@ -413,13 +431,14 @@ pub fn ops(t: &Text, w: f32, h: f32, allow_focused: bool) -> (Vec<SceneOp>, Show
         text(&mut ops, y, r, 13.0, "$muted", reason_lines);
         y += LINE * reason_lines;
     }
-    let mut fields = [None; MAX_FIELDS];
+    let (mut fields, mut shows) = ([None; MAX_FIELDS], [None; MAX_FIELDS]);
     let mut boxes = Vec::new();
     for (i, f) in t.fields.iter().take(MAX_FIELDS).enumerate() {
         text(&mut ops, y, f.label, 13.0, "$muted", 1.0);
         y += FIELD_LABEL;
         let r = Rect { x: cx + PAD, y, w: CARD_W - 2.0 * PAD, h: FIELD_H };
         fields[i] = Some(r);
+        shows[i] = f.button.then_some(Rect { x: r.x + r.w - SHOW_W, w: SHOW_W, ..r });
         boxes.push((r, f.clone()));
         y += FIELD_H + FIELD_GAP;
     }
@@ -436,13 +455,20 @@ pub fn ops(t: &Text, w: f32, h: f32, allow_focused: bool) -> (Vec<SceneOp>, Show
         next += 1;
         let typed = match &f.words {
             // The end of it, where typing goes on.
-            Some(w) => w.chars().skip(f.typed.saturating_sub(48)).collect(),
+            Some(w) => w.chars().skip(f.typed.saturating_sub(if f.button { 40 } else { 48 })).collect(),
             None => "•".repeat(f.typed.min(40)),
         };
         let shown = typed + if f.focused { "|" } else { "" };
-        ops.push(create(next, NodeKind::Text, json!({"x": r.x + 10.0, "y": r.y + 8.0, "w": r.w - 20.0, "h": 18, "text": shown, "size": 15, "color": "$text"})));
+        let room = r.w - 20.0 - if f.button { SHOW_W - 10.0 } else { 0.0 };
+        ops.push(create(next, NodeKind::Text, json!({"x": r.x + 10.0, "y": r.y + 8.0, "w": room, "h": 18, "text": shown, "size": 15, "color": "$text"})));
         ops.push(insert(PROMPT, next));
         next += 1;
+        if f.button {
+            let eye = if f.words.is_some() { "eye-off" } else { "eye" };
+            ops.push(create(next, NodeKind::Icon, json!({"x": r.x + r.w - SHOW_W, "y": r.y, "w": SHOW_W, "h": r.h, "name": eye, "size": 16, "color": "$muted"})));
+            ops.push(insert(PROMPT, next));
+            next += 1;
+        }
     }
     y += 16.0;
     let allow = Rect { x: cx + CARD_W - PAD - BUTTON_W, y, w: BUTTON_W, h: BUTTON_H };
@@ -472,7 +498,7 @@ pub fn ops(t: &Text, w: f32, h: f32, allow_focused: bool) -> (Vec<SceneOp>, Show
         ops.push(insert(PROMPT, next));
         next += 1;
     }
-    (ops, Shown { allow, deny, other, fields })
+    (ops, Shown { allow, deny, other, fields, shows })
 }
 
 #[cfg(test)]
@@ -537,7 +563,15 @@ mod tests {
     #[test]
     fn a_passphrase_shows_bullets_and_its_fields_take_presses() {
         let status = Some(("They don't match.".into(), true));
-        let t = Text::passphrase("org.moxon-os.passwords", Vault::SetUp, [5, 0, 0], 0, status, None);
+        let t = Text::passphrase(
+            "org.moxon-os.passwords",
+            Vault::SetUp,
+            [5, 0, 0],
+            [const { None }; 3],
+            0,
+            status,
+            None,
+        );
         let (drawn, shown) = ops(&t, 1280.0, 800.0, false);
         let texts: Vec<&str> = drawn
             .iter()
@@ -552,7 +586,7 @@ mod tests {
         let (f0, f1) = (shown.fields[0].unwrap(), shown.fields[1].unwrap());
         assert!(f1.y > f0.y && shown.allow.y > f1.y, "fields above the buttons");
         assert_eq!(shown.hit(f1.x + 5.0, f1.y + 5.0), Some(Choice::Field(1)));
-        let one = Text::passphrase("Web", Vault::Unlock, [0; 3], 0, None, Some(false));
+        let one = Text::passphrase("Web", Vault::Unlock, [0; 3], [const { None }; 3], 0, None, Some(false));
         assert!(one.note.as_ref().unwrap().contains("Settings"), "says how to get a code");
         let (_, shown) = ops(&one, 1280.0, 800.0, false);
         assert!(shown.fields[1].is_none() && shown.other.is_none());

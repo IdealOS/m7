@@ -7,7 +7,8 @@
 //! starting with `_` (apps can't set those): `_focus` (keyboard focus), `_value`
 //! (a text field's current text, or a slider's value while it's dragged), `_caret`
 //! and `_sel` (caret and selection, measured by the widget code with the layout
-//! fonts), `_scroll` and `_scroll_x` (scroll offsets). Drawing reads them and does
+//! fonts), `_scroll` and `_scroll_x` (scroll offsets), `_shown` (a password shown as
+//! it is, by its button). Drawing reads them and does
 //! no measuring of its own.
 
 use protocol::scene::MAX_GRAPH_VALUES;
@@ -215,10 +216,25 @@ pub fn field_pad(style: &Style) -> (f32, f32) {
 
 /// The room left and right of a text widget's text, with its props: a text
 /// area's line numbers (`_gutter`, which the desktop sets) go left of its text,
-/// inside its padding.
+/// inside its padding, and a password's button right of it.
 pub fn text_pad(style: &Style, p: &Props) -> (f32, f32) {
     let (l, r) = field_pad(style);
-    (l + gutter_width(p), r)
+    (l + gutter_width(p), if flag(p, "secret") { r.max(SHOW_W) } else { r })
+}
+
+/// How wide the button at the right of a password field is, which shows what was typed.
+const SHOW_W: f32 = 32.0;
+
+/// Where the button that shows or hides what was typed is in a text field at `rect`
+/// with props `p`: at its right edge, as tall as it is. None unless it's a password.
+pub fn show_button(rect: Rect, p: &Props) -> Option<Rect> {
+    flag(p, "secret").then(|| Rect { x: rect.x + rect.w - SHOW_W, w: SHOW_W, ..rect })
+}
+
+/// Whether a text field with props `p` draws bullets for its text: a password, unless
+/// its button shows it.
+pub fn bulleted(p: &Props) -> bool {
+    flag(p, "secret") && !flag(p, "_shown")
 }
 
 /// How wide a text area's line numbers are, from its `_gutter`: 0 without.
@@ -1438,7 +1454,14 @@ pub fn draw(
             let value =
                 p.get("_value").or(p.get("value")).and_then(Value::as_str).unwrap_or_default().to_owned();
             // A password: one bullet per character (the desktop measures the same).
-            let value = if flag(p, "secret") { "•".repeat(value.chars().count()) } else { value };
+            let value = if bulleted(p) { "•".repeat(value.chars().count()) } else { value };
+            if let Some(button) = show_button(rect, p).filter(|_| !multiline)
+                && let Some(eye) = crate::fonts::icon(if bulleted(p) { "eye" } else { "eye-off" })
+            {
+                let font = crate::fonts::icon_font(size);
+                let (ink, at) = (style.var("muted"), line_in(button, size));
+                o.label(2, None, eye.to_string(), &font, ink, Align::Center, false, at, clip);
+            }
             let (sx, sy) = (num(p, "_scroll_x", 0.0), num(p, "_scroll", 0.0));
             // The text's origin: one line centered in a field, the top of an area.
             let origin = if multiline {

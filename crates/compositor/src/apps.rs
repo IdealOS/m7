@@ -1212,6 +1212,11 @@ impl Apps {
                                     props.remove(held);
                                 }
                             }
+                            // A password the app put in a field, or cleared, is hidden:
+                            // the button showed the one typed there before.
+                            if props.contains_key("_value") {
+                                props.insert("_shown".into(), Value::Null);
+                            }
                             // A selection the app chose puts the keyboard on its
                             // first row, so the arrows go on from there (a tree
                             // moving to a row's parent on Left, say).

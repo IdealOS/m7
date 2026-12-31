@@ -96,7 +96,6 @@ await openWindow({ title: "Passwords", width: 940, height: 640, style, menu: [{ 
   const [showPassword, setShowPassword] = signal(false);
   /** The login being edited (no id: a new one) and its draft. */
   const [editing, setEditing] = signal<{ id: string | null; draft: Draft } | null>(null);
-  const [showDraftPassword, setShowDraftPassword] = signal(false);
   const [problem, setProblem] = signal("");
   const [notice, setNotice] = signal("");
   const [confirming, setConfirming] = signal(false);
@@ -246,14 +245,12 @@ await openWindow({ title: "Passwords", width: 940, height: 640, style, menu: [{ 
 
   const startNew = () => {
     setProblem("");
-    setShowDraftPassword(false);
     setEditing({ id: null, draft: emptyDraft() });
   };
   const startEdit = () => {
     const l = full();
     if (!l) return;
     setProblem("");
-    setShowDraftPassword(false);
     setEditing({ id: l.id, draft: draftOf(l) });
   };
   const change = (f: (d: Draft) => Draft) => setEditing((e) => (e ? { ...e, draft: f(e.draft) } : e));
@@ -502,22 +499,13 @@ await openWindow({ title: "Passwords", width: 940, height: 640, style, menu: [{ 
         { gap: 6 },
         label({ text: "Password", size: 12, color: "$muted" }),
         hstack(
-          { gap: 8, align: "center" },
-          // A field's secret is fixed when it's made: one hides, one shows.
-          ...[true, false].map((secret) =>
-            textField({
-              secret,
-              hidden: () => showDraftPassword() === secret,
-              value: () => draft()?.password ?? "",
-              onChange: (v) => change((d) => ({ ...d, password: v })),
-              onSubmit: () => void save(),
-              grow: 1,
-            }),
-          ),
-          button({
-            icon: () => (showDraftPassword() ? "eye-off" : "eye"),
-            label: () => (showDraftPassword() ? "Hide" : "Show"),
-            onClick: () => setShowDraftPassword((v) => !v),
+          {},
+          textField({
+            secret: true,
+            value: () => draft()?.password ?? "",
+            onChange: (v) => change((d) => ({ ...d, password: v })),
+            onSubmit: () => void save(),
+            grow: 1,
           }),
         ),
       ),
