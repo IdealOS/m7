@@ -18,7 +18,7 @@ use glyphon::cosmic_text::{Buffer, CacheKeyFlags, fontdb};
 use kurbo::{Affine, BezPath, Shape as _};
 use protocol::NodeId;
 
-use crate::curves::GlyphKey;
+use crate::outlines::GlyphKey;
 use crate::paragraphs::Paragraphs;
 use crate::scene::{
     self, BorderGradient, BorderMode, Dash, Gradient, ImageItem, Layer, Paint, PathItem, QuadItem, Rect,
@@ -572,7 +572,7 @@ impl Maker<'_> {
                     };
                     let (fonts, context) = (&mut *self.fonts, &mut self.context);
                     let outline = self.outlines.entry(glyph).or_insert_with(|| {
-                        let p = crate::curves::glyph_path(fonts, context, glyph)?;
+                        let p = crate::outlines::glyph_path(fonts, context, glyph)?;
                         (!p.elements().is_empty()).then(|| Arc::new(p))
                     });
                     made.push(Glyph {
