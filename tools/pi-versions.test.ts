@@ -36,9 +36,9 @@ class Device {
 case "$1" in
 "set --"*) exit 0 ;;
 *pidof*) echo restarted >>'${dir}/log'; exit 0 ;;
-"sh -s") sed 's|/opt/idealos|${this.root}/opt/idealos|g' | sh; exit ;;
+"sh -s") sed 's|/opt/|${this.root}/opt/|g' | sh; exit ;;
 esac
-cmd=$(printf '%s\\n' "$1" | sed -e 's|cd / |cd ${this.root} |' -e 's|/opt/idealos|${this.root}/opt/idealos|g' -e 's|/data/session.conf|${this.root}/data/session.conf|g')
+cmd=$(printf '%s\\n' "$1" | sed -e 's|cd / |cd ${this.root} |' -e 's|/opt/|${this.root}/opt/|g' -e 's|/data/session.conf|${this.root}/data/session.conf|g')
 echo "$1" >>'${dir}/commands'
 PATH='${bin}':$PATH exec sh -c "$cmd"
 `;
@@ -165,6 +165,33 @@ test(
     d.put("opt/idealos/bin/dbd", program, 0o755);
     assert.match(d.save("deployed", "--have", built), /1 files, 0 fetched/);
     assert.doesNotMatch(d.log("commands"), /gzip/);
+  }),
+);
+
+test(
+  "a version from before the rename isn't put on a system from after it",
+  device((d) => {
+    d.put("opt/idealos/bin/dbd", "old", 0o755);
+    d.save("before the rename");
+    d.put("opt/moxon/bin/dbd", "new", 0o755);
+    assert.match(d.save("after"), /1 files/);
+    const [before, after] = d.versions();
+    const r = d.tool("go-back", HOST, before!);
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /is for a system with \/opt\/idealos/);
+    assert.equal(d.log("log"), "", "nothing restarted");
+    assert.equal(d.tool("go-back", HOST, after!).status, 0);
+  }),
+);
+
+test(
+  "a save that fails says so and ends, so a deploy goes on",
+  device((d) => {
+    const started = Date.now();
+    const r = d.tool("save", HOST);
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /nothing to save|No such file/);
+    assert.ok(Date.now() - started < 30_000);
   }),
 );
 

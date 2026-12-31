@@ -5,7 +5,8 @@
 //   node tools/pi-versions.ts list HOST
 //   node tools/pi-versions.ts go-back HOST [PORT] VERSION [--session-conf]
 //
-// A version is every file in the device's /opt/idealos (the programs and apps
+// A version is every file in the device's /opt/idealos, or /opt/moxon on a system from
+// after the rename (the programs and apps
 // tools/deploy-to-pi and deploy-one push) and its /data/session.conf. deploy-to-pi
 // saves one before it changes anything and one after. `save` asks the device for its
 // files' SHA-256s and fetches only the ones not here; --have names files or folders on
@@ -15,7 +16,8 @@
 // session. It saves what's there first, so it can be undone the same way. It
 // leaves /data/session.conf alone, which holds the person's own choices too, and says
 // if it differs; --session-conf puts that back as well. The database isn't touched:
-// an older dbd can't open one that a newer dbd has migrated (#685).
+// an older dbd can't open one that a newer dbd has migrated (#685). A version from the
+// other side of the rename doesn't fit the system, and is refused.
 //
 // Files are kept by their SHA-256. The newest version's are whole (zstd); an older
 // version's are the difference from the file that replaced them, about a tenth of the
@@ -27,7 +29,7 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync } from "node:fs";
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, stat, statfs, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -38,9 +40,13 @@ export const KEEP = 5;
 const CONF = "/data/session.conf";
 /** Every file of a version: what's pushed to the overlay, but not half-pushed files or
  * deploy-one's .prev copies. */
-const LIST = `cd / && { find opt/idealos -type f ! -name '*.new' ! -name '*.prev'; [ ! -f ${CONF} ] || echo ${CONF.slice(1)}; } |
+const LIST = `cd / && d=opt/moxon && { [ -d $d ] || d=opt/idealos; } && { find $d -type f ! -name '*.new' ! -name '*.prev'; [ ! -f ${CONF} ] || echo ${CONF.slice(1)}; } |
 	while IFS= read -r f; do printf '%s %s\\n' "$(stat -c %a "$f")" "$(sha256sum "$f")"; done`;
 const WINDOW = "--long=27";
+/** How long a save may take before it gives up, so an unattended deploy goes on. */
+const SAVE_LIMIT = 15 * 60_000;
+/** Room a save leaves on this Mac. */
+const LEAVE_FREE = 5e9;
 
 /** One file on the device: where, its permissions, and its SHA-256. */
 export interface Entry {
@@ -223,6 +229,18 @@ export class Versions {
   }
 }
 
+/** The shells talking to the device now. */
+const running = new Set<number>();
+process.on("exit", () => {
+  for (const pid of running) {
+    try {
+      process.kill(-pid);
+    } catch {
+      // It has just ended.
+    }
+  }
+});
+
 /** The device, through tools/_device.sh. */
 class Device {
   readonly host: string;
@@ -240,11 +258,14 @@ class Device {
       const p = spawn("sh", ["-c", `set -eu\n. "$REPO/tools/_device.sh"\n{ ${script}\n}${redirect}`, "pi-versions", ...args], {
         env: { ...process.env, REPO, HOST: this.host, PORT: this.port, FROM: files.from ?? "", TO: files.to ?? "" },
         stdio: ["ignore", "pipe", "pipe"],
+        detached: true, // a group of its own, so giving up ends its ssh too
       });
+      running.add(p.pid!);
       let [out, err] = ["", ""];
       p.stdout.on("data", (d: Buffer) => (out += d.toString()));
       p.stderr.on("data", (d: Buffer) => (err += d.toString()));
       p.on("error", fail);
+      p.on("close", () => running.delete(p.pid!));
       p.on("close", (code) => (code === 0 ? done(out) : fail(new Error(`${out}${err}`.trim() || `status ${code}`))));
     });
   }
@@ -264,7 +285,7 @@ class Device {
       if (!m) throw new Error(`the device said ${JSON.stringify(line)}, not a file's SHA-256`);
       return { mode: m[1]!, sha: m[2]!, path: `/${m[3]!}` };
     });
-    if (!files.length) throw new Error("the device has nothing in /opt/idealos: nothing to save");
+    if (!files.length) throw new Error("nothing has been deployed to the device since its image: nothing to save");
     return files.sort((a, b) => (a.path < b.path ? -1 : 1));
   }
 }
@@ -288,6 +309,8 @@ async function save(device: Device, versions: Versions, label: string, have: str
     console.log(`Version ${last.name} (${last.label}) is what ${device.host} has: nothing to save.`);
     return files;
   }
+  const disk = await statfs(versions.dir);
+  if (disk.bavail * disk.bsize < LEAVE_FREE) throw new Error(`this Mac has less than ${mb(LEAVE_FREE)} free: not saving`);
   const missing = new Map(files.filter((f) => !versions.has(f.sha)).map((f) => [f.sha, f.path]));
   for (const file of missing.size ? (await Promise.all(have.map(under))).flat() : []) {
     const sha = await shaOf(file);
@@ -329,6 +352,11 @@ async function goBack(device: Device, versions: Versions, name: string, withConf
   // Everything is unpacked and checked before the device is touched. Read before
   // saving what's there, which could drop this version, the oldest.
   const there = new Map((await device.files()).map((f) => [f.path, f]));
+  const folder = (paths: Iterable<string>) => [...paths].find((p) => p.startsWith("/opt/"))?.split("/")[2];
+  const [here, its] = [folder(there.keys()), folder(to.files.map((f) => f.path))];
+  if (here !== its) {
+    throw new Error(`${name} is for a system with /opt/${its}, and ${device.host} has /opt/${here}: go back with tools/update-pi --restore`);
+  }
   const wanted = to.files.filter((f) => f.path !== CONF || withConf);
   const changed = wanted.filter((f) => there.get(f.path)?.sha !== f.sha || there.get(f.path)?.mode !== f.mode);
   const unpacked = new Map([...new Set(changed.map((f) => f.sha))].map((sha) => [sha, versions.tmp(`${sha}.unpacked`)]));
@@ -388,6 +416,11 @@ async function main(args: string[]): Promise<void> {
   const device = new Device(host, port);
   if (action === "save" && !rest.length) {
     await device.lease("shared");
+    const limit = setTimeout(() => {
+      console.error(`pi-versions: gave up saving after ${SAVE_LIMIT / 60_000} minutes`);
+      process.exit(1);
+    }, SAVE_LIMIT);
+    limit.unref(); // a save that has failed ends at once
     await save(device, versions, label, have);
   } else if (action === "list" && !rest.length) {
     for (const v of versions.index.versions) console.log(`${v.name}  ${v.label}`);
