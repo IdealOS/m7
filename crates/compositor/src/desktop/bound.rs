@@ -230,9 +230,9 @@ impl Desktop {
             .chain(super::document::pictures(self.prop(id, "_document")))
     }
 
-    /// Note in html node `id`'s `_sizes` the size of each of its pictures whose
-    /// pixels are ready (and its app may see), by Content-ID in lower case: it
-    /// lays out at them, and draws those.
+    /// Note in html node `id`'s `_sizes` the size of each of its pictures that has
+    /// come (and its app may see), by Content-ID in lower case, which it lays out
+    /// at; and in `_ready` those whose pixels are decoded, which it draws.
     pub(super) fn size_html_images(&mut self, id: NodeId) {
         let Some(images) = self.prop(id, "images").and_then(Value::as_object) else {
             if self.prop(id, "_sizes").is_some() || self.prop(id, "_ready").is_some() {
@@ -247,21 +247,23 @@ impl Desktop {
             _ => Default::default(),
         };
         let mut sizes = serde_json::Map::new();
-        // Pictures whose size attributes fix their boxes, and which are the
-        // shape those give: drawn, but not laid out again for (#1045).
         let mut ready = serde_json::Map::new();
         for (cid, hash) in images {
             let Some(hash) = hash.as_str() else { continue };
-            if let Some(c) = self.images.get(hash)
-                && c.image.is_some()
-                && self.blob_ok.contains(&(app.clone(), hash.to_owned()))
-            {
-                let cid = cid.to_ascii_lowercase();
-                if fixed.get(&cid).is_some_and(|&r| crate::html::same_shape(r, c.natural)) {
-                    ready.insert(cid, Value::Bool(true));
-                } else {
-                    sizes.insert(cid, json!([c.natural.0, c.natural.1]));
-                }
+            let cid = cid.to_ascii_lowercase();
+            let key = (app.clone(), hash.to_owned());
+            let decoded = self.images.get(hash).filter(|c| c.image.is_some() && self.blob_ok.contains(&key));
+            if decoded.is_some() {
+                ready.insert(cid.clone(), Value::Bool(true));
+            }
+            let Some(natural) = decoded.map(|c| c.natural).or_else(|| self.header_sizes.get(&key).copied())
+            else {
+                continue;
+            };
+            // One whose size attributes fix its box, and which is the shape
+            // those give, isn't laid out again for (#1045).
+            if !fixed.get(&cid).is_some_and(|&r| crate::html::same_shape(r, natural)) {
+                sizes.insert(cid, json!([natural.0, natural.1]));
             }
         }
         let (sizes, ready) = (Value::Object(sizes), Value::Object(ready));

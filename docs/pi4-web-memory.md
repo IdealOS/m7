@@ -241,6 +241,42 @@ The Guardian in the Web app, live, with the budget set to 250 MB:
 | Window minimized, and a small page opened, which waited 3 s | 147 | 6 | 892 |
 | Shown again | 300 | 84 | 670 |
 
+## Pictures, decoded at the size they're shown
+
+An `html` node (Web Lite's pages, and Mail's, Feeds' and the Wiki's) used to have each
+picture decoded whole. Now its page is laid out at the sizes in the pictures' headers,
+and a JPEG is decoded at a half, a quarter or an eighth of its size if that still covers
+the pixels it's drawn at, as image nodes already did. PNGs still decode whole. The
+recorded pages' pictures (the first 24, all Web Lite fetches), in a page 1,000 px wide on
+the build machine:
+
+| Page | Whole (MB) | As shown (MB) |
+| --- | --: | --: |
+| theverge | 332 | 7.5 |
+| independent | 25.6 | 16.6 |
+| cnn | 16.2 | 8.7 |
+| slate | 3.8 | 3.8 |
+
+The Verge names 1,920 px pictures that the recording lacks, so those were stand-ins of
+that size. The GPU has a copy of each picture too, not counted here. Not measured on
+the Pi yet.
+
+In Servo (`browser-host --bench --pictures`, which lists a page's pictures), with adverts
+blocked and the page scrolled through, in the build VM:
+
+| Page | Resident (MB) | Pictures, whole (MB) | At the size they're shown (MB) |
+| --- | --: | --: | --: |
+| theverge | 710 | 59 | 1 |
+| cnn | 719 | 75 | 18 |
+| independent | 466 | 81 | 26 |
+| arstechnica | 376 | 30 | 13 |
+| slate | 389 | 8 | under 1 |
+| duckduckgo | 441 | 8 | 1 |
+| wikipedia | 427 | 6 | 5 |
+
+Servo decodes every picture whole, before layout, and has no preference to change that.
+Most of The Verge's 59 MB is pictures it never shows.
+
 ## What this means for the next phases
 
 In the order the numbers suggest:
@@ -250,7 +286,8 @@ In the order the numbers suggest:
    held after a page closes. Done: see above.
 3. **Discard hidden pages** when memory is short. A second page cost 120 to 150 MB
    resident and 105 to 160 MB on the GPU. Done: see above.
-4. **Cap decoded images**, in Servo and in the compositor for Web Lite.
+4. **Cap decoded images**, in the compositor for Web Lite: done, see above. In Servo it
+   would take changes to Servo itself, for 60 MB of a page's 700 at most.
 5. Settings for the JavaScript heap (`js_mem_max` and the rest) need care: whether a cap is for
    each script thread or for them all decides if it helps on these pages.
 

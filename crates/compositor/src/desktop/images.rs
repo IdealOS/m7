@@ -77,6 +77,17 @@ impl Desktop {
             for id in self.image_nodes(&hash, std::slice::from_ref(&app)) {
                 self.set(id, json!({"_iw": w, "_ih": h}));
             }
+            self.header_sizes.insert((app.clone(), hash.clone()), (w, h));
+            let pages: Vec<NodeId> = (self.scene.ids())
+                .filter(|&id| {
+                    self.kind(id) == Some(NodeKind::Html)
+                        && self.apps.app_of(id) == app.as_deref()
+                        && self.shows_blob(id, &hash)
+                })
+                .collect();
+            for id in pages {
+                self.size_html_images(id);
+            }
         }
         self.arrived.push((hash, app, bytes));
     }
@@ -108,13 +119,16 @@ impl Desktop {
         self.scene
             .ids()
             .filter(|&id| self.shows_blob(id, hash))
-            .filter_map(|id| self.node_need(id))
+            .filter_map(|id| match self.kind(id) {
+                Some(NodeKind::Html) => self.html_needs(id)?.get(hash).copied(),
+                _ => self.node_need(id),
+            })
             .reduce(|a, b| (a.0.max(b.0), a.1.max(b.1)))
     }
 
     /// The pixels node `id` needs of the blob it shows to look sharp, as laid
-    /// out, in screen pixels: `None` for an html page (its pictures decode at
-    /// their own size) or a node not laid out yet.
+    /// out, in screen pixels: `None` for a node not laid out yet, or an html page
+    /// (which shows many: see [`Desktop::html_needs`]).
     fn node_need(&self, id: NodeId) -> Option<(u32, u32)> {
         let kind = self.kind(id)?;
         if kind == NodeKind::Html {
@@ -139,6 +153,35 @@ impl Desktop {
             crate::draw::Fit::of(p),
         );
         Some(if crate::draw::turn(p) % 2 == 1 { (h, w) } else { (w, h) })
+    }
+
+    /// The pixels html node `id` needs of each blob in its `images`, as laid out,
+    /// in screen pixels: `None` if it isn't laid out yet. A picture that sizes its
+    /// own box, whose size isn't known yet, is taken to be as wide as the page; one
+    /// the page doesn't show (or hasn't laid out, as while its window is being
+    /// resized) needs next to nothing, until it does.
+    fn html_needs(&self, id: NodeId) -> Option<HashMap<&str, (u32, u32)>> {
+        let laid = self.scene.html_laid(id)?;
+        let p = &self.scene.node(id)?.props;
+        let s = self.pixel_scale;
+        let fixed = self.fixed_pictures.get(&id).map(|(_, f)| f);
+        let page = ((laid.width * s).ceil().max(1.0) as u32, 1);
+        let mut needs = HashMap::new();
+        for (cid, hash) in p.get("images")?.as_object()? {
+            let Some(hash) = hash.as_str() else { continue };
+            let cid = cid.to_ascii_lowercase();
+            let sized =
+                crate::html::image_size(p, &cid).is_some() || fixed.is_some_and(|f| f.contains_key(&cid));
+            most(&mut needs, hash, if sized { (1, 1) } else { page });
+        }
+        for item in &laid.items {
+            let crate::html::Item::Image { rect, cid, uv, .. } = item else { continue };
+            let Some(hash) = crate::html::image_hash(p, cid) else { continue };
+            // All of the picture, where only a part is drawn over the box.
+            let all = |side: f32, part: f32| (side * s / part.max(0.001)).ceil().max(1.0) as u32;
+            most(&mut needs, hash, (all(rect.w, uv.w), all(rect.h, uv.h)));
+        }
+        Some(needs)
     }
 
     /// Image nodes laid out bigger than their pixels look sharp at, where the
@@ -169,9 +212,15 @@ impl Desktop {
         // that may read it, which it's fetched as.
         let mut needs: HashMap<&str, ((u32, u32), Option<NodeId>)> = HashMap::new();
         for id in self.scene.ids() {
-            for hash in self.blobs_of(id).filter(|h| growable.contains(h)) {
+            let mut blobs = self.blobs_of(id).filter(|h| growable.contains(h)).peekable();
+            if blobs.peek().is_none() {
+                continue;
+            }
+            let html = if self.kind(id) == Some(NodeKind::Html) { self.html_needs(id) } else { None };
+            let node = self.node_need(id);
+            for hash in blobs {
                 let entry = needs.entry(hash).or_insert(((0, 0), None));
-                if let Some((w, h)) = self.node_need(id) {
+                if let Some((w, h)) = html.as_ref().and_then(|n| n.get(hash).copied()).or(node) {
                     entry.0 = (entry.0.0.max(w), entry.0.1.max(h));
                 }
                 if entry.1.is_none()
@@ -204,6 +253,8 @@ impl Desktop {
         if self.arrived.is_empty() {
             return;
         }
+        // As the pages they're in are laid out now their sizes are known.
+        self.relayout();
         let shown = self.image_blobs();
         for (hash, app, bytes) in std::mem::take(&mut self.arrived) {
             if shown.contains(&hash) {
@@ -224,6 +275,7 @@ impl Desktop {
         self.decodes.poll();
         let shown = self.image_blobs();
         self.decodes.retain(|hash| shown.contains(hash));
+        self.header_sizes.retain(|(_, hash), _| shown.contains(hash));
         self.held.retain(|r| shown.contains(&r.hash));
         let ready = self.decodes.take(self.upload_budget.0, self.upload_budget.1);
         let ready = self.hold_big(ready);
@@ -318,6 +370,7 @@ impl Desktop {
         let done = self.decodes.wait(timeout);
         let shown = self.image_blobs();
         self.decodes.retain(|hash| shown.contains(hash));
+        self.header_sizes.retain(|(_, hash), _| shown.contains(hash));
         let mut ready = std::mem::take(&mut self.held);
         ready.extend(self.decodes.take_all());
         self.show_images(ready);
@@ -341,6 +394,9 @@ impl Desktop {
             self.uses += 1;
             for app in &r.apps {
                 self.blob_ok.insert((app.clone(), r.hash.clone()));
+            }
+            for app in &r.apps {
+                self.header_sizes.remove(&(app.clone(), r.hash.clone()));
             }
             by_hash.insert(r.hash.clone(), (r.natural, r.apps));
             let cached = Cached {
@@ -472,4 +528,10 @@ impl Desktop {
             total -= bytes;
         }
     }
+}
+
+/// Makes `hash`'s need in `needs` at least `need`.
+fn most<'a>(needs: &mut HashMap<&'a str, (u32, u32)>, hash: &'a str, need: (u32, u32)) {
+    let n = needs.entry(hash).or_insert(need);
+    *n = (n.0.max(need.0), n.1.max(need.1));
 }

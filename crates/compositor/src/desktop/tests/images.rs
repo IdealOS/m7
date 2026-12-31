@@ -388,6 +388,65 @@ fn images_decode_at_the_size_they_are_shown() {
     assert!(!out.iter().any(|o| matches!(o, Out::FetchBlob { .. })), "already whole: {out:?}");
 }
 
+/// An html page's pictures too: at the size its attributes or style give, or no
+/// wider than the page for one that sizes its own box, and bigger as they're shown
+/// bigger.
+#[test]
+fn an_html_pages_pictures_decode_at_the_size_they_are_shown() {
+    let mut d = desk();
+    let me = Some("org.example.test".to_owned());
+    let (small, styled, loose) = ("1a".repeat(32), "2a".repeat(32), "3a".repeat(32));
+    let page = |w: u32| {
+        serde_json::to_value(simplehtml::normalize(&format!(
+            r#"<body style="margin:0"><img src="cid:small" width="{w}" height="{}">
+            <img src="cid:styled" style="width:8px"><img src="cid:loose"></body>"#,
+            w / 2
+        )))
+        .unwrap()
+    };
+    let images = json!({"small": small, "styled": styled, "loose": loose});
+    let w = open(
+        &mut d,
+        1,
+        json!([
+            {"op": "create", "id": 2, "type": "html", "props": {"doc": page(4), "images": images}},
+            {"op": "create", "id": 3, "type": "scroll", "props": {"h": 200}},
+            {"op": "insert", "parent": 1, "child": 3, "index": 0},
+            {"op": "insert", "parent": 3, "child": 2, "index": 0},
+        ]),
+    );
+    d.relayout();
+    for hash in [&small, &styled, &loose] {
+        d.call(Call::Blob { hash: hash.clone(), app: me.clone(), result: Ok(COLOR_JPEG.to_vec()) });
+    }
+    assert!(d.finish_decoding(DECODE_WAIT));
+    assert_eq!(decoded_size(&d, &small), Some((4, 2)));
+    assert_eq!(decoded_size(&d, &styled), Some((8, 4)), "laid out by its own shape before it's decoded");
+    assert_eq!(decoded_size(&d, &loose), Some((32, 16)), "shown at its own size");
+    d.relayout();
+    let drawn = |d: &mut Desktop, hash: &str| {
+        let list = d.draw_list();
+        let i = list.layers.iter().flat_map(|l| &l.images).find(|i| i.blob == hash).cloned().unwrap();
+        (i.rect.w, i.rect.h)
+    };
+    assert_eq!(drawn(&mut d, &small), (4.0, 2.0));
+    assert_eq!(drawn(&mut d, &styled), (8.0, 4.0), "laid out by its own shape");
+    assert!(!d.take_outs().iter().any(|o| matches!(o, Out::FetchBlob { .. })), "nothing to grow");
+
+    // Shown bigger, it's fetched again and decoded bigger.
+    let ops = json!([{"op": "set", "id": 2, "props": {"doc": page(16)}}]);
+    let mut out = d.call(request(41, "commit", json!({"window": w, "ops": ops}), false));
+    d.relayout();
+    out.extend(d.take_outs());
+    let fetched: Vec<&String> = (out.iter())
+        .filter_map(|o| if let Out::FetchBlob { hash, .. } = o { Some(hash) } else { None })
+        .collect();
+    assert_eq!(fetched, [&small]);
+    d.call(Call::Blob { hash: small.clone(), app: me, result: Ok(COLOR_JPEG.to_vec()) });
+    assert!(d.finish_decoding(DECODE_WAIT));
+    assert_eq!(decoded_size(&d, &small), Some((16, 8)));
+}
+
 #[test]
 fn one_blob_shown_at_two_sizes_decodes_once_for_the_bigger() {
     let mut d = desk();

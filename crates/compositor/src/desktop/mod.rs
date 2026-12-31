@@ -1269,6 +1269,10 @@ pub struct Desktop {
     /// height per width those give, for the doc they were found in
     /// ([`crate::html::fixed_pictures`]).
     fixed_pictures: HashMap<NodeId, FixedPictures>,
+    /// The sizes in the headers of pictures that have come for an app and aren't
+    /// decoded yet: an html page lays out at them, so that each is decoded at the
+    /// size it's shown at.
+    header_sizes: HashMap<(Option<String>, String), (u32, u32)>,
     /// Blobs being decoded off this thread, until each is shown.
     decodes: crate::decode::Decodes,
     /// Blobs that arrived, their size set on their image nodes, to be decoded
@@ -1541,6 +1545,7 @@ impl Desktop {
             fetching: Default::default(),
             lazy_pictures: HashMap::new(),
             fixed_pictures: HashMap::new(),
+            header_sizes: HashMap::new(),
             decodes: Default::default(),
             arrived: Vec::new(),
             upload_budget: (crate::decode::UPLOAD_BYTES, crate::decode::MAX_UPLOADS),
