@@ -52,6 +52,7 @@ import {
   feedName,
   feedOf,
   feedUrl,
+  fitPictures,
   itemOf,
   loadButton,
   loadProblem,
@@ -461,7 +462,7 @@ win = await openWindow({ title: "Feeds", width: 1180, height: 760, style, menu: 
       it().fullArticle; // fetched again when the full article comes
       db.get(id).then(
         (doc) => {
-          if (it().id === id) setTree(doc.data.htmlTree ?? null);
+          if (it().id === id) setTree(fitPictures(doc.data.htmlTree) ?? null);
         },
         () => setTree(null),
       );

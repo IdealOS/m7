@@ -8,6 +8,7 @@ import {
   feedName,
   feedOf,
   feedUrl,
+  fitPictures,
   fullDate,
   htmlImages,
   importedText,
@@ -162,4 +163,26 @@ test("the subscription lists among the user's files are their XML text documents
     { id: "u", title: "Untitled" },
     { id: "w", title: "work" },
   ]);
+});
+
+test("an article's pictures are at most as wide as it is", () => {
+  const picture = (style: number, more = {}) => ({ role: "Image", style, kind: { Image: { alt: "", src: { Remote: "https://tram.example/map.png" }, width: 2048, height: 1536, ...more } } });
+  const text = { role: "Paragraph", style: 0, kind: { Text: "Line 7" } };
+  const wide = { width: { Px: 2048 }, height: { Px: 1536 } };
+  const own = { width: { Px: 300 }, max_width: { Percent: 50 } };
+  const tree = {
+    version: 1,
+    nodes: [text, picture(1, { width: null }), picture(1), picture(0), picture(2), picture(1, { background: true }), picture(3)],
+    // Sets 1 and 2 don't have their styles' numbers; set 3 has a width for each range.
+    sets: [[0], [2], [1], [2, 0]],
+    styles: [{ display: "Block" }, own, wide],
+  };
+  const before = structuredClone(tree);
+  const fitted = fitPictures(tree) as typeof tree;
+  const max_width = { Percent: 100 };
+  assert.deepEqual(fitted.styles, [...tree.styles, { height: { Px: 1536 }, max_width }, { display: "Block", max_width }]);
+  assert.deepEqual(fitted.sets, [...tree.sets, [3], [4]]);
+  assert.deepEqual(fitted.nodes, [text, picture(4), picture(4), picture(5), picture(2), picture(1, { background: true }), picture(3)]);
+  assert.deepEqual(tree, before, "the document's own tree isn't changed");
+  for (const odd of [undefined, null, "x", {}, { nodes: [null, 3, { kind: "Element" }], sets: [], styles: [] }]) assert.deepEqual(fitPictures(odd), odd);
 });
