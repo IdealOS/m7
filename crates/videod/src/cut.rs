@@ -8,6 +8,7 @@ use std::ops::Range;
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use bus_client::Client;
@@ -310,8 +311,10 @@ fn write(mut film: Film, parts: &[CutPart], tools: &Tools) -> Result<File, BusEr
 
 /// A new file in `dir` with no name, so that it's gone once it's closed, however that comes.
 fn nameless(dir: &Path) -> std::io::Result<File> {
-    let path = dir.join(format!("cut-{}", std::process::id()));
-    // One left by a videod stopped just here.
+    // Two can be made at once, for two cuts.
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let path = dir.join(format!("cut-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+    // One left by a videod stopped just here, that had the same number.
     let _ = std::fs::remove_file(&path);
     let file = File::options().read(true).write(true).create_new(true).open(&path)?;
     std::fs::remove_file(&path)?;
@@ -347,4 +350,22 @@ async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, BusError> + Send + 'static,
 ) -> Result<T, BusError> {
     tokio::task::spawn_blocking(f).await.unwrap_or_else(|e| Err(error(code::UNREADABLE, e.to_string())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn files_for_cuts_at_the_same_time_dont_get_in_each_others_way() {
+        let dir = std::env::temp_dir().join(format!("videod-nameless-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::thread::scope(|s| {
+            for _ in 0..8 {
+                s.spawn(|| (0..200).for_each(|_| drop(nameless(&dir).unwrap())));
+            }
+        });
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        std::fs::remove_dir(&dir).unwrap();
+    }
 }
