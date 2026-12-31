@@ -243,7 +243,7 @@ fn show(d: &mut Display, l: &Layout, fds: &[OwnedFd], dest: Dest) -> Result<Stri
             (Some(false), Some(false)) => "no underrun flagged",
             _ => "underruns not known",
         };
-        let seen = d.capture().map_err(|e| format!("read the screen back: {e}"))?;
+        let seen = d.capture(true).map_err(|e| format!("read the screen back: {e}"))?;
         let mut off = 0;
         for (i, (_, want)) in BARS.iter().enumerate() {
             let x = dest.0 as u32 + dest.2 * (2 * i as u32 + 1) / 14;

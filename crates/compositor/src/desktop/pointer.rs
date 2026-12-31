@@ -67,6 +67,9 @@ impl Desktop {
         if !self.prompts.is_empty() {
             return (self.prompt_input(input), self.drain());
         }
+        if self.choosing.is_some() {
+            return (self.choosing_input(input), self.drain());
+        }
         // A key or a press is the user asking for something: an app may bring
         // its window forward just after (see `raise_window`).
         if matches!(input, Input::Key { .. } | Input::Button { pressed: true }) {
@@ -863,6 +866,9 @@ impl Desktop {
         if self.pointer_away || self.pointer_resting() {
             return Shape::Away;
         }
+        if self.choosing.is_some() {
+            return Shape::Cross;
+        }
         match &self.drag {
             Some(Drag::Resize { edges, .. }) => edges.cursor(),
             Some(Drag::Column { .. } | Drag::TableEdge { .. } | Drag::Scrub(_)) => Shape::ResizeEw,
@@ -1134,7 +1140,7 @@ impl Desktop {
         let place = self.shot_places.take().ok_or_else(|| {
             refuse(code::LIMIT_EXCEEDED, "too many screenshots are still being written; try again shortly")
         })?;
-        Ok((Shot { id, crop, fd, _place: place }, !p.drawn))
+        Ok((Shot { crop, to: shots::To::Tool { id, fd }, _place: place }, !p.drawn))
     }
 
     /// The backend reads screenshots back from the display: [`Desktop::take_shots`]

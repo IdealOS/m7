@@ -7,7 +7,8 @@ fn the_apps_menu_ends_with_sleep_and_shut_down() {
     let mut d = desk();
     let out = click(&mut d, (20.0, 15.0));
     answer_apps(&mut d, &out);
-    assert_eq!(d.menu.as_ref().unwrap().labels, ["Notes", "Sleep", "Shut Down"]);
+    assert_eq!(d.menu.as_ref().unwrap().labels, ["Notes", "Screenshot", "Sleep", "Shut Down"]);
+    key(&mut d, Key::Down);
     key(&mut d, Key::Down);
     let out = key(&mut d, Key::Enter);
     assert!(out.iter().all(locks_the_vault), "launches nothing, and locks the passwords: {out:?}");
@@ -21,7 +22,7 @@ fn a_right_click_on_the_desktop_opens_the_apps_menu_there() {
     let out = right_click(&mut d, (600.0, 500.0));
     answer_apps(&mut d, &out);
     let m = d.menu.as_ref().expect("the menu is open");
-    assert_eq!(m.labels, ["Notes", "Sleep", "Shut Down"]);
+    assert_eq!(m.labels, ["Notes", "Screenshot", "Sleep", "Shut Down"]);
     assert_eq!((m.rect.x, m.rect.y), (600.0, 500.0), "at the pointer");
     let out = key(&mut d, Key::Enter);
     assert!(
@@ -257,7 +258,7 @@ fn apps_with_a_category_are_in_its_submenu() {
     let m = d.menu.as_ref().expect("open");
     assert_eq!(
         m.labels,
-        ["Games", "System", "Notes", "Web", "Sleep", "Shut Down"],
+        ["Games", "System", "Notes", "Web", "Screenshot", "Sleep", "Shut Down"],
         "submenus first, by name"
     );
     assert!(m.sub.is_none());

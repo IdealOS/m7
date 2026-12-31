@@ -11,6 +11,7 @@ mod app_actions;
 mod bound;
 mod canvas;
 mod canvas_plane;
+mod choosing;
 mod clip_history;
 mod closing;
 mod control;

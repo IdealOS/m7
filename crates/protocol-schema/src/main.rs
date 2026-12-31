@@ -352,6 +352,7 @@ fn document() -> Value {
     g.subschema_for::<protocol::import::OpenResult>();
     g.subschema_for::<protocol::import::SavePdfParams>();
     g.subschema_for::<protocol::import::SavedPdf>();
+    g.subschema_for::<protocol::import::SavedCapture>();
     g.subschema_for::<protocol::import::SaveCsvParams>();
     g.subschema_for::<protocol::import::SavedCsv>();
     g.subschema_for::<protocol::import::SaveExcelParams>();

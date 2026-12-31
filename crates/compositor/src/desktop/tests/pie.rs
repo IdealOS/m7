@@ -82,7 +82,7 @@ fn the_setting_switches_between_the_list_and_the_pie() {
     assert!(d.menu.as_ref().expect("open").pie.is_some());
     assert_eq!(
         labels(&d),
-        ["Games", "System", "App 00", "App 01", "Sleep", "Shut Down"],
+        ["Games", "System", "App 00", "App 01", "Screenshot", "Sleep", "Shut Down"],
         "what the list has"
     );
     let r = d.menu.as_ref().unwrap().rect;
@@ -98,7 +98,7 @@ fn the_setting_switches_between_the_list_and_the_pie() {
 fn many_apps_in_no_category_share_a_slice() {
     let mut d = pie_desk();
     open_pie(&mut d, AT, 15);
-    assert_eq!(labels(&d), ["Apps", "Games", "System", "Sleep", "Shut Down"]);
+    assert_eq!(labels(&d), ["Apps", "Games", "System", "Screenshot", "Sleep", "Shut Down"]);
     let at = label(&mut d, MENU, "Apps");
     move_to(&mut d, at);
     assert_eq!(sub_labels(&d).expect("its items").len(), 15);

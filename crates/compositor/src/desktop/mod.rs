@@ -60,6 +60,7 @@ use readtext::{ReadSel, Spot, TextClick, Unit};
 
 mod actions;
 mod bound;
+mod choosing;
 mod cliphistory;
 mod closing;
 mod control;
@@ -98,10 +99,11 @@ mod system;
 mod text;
 mod workspaces;
 
+pub use choosing::Kept as KeptShot;
 pub use devices::{Connected, DEVICE_PREFIX};
 pub use exports::Job as ExportJob;
 pub use keymaps::{CHOSEN_KEY as KEYMAP_CHOSEN_KEY, PROFILE_PREFIX as KEYMAP_PROFILE_PREFIX};
-pub use shots::{Job as ShotJob, Shot};
+pub use shots::{Job as ShotJob, KeepJob as KeepShotJob, Shot};
 
 /// A request (or a cancel) addressed to the compositor, or the answer to one the
 /// compositor sent.
@@ -552,6 +554,10 @@ pub enum Out {
     /// Write a screenshot off this thread, after those before it, and answer request
     /// `id` once it's whole.
     Screenshot { id: u64, job: Box<shots::Job> },
+    /// Code a picture the user took as a PNG off this thread, in turn with those, and
+    /// have importd keep it; what it says (a [`KeptShot`]) comes back as [`Call::Reply`]
+    /// with `token`.
+    KeepShot { token: u64, job: Box<shots::KeepJob> },
     /// Read the source app `app` was installed with, and answer request `id` with
     /// its files' names and the text of `file`, if given (see [`crate::source`]).
     ReadSource { id: u64, app: String, file: Option<String> },
@@ -694,6 +700,8 @@ enum Pending {
     Printer { id: u64, printer: String },
     /// Clipboard history's clips past the most it keeps, to delete.
     OldClips,
+    /// importd keeping a picture the user took of the screen.
+    Kept,
     /// Saying a part of the selected text aloud.
     Speech,
     /// session putting the machine to sleep; it answers once that's awake again.
@@ -999,6 +1007,8 @@ enum MenuFor {
 /// The Apps menu's "Sleep" item's value. App ids are reverse domain names, so
 /// none can be this.
 const SLEEP_ITEM: &str = ":sleep";
+/// Its "Screenshot" item's.
+const SCREENSHOT_ITEM: &str = ":screenshot";
 /// The Apps menu's "Restart" item's value.
 const RESTART_ITEM: &str = ":restart";
 /// The Apps menu's "Shut Down" item's value.
@@ -1231,6 +1241,10 @@ pub struct Desktop {
     /// Screenshots waiting for the backend, where it reads them back from the display
     /// (`captures`).
     shots: Vec<Shot>,
+    /// Those the user took, which wait for a frame that no longer shows the choosing.
+    next_shots: Vec<Shot>,
+    /// What of the screen to take is being chosen.
+    choosing: Option<choosing::Choosing>,
     /// How many screenshots are waiting or being written.
     shot_places: shots::Place,
     captures: bool,
@@ -1538,6 +1552,8 @@ impl Desktop {
             muted_from: None,
             outbox: Vec::new(),
             shots: Vec::new(),
+            next_shots: Vec::new(),
+            choosing: None,
             shot_places: shots::Place::default(),
             captures: false,
             restarts: false,
@@ -2371,6 +2387,8 @@ impl Desktop {
             );
             list.layers.push(layer);
         }
+        list.layers.extend(self.choosing_layer());
+        self.shots.append(&mut self.next_shots);
         list
     }
 
@@ -2625,6 +2643,7 @@ impl Desktop {
                 self.ask(Ask::About { name, app: Some(app), version: field("version") });
             }
             (Pending::OldClips, Ok(found)) => self.old_clips(&found),
+            (Pending::Kept, result) => self.kept_shot(result),
             (Pending::Speech, result) => self.spoken(token, result),
             (Pending::Vault { id }, result) => self.vault_status(id, result),
             (Pending::Passphrase { id }, result) => self.passphrase_answered(id, result),
@@ -2652,7 +2671,7 @@ fn read_print<T: serde::de::DeserializeOwned>(result: Result<Value, BusError>) -
 /// assistant's): a submenu for each category apps name (`category`, such as
 /// Games), and a Widgets submenu of the desktop widgets apps offer (their
 /// manifests' `widgets`), in name order, then the apps with none, by name, then
-/// Sleep, Restart (where it `restarts`) and Shut Down. Each submenu lists its apps (or widgets) by name. The
+/// Screenshot, Sleep, Restart (where it `restarts`) and Shut Down. Each submenu lists its apps (or widgets) by name. The
 /// built-in widgets' app has no window to show, so it's there only by its widgets.
 fn launcher_items(docs: &[Value], restarts: bool) -> (Vec<String>, Vec<String>, Vec<Items>) {
     let mut top: Items = Vec::new();
@@ -2697,10 +2716,12 @@ fn launcher_items(docs: &[Value], restarts: bool) -> (Vec<String>, Vec<String>, 
         values.push(id);
         subs.push(Vec::new());
     }
-    // Last, after the apps: put the display to sleep, start again, or shut down.
+    // Last, after the apps: take a screenshot, put the display to sleep, start again, or shut down.
     let restart = restarts.then_some(("Restart", RESTART_ITEM));
-    for (label, value) in
-        [("Sleep", SLEEP_ITEM)].into_iter().chain(restart).chain([("Shut Down", SHUT_DOWN_ITEM)])
+    for (label, value) in [("Screenshot", SCREENSHOT_ITEM), ("Sleep", SLEEP_ITEM)]
+        .into_iter()
+        .chain(restart)
+        .chain([("Shut Down", SHUT_DOWN_ITEM)])
     {
         labels.push(label.into());
         values.push(value.into());

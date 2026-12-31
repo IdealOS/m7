@@ -460,6 +460,7 @@ pub fn key_name(key: Key) -> String {
         Key::End => "End",
         Key::PageUp => "PageUp",
         Key::PageDown => "PageDown",
+        Key::PrintScreen => "PrintScreen",
         Key::Char(c) => return c.to_string(),
     }
     .into()

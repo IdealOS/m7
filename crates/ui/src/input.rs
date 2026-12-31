@@ -167,6 +167,7 @@ pub enum Key {
     End,
     PageUp,
     PageDown,
+    PrintScreen,
     /// A key that types this character, with Shift applied (`A`, `!`, ` `).
     Char(char),
 }
@@ -299,6 +300,7 @@ pub fn chord(key: Key, mods: Mods, keys: ModKeys) -> Chord {
         Key::End => ChordKey::End,
         Key::PageUp => ChordKey::PageUp,
         Key::PageDown => ChordKey::PageDown,
+        Key::PrintScreen => ChordKey::PrintScreen,
         Key::Char(c) => ChordKey::Char(c),
     };
     Chord::pressed(key, mods.into(), keys)
@@ -321,6 +323,7 @@ pub fn key_from_keysym(keysym: u32, utf32: u32) -> Option<Key> {
         0xff57 => Key::End,
         0xff55 => Key::PageUp,
         0xff56 => Key::PageDown,
+        0xff61 => Key::PrintScreen,
         _ => match char::from_u32(utf32) {
             Some(c) if !c.is_control() => Key::Char(c),
             // With Ctrl held, xkb gives a control character (Ctrl-A is U+0001):

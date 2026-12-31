@@ -34,7 +34,7 @@ whatever Mod is: Option or Ctrl with the arrows goes by words, and Command to th
 
 After the modifiers comes the key, by what it types without Shift (`Mod+Shift+/`,
 not `Mod+?`), or by name: `Tab`, `Enter`, `Escape`, `Backspace`, `Delete`, `Left`,
-`Right`, `Up`, `Down`, `Home`, `End`, `PageUp`, `PageDown`, `Space`, `Plus`. A
+`Right`, `Up`, `Down`, `Home`, `End`, `PageUp`, `PageDown`, `Space`, `Plus`, `PrintScreen`. A
 letter's case doesn't matter, and a Mac's Option characters (`π` for Option-P) count
 as their key. Shifted signs are a US keyboard's.
 
@@ -373,6 +373,8 @@ The compositor's. A keyboard's media keys aren't chords, and need no binding.
 | `toggle-inspector-flash` | Inspector: Flash Redraws | `Sys+Alt+P` |
 | `open-activity-monitor` | Open Activity Monitor | `Mod+Alt+Escape`, `Sys+Alt+Escape` |
 | `sleep-screen` | Turn the Screen Off | `Mod+Sys+Q`, `Sys+Alt+L` |
+| `screenshot-area` | Screenshot of a Window or Area: choose it with the pointer | `Mod+Sys+S`, `Sys+Alt+S`, `PrintScreen` |
+| `screenshot` | Screenshot of the Whole Screen | `Mod+Sys+Shift+S`, `Sys+Alt+Shift+S`, `Shift+PrintScreen` |
 | `next-keymap` | Next Keymap | – |
 | `media-play-pause` | Play or Pause | – |
 | `media-next` | Next Track | – |
@@ -382,3 +384,8 @@ The compositor's. A keyboard's media keys aren't chords, and need no binding.
 | `brightness-up` | Brighter Screen | – |
 | `brightness-down` | Dimmer Screen | – |
 | `volume-mute` | Mute | – |
+
+While a screenshot is being chosen, a drag takes that area, a click the window under the
+pointer, and Enter or a click on the desktop the whole screen. Escape takes nothing. The
+picture has no cursor in it and is in the desktop's own colours, even at night. It goes to
+Photos and on the clipboard.

@@ -221,6 +221,7 @@ pub fn key_bytes(key: Key, mods: Mods, app_cursor: bool) -> Option<String> {
         Key::End => csi('F'),
         Key::PageUp => "\x1b[5~".into(),
         Key::PageDown => "\x1b[6~".into(),
+        Key::PrintScreen => return None,
         Key::Char(c) if mods.ctrl => {
             // Ctrl with a letter or one of @[\]^_ is a control character.
             let upper = c.to_ascii_uppercase();

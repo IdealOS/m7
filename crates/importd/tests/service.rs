@@ -1163,6 +1163,42 @@ async fn a_pdf_is_saved_as_an_imported_one_is() {
     assert_eq!(docs(&c, "Document").await.len(), 1);
 }
 
+/// `save_capture` makes a photo of a picture of the screen, for the compositor alone;
+/// the same picture again is the same photo.
+#[tokio::test]
+async fn a_picture_of_the_screen_is_saved_as_a_photo() {
+    let dir = TempDir(std::env::temp_dir().join(format!("importd-capture-{}", std::process::id())));
+    let files = dir.0.join("files");
+    std::fs::create_dir_all(&files).unwrap();
+    let c = start(&dir.0, &files).await;
+    let screen = Client::connect(&dir.0.join("bus.sock")).await.unwrap();
+    screen.claim(protocol::scene::SERVICE).await.unwrap();
+    let save = async |who: &Client, bytes: &[u8], name: &str| {
+        let fd = bus_client::service::memory_file(bytes).unwrap();
+        let params = json!({"name": name, "from": "Screenshot"});
+        let r = who.request_with(protocol::import::SERVICE, "save_capture", params, vec![fd], None).await;
+        r.map(|r| serde_json::from_value::<protocol::import::SavedCapture>(r.result).unwrap())
+    };
+    let name = "Screenshot 2026-12-31 at 16.10.05.png";
+    assert_eq!(save(&c, &png(), name).await.unwrap_err().code(), "permission_denied");
+    assert!(docs(&c, "Image").await.is_empty());
+
+    let saved = save(&screen, &png(), name).await.unwrap();
+    let made = docs(&c, "Image").await.pop().unwrap();
+    assert_eq!(made.id, saved.doc);
+    assert_eq!(made.data["blob"]["$blob"], json!(saved.blob));
+    assert_eq!((&made.data["width"], &made.data["height"]), (&json!(3), &json!(2)));
+    let source = &made.data["source"];
+    assert_eq!((&source["from"], &source["path"]), (&json!("Screenshot"), &json!(name)));
+    assert_eq!(blob(&c, &saved.blob).await, png());
+    assert_eq!(finished(&c).await.total, 0, "it isn't an import");
+    assert_eq!(save(&screen, &png(), "again.png").await.unwrap().doc, saved.doc, "there already");
+    assert_eq!(docs(&c, "Image").await.len(), 1);
+
+    save(&screen, b"plain text", "notes.txt").await.unwrap_err();
+    assert_eq!(docs(&c, "Image").await.len(), 1);
+}
+
 /// `copy_file` reads one file into a blob for the clipboard and imports
 /// nothing; a folder, a path out of the source and a missing file are refused.
 #[tokio::test]

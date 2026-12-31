@@ -252,7 +252,7 @@ impl Desktop {
 fn slices(labels: &[String], values: &[String], subs: &[Items]) -> (Vec<String>, Vec<String>, Vec<Items>) {
     let all = labels.iter().cloned().zip(values.iter().cloned()).zip(subs.iter().cloned());
     let loose = |value: &str, items: &Items| {
-        items.is_empty() && ![SLEEP_ITEM, RESTART_ITEM, SHUT_DOWN_ITEM].contains(&value)
+        items.is_empty() && ![SCREENSHOT_ITEM, SLEEP_ITEM, RESTART_ITEM, SHUT_DOWN_ITEM].contains(&value)
     };
     let (mut apps, mut rest): (Vec<_>, Vec<_>) = if labels.len() > MAX_SLICES {
         all.partition(|((_, value), items)| loose(value, items))
@@ -285,6 +285,7 @@ fn icon_of(label: &str) -> &'static str {
         "System" => "cpu",
         "Utilities" => "wrench",
         WIDGETS_MENU => "shapes",
+        "Screenshot" => "camera",
         "Sleep" => "moon",
         "Restart" => "rotate-cw",
         "Shut Down" => "power",

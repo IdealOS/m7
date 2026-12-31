@@ -32,6 +32,7 @@
 //! `snow_caps` piles snow on the windows' tops, as if it had snowed a while.
 //! `"battery": {"percent": 78, "state": "discharging", "plugged_in": false}` gives the
 //! device a battery (sysmon's, with its other fields if wanted).
+//! `"pointer": [x, y]` leaves the pointer there, not out of the way in the top bar.
 //! `"controlled": [x, y]` has another computer in control, whose pointer came in there.
 //! `"backlight": 70` makes it a laptop: its screen has a backlight, at 70%, and a gamma
 //! table, and it can sleep.
@@ -162,6 +163,8 @@ struct SceneFile {
     /// Whether there's a mailbox, and the messages in it beside the sample's.
     mail: Option<Vec<Letter>>,
     snow_caps: bool,
+    /// Where the pointer is in the picture, if not out of the way.
+    pointer: Option<(f32, f32)>,
     /// The screen's backlight, as a percentage: a laptop's, with a gamma table too.
     backlight: Option<u8>,
     battery: Option<protocol::sysmon::Battery>,
@@ -352,6 +355,7 @@ impl SceneFile {
             dark: file.get("theme").and_then(Value::as_str) == Some("dark"),
             mail,
             snow_caps: file.get("snow_caps").and_then(Value::as_bool).unwrap_or(false),
+            pointer: file.get("pointer").map(|v| point(v, "pointer")).transpose()?,
             backlight: file.get("backlight").and_then(Value::as_u64).and_then(|v| u8::try_from(v).ok()),
             battery: file
                 .get("battery")
@@ -538,9 +542,10 @@ fn capture(
         return Ok(());
     }
     let Stage { mut desktop, bridge, .. } = stage;
-    // The pointer off to the top bar's empty middle, so nothing shows hovered,
-    // and transitions finished.
-    bridge.send(desktop.input(Input::MotionTo { x: w / 2.0, y: 8.0 }).1);
+    // The pointer off to the top bar's empty middle, so nothing shows hovered (unless
+    // the scene says where), and transitions finished.
+    let (x, y) = scene.pointer.unwrap_or((w / 2.0, 8.0));
+    bridge.send(desktop.input(Input::MotionTo { x, y }).1);
     serve_for(&mut desktop, &bridge, Duration::from_millis(1500));
     if scene.snow_caps {
         desktop.fill_snow_caps();

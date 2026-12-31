@@ -129,6 +129,7 @@ pub(crate) fn named(name: &str) -> Result<Key, String> {
         "end" => Key::End,
         "pageup" => Key::PageUp,
         "pagedown" => Key::PageDown,
+        "printscreen" => Key::PrintScreen,
         "space" => Key::Char(' '),
         _ => return Err(format!("no key is called {name:?}")),
     })

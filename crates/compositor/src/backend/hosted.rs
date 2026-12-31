@@ -110,6 +110,7 @@ impl App {
                 Shape::Text => CursorIcon::Text,
                 Shape::Hand => CursorIcon::Grab,
                 Shape::Link => CursorIcon::Pointer,
+                Shape::Cross => CursorIcon::Crosshair,
             });
             self.cursor = shape;
         }
@@ -396,6 +397,7 @@ fn winit_key(key: &Key) -> Option<input::Key> {
         Key::Named(NamedKey::End) => K::End,
         Key::Named(NamedKey::PageUp) => K::PageUp,
         Key::Named(NamedKey::PageDown) => K::PageDown,
+        Key::Named(NamedKey::PrintScreen) => K::PrintScreen,
         Key::Named(NamedKey::Space) => K::Char(' '),
         Key::Character(s) => K::Char(s.chars().next()?),
         _ => return None,
