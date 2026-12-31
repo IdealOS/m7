@@ -319,7 +319,7 @@ fn turning_strip_uploads_off_shows_what_was_held() {
 }
 
 /// A 32x16 JPEG, red on the left and blue on the right.
-const COLOR_JPEG: &[u8] = include_bytes!("../../../testdata/color.jpg");
+const COLOR_JPEG: &[u8] = include_bytes!("../../../../ui/testdata/color.jpg");
 
 /// A window with image nodes (ids 10 on) of `sizes`, each with `fit`, all
 /// showing one blob; returns the window, the blob, and the fetch answered.

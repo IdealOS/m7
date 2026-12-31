@@ -1,0 +1,31 @@
+[package]
+name = "ui"
+description = "The UI toolkit: the scene apps send, its styles, layout and text, and the draw list it becomes."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+# What the crate's own tests have, for tests in other crates: layout checks a
+# tree it kept against one built fresh, and the scene can style, lay out and
+# draw from scratch to compare with.
+checks = []
+
+[dependencies]
+# Emoji by GitHub's names, for typing them (`:tada:`).
+emojis = "0.9"
+simplehtml.workspace = true
+# Writes a canvas as SVG and PDF.
+drawing = { path = "../drawing" }
+protocol.workspace = true
+serde_json.workspace = true
+rustc-hash.workspace = true
+glyphon.workspace = true
+osfonts.workspace = true
+swash.workspace = true
+kurbo.workspace = true
+taffy.workspace = true
+png.workspace = true
+jpeg-decoder.workspace = true
+log.workspace = true
+tracing.workspace = true

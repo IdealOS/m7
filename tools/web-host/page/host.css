@@ -1,6 +1,6 @@
 /* The web host's own look: the page around the windows, and how each node kind
  * lays out before the system's sheet and the app's style it (they come in later
- * layers, so they win). The layout follows crates/compositor/src/layout.rs. */
+ * layers, so they win). The layout follows crates/ui/src/layout.rs. */
 
 @layer host, system, app;
 

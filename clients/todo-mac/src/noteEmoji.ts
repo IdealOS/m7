@@ -1,6 +1,6 @@
 // Emoji typed by name in a note: a colon and a letter list those whose names match,
 // and a whole name and a colon (`:tada:`) becomes its emoji. The same as in the
-// device's text areas (crates/compositor/src/emoji.rs), whose test writes emoji.json.
+// device's text areas (crates/ui/src/emoji.rs), whose test writes emoji.json.
 
 import { acceptCompletion, autocompletion, completionStatus } from "@codemirror/autocomplete";
 import type { CompletionContext, CompletionResult } from "@codemirror/autocomplete";

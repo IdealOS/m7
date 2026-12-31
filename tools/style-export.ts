@@ -4,7 +4,7 @@
 //   node tools/style-export.ts [EDITS.css] [-o OUT.html]
 //   make style-export [EDITS=my.css] [OUT=style.html]
 //
-// The page holds the built-in sheet (crates/compositor/src/system.css) followed by
+// The page holds the built-in sheet (crates/ui/src/system.css) followed by
 // EDITS if given (`osctl style get system` prints the device's). Both are in
 // editable boxes on the page: the preview restyles as you type, translating the
 // Moxon dialect to browser CSS (kind selectors become classes, `:pressed` is
@@ -24,7 +24,7 @@ for (let i = 0; i < args.length; i++) {
   if (args[i] === "-o") out = args[++i] ?? out;
   else if (args[i]) edits = readFileSync(args[i], "utf8");
 }
-const builtin = readFileSync(join(REPO, "crates/compositor/src/system.css"), "utf8");
+const builtin = readFileSync(join(REPO, "crates/ui/src/system.css"), "utf8");
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 

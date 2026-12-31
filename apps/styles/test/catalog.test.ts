@@ -8,7 +8,7 @@ import { addable, alike, explainProperty, explainVariable, filtered, isSet, part
 import { fits, parseSelector, printSelector, removeDeclaration, rules, type Scope, setDeclaration } from "../src/rules.ts";
 import { applySplice, resolve, setVariable } from "../src/sheet.ts";
 
-const SYSTEM = readFileSync(new URL("../../../crates/compositor/src/system.css", import.meta.url), "utf8");
+const SYSTEM = readFileSync(new URL("../../../crates/ui/src/system.css", import.meta.url), "utf8");
 const PARTS = SECTIONS.flatMap((s) => s.parts);
 const part = (selector: string): Part => PARTS.find((p) => printSelector(p.selector) === selector)!;
 

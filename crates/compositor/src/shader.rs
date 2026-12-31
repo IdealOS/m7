@@ -1207,7 +1207,7 @@ fn effect(uv: vec2f) -> vec4f { return src(uv) * P.offset_y * P.color.a; }
     #[test]
     fn errors_are_given_at_the_effects_own_lines() {
         assert_eq!(check(SHADOW), Ok(()));
-        assert_eq!(effect("frosted"), Some(include_str!("effects/frosted.wgsl")));
+        assert_eq!(effect("frosted"), Some(include_str!("../../ui/src/effects/frosted.wgsl")));
         assert_eq!(effect("nope"), None);
         let e = check(
             "// @param a f32 0 1 0.1 0.5 \"A\"\nfn effect(uv: vec2f) -> vec4f {\n  return nope(uv);\n}\n",

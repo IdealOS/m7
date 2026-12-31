@@ -1,5 +1,5 @@
 // The light theme, from the compositor's system style sheet
-// (crates/compositor/src/system.css, :root). The accent #ffa733 is too light
+// (crates/ui/src/system.css, :root). The accent #ffa733 is too light
 // for text on white, so links use a darker orange (5.4:1 on white).
 $color-scheme: light;
 $body-background-color: #ffffff;

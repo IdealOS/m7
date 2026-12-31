@@ -2038,7 +2038,7 @@ export interface ShaderProps extends Common {
   /**
    * Which of the compositor's built-in effects: Shader Lab's library
    * (github.com/joshmarinacci/shader-lab), by file name, as `"frosted"`,
-   * `"shadow"`, `"liquid_glass"` or `"crt"` (crates/compositor/src/effects).
+   * `"shadow"`, `"liquid_glass"` or `"crt"` (crates/ui/src/effects).
    * One it doesn't have draws nothing.
    */
   effect: Prop<string>;

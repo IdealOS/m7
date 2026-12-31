@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { cascade, resolveAll, type Sheets, specificity } from "../src/cascade.ts";
 import { parseSelector, rules } from "../src/rules.ts";
 
-const SYSTEM = readFileSync(new URL("../../../crates/compositor/src/system.css", import.meta.url), "utf8");
+const SYSTEM = readFileSync(new URL("../../../crates/ui/src/system.css", import.meta.url), "utf8");
 
 /** Each property of `selector`, with its value and where it's from. */
 function look(sheets: Partial<Sheets>, selector: string, theme: "light" | "dark" = "light") {

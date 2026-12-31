@@ -202,10 +202,10 @@ impl Roots {
 }
 
 /// A tree's nodes, in the order [`build`] made them, each with its scene node.
-#[cfg(test)]
+#[cfg(any(test, feature = "checks"))]
 type Ids<'a> = &'a [(taffy::NodeId, NodeId)];
 /// A tree, its top node and its nodes.
-#[cfg(test)]
+#[cfg(any(test, feature = "checks"))]
 type Built<'a> = (&'a TaffyTree<Leaf>, taffy::NodeId, Ids<'a>);
 
 /// A layout root's tree, kept from one pass to the next with what taffy cached
@@ -452,7 +452,7 @@ pub struct Computed {
 
 impl Layout {
     /// The fonts it shapes with.
-    pub(crate) fn fonts(&self) -> &FontSystem {
+    pub fn fonts(&self) -> &FontSystem {
         &self.fonts
     }
 
@@ -568,7 +568,7 @@ impl Layout {
         // shown or hidden since: finding them walks every node of every window.
         let roots = match self.roots.take() {
             Some(roots) if !marks.all && !marks.roots => {
-                #[cfg(test)]
+                #[cfg(any(test, feature = "checks"))]
                 assert_eq!(roots, Roots::find(scene), "the kept layout roots are out of date");
                 roots
             }
@@ -712,7 +712,7 @@ impl Layout {
         .filter(|r| r.w > 0.0 && r.h > 0.0 && !floats);
         fit_top(scene, &mut tree, top, &ids, root, parent);
         let (mut tree, top, ids) = if patched {
-            #[cfg(test)]
+            #[cfg(any(test, feature = "checks"))]
             {
                 let mut fresh: TaffyTree<Leaf> = TaffyTree::new();
                 let mut fresh_ids = Vec::new();
@@ -736,7 +736,7 @@ impl Layout {
             // after all, so taffy lays out again only what changed.
             match kept.take_if(|k| reuse(k, &tree, &ids, changed)) {
                 Some(k) => {
-                    #[cfg(test)]
+                    #[cfg(any(test, feature = "checks"))]
                     self.same_as_fresh(scene, (&k.tree, k.top, &k.ids), (tree, top), &ids);
                     self.paths.compared += 1;
                     (k.tree, k.top, k.ids)
@@ -869,7 +869,7 @@ impl Layout {
 
     /// In tests, every pass that reuses a kept tree is checked against the tree
     /// built from nothing: they must place every node alike.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "checks"))]
     fn same_as_fresh(
         &mut self,
         scene: &Scene,
@@ -1494,13 +1494,13 @@ impl From<Rect4> for taffy::Rect<LengthPercentage> {
 }
 
 /// A `padding` prop as top, right, bottom, left, as layout reads it.
-pub(crate) fn padding_sides(v: Option<&Value>) -> Option<[f32; 4]> {
+pub fn padding_sides(v: Option<&Value>) -> Option<[f32; 4]> {
     padding(v).map(|p| p.0)
 }
 
 /// A `gap`, or one length of a `padding`, in pixels: a number of them, `"8px"`
 /// or `"0.5rem"`.
-pub(crate) fn px(v: &Value) -> Option<f32> {
+pub fn px(v: &Value) -> Option<f32> {
     match v {
         Value::Number(n) => n.as_f64().map(|n| n as f32),
         Value::String(s) => {

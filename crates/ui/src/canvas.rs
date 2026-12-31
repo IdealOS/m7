@@ -143,7 +143,7 @@ pub const PLANE_MIN: usize = INDEX_MIN;
 /// [`Index`]; with fewer, visiting them all is as quick.
 pub const INDEX_MIN: usize = 64;
 
-#[cfg(test)]
+#[cfg(any(test, feature = "checks"))]
 thread_local! {
     /// Visit every child, as without an index: to check it finds the same.
     pub static INDEX_OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };

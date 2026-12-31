@@ -136,7 +136,7 @@ impl DamageTracker {
 
 /// What of `r` is outside `hole` (which it holds): up to four rectangles, those
 /// above and below it as wide as `r`.
-pub(crate) fn subtract(r: Rect, hole: Rect) -> Vec<Rect> {
+pub fn subtract(r: Rect, hole: Rect) -> Vec<Rect> {
     if hole.is_empty() {
         return if r.is_empty() { Vec::new() } else { vec![r] };
     }
@@ -161,7 +161,7 @@ pub(crate) fn subtract(r: Rect, hole: Rect) -> Vec<Rect> {
 
 /// The rectangles that differ between two draw lists, or `None` if layers can't be
 /// matched (two with the same key).
-pub(crate) fn diff(old: &DrawList, new: &DrawList) -> Option<Vec<Rect>> {
+pub fn diff(old: &DrawList, new: &DrawList) -> Option<Vec<Rect>> {
     layers_diff(old, new, false)
 }
 
@@ -276,7 +276,7 @@ fn kinds_diff(a: &Layer, b: &Layer, out: &mut Vec<Rect>) {
 /// before, and the box around them after. When it shows more or fewer items of a
 /// kind than it did, those are all between the first and the last that differ. With
 /// an effect, everywhere it's drawn, before and after, if anything changed.
-pub(crate) fn layer_diff(a: &Layer, b: &Layer, out: &mut Vec<Rect>) {
+pub fn layer_diff(a: &Layer, b: &Layer, out: &mut Vec<Rect>) {
     if a.effect.is_some() || b.effect.is_some() {
         if a != b {
             out.extend(layer_bounds(a));
@@ -320,7 +320,7 @@ pub(crate) fn layer_diff(a: &Layer, b: &Layer, out: &mut Vec<Rect>) {
 /// that covers it. So with the common start and end left out, what's between
 /// is compared item by item when it's as long in both runs, and is all drawn
 /// again when it isn't.
-pub(crate) fn order_diff(a: &[Layer], b: &[Layer], area: Rect, out: &mut Vec<Rect>) {
+pub fn order_diff(a: &[Layer], b: &[Layer], area: Rect, out: &mut Vec<Rect>) {
     let (a, b) = (drawn_in(a, area), drawn_in(b, area));
     let start = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
     let end = a[start..].iter().rev().zip(b[start..].iter().rev()).take_while(|(x, y)| x == y).count();
@@ -384,7 +384,7 @@ fn drawn_in(layers: &[Layer], area: Rect) -> Vec<Drawn<'_>> {
 
 /// `l`'s items that reach into `area`, in their order: what draws there. (`l`'s
 /// own coordinates; for a layer without a transform.)
-pub(crate) fn within(l: &Layer, area: Rect) -> Layer {
+pub fn within(l: &Layer, area: Rect) -> Layer {
     let reaches = |r: Rect| !r.intersect(&area).is_empty();
     Layer {
         quads: l.quads.iter().filter(|q| reaches(quad_bounds(q))).cloned().collect(),
@@ -404,7 +404,7 @@ pub(crate) fn within(l: &Layer, area: Rect) -> Layer {
 
 /// `l`'s items that reach into any of `areas`, in their order. (`l`'s own
 /// coordinates; for a layer without a transform.)
-pub(crate) fn within_any(l: &Layer, areas: &[Rect]) -> Layer {
+pub fn within_any(l: &Layer, areas: &[Rect]) -> Layer {
     let reaches = |r: Rect| areas.iter().any(|a| !r.intersect(a).is_empty());
     Layer {
         quads: l.quads.iter().filter(|q| reaches(quad_bounds(q))).cloned().collect(),
@@ -425,7 +425,7 @@ pub(crate) fn within_any(l: &Layer, areas: &[Rect]) -> Layer {
 /// Images compare by what they show, without comparing their pixels: the blob names
 /// them, and the pixels arrive once (loading counts as a change), or again bigger
 /// (a different size).
-pub(crate) fn same_image(a: &ImageItem, b: &ImageItem) -> bool {
+pub fn same_image(a: &ImageItem, b: &ImageItem) -> bool {
     a.blob == b.blob
         && a.rect == b.rect
         && a.clip == b.clip
@@ -439,7 +439,7 @@ pub(crate) fn same_image(a: &ImageItem, b: &ImageItem) -> bool {
 }
 
 /// The size of an image's pixels, if it has them.
-pub(crate) fn pixel_size(i: &ImageItem) -> Option<(u32, u32)> {
+pub fn pixel_size(i: &ImageItem) -> Option<(u32, u32)> {
     i.pixels.as_ref().map(|p| (p.width, p.height))
 }
 
@@ -450,7 +450,7 @@ fn grow(acc: &mut Option<Rect>, r: Rect) {
 }
 
 /// Everything `l` draws over, where it's drawn: moved by its effect, if any.
-pub(crate) fn layer_bounds(l: &Layer) -> Option<Rect> {
+pub fn layer_bounds(l: &Layer) -> Option<Rect> {
     let bounds = items_bounds(l)?;
     let bounds = l.transform.map_or(bounds, |t| t.bounds(bounds).expand(MARGIN));
     Some(match l.effect {
@@ -468,17 +468,17 @@ fn items_bounds(l: &Layer) -> Option<Rect> {
     acc
 }
 
-pub(crate) fn path_bounds(p: &crate::scene::PathItem) -> Rect {
+pub fn path_bounds(p: &crate::scene::PathItem) -> Rect {
     p.rect.expand(MARGIN).intersect(&p.clip)
 }
 
-pub(crate) fn quad_bounds(q: &QuadItem) -> Rect {
+pub fn quad_bounds(q: &QuadItem) -> Rect {
     q.rect.expand(MARGIN).intersect(&q.clip)
 }
 
 /// Where a text run can draw: the renderer clips glyphs to this (see render.rs).
 /// Empty if that's nowhere.
-pub(crate) fn text_bounds(t: &TextItem) -> Rect {
+pub fn text_bounds(t: &TextItem) -> Rect {
     let area = if t.rect.w > 0.0 { t.rect } else { Rect { x: t.clip.x, w: t.clip.w, ..t.rect } };
     let reach = t.reach();
     let shown = area.expand(reach).intersect(&t.clip);
@@ -486,13 +486,13 @@ pub(crate) fn text_bounds(t: &TextItem) -> Rect {
     if shown.is_empty() { shown } else { shown.expand(MARGIN) }
 }
 
-pub(crate) fn image_bounds(i: &ImageItem) -> Rect {
+pub fn image_bounds(i: &ImageItem) -> Rect {
     i.rect.expand(MARGIN).intersect(&i.clip)
 }
 
 /// Clip to the screen, merge overlapping rectangles, and keep at most `MAX_RECTS`
 /// (merging the pair that adds least). `None` when it covers most of the screen.
-pub(crate) fn simplify(rects: Vec<Rect>, screen: (f32, f32)) -> Option<Vec<Rect>> {
+pub fn simplify(rects: Vec<Rect>, screen: (f32, f32)) -> Option<Vec<Rect>> {
     let whole = Rect { x: 0.0, y: 0.0, w: screen.0, h: screen.1 };
     let mut rects: Vec<Rect> = rects.iter().map(|r| r.intersect(&whole)).filter(|r| !r.is_empty()).collect();
     // Merge any two that overlap, until none do.

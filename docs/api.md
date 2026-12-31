@@ -1461,7 +1461,7 @@ come, in the document as it was after edit `rev`. Later edits are made again ove
 moved along by what it did to the text. The compositor makes the user's edits itself and
 sends `edit`, `{at, remove, insert, rev, seen, look}` in characters, where `seen` counts
 the changes it had made by then. Both sides must make an edit the same way:
-`crates/compositor/src/splices.json` and `crossings.json` hold cases that the
+`crates/ui/src/splices.json` and `crossings.json` hold cases that the
 compositor's tests and Writer's both run. The other events are `select`, `paragraph`
 (`{key, at}`: a list's or an indent's key, for the app to act on), `pages`
 (`{page, pages}`) and `lost` (the change's `rev` is too old: send the whole document).

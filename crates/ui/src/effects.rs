@@ -77,7 +77,7 @@ pub struct ShaderSpec {
 
 impl ShaderSpec {
     /// The pixels of what's beneath: the backdrop's, or the source's.
-    pub(crate) fn backdrop_pixels(&self) -> Option<&Arc<Image>> {
+    pub fn backdrop_pixels(&self) -> Option<&Arc<Image>> {
         if self.backdrop.is_some() { self.backdrop_px.as_ref() } else { self.source_px.as_ref() }
     }
 }

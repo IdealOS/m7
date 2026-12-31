@@ -1,5 +1,5 @@
 // The dark theme, from the compositor's system style sheet
-// (crates/compositor/src/system.css, @dark). Pages use it when the reader's
+// (crates/ui/src/system.css, @dark). Pages use it when the reader's
 // system is set to dark (see _includes/head_custom.html).
 $color-scheme: dark;
 $body-background-color: #2b2b2b;

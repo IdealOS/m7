@@ -125,7 +125,7 @@ function services(ctx: Context): { requests: Record<string, Request>; streams: R
       return null;
     },
     "compositor.screen": () => ({ width: innerWidth, height: innerHeight, workspaces: 1, workspace: 1, scale: devicePixelRatio, frames: { fps: 60, avg_ms: 2.4, max_ms: 5.1 } }),
-    "compositor.system_style": async () => ({ css: await (await fetch("/crates/compositor/src/system.css?raw")).text(), fonts: ["Space Grotesk", "Space Mono", "Inter"], icons: [] }),
+    "compositor.system_style": async () => ({ css: await (await fetch("/crates/ui/src/system.css?raw")).text(), fonts: ["Space Grotesk", "Space Mono", "Inter"], icons: [] }),
     "compositor.prompt": () => ({ allow: true }),
     "compositor.window_actions": () => ({ actions: [] }),
     "compositor.activate": () => null,

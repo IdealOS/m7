@@ -1870,7 +1870,7 @@ pub fn image_size(p: &Props, cid: &str) -> Option<(f32, f32)> {
 }
 
 /// A quad of one colour, with no border.
-pub(crate) fn plain(rect: Rect, color: Rgba, clip: Rect) -> QuadItem {
+pub fn plain(rect: Rect, color: Rgba, clip: Rect) -> QuadItem {
     QuadItem {
         rect,
         color,

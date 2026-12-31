@@ -15,7 +15,7 @@ const BAND_SLACK: f32 = 1.0 / 128.0;
 
 /// Bands each way, at most: more bands means fewer curves per pixel but more
 /// texels a glyph.
-pub(crate) const MAX_BANDS: usize = 64;
+pub const MAX_BANDS: usize = 64;
 
 /// Bands each way per square root of an outline's curve count. On a Pi 4, 4
 /// draws large text 15-20% quicker than 1, for a few KB more a glyph; past it
@@ -104,8 +104,7 @@ pub fn outline(commands: impl IntoIterator<Item = Command>, unit: f32) -> Option
 
 /// Bands each way per square root of a glyph's curve count: [`DENSITY`]
 /// unless a profile run changes it ([`Curves::set_probe`]). As f32 bits.
-pub(crate) static GLYPH_DENSITY: std::sync::atomic::AtomicU32 =
-    std::sync::atomic::AtomicU32::new(DENSITY.to_bits());
+pub static GLYPH_DENSITY: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(DENSITY.to_bits());
 
 /// An outline from quadratic `curves` (`[p1x, p1y, p2x, p2y, p3x, p3y]`, y up,
 /// closed loops), with its box and up to `max_bands` bands each way. `None` if

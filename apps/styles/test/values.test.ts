@@ -21,7 +21,7 @@ import {
   rgbaColor,
 } from "../src/values.ts";
 
-const source = (path: string) => readFileSync(new URL(`../../../crates/compositor/src/${path}`, import.meta.url), "utf8");
+const source = (path: string) => readFileSync(new URL(`../../../crates/ui/src/${path}`, import.meta.url), "utf8");
 const SYSTEM = source("system.css");
 const rgba = (text: string) => {
   const c = parseColor(text);

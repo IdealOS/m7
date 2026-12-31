@@ -1541,7 +1541,7 @@ impl Particles {
     }
 }
 
-pub(crate) fn text_bounds(t: &TextItem) -> Rect {
+pub fn text_bounds(t: &TextItem) -> Rect {
     let area = if t.rect.w > 0.0 { t.rect } else { Rect { x: t.clip.x, w: t.clip.w, ..t.rect } };
     // A stroke reaches out past the glyphs.
     let reach = t.reach();
@@ -1549,7 +1549,7 @@ pub(crate) fn text_bounds(t: &TextItem) -> Rect {
 }
 
 /// Everything a layer can draw on (logical pixels), as damage tracking sees it.
-pub(crate) fn layer_bounds(l: &Layer) -> Option<Rect> {
+pub fn layer_bounds(l: &Layer) -> Option<Rect> {
     let mut acc: Option<Rect> = None;
     let mut add = |r: Rect| {
         if !r.is_empty() {
@@ -2748,14 +2748,14 @@ impl Scene {
     }
 
     /// Compute every style again the next time they're asked for, as from scratch.
-    #[cfg(test)]
-    pub(crate) fn restyle_all(&mut self) {
+    #[cfg(any(test, feature = "checks"))]
+    pub fn restyle_all(&mut self) {
         self.style_marks.get_mut().all = true;
     }
 
     /// Lay out everything again in the next pass, as from scratch.
-    #[cfg(test)]
-    pub(crate) fn relayout_all(&mut self) {
+    #[cfg(any(test, feature = "checks"))]
+    pub fn relayout_all(&mut self) {
         self.layout_marks.all = true;
     }
 
@@ -2781,7 +2781,7 @@ impl Scene {
 
     /// Gives html node `id` a tree without checking it, as no app can: for
     /// tests of what a tree that breaks layout does.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "checks"))]
     pub fn set_html_doc_unchecked(&mut self, id: NodeId, doc: Arc<simplehtml::Doc>) {
         self.html_laid.remove(&id);
         self.html_docs.insert(id, doc);
@@ -3531,15 +3531,15 @@ impl Scene {
 
     /// The draw list drawn whole, each layer in place, keeping nothing and
     /// leaving what's kept alone: what [`Scene::draw_list`] must come to.
-    #[cfg(test)]
-    pub(crate) fn draw_list_from_scratch(&self) -> DrawList {
+    #[cfg(any(test, feature = "checks"))]
+    pub fn draw_list_from_scratch(&self) -> DrawList {
         let styles = self.styles();
         self.compose(&mut |child, out| self.child_layers(child, (0.0, 0.0), &styles, out))
     }
 
     /// The draw list as it is with no scroll view made ready for a plane.
-    #[cfg(test)]
-    pub(crate) fn draw_list_without_plane(&mut self) -> DrawList {
+    #[cfg(any(test, feature = "checks"))]
+    pub fn draw_list_without_plane(&mut self) -> DrawList {
         let scrolled = self.scrolled.take();
         let list = self.draw_list_from_scratch();
         self.scrolled = scrolled;
@@ -3615,7 +3615,7 @@ impl Scene {
 
     /// All that's on canvas `canvas`, drawn at its own size: not only what its view
     /// shows, and nothing over it (see [`crate::export`]).
-    pub(crate) fn canvas_layers(&self, canvas: NodeId, sizes: &crate::export::Sizes) -> Vec<Layer> {
+    pub fn canvas_layers(&self, canvas: NodeId, sizes: &crate::export::Sizes) -> Vec<Layer> {
         let mut out = Vec::new();
         self.layers_under(canvas, (0.0, 0.0), &self.styles(), &mut out, Some(Apart::Canvas(sizes)));
         out
@@ -3625,7 +3625,7 @@ impl Scene {
     /// `wide`, both from the content's top left corner: where it's scrolled to
     /// changes nothing in it. Before it, how many of the first layer's items a list
     /// draws of its rows itself. `None` if it holds what a plane can't show.
-    pub(crate) fn scroll_layers(
+    pub fn scroll_layers(
         &self,
         id: NodeId,
         width: f32,
@@ -4768,7 +4768,7 @@ impl Scene {
         if node.children.len() < crate::canvas::INDEX_MIN || self.on_document(id).is_some() {
             return None;
         }
-        #[cfg(test)]
+        #[cfg(any(test, feature = "checks"))]
         if crate::canvas::INDEX_OFF.with(std::cell::Cell::get) {
             return None;
         }
@@ -4846,7 +4846,7 @@ impl Layer {
     }
 
     /// Without the first so many of each ([`Layer::counts`]).
-    pub(crate) fn drop_first(&mut self, [q, t, i, p]: [usize; 4]) {
+    pub fn drop_first(&mut self, [q, t, i, p]: [usize; 4]) {
         self.quads.drain(..q.min(self.quads.len()));
         self.texts.drain(..t.min(self.texts.len()));
         self.images.drain(..i.min(self.images.len()));
@@ -4855,7 +4855,7 @@ impl Layer {
 
     /// A copy moved by (`dx`, `dy`). Clips that clip nothing ([`Rect::INFINITE`])
     /// stay as they are.
-    pub(crate) fn shifted(&self, dx: f32, dy: f32) -> Layer {
+    pub fn shifted(&self, dx: f32, dy: f32) -> Layer {
         let mut out = self.clone();
         if dx == 0.0 && dy == 0.0 {
             return out;

@@ -1,4 +1,4 @@
-// The compositor's CSS dialect (crates/compositor/src/style.rs) as browser CSS.
+// The compositor's CSS dialect (crates/ui/src/style.rs) as browser CSS.
 //
 // The dialect is CSS with node kinds for type selectors (`button`, `text_field`),
 // a few states of its own (`:pressed`, `:selected`, `:odd`) and `@dark` /
