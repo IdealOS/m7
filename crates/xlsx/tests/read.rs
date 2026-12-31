@@ -104,7 +104,10 @@ fn rows_and_columns_kept_in_view_are_read() {
     assert_eq!(frozen(scrolled), json!({"rows": 3}));
     // Split in two, not frozen: that's in twentieths of a point.
     assert_eq!(frozen(r#"<sheetView><pane xSplit="2400" ySplit="900"/></sheetView>"#), json!({}));
-    assert_eq!(frozen(r#"<sheetView><pane ySplit="1e30" state="frozen"/></sheetView>"#), json!({"rows": 9999}));
+    assert_eq!(
+        frozen(r#"<sheetView><pane ySplit="1e30" state="frozen"/></sheetView>"#),
+        json!({"rows": 9999})
+    );
 }
 
 #[test]
