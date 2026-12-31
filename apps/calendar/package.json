@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "moxon": {
-    "id": "org.idealos.calendar",
+    "id": "org.moxon-os.calendar",
     "name": "Calendar",
     "autostart": false,
     "permissions": [

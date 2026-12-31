@@ -39,7 +39,7 @@ import { basename, delimiter, dirname, isAbsolute, join, posix, relative, resolv
 import { fileURLToPath } from "node:url";
 
 /** Settings: the only app that may show `settings:` links. */
-const SETTINGS_ID = "org.idealos.settings";
+const SETTINGS_ID = "org.moxon-os.settings";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 

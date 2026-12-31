@@ -299,7 +299,7 @@ async fn back_up_offsite_then_restore_with_only_the_recovery_code() {
     let file = |dir: &Path, h: &str| std::fs::read(dir.join("blobs").join(&h[..2]).join(&h[2..])).unwrap();
     assert!(file(&scratch, &hashes.1) == file(&db_dir, &hashes.1), "the big blob, byte for byte");
     {
-        let back = db::Store::open(&scratch.join("idealos.db")).unwrap();
+        let back = db::Store::open(&scratch.join("moxon.db")).unwrap();
         assert_eq!(back.get(&id).unwrap().data["title"], "Shopping: milk");
         assert!(back.query(&protocol::db::Query::all("Email")).unwrap().is_empty());
         let sealed = passwordsd::backup::from_file(&scratch.join("passwords.json")).unwrap();

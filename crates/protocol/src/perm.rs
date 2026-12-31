@@ -6,9 +6,9 @@
 //! access:
 //!
 //! ```json
-//! {"app": "org.idealos.mail", "type": "Email", "access": ["read", "write"]}
+//! {"app": "org.moxon-os.mail", "type": "Email", "access": ["read", "write"]}
 //! {"app": "com.example.frame", "type": "Image", "access": ["read"], "filter": {"album": "Family"}}
-//! {"app": "org.idealos.browser", "capability": "network"}
+//! {"app": "org.moxon-os.browser", "capability": "network"}
 //! ```
 //!
 //! Besides its grants, an app may always read and write the documents it created.
@@ -445,7 +445,7 @@ mod tests {
         assert_eq!((d.doc_type.as_str(), d.access.as_slice()), ("Image", &[Access::Read][..]));
         assert_eq!(d.filter["album"], "Family");
         let c: Grant = serde_json::from_value(json!({
-            "id": 2, "app": "org.idealos.browser", "capability": "network", "granted": 5, "by": "osctl"
+            "id": 2, "app": "org.moxon-os.browser", "capability": "network", "granted": 5, "by": "osctl"
         }))
         .unwrap();
         assert_eq!(c.rule, Rule::capability("network"));

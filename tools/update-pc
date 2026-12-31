@@ -11,8 +11,9 @@
 # from the drive again and pick the previous one in the menu, which waits 10 s; then
 # --restore makes that the usual one again.
 #
-# It takes a restore point first (osctl db take-restore-point), and moves the dev
-# overlay (/data/dev-overlay, programs pushed to /opt/idealos) and /data/session.conf
+# It takes a restore point first (osctl db take-restore-point), or stops if it can't and
+# no backup finished in the last day, and moves the dev
+# overlay (/data/dev-overlay, programs pushed to /opt/moxon) and /data/session.conf
 # aside to /data/*.before-SLOT, as they'd hide the new version's own programs and
 # services. --restore puts them back. Nothing else on /data is touched, and nothing on
 # any disk but the one the PC is running from.
@@ -41,12 +42,16 @@ while [ $# -gt 0 ]; do
 	esac
 done
 . "$REPO/tools/_device.sh"
-BOOT=/run/idealos-boot
+BOOT=/run/moxon-boot
 # The partitions' UUIDs in image/board/x86_64/genimage.cfg end in their slot's letter.
 UUID=1dea105a-0000-4000-8000-00000000000
-OSCTL='o=/opt/idealos/bin/osctl; [ -x $o ] || o=/usr/bin/osctl;'
+# osctl as session runs it: the overlay's (deploy-one) before the image's
+# (or, on a system from before the rename to Moxon, the folder's old name).
+OSCTL='for o in /opt/moxon/bin/osctl /opt/idealos/bin/osctl /usr/bin/osctl; do [ ! -x $o ] || break; done;'
+# The system running now may be from before the rename, with the folder's old name.
+BOOT_DISK='f() { for d in moxon idealos; do [ ! -x /usr/libexec/$d/boot-disk ] || { /usr/libexec/$d/boot-disk "$1"; return; }; done; return 1; }; f'
 # Mount the boot partition writable (it isn't mounted while running).
-mount_boot='b=$(/usr/libexec/idealos/boot-disk boot) && mkdir -p '$BOOT' && { grep -q " '$BOOT' " /proc/mounts || mount -t vfat -o rw,noatime $b '$BOOT'; }'
+mount_boot='b=$('"$BOOT_DISK"' boot) && mkdir -p '$BOOT' && { grep -q " '$BOOT' " /proc/mounts || mount -t vfat -o rw,noatime $b '$BOOT'; }'
 
 running=$(remote 'tr " " "\n" </proc/cmdline | sed -n "s/^root=PARTUUID='$UUID'\([ab]\)$/\1/p"' </dev/null)
 case "$running" in
@@ -130,7 +135,7 @@ fi
 # The other slot, on the disk the PC runs from and by its own UUID: never by name, as a
 # PC has other disks.
 target=$(remote '
-	d=$(/usr/libexec/idealos/boot-disk data) || exit 1
+	d=$('"$BOOT_DISK"' data) || exit 1
 	disk=$(dirname "$(readlink -f /sys/class/block/$(basename "$d"))")
 	for p in "$disk"/*/partition; do
 		dev=/dev/$(basename "$(dirname "$p")")
@@ -165,7 +170,7 @@ kernel_sum=$(shasum -a 256 <"$IMAGES/bzImage" | cut -d' ' -f1)
 got=$(remote "set -e; $mount_boot; cd $BOOT; cat >bzImage-$other; sync; echo 3 >/proc/sys/vm/drop_caches; sha256sum <bzImage-$other | cut -d' ' -f1" <"$IMAGES/bzImage")
 [ "$got" = "$kernel_sum" ] || { echo "The kernel doesn't read back as the image's. The PC still starts slot $running."; exit 1; }
 
-remote "$OSCTL"' $o db take-restore-point' </dev/null >/dev/null 2>&1 || echo "No restore point could be taken. Going on."
+way_back "$OSCTL" || exit 1
 remote "set -e
 	for f in dev-overlay session.conf; do
 		[ -e /data/\$f ] || continue

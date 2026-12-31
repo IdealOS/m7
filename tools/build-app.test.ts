@@ -8,8 +8,8 @@ import { basename, join } from "node:path";
 import { assets, codeFile, crateName, gather, helpAssets, importsOf, isRust, keymap, manifest } from "./build-app.ts";
 
 test("the manifest comes from package.json's moxon section", () => {
-  const m = manifest(JSON.stringify({ version: "1.2.0", moxon: { id: "org.idealos.notes", name: "Notes", autostart: true } }));
-  assert.deepEqual(m, { id: "org.idealos.notes", name: "Notes", version: "1.2.0", autostart: true });
+  const m = manifest(JSON.stringify({ version: "1.2.0", moxon: { id: "org.moxon-os.notes", name: "Notes", autostart: true } }));
+  assert.deepEqual(m, { id: "org.moxon-os.notes", name: "Notes", version: "1.2.0", autostart: true });
   assert.equal(manifest(JSON.stringify({ moxon: { id: "a.b", name: "X" } })).autostart, false);
 });
 
@@ -206,7 +206,7 @@ test("schemes pass through, and may be only https and http", () => {
   for (const bad of ["https", ["mailto"], ["javascript"], [1]]) {
     assert.throws(() => manifest(JSON.stringify({ moxon: { id: "a.b", name: "X", schemes: bad } })), /URL schemes/);
   }  // settings: is Settings' alone.
-  const settings = manifest(JSON.stringify({ moxon: { id: "org.idealos.settings", name: "Settings", schemes: ["settings"] } }));
+  const settings = manifest(JSON.stringify({ moxon: { id: "org.moxon-os.settings", name: "Settings", schemes: ["settings"] } }));
   assert.deepEqual(settings.schemes, ["settings"]);
   assert.throws(() => manifest(JSON.stringify({ moxon: { id: "a.b", name: "X", schemes: ["settings"] } })), /URL schemes/);
 });

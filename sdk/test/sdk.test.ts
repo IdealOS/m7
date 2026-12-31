@@ -1658,14 +1658,14 @@ test("nodes say where the call that made them is, to save edits to the source", 
 
 test("stack frames are read in QuickJS's form and in V8's", () => {
   const quickjs = [
-    "    at widget (/opt/idealos/apps/mail/app.js:1:31)",
-    "    at <anonymous> (/opt/idealos/apps/mail/app.js:2:48)",
+    "    at widget (/opt/moxon/apps/mail/app.js:1:31)",
+    "    at <anonymous> (/opt/moxon/apps/mail/app.js:2:48)",
     "    at map (native)",
     "    at threadRow (app.js:9)",
   ].join("\n");
   assert.deepEqual(frames(quickjs), [
-    { name: "widget", file: "/opt/idealos/apps/mail/app.js", line: 1, col: 31 },
-    { name: null, file: "/opt/idealos/apps/mail/app.js", line: 2, col: 48 },
+    { name: "widget", file: "/opt/moxon/apps/mail/app.js", line: 1, col: 31 },
+    { name: null, file: "/opt/moxon/apps/mail/app.js", line: 2, col: 48 },
     { name: "map", file: null, line: 0, col: 0 },
     { name: "threadRow", file: "app.js", line: 9, col: 0 },
   ]);
@@ -1694,7 +1694,7 @@ test("a node's origin names the source file for an app run from its sources, and
   });
   assert.deepEqual(originOf("    at <anonymous> (apps/x/src/main.ts:12:5)\n"), { at: "apps/x/src/main.ts:12:5" });
   // A bundle, and Node's file:// modules.
-  assert.equal(originOf("    at threadRow (/opt/idealos/apps/x/app.js:9:2)\n").at, "9:2");
+  assert.equal(originOf("    at threadRow (/opt/moxon/apps/x/app.js:9:2)\n").at, "9:2");
   assert.equal(originOf("    at row (file:///x/apps/x/src/main.ts:4:2)\n").at, "4:2");
 });
 
@@ -1756,8 +1756,8 @@ test("help pages' buttons copy what they're for and run the app's commands", () 
 test("links out of help open apps, Settings sections and web pages", () => {
   const pages = ["index.html", "compose.html"];
   assert.deepEqual(helpLink("compose.html#top", pages), { page: "compose.html" });
-  assert.deepEqual(helpLink("app:terminal", pages), { app: "org.idealos.terminal" });
-  assert.deepEqual(helpLink(" APP:Terminal ", pages), { app: "org.idealos.terminal" });
+  assert.deepEqual(helpLink("app:terminal", pages), { app: "org.moxon-os.terminal" });
+  assert.deepEqual(helpLink(" APP:Terminal ", pages), { app: "org.moxon-os.terminal" });
   assert.deepEqual(helpLink("settings:bluetooth", pages), { url: "settings:bluetooth" });
   assert.deepEqual(helpLink("https://example.com/a", pages), { url: "https://example.com/a" });
   for (const nothing of ["#top", "missing.html", "app:", "app:../x", "settings:a b", "javascript:x()", "mailto:a@b.example", "https://"]) {

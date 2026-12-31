@@ -861,7 +861,7 @@ impl Bindings {
     /// app ones, none of them the system's own. A chord with Mod, Sys or Alt may
     /// ask for any of those; a key alone (or with Shift) only for one of the app's
     /// own actions, named after the last part of its id (`videos.play-pause` for
-    /// `org.idealos.videos`), and it acts only where the focus isn't typing.
+    /// `org.moxon-os.videos`), and it acts only where the focus isn't typing.
     pub fn check_app(&self, app: &str) -> Result<(), String> {
         let system = Keymap::system();
         let space = app.rsplit('.').next().unwrap_or(app);
@@ -1316,7 +1316,7 @@ mod tests {
     #[test]
     fn an_app_binds_only_its_own_and_the_standard_app_actions() {
         let check =
-            |json: &str| serde_json::from_str::<Bindings>(json).unwrap().check_app("org.idealos.mail");
+            |json: &str| serde_json::from_str::<Bindings>(json).unwrap().check_app("org.moxon-os.mail");
         assert_eq!(
             check(r#"{"Mod+Shift+A": "mail.archive", "Mod+R": "mail.reply", "Mod+Y": "redo"}"#),
             Ok(())
@@ -1336,12 +1336,12 @@ mod tests {
         let check = |app: &str, json: &str| serde_json::from_str::<Bindings>(json).unwrap().check_app(app);
         assert_eq!(
             check(
-                "org.idealos.videos",
+                "org.moxon-os.videos",
                 r#"{"Space": "videos.play-pause", "K": "videos.play-pause", "Shift+J": "videos.skip-back", "0": "videos.to-start", "Home": "videos.to-start"}"#
             ),
             Ok(())
         );
-        assert_eq!(check("org.idealos.shader-lab", r#"{"Space": "shader-lab.flip"}"#), Ok(()));
+        assert_eq!(check("org.moxon-os.shader-lab", r#"{"Space": "shader-lab.flip"}"#), Ok(()));
         for (bad, why) in [
             (r#"{"A": "mail.archive"}"#, "the app's own actions (videos.*)"),
             (r#"{"A": "redo"}"#, "the app's own actions"),
@@ -1349,7 +1349,7 @@ mod tests {
             (r#"{"Tab": "videos.next"}"#, "for next-control"),
             (r#"{"Escape": "videos.stop"}"#, "for cancel"),
         ] {
-            assert!(check("org.idealos.videos", bad).unwrap_err().contains(why), "{bad}");
+            assert!(check("org.moxon-os.videos", bad).unwrap_err().contains(why), "{bad}");
         }
     }
 

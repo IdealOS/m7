@@ -174,7 +174,7 @@ fn the_battery_shows_only_on_a_device_with_one() {
     let out = click(&mut d, at);
     assert!(
         out.iter().any(|o| matches!(o, Out::Request { to, params, .. }
-            if to == "session" && params.to_string().contains("org.idealos.monitor"))),
+            if to == "session" && params.to_string().contains("org.moxon-os.monitor"))),
         "{out:?}"
     );
     d.set_screen(w, 900.0);
@@ -230,11 +230,11 @@ fn open_grouped_apps(d: &mut Desktop) {
         json!({"id": id, "type": "App", "created": 1, "updated": 1, "data": data})
     };
     let docs = json!({"docs": [
-        app("org.idealos.web", "Web", None),
-        app("org.idealos.settings", "Settings", Some("System")),
-        app("org.idealos.cards", "Cards", Some("Games")),
-        app("org.idealos.notes", "Notes", None),
-        app("org.idealos.monitor", "Activity Monitor", Some("System")),
+        app("org.moxon-os.web", "Web", None),
+        app("org.moxon-os.settings", "Settings", Some("System")),
+        app("org.moxon-os.cards", "Cards", Some("Games")),
+        app("org.moxon-os.notes", "Notes", None),
+        app("org.moxon-os.monitor", "Activity Monitor", Some("System")),
     ]});
     d.call(Call::Reply { token: *token, result: Ok(docs) });
 }
@@ -268,7 +268,7 @@ fn apps_with_a_category_are_in_its_submenu() {
     assert_eq!(s.labels, ["Activity Monitor", "Settings"]);
     assert!(d.scene.node(SUBMENU).is_some());
     key(&mut d, Key::Down);
-    assert_eq!(launched(&key(&mut d, Key::Enter)), ["org.idealos.settings"]);
+    assert_eq!(launched(&key(&mut d, Key::Enter)), ["org.moxon-os.settings"]);
     assert!(d.scene.node(MENU).is_none() && d.scene.node(SUBMENU).is_none(), "both close");
 }
 
@@ -284,7 +284,7 @@ fn left_closes_a_submenu_and_the_keys_go_back_to_its_menu() {
     assert!(d.scene.node(SUBMENU).is_none());
     key(&mut d, Key::Down);
     key(&mut d, Key::Down);
-    assert_eq!(launched(&key(&mut d, Key::Enter)), ["org.idealos.notes"]);
+    assert_eq!(launched(&key(&mut d, Key::Enter)), ["org.moxon-os.notes"]);
 }
 
 #[test]
@@ -306,7 +306,7 @@ fn hovering_an_item_opens_its_submenu_and_a_click_there_launches() {
     assert!(
         click(&mut d, item(s, 1))
             .iter()
-            .any(|o| launched(std::slice::from_ref(o)) == ["org.idealos.settings"])
+            .any(|o| launched(std::slice::from_ref(o)) == ["org.moxon-os.settings"])
     );
     assert!(d.menu.is_none());
 }

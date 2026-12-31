@@ -11,9 +11,9 @@ use crate::apps::{ACTIONS, AppAction};
 use crate::input::chord;
 
 /// The app that shows windows' insides.
-const INSPECTOR_APP: &str = "org.idealos.inspector";
+const INSPECTOR_APP: &str = "org.moxon-os.inspector";
 /// The app that lists what's running, and stops it.
-const MONITOR_APP: &str = "org.idealos.monitor";
+const MONITOR_APP: &str = "org.moxon-os.monitor";
 
 /// Who did an action.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

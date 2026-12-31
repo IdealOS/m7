@@ -437,7 +437,7 @@ mod tests {
 
     #[test]
     fn frames_are_copied_out_of_the_buffer_they_name() {
-        let mut v = View::new("web".into(), "p1".into(), Some("org.idealos.web".into()));
+        let mut v = View::new("web".into(), "p1".into(), Some("org.moxon-os.web".into()));
         // 2x2 pixels in rows of 12 bytes (4 bytes of padding each).
         let a: Vec<u8> = (0..24).collect();
         let b = vec![9u8; 24];
@@ -455,7 +455,10 @@ mod tests {
             panic!()
         };
         assert!(image.rgba.iter().all(|&p| p == 9));
-        assert_eq!(v.params(json!({"buffer": 1})), json!({"id": "p1", "as": "org.idealos.web", "buffer": 1}));
+        assert_eq!(
+            v.params(json!({"buffer": 1})),
+            json!({"id": "p1", "as": "org.moxon-os.web", "buffer": 1})
+        );
     }
 
     #[test]

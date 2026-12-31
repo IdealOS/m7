@@ -5,7 +5,7 @@
 //! `session.conf` can now say who it runs as and what is its to write:
 //!
 //! ```text
-//! weather  always  bus=system  user=2101  owns=/data/weather  /usr/libexec/idealos/dev-exec weatherd
+//! weather  always  bus=system  user=2101  owns=/data/weather  /usr/libexec/moxon/dev-exec weatherd
 //! ```
 //!
 //! `user=N` is a number, the user and the group both, and not a name: names live
@@ -86,6 +86,9 @@ impl Own {
             if !path.starts_with('/') || path == "/" {
                 return Err(format!("owns= takes an absolute path to a folder, not {path}"));
             }
+            // A /data/session.conf from before the rename to Moxon (#1597) names the
+            // service's folder in /run by its old name; the service uses the new one.
+            let path = path.replacen("/run/idealos-", "/run/moxon-", 1);
             self.owns.push(PathBuf::from(path));
             return Ok(true);
         }
@@ -191,9 +194,14 @@ mod tests {
         assert_eq!(own.take("user=2101"), Ok(true));
         assert_eq!(own.take("owns=/data/weather"), Ok(true));
         assert_eq!(own.take("owns=/data/weather-cache"), Ok(true));
+        assert_eq!(own.take("owns=/run/idealos-speech"), Ok(true), "from before the rename");
         assert_eq!(own.take("bus=system"), Ok(false), "another word: not taken");
         assert_eq!(own.take("/usr/bin/weatherd"), Ok(false));
-        let owns = vec![PathBuf::from("/data/weather"), PathBuf::from("/data/weather-cache")];
+        let owns = vec![
+            PathBuf::from("/data/weather"),
+            PathBuf::from("/data/weather-cache"),
+            PathBuf::from("/run/moxon-speech"),
+        ];
         assert_eq!(own, Own { user: Some(2101), owns, ..Own::default() });
         assert_eq!(own.check(), Ok(()));
     }

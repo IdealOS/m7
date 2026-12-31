@@ -4,6 +4,12 @@
 // kept. Then pick the previous version in GRUB's menu and check that it still works
 // with the same data, put it back with --restore, and restart into it.
 //
+// If OLD.img is from before the system's apps and folders were renamed (#1596, #1597),
+// it also stores what a device keeps under the old ids, checks that the new version has
+// all of it, once, under the new ones, that the old one still has its own after going
+// back, and that updating again brings nothing back that was taken away. Last, the new
+// version starts with the old one's session.conf in /data.
+//
 //   node tools/x86-update-smoke.ts --old OLD.img [--images DIR]
 //
 // OLD.img is a whole drive's image from an earlier tools/build-image x86_64; DIR has
@@ -110,8 +116,29 @@ const kept = () =>
      cd /data && find etc -type f | sort | xargs sha256sum | sha256sum
      ls /data/etc/NetworkManager/system-connections`,
   );
-const desktopVersion = () =>
-  guest("readlink /proc/$(pidof compositor | tr ' ' '\\n' | head -1)/exe; sha256sum </usr/bin/compositor | cut -c1-12; osctl perm list org.idealos.settings | grep -c font_weight");
+/** The name of the running system's own folders, and how its apps' ids start. */
+const names = async () =>
+  (await guest("[ -d /usr/libexec/moxon ] && [ ! -L /usr/libexec/moxon ] && echo moxon")) === "moxon"
+    ? { dir: "moxon", ids: "org.moxon-os." }
+    : { dir: "idealos", ids: "org.idealos." };
+const count = (text: string, part: string) => text.split(part).length - 1;
+/** What a device keeps by the ids of the system's apps, as counts to compare. */
+async function byId(ids: string): Promise<Record<string, number>> {
+  const of = async (command: string, part: string) => count(await guest(command), part);
+  const [settings, sheets, widgets, grants, alarms, apps, running] = await Promise.all([
+    of(`osctl db query '{"type":"Setting","where":{"key":"${ids}editor.test"}}'`, "kept-key"),
+    of(`osctl db query '{"type":"StyleSheet","where":{"target":"app:${ids}notes"}}'`, "kept-css"),
+    of(`osctl db query '{"type":"Widget","where":{"app":"${ids}widgets"}}'`, "kept-widget"),
+    of(`osctl perm list ${ids}notes`, "kept.example"),
+    of("cat /data/sched/wakeups.json", `"${ids}clock"`),
+    of(`osctl db query '{"type":"App","where":{"id":"${ids}notes"}}'`, `"id": "${ids}notes"`),
+    of("ps -o args", `--app ${ids}notes`),
+  ]);
+  return { settings, sheets, widgets, grants, alarms: Math.min(alarms, 1), apps, running: Math.min(running, 1) };
+}
+const same = (a: object, b: object) => JSON.stringify(a) === JSON.stringify(b);
+const desktopVersion = async () =>
+  guest(`readlink /proc/$(pidof compositor | tr ' ' '\\n' | head -1)/exe; sha256sum </usr/bin/compositor | cut -c1-12; osctl perm list ${(await names()).ids}settings | grep -c font_weight`);
 const update = (...more: string[]) =>
   runAsync(join(REPO, "tools/update-pc"), ["127.0.0.1", String(port), "--images", images, ...more], {
     env: { ...process.env, KEY, KNOWN_HOSTS: join(work, "known_hosts") },
@@ -120,12 +147,26 @@ const update = (...more: string[]) =>
 
 async function run(): Promise<void> {
   let id = await up("a", "the old version");
+  const was = await names();
+  const renaming = was.dir === "idealos";
   await guest(`osctl db create Setting '{"key":"test.update","value":"kept-setting"}'
     osctl db create Note '{"title":"kept-note"}'
     printf '[connection]\\nid=Kept\\ntype=wifi\\n[wifi]\\nssid=Kept\\n' >/data/etc/NetworkManager/system-connections/Kept.nmconnection
     chmod 600 /data/etc/NetworkManager/system-connections/Kept.nmconnection
-    mkdir -p /opt/idealos/bin; cp /usr/bin/compositor /opt/idealos/bin/
-    echo >>/opt/idealos/apps/settings/package.json; sync`);
+    mkdir -p /opt/${was.dir}/bin; cp /usr/bin/compositor /opt/${was.dir}/bin/
+    cp /etc/${was.dir}/session.conf /data/old-session.conf; sync`);
+  const every = { settings: 1, sheets: 1, widgets: 2, grants: 1, alarms: 1, apps: 1, running: 1 };
+  if (renaming) {
+    const alarm = { apps: { "org.idealos.clock": { set: { wake: { at: Date.now() + 9e9 } } } } };
+    await guest(`osctl db create Setting '{"key":"org.idealos.editor.test","value":"kept-key"}'
+      osctl db create StyleSheet '{"target":"app:org.idealos.notes","css":"/* kept-css */"}'
+      for x in 900 1000; do osctl db create Widget '{"app":"org.idealos.widgets","kind":"digital","x":'$x',"y":500,"settings":{"t":"kept-widget"}}'; done
+      osctl perm grant org.idealos.notes '{"type":"Setting","access":["read"],"filter":{"key":"kept.example"}}'
+      echo '${JSON.stringify(alarm)}' >/data/sched/wakeups.json
+      osctl app launch org.idealos.notes; sleep 15; sync`);
+    const stored = await byId("org.idealos.");
+    check("something is stored under each old id, and Notes is open", same(stored, every), JSON.stringify(stored));
+  }
   const before = await kept();
   check("a setting, a note and a Wi-Fi network are stored", /kept-setting[\s\S]*kept-note[\s\S]*Kept/.test(before), before);
   const oldVersion = await desktopVersion();
@@ -145,6 +186,12 @@ async function run(): Promise<void> {
     newVersion.startsWith("/usr/bin/compositor") && newVersion !== oldVersion,
     `${oldVersion} -> ${newVersion}`,
   );
+  if (renaming) {
+    const [is, old] = [await byId("org.moxon-os."), await byId("org.idealos.")];
+    check("all of it is there under the new ids, and Notes opened again", same(is, every), JSON.stringify(is));
+    check("the old is kept, but for the apps", same(old, { ...every, apps: 0, running: 0 }), JSON.stringify(old));
+    await guest(`osctl db delete $(osctl db query '{"type":"Widget","where":{"app":"org.moxon-os.widgets","x":900}}' | grep -o '"id": *"[^"]*"' | head -1 | cut -d'"' -f4); sync`);
+  }
   check("its Settings may save the font weight", newVersion.endsWith("\n1"), newVersion.split("\n").at(-1) ?? "");
   await guest(`osctl db create Palette '{"name":"New kind","colors":[{"color":"#339af0"}]}'; osctl db create Note '{"title":"made-by-new"}'; sync`);
   await screendump(monitor, join(images, "update-new.png"));
@@ -168,14 +215,33 @@ async function run(): Promise<void> {
   check("and what the new version added", made === "made-by-new", made || "missing");
   const gave = await guest("grep -h 'not restarting it' /data/log/session.log");
   check("session gave up on no service", gave === "", gave || "none");
+  if (renaming) {
+    const old = await byId("org.idealos.");
+    check("everything is there under its old id", same({ ...old, running: 1 }, every), JSON.stringify(old));
+  }
   await screendump(monitor, join(images, "update-previous.png"));
 
   const back = await update("--restore");
   check("tools/update-pc --restore", back.status === 0, back.stdout.trim() + back.stderr.trim());
   await guest("sync; (sleep 1; reboot) >/dev/null 2>&1 &");
-  await up("a", "the restored version, without the menu", id);
+  id = await up("a", "the restored version, without the menu", id);
   const restored = await desktopVersion();
-  check("with its trial programs again", restored.startsWith("/opt/idealos/bin/compositor"), restored);
+  check("with its trial programs again", restored.startsWith(`/opt/${was.dir}/bin/compositor`), restored);
+  check("and the data", (await kept()) === before, "the same");
+  if (!renaming) return;
+
+  const again = await update();
+  check("tools/update-pc again", again.status === 0, again.stdout.trim() + again.stderr.trim());
+  await guest("cp /data/old-session.conf /data/session.conf; sync; (sleep 1; reboot) >/dev/null 2>&1 &");
+  await up("b", "the new version again, with the old session.conf", id);
+  await sleep(20_000);
+  const forward = await byId("org.moxon-os.");
+  const left = { ...every, widgets: 1, running: 1 };
+  check("the widget taken away stays away, and nothing is there twice", same({ ...forward, running: 1 }, left), JSON.stringify(forward));
+  const conf = await guest("tr '\\0' ' ' </proc/$(pidof session)/cmdline; grep -h 'not restarting it' /data/log/session.log");
+  check("every service started from the old session.conf", conf.endsWith("/data/session.conf"), conf);
+  const services = await guest("for p in $(sed -n 's/.*dev-exec \\([a-z-]*\\).*/\\1/p' /data/session.conf); do pidof $p >/dev/null || echo $p; done");
+  check("and they're all running", services === "", services || "yes");
   check("and the data", (await kept()) === before, "the same");
 }
 

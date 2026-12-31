@@ -16,11 +16,11 @@
 set -eu
 DIR=/data/etc/ssh-login
 HASH=$DIR/hash
-SHADOW=/run/idealos/ssh-shadow
+SHADOW=/run/moxon/ssh-shadow
 PID=/var/run/dropbear.pid
 
 always() {
-	[ -e /etc/idealos/dev-image ]
+	[ -e /etc/moxon/dev-image ]
 }
 
 stop_server() {
@@ -40,7 +40,7 @@ start_server() {
 	*) echo "ssh-login: $HASH isn't a password's hash" >&2; return 1 ;;
 	esac
 	stop_server
-	mkdir -p /run/idealos || return 1
+	mkdir -p /run/moxon || return 1
 	(umask 077 && sed "s|^root:[^:]*:|root:$hash:|" /etc/shadow >"$SHADOW") || return 1
 	mount --bind "$SHADOW" /etc/shadow || return 1
 	# -R makes this device's host keys the first time, in /etc/dropbear (on /data).

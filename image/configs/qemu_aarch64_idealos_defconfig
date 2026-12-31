@@ -19,7 +19,7 @@ BR2_TOOLCHAIN_EXTERNAL_CXX=y
 # BR2_TOOLCHAIN_EXTERNAL_INET_RPC is not set
 BR2_GLOBAL_PATCH_DIR="$(BR2_EXTERNAL_IDEALOS_PATH)/board/common/patches"
 
-BR2_TARGET_GENERIC_HOSTNAME="idealos"
+BR2_TARGET_GENERIC_HOSTNAME="moxon"
 BR2_TARGET_GENERIC_ISSUE="Moxon (Phase 0, QEMU)"
 # The time zones, in /usr/share/zoneinfo, for the time.zone setting: the
 # compositor's clock and the TZ session gives apps both look them up there.
@@ -27,9 +27,9 @@ BR2_TARGET_TZ_INFO=y
 BR2_TARGET_LOCALTIME="Etc/UTC"
 BR2_INIT_BUSYBOX=y
 BR2_PACKAGE_BUSYBOX_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_IDEALOS_PATH)/board/common/busybox.fragment"
-# Deployed programs (/opt/idealos/bin, tools/deploy-to-pi) before the image's own, in
+# Deployed programs (/opt/moxon/bin, tools/deploy-to-pi) before the image's own, in
 # login shells (/etc/profile) and in dropbear's PATH for ssh commands.
-BR2_SYSTEM_DEFAULT_PATH="/opt/idealos/bin:/bin:/sbin:/usr/bin:/usr/sbin"
+BR2_SYSTEM_DEFAULT_PATH="/opt/moxon/bin:/bin:/sbin:/usr/bin:/usr/sbin"
 BR2_ROOTFS_OVERLAY="$(BR2_EXTERNAL_IDEALOS_PATH)/board/common/rootfs-overlay"
 BR2_ROOTFS_POST_BUILD_SCRIPT="$(BR2_EXTERNAL_IDEALOS_PATH)/board/common/post-build.sh"
 BR2_ROOTFS_POST_IMAGE_SCRIPT="$(BR2_EXTERNAL_IDEALOS_PATH)/board/qemu/post-image.sh"
@@ -67,11 +67,11 @@ BR2_PACKAGE_EUDEV=y
 # Dev image extras.
 BR2_PACKAGE_DROPBEAR=y
 # glibc has no crypt() any more, and without one dropbear leaves out signing in with a
-# password, which Settings' "Allow SSH" uses (usr/libexec/idealos/ssh-login).
+# password, which Settings' "Allow SSH" uses (usr/libexec/moxon/ssh-login).
 BR2_PACKAGE_LIBXCRYPT=y
 BR2_PACKAGE_DROPBEAR_LOCALOPTIONS_FILE="$(BR2_EXTERNAL_IDEALOS_PATH)/board/common/dropbear-localoptions.h"
 BR2_PACKAGE_E2FSPROGS=y
-# Growing the data partition to fill the disk on first boot (usr/libexec/idealos/grow-data):
+# Growing the data partition to fill the disk on first boot (usr/libexec/moxon/grow-data):
 # resize2fs grows its file system, sfdisk (util-linux's basic set) the partition,
 # partx tells the kernel.
 BR2_PACKAGE_E2FSPROGS_RESIZE2FS=y

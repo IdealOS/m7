@@ -178,10 +178,10 @@ fn only_the_assistant_activates_apps_which_raises_their_window_or_launches_them(
 
     // One that isn't running is launched.
     launch_key(&mut d);
-    let out = activate(&mut d, assistant(), "org.idealos.mail");
+    let out = activate(&mut d, assistant(), "org.moxon-os.mail");
     assert!(
         out.iter().any(|o| matches!(o, Out::Request { to, method, params, .. }
-            if to == "session" && method == "launch" && params["app"] == "org.idealos.mail")),
+            if to == "session" && method == "launch" && params["app"] == "org.moxon-os.mail")),
         "{out:?}"
     );
     assert!(!wm::is_window(&d.scene, frame));

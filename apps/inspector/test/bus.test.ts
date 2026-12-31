@@ -34,7 +34,7 @@ const win = (owner?: string): InspectWindow => ({
 const ev = (e: Partial<TapAppEvent>): TapAppEvent => ({ dir: "out", conn: 4, kind: "request", peer: "db", bytes: 2, ...e });
 
 test("only apps' traffic can be followed", () => {
-  assert.equal(noBusReason(win("org.idealos.notes")), "");
+  assert.equal(noBusReason(win("org.moxon-os.notes")), "");
   assert.match(noBusReason(win("conn:4")), /run by hand/);
   assert.match(noBusReason(win()), /system service/);
   assert.match(noBusReason(undefined), /No other windows/);

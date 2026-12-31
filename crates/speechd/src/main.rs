@@ -1,7 +1,7 @@
 //! `speechd [--socket PATH] [--voices DIR] [--scratch DIR] [--fake WAV]`: run the
 //! `speech` service. The voices that aren't built in (and the runtime) are in DIR, where
 //! `tools/install-voices` puts them: `/data/voices` on the device, else
-//! `~/.local/share/idealos/voices` (on a Mac, for `make mac`). Speech is written, and each
+//! `~/.local/share/moxon/voices` (on a Mac, for `make mac`). Speech is written, and each
 //! recording heard, under the scratch directory. `--fake` "speaks" every utterance as a
 //! copy of WAV, and hears every `listen` as the same sentence, without the
 //! runtime. (`speechd --engine VOICE DIR` is the process it speaks with, which it
@@ -32,11 +32,11 @@ fn main() {
     let scratch = args.path("--scratch");
     let fake = args.path("--fake");
     let voices = voices.unwrap_or_else(|| paths::data("voices", "voices"));
-    // Not under /run/idealos, where the bus's socket is: that directory stays root's.
+    // Not under /run/moxon, where the bus's socket is: that directory stays root's.
     let scratch = scratch.unwrap_or_else(|| {
         // SAFETY: geteuid(2) takes nothing and can't fail.
         if unsafe { libc::geteuid() } == 0 {
-            PathBuf::from("/run/idealos-speech")
+            PathBuf::from("/run/moxon-speech")
         } else {
             std::env::temp_dir().join(format!("idealos-speech-{}", std::process::id()))
         }

@@ -22,7 +22,7 @@ const body = (d: Record<string, unknown> | undefined) => (typeof d?.body === "st
 /** A version's time, to the second, in the app's language. */
 const when = (ms: number) => dateTimeText(ms, undefined, true);
 
-/** The app or service that made a change, briefly: org.idealos.editor is "editor". */
+/** The app or service that made a change, briefly: org.moxon-os.editor is "editor". */
 function who(origin: string): string {
   return origin.split(".").at(-1) ?? origin;
 }

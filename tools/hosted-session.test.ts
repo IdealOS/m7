@@ -88,7 +88,7 @@ test("session.conf refuses paths it can't split", () => {
 });
 
 test("only the apps named autostart, whatever their own manifest says", () => {
-  const notes = { id: "org.idealos.notes", name: "Notes", version: "1.0.0", autostart: true };
+  const notes = { id: "org.moxon-os.notes", name: "Notes", version: "1.0.0", autostart: true };
   assert.deepEqual(hostedManifest(notes, false), { ...notes, autostart: false });
   assert.equal(hostedManifest({ id: "a.b", name: "X", autostart: false }, true).autostart, true);
   assert.equal(notes.autostart, true, "the app's own manifest is left alone");

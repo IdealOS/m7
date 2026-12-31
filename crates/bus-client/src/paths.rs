@@ -13,17 +13,17 @@ pub fn on_device() -> bool {
     cfg!(target_os = "linux") && Path::new(DATA).join("etc").is_dir()
 }
 
-/// A service's state: `/data/NAME` on the device, else `idealos/NAME` under the
+/// A service's state: `/data/NAME` on the device, else `moxon/NAME` under the
 /// user's state folder (`$XDG_STATE_HOME`, or `~/.local/state`, or the temporary
 /// folder with no home).
 pub fn state(name: &str) -> PathBuf {
     place(on_device(), name, name, state_home())
 }
 
-/// A service's data: `/data/DEVICE` on the device, else `idealos/ELSEWHERE` under
+/// A service's data: `/data/DEVICE` on the device, else `moxon/ELSEWHERE` under
 /// the user's data folder (`$XDG_DATA_HOME`, or `~/.local/share`). The two differ
-/// where the device gives a file a folder of its own: `db/idealos.db` and
-/// `idealos.db`.
+/// where the device gives a file a folder of its own: `db/moxon.db` and
+/// `moxon.db`.
 pub fn data(device: &str, elsewhere: &str) -> PathBuf {
     place(on_device(), device, elsewhere, data_home())
 }
@@ -52,11 +52,12 @@ fn place(on_device: bool, device: &str, elsewhere: &str, home: PathBuf) -> PathB
     if on_device { Path::new(DATA).join(device) } else { ours(&home).join(elsewhere) }
 }
 
-/// The system's folder in `home`: `idealos`, or `moxon` (#1597) where that's the one
-/// there is. The old one comes first, so that a new, empty folder never hides it.
+/// The system's folder in `home`: `moxon`, or `idealos` where that's there from before
+/// the rename (#1597). The old one comes first, so that a new, empty folder never
+/// hides it.
 fn ours(home: &Path) -> PathBuf {
     let (new, old) = (home.join("moxon"), home.join("idealos"));
-    if new.is_dir() && !old.is_dir() { new } else { old }
+    if old.is_dir() { old } else { new }
 }
 
 fn state_home() -> PathBuf {
@@ -79,13 +80,10 @@ mod tests {
     #[test]
     fn under_data_on_the_device_and_under_the_users_folder_elsewhere() {
         let home = PathBuf::from("/home/me/.local/share");
+        assert_eq!(place(true, "db/moxon.db", "moxon.db", home.clone()), PathBuf::from("/data/db/moxon.db"));
         assert_eq!(
-            place(true, "db/idealos.db", "idealos.db", home.clone()),
-            PathBuf::from("/data/db/idealos.db")
-        );
-        assert_eq!(
-            place(false, "db/idealos.db", "idealos.db", home),
-            PathBuf::from("/home/me/.local/share/idealos/idealos.db")
+            place(false, "db/moxon.db", "moxon.db", home),
+            PathBuf::from("/home/me/.local/share/moxon/moxon.db")
         );
         assert_eq!(place(true, "feeds", "feeds", PathBuf::from("/x")), PathBuf::from("/data/feeds"));
     }
@@ -93,7 +91,7 @@ mod tests {
     #[test]
     fn the_folder_there_is_used_by_either_name() {
         let home = std::env::temp_dir().join(format!("bus-client-ours-{}", std::process::id()));
-        assert_eq!(ours(&home), home.join("idealos"), "neither");
+        assert_eq!(ours(&home), home.join("moxon"), "neither");
         std::fs::create_dir_all(home.join("moxon")).unwrap();
         assert_eq!(place(false, "voices", "voices", home.clone()), home.join("moxon/voices"));
         std::fs::create_dir_all(home.join("idealos")).unwrap();

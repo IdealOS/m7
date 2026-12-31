@@ -22,7 +22,7 @@ async fn start(name: &str, source: Source) -> (TestBus, std::path::PathBuf) {
 #[tokio::test]
 async fn an_app_samples_and_watches() {
     let (bus, dir) = start("watch", Source::Fake(Default::default())).await;
-    let app = bus.app("org.idealos.monitor").await;
+    let app = bus.app("org.moxon-os.monitor").await;
 
     let s: Sample = serde_json::from_value(
         app.request("sysmon", "sample", json!({"processes": 3, "sort": "memory"})).await.unwrap(),
@@ -55,7 +55,7 @@ async fn an_app_samples_and_watches() {
 #[tokio::test]
 async fn bad_requests_are_refused() {
     let (bus, dir) = start("bad", Source::Fake(Default::default())).await;
-    let app = bus.app("org.idealos.monitor").await;
+    let app = bus.app("org.moxon-os.monitor").await;
     let e = app.request("sysmon", "watch", json!({})).await.unwrap_err();
     assert_eq!(e.code(), "bad_request", "watch must be streamed");
     let e = app.request("sysmon", "reboot", json!({})).await.unwrap_err();
@@ -70,7 +70,7 @@ async fn without_proc_it_says_so() {
     let mut fs = sysmond::reading::ProcFs::system();
     fs.root = "/nonexistent-root".into();
     let (bus, dir) = start("noproc", Source::Proc(fs)).await;
-    let app = bus.app("org.idealos.monitor").await;
+    let app = bus.app("org.moxon-os.monitor").await;
     let e = app.request("sysmon", "sample", json!({})).await.unwrap_err();
     assert_eq!(e.code(), "unavailable");
     let _ = std::fs::remove_dir_all(&dir);
@@ -83,7 +83,7 @@ async fn an_app_sees_the_work_services_publish() {
     use protocol::progress::Progress;
 
     let (bus, dir) = start("activity", Source::Fake(Default::default())).await;
-    let app = bus.app("org.idealos.monitor").await;
+    let app = bus.app("org.moxon-os.monitor").await;
     let none: ActivityList =
         serde_json::from_value(app.request("sysmon", "activity", json!(null)).await.unwrap()).unwrap();
     assert!(none.activities.is_empty());
@@ -164,7 +164,7 @@ async fn a_sample_has_the_databases_load_and_doesnt_wait_long_for_it() {
         ticks_per_sec: 100.0,
     };
     let (bus, dir) = start("database", Source::Proc(fs)).await;
-    let app = bus.app("org.idealos.monitor").await;
+    let app = bus.app("org.moxon-os.monitor").await;
     let sample = async || -> Sample {
         serde_json::from_value(app.request("sysmon", "sample", json!({})).await.unwrap()).unwrap()
     };
@@ -220,7 +220,7 @@ async fn the_battery_is_followed_on_its_own() {
     let mut fs = sysmond::reading::ProcFs::system();
     fs.root = root.clone();
     let (bus, dir) = start("battery", Source::Proc(fs)).await;
-    let app = bus.app("org.idealos.monitor").await;
+    let app = bus.app("org.moxon-os.monitor").await;
     let mut parts = app.request_stream("sysmon", "battery", json!(null)).await.unwrap();
     let first = parts.next().await.unwrap().unwrap();
     assert_eq!(first, json!({"battery": {"percent": 78, "state": "discharging", "plugged_in": false}}));

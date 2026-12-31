@@ -1,6 +1,6 @@
 //! `session`: the first process BusyBox init starts.
 //!
-//! It reads `/etc/idealos/session.conf`, starts each service, and restarts any that
+//! It reads `/etc/moxon/session.conf`, starts each service, and restarts any that
 //! exit, with exponential backoff. It also makes services' bus connections (see
 //! `bus.rs`), and starts each app in a sandbox (see the `sandbox` crate): its own network
 //! namespace unless it holds the `network` grant, Landlock and seccomp.
@@ -88,7 +88,7 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-const DEFAULT_CONFIG: &str = "/etc/idealos/session.conf";
+const DEFAULT_CONFIG: &str = "/etc/moxon/session.conf";
 const MIN_BACKOFF: Duration = Duration::from_secs(1);
 const MAX_BACKOFF: Duration = Duration::from_secs(30);
 /// A service that stays up this long is considered healthy again.
@@ -207,8 +207,8 @@ fn app_host_command() -> Vec<String> {
     if let Ok(cmd) = std::env::var("IDEALOS_APP_HOST") {
         return cmd.split_whitespace().map(str::to_owned).collect();
     }
-    // On the device, dev-exec prefers a freshly deployed binary in /opt/idealos.
-    let dev_exec = "/usr/libexec/idealos/dev-exec";
+    // On the device, dev-exec prefers a freshly deployed binary in /opt/moxon.
+    let dev_exec = "/usr/libexec/moxon/dev-exec";
     if std::path::Path::new(dev_exec).exists() {
         return vec![dev_exec.into(), "app-host".into()];
     }
@@ -250,7 +250,7 @@ fn boot_again() {
     if !std::path::Path::new("/sys/firmware/efi").is_dir() {
         return;
     }
-    let dev = "/opt/idealos/bin/osctl";
+    let dev = "/opt/moxon/bin/osctl";
     let osctl = if std::path::Path::new(dev).exists() { dev } else { "osctl" };
     match Command::new("timeout").args(["5", osctl, "boot", "again"]).output() {
         Ok(o) if o.status.success() => say!("{}", String::from_utf8_lossy(&o.stdout).trim()),
@@ -1472,7 +1472,7 @@ mod tests {
     /// one could read the other's folder).
     #[test]
     fn the_images_services_each_have_their_own_user() {
-        let text = include_str!("../../../image/board/common/rootfs-overlay/etc/idealos/session.conf");
+        let text = include_str!("../../../image/board/common/rootfs-overlay/etc/moxon/session.conf");
         let config = parse_config(text).unwrap();
         let mut users: Vec<u32> = config.services.iter().filter_map(|s| s.own.user).collect();
         assert!(users.len() >= 20, "{users:?}");
@@ -1591,12 +1591,12 @@ mod tests {
         let now = Instant::now();
         let mut services = Vec::new();
         let host = vec!["app-host".to_string()];
-        let launch = serde_json::json!({"app": "org.idealos.notes"});
+        let launch = serde_json::json!({"app": "org.moxon-os.notes"});
         let (r, a) = apply_request(&mut services, tool().as_ref(), "launch", launch.clone(), &host, now);
         assert_eq!((r, a), (Ok(Value::Null), Action::None));
         assert_eq!(services.len(), 1);
-        assert_eq!(services[0].spec.argv, ["app-host", "--app", "org.idealos.notes"]);
-        assert_eq!(services[0].spec.bus, bus::Role::App("org.idealos.notes".into()));
+        assert_eq!(services[0].spec.argv, ["app-host", "--app", "org.moxon-os.notes"]);
+        assert_eq!(services[0].spec.bus, bus::Role::App("org.moxon-os.notes".into()));
         assert_eq!(services[0].spec.restart, Restart::OnFailure);
 
         // Launching again while it runs restarts it at once.
@@ -1607,7 +1607,7 @@ mod tests {
         assert_eq!(services.len(), 1, "no second copy");
 
         let (r, _) = apply_request(&mut services, tool().as_ref(), "apps", Value::Null, &host, now);
-        assert_eq!(r.unwrap(), serde_json::json!({"running": ["org.idealos.notes"]}));
+        assert_eq!(r.unwrap(), serde_json::json!({"running": ["org.moxon-os.notes"]}));
 
         let (_, a) = apply_request(&mut services, tool().as_ref(), "stop", launch.clone(), &host, now);
         assert_eq!(a, Action::Terminate(0));
@@ -1622,7 +1622,7 @@ mod tests {
         let now = Instant::now();
         let mut services = Vec::new();
         let host = vec!["app-host".to_string()];
-        let launch = serde_json::json!({"app": "org.idealos.music"});
+        let launch = serde_json::json!({"app": "org.moxon-os.music"});
         let (r, _) = apply_request(&mut services, tool().as_ref(), "launch", launch.clone(), &host, now);
         assert_eq!(r, Ok(Value::Null));
         let svc = &mut services[0];
@@ -1673,7 +1673,7 @@ mod tests {
         let mut services = Vec::new();
         let host = vec!["app-host".to_string()];
         let app = Some(Sender::App { app: "org.x.evil".into(), conn: 9 });
-        let notes = serde_json::json!({"app": "org.idealos.notes"});
+        let notes = serde_json::json!({"app": "org.moxon-os.notes"});
         let (r, _) = apply_request(&mut services, app.as_ref(), "stop", notes.clone(), &host, now);
         assert_eq!(r.unwrap_err().code, code::PERMISSION_DENIED);
         let (r, _) = apply_request(&mut services, app.as_ref(), "apps", Value::Null, &host, now);
@@ -1686,7 +1686,7 @@ mod tests {
         // is brought forward instead.
         services[0].child = Some(Command::new("true").spawn().unwrap());
         let (r, a) = apply_request(&mut services, app.as_ref(), "launch", notes, &host, now);
-        let raise = Action::Raise { app: "org.idealos.notes".into(), asker: "org.x.evil".into() };
+        let raise = Action::Raise { app: "org.moxon-os.notes".into(), asker: "org.x.evil".into() };
         assert_eq!((r, a), (Ok(Value::Null), raise));
         assert!(!services[0].relaunch);
         let _ = services[0].child.take().unwrap().wait();
@@ -1696,7 +1696,7 @@ mod tests {
         // Tools and Settings may have an app uninstalled; other apps may not, and
         // Settings may not have itself removed.
         let cards = serde_json::json!({"app": "org.example.cards"});
-        let settings = Some(Sender::App { app: "org.idealos.settings".into(), conn: 9 });
+        let settings = Some(Sender::App { app: "org.moxon-os.settings".into(), conn: 9 });
         let (r, _) = apply_request(&mut services, app.as_ref(), "uninstall", cards.clone(), &host, now);
         assert_eq!(r.unwrap_err().code, code::PERMISSION_DENIED);
         for from in [&settings, &tool()] {
@@ -1707,7 +1707,7 @@ mod tests {
             assert_eq!(made.argv, ["app-host", "--uninstall", "org.example.cards"]);
             assert_eq!((made.restart, made.bus), (Restart::Never, bus::Role::System));
         }
-        let own = serde_json::json!({"app": "org.idealos.settings"});
+        let own = serde_json::json!({"app": "org.moxon-os.settings"});
         let (r, _) = apply_request(&mut services, settings.as_ref(), "uninstall", own, &host, now);
         assert_eq!(r.unwrap_err().code, code::BAD_REQUEST);
         assert!(services.is_empty());
@@ -1824,7 +1824,7 @@ mod tests {
         let now = Instant::now();
         let mut services = Vec::new();
         let host = vec!["app-host".to_string()];
-        let launch = serde_json::json!({"app": "org.idealos.notes"});
+        let launch = serde_json::json!({"app": "org.moxon-os.notes"});
         let (r, _) = apply_request(&mut services, tool().as_ref(), "launch", launch.clone(), &host, now);
         assert!(r.is_ok());
         for _ in 0..GIVE_UP_AFTER {

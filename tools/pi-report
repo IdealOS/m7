@@ -27,7 +27,7 @@ done
 . "$REPO/tools/_device.sh"
 require_lease exclusive
 
-SCRIPT="$REPO/image/board/common/rootfs-overlay/usr/libexec/idealos/hw-report"
+SCRIPT="$REPO/image/board/common/rootfs-overlay/usr/libexec/moxon/hw-report"
 mkdir -p "$REPO/image/output/reports"
 OUT="$REPO/image/output/reports/$(printf %s "$HOST" | tr -c 'A-Za-z0-9.-' _)-$(date +%Y%m%d-%H%M%S).md"
 # Copy the script over first: run with `sh -s`, child processes could read the rest

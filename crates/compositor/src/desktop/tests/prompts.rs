@@ -130,7 +130,7 @@ fn prompts_answer_to_presses_and_go_when_perm_gives_up() {
 }
 
 fn passwords_app() -> Option<Sender> {
-    Some(Sender::App { app: "org.idealos.passwords".into(), conn: 4 })
+    Some(Sender::App { app: "org.moxon-os.passwords".into(), conn: 4 })
 }
 
 fn ask_passphrase(id: u64, from: Option<Sender>, setup: bool) -> Call {

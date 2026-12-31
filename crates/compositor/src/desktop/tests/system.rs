@@ -245,7 +245,7 @@ fn restart_is_there_on_a_device_and_asks_first() {
 }
 
 fn settings() -> Option<Sender> {
-    Some(Sender::App { app: "org.idealos.settings".into(), conn: 4 })
+    Some(Sender::App { app: "org.moxon-os.settings".into(), conn: 4 })
 }
 
 #[test]
@@ -261,7 +261,7 @@ fn only_tools_and_apps_granted_share_may_turn_sharing_on() {
     grant(
         &mut d,
         1,
-        json!([{"id": 1, "app": "org.idealos.settings", "capability": "share", "granted": 0, "by": "t"}]),
+        json!([{"id": 1, "app": "org.moxon-os.settings", "capability": "share", "granted": 0, "by": "t"}]),
     );
     assert!(d.call(share_call(2, settings(), "share_start", false)).is_empty(), "waits for the backend");
     assert!(d.share_wanted());

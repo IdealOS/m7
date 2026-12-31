@@ -198,5 +198,10 @@ async fn install_all(bus: &Client, dir: &Path) -> Result<(), String> {
             log::error!("app-host: launching {}: {e}", manifest.id);
         }
     }
+    match install::remove_renamed(bus).await {
+        Ok(gone) if gone.is_empty() => {}
+        Ok(gone) => log::info!("app-host: removed under their old ids: {}", gone.join(", ")),
+        Err(e) => log::error!("app-host: removing the system's apps under their old ids: {e}"),
+    }
     Ok(())
 }

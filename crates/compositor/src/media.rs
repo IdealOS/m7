@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use crate::input::MediaKey;
 
 /// The app that clicking what's playing opens.
-pub const MUSIC_APP: &str = "org.idealos.music";
+pub const MUSIC_APP: &str = "org.moxon-os.music";
 /// How much a volume key changes the volume.
 pub const VOLUME_STEP: f64 = 0.05;
 /// The volume Mute goes back to when nothing was muted from.

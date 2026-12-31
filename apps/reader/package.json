@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "moxon": {
-    "id": "org.idealos.reader",
+    "id": "org.moxon-os.reader",
     "name": "Reader",
     "autostart": false,
     "opens": ["Document"],

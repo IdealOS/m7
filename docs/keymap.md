@@ -83,7 +83,7 @@ which can't be changed, only copied. The user's own are settings, backed up with
 
 ```json
 {"mod_key": "ctrl", "sys_key": "command",
- "keys": {"global": {"Mod+K": "undo", "Mod+W": false}, "app:org.idealos.mail": {"Mod+W": "mail.archive"}}}
+ "keys": {"global": {"Mod+K": "undo", "Mod+W": false}, "app:org.moxon-os.mail": {"Mod+W": "mail.archive"}}}
 ```
 
 `false` unbinds a chord (the database drops a `null`). A line that can't be read is left
@@ -143,7 +143,7 @@ its volume knob, have one id.
 {"name": "PC Keyboard", "profile": "PC-style"}
 {"name": "Desk Pad", "pad": {
   "Base": {"global": {"183": "undo", "184": ["copy", "next-window", "paste"], "185": "switch-layer:Music"},
-           "app:org.idealos.photos": {"183": "photos.rotate"}},
+           "app:org.moxon-os.photos": {"183": "photos.rotate"}},
   "Music": {"global": {"183": "media-play-pause", "185": "switch-layer:Base"}}}}
 ```
 
@@ -190,7 +190,7 @@ actions, and can't unbind a chord.
 
 A key alone, or with `Shift` (no `Mod`, `Sys` or `Alt`), may ask only for one of the
 app's own actions, named after the last part of its id (`videos.` for
-`org.idealos.videos`), such as a player's keys:
+`org.moxon-os.videos`), such as a player's keys:
 
 ```json
 { "Space": "videos.play-pause", "K": "videos.play-pause", "J": "videos.skip-back" }

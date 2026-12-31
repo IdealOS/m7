@@ -4,7 +4,7 @@
 use protocol::sysmon::{Battery, BatteryState};
 
 /// The app that has more about the battery.
-pub const APP: &str = "org.idealos.monitor";
+pub const APP: &str = "org.moxon-os.monitor";
 /// At these and under, running from the battery, the bar warns, and then warns louder.
 const LOW: u8 = 20;
 const CRITICAL: u8 = 10;

@@ -58,7 +58,7 @@ export function helpTarget(href: string, pages: readonly string[]): string | und
 }
 
 /** What a link on a help page does: shows another of the pages, starts an
- * app (`app:terminal` is `org.idealos.terminal`), or opens an address in the
+ * app (`app:terminal` is `org.moxon-os.terminal`), or opens an address in the
  * app for it (a `settings:` section in Settings, a web address in Web). */
 export type HelpLink = { page: string } | { app: string } | { url: string };
 
@@ -69,7 +69,7 @@ export function helpLink(href: string, pages: readonly string[]): HelpLink | und
   if (page) return { page };
   const h = href.trim();
   const app = /^app:([a-z0-9-]+)$/i.exec(h);
-  if (app) return { app: `org.idealos.${app[1].toLowerCase()}` };
+  if (app) return { app: `org.moxon-os.${app[1].toLowerCase()}` };
   if (/^settings:[a-z0-9-]+$/i.test(h) || /^https?:\/\/[^\s/]/i.test(h)) return { url: h };
   return undefined;
 }

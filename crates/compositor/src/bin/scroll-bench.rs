@@ -351,7 +351,7 @@ struct App {
 }
 
 fn sender() -> Option<Sender> {
-    Some(Sender::App { app: "org.idealos.scrollbench".into(), conn: 1 })
+    Some(Sender::App { app: "org.moxon-os.scrollbench".into(), conn: 1 })
 }
 
 fn desktop((w, h): (u32, u32), scene: Scene) -> App {

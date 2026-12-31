@@ -3,7 +3,7 @@
 // runs (a Setting), so they come back after a restart.
 
 /** The Setting that keeps the open windows. */
-export const SAVED_WINDOWS = "org.idealos.editor.windows";
+export const SAVED_WINDOWS = "org.moxon-os.editor.windows";
 
 /** No more windows than this come back. */
 const MOST_SAVED = 20;

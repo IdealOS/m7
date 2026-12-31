@@ -55,7 +55,7 @@ test("both ways of reading give the app's own files by the same paths", () => {
   const files = ["apps/notes/src/list.ts", "apps/notes/src/main.ts"];
   const repo = repoListing({ app: "apps/notes", files: ["src/list.ts", "src/main.ts"] });
   const installed = installedListing({
-    app: "org.idealos.notes",
+    app: "org.moxon-os.notes",
     entry: "apps/notes/src/main.ts",
     files: [...files, "apps/notes-two/src/main.ts", "sdk/src/index.ts"],
   });

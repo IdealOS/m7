@@ -1,5 +1,5 @@
 //! Backup drives: exFAT volumes on USB drives (found and mounted by the `drives`
-//! crate, which importd shares), mounted read-write under `/run/idealos/backup`
+//! crate, which importd shares), mounted read-write under `/run/moxon/backup`
 //! only while backupd reads or writes, so they're safe to unplug the rest of the
 //! time. FAT isn't used: it can't hold files of 4 GB or more.
 
