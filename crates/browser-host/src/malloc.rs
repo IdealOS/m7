@@ -5,7 +5,8 @@
 //! own, up to eight per core, and memory freed in one arena isn't reused by the
 //! others, so pages left browser-host holding memory it no longer used. Two
 //! arenas measured 5–10% less resident memory on the Pi with no slower paints or
-//! loads. Freed memory is also handed back to the system when a page closes.
+//! loads. Freed memory is also handed back to the system when a page closes, and when
+//! one takes over from another.
 
 /// Call first thing in `main`, before any thread starts.
 pub fn tune() {
@@ -16,7 +17,7 @@ pub fn tune() {
     }
 }
 
-/// Give memory freed in every arena back to the system: after a page closes.
+/// Give memory freed in every arena back to the system: after a page closes or goes.
 pub fn trim() {
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     // Safety: malloc_trim only releases free memory.

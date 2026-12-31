@@ -177,7 +177,7 @@ const OPEN_EVERY: Duration = Duration::from_millis(500);
 const LOOK_EVERY: Duration = Duration::from_secs(2);
 const LOOK_AFTER_DROP: Duration = Duration::from_secs(4);
 
-/// How long after a page closes its memory is given back.
+/// How long after a page closes, or another takes over from it, its memory is given back.
 const TRIM_AFTER: Duration = Duration::from_secs(2);
 
 /// How often a page's frame costs are logged, while it draws.
@@ -974,7 +974,12 @@ impl Host {
                         *back |= page.trail.has_before();
                         *forward |= page.trail.has_after();
                     }
+                    // The page before has been let go, or some of it.
+                    PageEvent::Load { load: Load::Parsed } => {
+                        self.trim_at = Some(Instant::now() + TRIM_AFTER);
+                    }
                     PageEvent::Load { load: Load::Complete } => {
+                        self.trim_at = Some(Instant::now() + TRIM_AFTER);
                         if let Some(saved) = page.saved.take() {
                             live.view.evaluate_javascript(dropped::restore_script(&saved), |r| {
                                 if let Err(e) = r {
