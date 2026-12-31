@@ -508,7 +508,7 @@ fn a_test_checks_files_without_writing_them() {
     assert!(checked.downloaded > bytes, "every file came");
     assert!(checked.downloaded < bytes + (4 << 20), "and once: {} of {bytes}", checked.downloaded);
     let left: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|f| f.file_name()).collect();
-    assert!(left.iter().all(|f| f.to_string_lossy().starts_with("idealos.db")), "{left:?}");
+    assert!(left.iter().all(|f| f.to_string_lossy().starts_with("moxon.db")), "{left:?}");
 
     let (dir, kept) = bring("kept", Files::Keep).unwrap();
     assert_eq!(kept.downloaded, checked.downloaded);
