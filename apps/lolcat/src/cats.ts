@@ -1,7 +1,7 @@
 // The cats the app comes with.
 
 import { asset } from "moxonkit";
-import type { Picture } from "./meme.ts";
+import type { Picture } from "../../../sdk/src/picture.ts";
 
 const WIDE = { w: 1280, h: 960 };
 const TALL = { w: 960, h: 1280 };

@@ -1,4 +1,4 @@
-//! Canvases exported as SVG, PDF and JPEG: asked for, with their pictures, and drawn by
+//! Canvases exported as SVG, PDF, JPEG and PNG: asked for, with their pictures, and drawn by
 //! others' code to look as they do on screen.
 
 use super::*;
@@ -202,6 +202,45 @@ fn a_jpeg_is_the_page_a_pixel_to_a_unit() {
     resvg::render(&tree, tiny_skia::Transform::identity(), &mut map.as_mut());
     let part = off(&jpeg.rgba, map.data());
     assert!(part < 0.01, "{:.2}% of it differs from the SVG", part * 100.0);
+}
+
+/// Markup saves screenshots this way: a picture at its own size comes out as it went in,
+/// cropped by the page, with what's drawn over it.
+#[test]
+fn a_png_keeps_every_pixel_of_the_picture_on_it() {
+    let (w, h) = (24u32, 16u32);
+    let rgba: Vec<u8> =
+        (0..w * h).flat_map(|i| [(i * 37 % 256) as u8, (i * 91 % 256) as u8, (i * 13 % 256) as u8, 255]).collect();
+    let mut file = Vec::new();
+    let mut e = png::Encoder::new(&mut file, w, h);
+    e.set_color(png::ColorType::Rgba);
+    e.write_header().unwrap().write_image_data(&rgba).unwrap();
+    let mut d = desk();
+    let blob = "cd".repeat(32);
+    let ops = json!([
+        {"op": "create", "id": 1, "type": "vstack"},
+        {"op": "create", "id": 2, "type": "canvas", "props": {"w": 80, "h": 40, "page": [20, 10]}},
+        {"op": "create", "id": 3, "type": "image", "props": {"blob": blob, "x": -3, "y": -2, "w": w, "h": h}},
+        {"op": "create", "id": 4, "type": "rect", "props": {"x": 5, "y": 4, "w": 6, "h": 3, "color": "#ff0000"}},
+        {"op": "insert", "parent": 2, "child": 3, "index": 0},
+        {"op": "insert", "parent": 2, "child": 4, "index": 1},
+        {"op": "insert", "parent": 1, "child": 2, "index": 0},
+        {"op": "set_root", "id": 1},
+    ]);
+    let win = open(&mut d, ops);
+    assert!(job(ask(&mut d, win, &[2], "png")).is_none(), "its picture first");
+    let me = Some("org.example.test".to_owned());
+    let out = d.call(Call::Blob { hash: blob, app: me, result: Ok(file) });
+    let made = crate::image::decode(&job(out).unwrap().run().unwrap().bytes).unwrap();
+    assert_eq!((made.width, made.height), (20, 10));
+    for y in 0..10 {
+        for x in 0..20 {
+            let from = (((y + 2) * w + x + 3) * 4) as usize;
+            let boxed = (5..11).contains(&x) && (4..7).contains(&y);
+            let want = if boxed { &[255, 0, 0, 255] } else { &rgba[from..from + 4] };
+            assert_eq!(&made.rgba[((y * 20 + x) * 4) as usize..][..4], want, "at {x}, {y}");
+        }
+    }
 }
 
 #[test]

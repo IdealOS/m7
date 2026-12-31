@@ -11,10 +11,11 @@ import {
   button, canvas, db, each, effect, grid, group, hstack, image, label, layers, memo, openWindow, pressable, setClipboard, signal, slider, textArea, vstack,
   type AppAction, type CanvasView, type PasteEvent, type UiNode,
 } from "moxonkit";
+import { photoPicker } from "../../../sdk/src/photopicker.ts";
+import type { Picture } from "../../../sdk/src/picture.ts";
 import { CATS, type Cat } from "./cats.ts";
-import { libraryPicker } from "./library.ts";
 import { lolspeak } from "./lolspeak.ts";
-import { captionsOf, LEAST, lookedAt, MOST, MOST_ZOOM, nudged, pageOf, placed, titleOf, viewOf, withPicture, type Line, type Meme, type Picture } from "./meme.ts";
+import { captionsOf, LEAST, lookedAt, MOST, MOST_ZOOM, nudged, pageOf, placed, titleOf, viewOf, withPicture, type Line, type Meme } from "./meme.ts";
 import { openStore } from "./store.ts";
 
 const WIDTH = 1080;
@@ -105,7 +106,7 @@ const main = await openWindow(
   },
   () => {
     store.follow();
-    const library = libraryPicker({ onPick: use, fail });
+    const library = photoPicker({ onPick: use, fail });
 
     const tile = ({ name, picture }: Cat) =>
       pressable(

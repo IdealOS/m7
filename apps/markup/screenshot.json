@@ -1,0 +1,21 @@
+{
+  "docs": [
+    { "type": "Image", "as": "notes", "data": { "blob": { "$blob": { "file": "screenshot/notes.png" } }, "type": "image/png", "width": 1200, "height": 877, "caption": "Notes" } },
+    {
+      "type": "Markup",
+      "data": {
+        "picture": { "blob": { "$blob": { "file": "screenshot/notes.png" } }, "w": 1200, "h": 877, "turn": 0 },
+        "name": "Notes",
+        "crop": { "x": 20, "y": 20, "w": 1160, "h": 837 },
+        "marks": [
+          { "id": "m1", "kind": "rect", "x": 418, "y": 480, "w": 380, "h": 110, "blur": true },
+          { "id": "m2", "kind": "path", "x": 486, "y": 340, "w": 318, "h": 1, "d": "M0 0L318 0", "fill": "none", "stroke": "#ffd43b", "strokeWidth": 25, "cap": "round", "join": "round", "opacity": 0.4 },
+          { "id": "m3", "kind": "rect", "x": 24, "y": 222, "w": 364, "h": 74, "fill": "none", "stroke": "#e03131", "strokeWidth": 5 },
+          { "id": "m4", "kind": "path", "x": 830, "y": 342, "w": 90, "h": 80, "d": "M90 80L0 0", "fill": "none", "stroke": "#e03131", "strokeWidth": 5, "cap": "round", "join": "round", "arrow": "end" },
+          { "id": "m5", "kind": "text", "x": 880, "y": 430, "w": 200, "h": 36.4, "text": "Go at eight!", "textSize": 28, "textColor": "#e03131", "auto": true }
+        ]
+      }
+    }
+  ],
+  "steps": []
+}

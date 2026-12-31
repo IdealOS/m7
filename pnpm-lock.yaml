@@ -130,6 +130,12 @@ importers:
 
   apps/mandelbrot: {}
 
+  apps/markup:
+    devDependencies:
+      typescript:
+        specifier: ~5.9.0
+        version: 5.9.3
+
   apps/mines:
     devDependencies:
       typescript:

@@ -16,7 +16,7 @@ import { drawing, look, setLook } from "./drawing.ts";
 import { inspector } from "./inspector.ts";
 import { aligned, bounds, changed, copied, grouped, moved, restacked, type Shape, type Side, styled, titleOf, ungrouped, type Where } from "./shapes.ts";
 import { store } from "./store.ts";
-import { fitView, gridLines, type Tool, toDrawing, zoomed } from "./tools.ts";
+import { fitView, gridLines, type Tool, toDrawing, zoomed } from "../../../sdk/src/shapetools.ts";
 
 const GRID = 20;
 const PAPER = "#ffffff";

@@ -470,6 +470,9 @@ pub enum ExportFormat {
     /// One canvas, a pixel to each of its own, at most 4096 each way. What nothing is
     /// drawn on is white.
     Jpeg,
+    /// As a JPEG, but with every pixel as it's drawn, so words stay sharp. What nothing
+    /// is drawn on is see-through.
+    Png,
 }
 
 /// Params of `export_canvas`: write canvases of the asking app's window `window` as a
@@ -478,7 +481,7 @@ pub enum ExportFormat {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ExportCanvasParams {
     pub window: u64,
-    /// The canvas nodes, by the app's ids: one for an SVG or a JPEG, a page each in a PDF. A
+    /// The canvas nodes, by the app's ids: one for an SVG, a JPEG or a PNG, a page each in a PDF. A
     /// canvas with a `page` is exported as that, any other as all that's on it.
     pub canvases: Vec<NodeId>,
     pub format: ExportFormat,

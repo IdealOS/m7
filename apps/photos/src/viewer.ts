@@ -14,6 +14,7 @@ import {
   image,
   label,
   menu,
+  opens,
   printing,
   progressBar,
   setClipboard,
@@ -31,6 +32,8 @@ import { clipItem, positionText, shownBlob, sizeText, takenText, type Photo } fr
 
 /** The toolbar's height, which the photo leaves room for. */
 const BAR = 48;
+/** The app that crops photos and draws on them. */
+const EDITOR = "org.moxon-os.markup";
 /** The info panel's width. */
 const INFO = 300;
 
@@ -89,14 +92,21 @@ export function viewer(lib: Library, size: () => { width: number; height: number
     const p = photo();
     if (p) lib.turn(p, by);
   };
-  const [printError, setPrintError] = signal("");
+  // Something the toolbar's buttons couldn't do.
+  const [problem, setProblem] = signal("");
+  const edit = () => {
+    const p = photo();
+    if (!p) return;
+    setProblem("");
+    opens.open(p.id, undefined, EDITOR).catch((e: Error) => setProblem(`This photo couldn’t be opened in Markup: ${e.message}`));
+  };
   const print = () => {
     const p = photo();
     if (!p) return;
-    setPrintError("");
+    setProblem("");
     printing.print(p.id).catch((e: Error & { code?: string }) => {
       // Its dialog is already showing: nothing's wrong.
-      if (e.code !== "limit_exceeded") setPrintError(`This photo couldn’t be printed: ${e.message}`);
+      if (e.code !== "limit_exceeded") setProblem(`This photo couldn’t be printed: ${e.message}`);
     });
   };
   return dialog(
@@ -171,8 +181,9 @@ export function viewer(lib: Library, size: () => { width: number; height: number
           if (a && p) lib.removeFrom(a, [p.id]);
         },
       }),
+      button({ icon: "pencil", label: "Edit", hidden: () => !photo(), onClick: edit }),
       button({ icon: "copy", label: "Copy", hidden: () => !photo() || clipItem(photo()!) === null, onClick: copy }),
-      label({ text: printError, size: 12, class: "err", hidden: () => printError() === "" }),
+      label({ text: problem, size: 12, class: "err", hidden: () => problem() === "" }),
       button({ icon: "printer", label: "Print", onClick: print }),
       button({
         icon: "image",

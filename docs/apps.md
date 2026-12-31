@@ -132,6 +132,12 @@ Captions over a cat, or over any picture from Photos or the clipboard, with a bu
 
 <img src="screenshots/apps/lolcat.png" alt="Lolcat Maker" width="2228" height="1522" loading="lazy">
 
+### Markup
+
+A simple editor for pictures, screenshots above all: crop one, draw arrows, boxes and words on it, highlight it, and blur what's private. It's saved as a new picture in Photos, or copied to paste into another app.
+
+<img src="screenshots/apps/markup.png" alt="Markup" width="2268" height="1642" loading="lazy">
+
 ### Music
 
 The music library by album, artist, genre, year or song, with playlists. Music keeps playing when the window closes.
