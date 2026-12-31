@@ -228,7 +228,7 @@ const SHOW_W: f32 = 32.0;
 /// Where the button that shows or hides what was typed is in a text field at `rect`
 /// with props `p`: at its right edge, as tall as it is. None unless it's a password.
 pub fn show_button(rect: Rect, p: &Props) -> Option<Rect> {
-    flag(p, "secret").then(|| Rect { x: rect.x + rect.w - SHOW_W, w: SHOW_W, ..rect })
+    flag(p, "secret").then_some(Rect { x: rect.x + rect.w - SHOW_W, w: SHOW_W, ..rect })
 }
 
 /// Whether a text field with props `p` draws bullets for its text: a password, unless
