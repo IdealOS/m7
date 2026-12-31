@@ -10,7 +10,7 @@
 //! cover art stored as a blob of its own, shared by tracks with the same picture),
 //! a `Document` for a PDF (its bytes and a thumbnail as blobs) with a
 //! `DocumentText` for each page that has text, a `Writing` for a Word file (what it says,
-//! as Writer keeps it, and its pictures as blobs), a `Video` for a video (its size,
+//! as Writer keeps it, and its pictures as blobs), a `Spreadsheet` for an Excel file, a `Video` for a video (its size,
 //! length and a poster frame from videod). Each file's SHA-256 goes in its document's `source`, so a
 //! file imported before is found and skipped, and a blob already stored isn't sent
 //! again. A file that can't be read or stored fails alone; the import carries on.
@@ -25,7 +25,7 @@
 //! same for pictures imported before, from their stored blobs, in one change set.
 //!
 //! importd runs as root (mounting needs it), so it never decodes a file itself:
-//! music tags, pictures, PDFs and Word files are read by `import-reader`, sandboxed, from
+//! music tags, pictures, PDFs, Word and Excel files are read by `import-reader`, sandboxed, from
 //! descriptors importd opens ([`reader`]); videos by videod, which plays them
 //! anyway. Files are opened with openat2, so no
 //! symbolic link on the share can lead importd anywhere else.
@@ -1229,6 +1229,14 @@ impl Service {
                 data[SOURCE_FIELD] = json!(origin);
                 data
             }
+            Kind::Excel => {
+                let found = self.read(opened, file, Ask::Excel).await?;
+                if let Some(e) = found.problem {
+                    return Err(e);
+                }
+                let sheet = found.excel.ok_or("import-reader read no Excel file")?;
+                json!({"title": stem(name), "excel": sheet, SOURCE_FIELD: origin})
+            }
             Kind::Video => {
                 let (found, poster) = self.probe(opened, file).await?;
                 self.store_blob(opened, file, &hash).await?;
@@ -1721,6 +1729,7 @@ fn doc_type(kind: Kind) -> Option<&'static str> {
         Kind::Audio => Some("Track"),
         Kind::Pdf => Some("Document"),
         Kind::Word => Some("Writing"),
+        Kind::Excel => Some("Spreadsheet"),
         Kind::Video => Some("Video"),
         Kind::Folder | Kind::Other => None,
     }

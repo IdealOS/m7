@@ -1,9 +1,9 @@
-//! The zip a Word file is, and the parts in it. Nothing is unpacked before it's asked
+//! The zip a file is, and the parts in it. Nothing is unpacked before it's asked
 //! for, and never more than [`MAX_UNPACKED`] in all: a zip can say it's small and not be.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::io::{Cursor, Read};
+use std::io::{Cursor, Read, Write};
 
 use crate::Error;
 use crate::xml::Element;
@@ -13,7 +13,7 @@ const MAX_PARTS: usize = 4_000;
 /// The most that's unpacked, in bytes, and of one part that's XML.
 const MAX_UNPACKED: u64 = 256 * 1024 * 1024;
 const MAX_XML: u64 = 32 * 1024 * 1024;
-/// How the files older Word made start, and those with a password.
+/// How the files older Office made start, and those with a password.
 const COMPOUND: &[u8] = &[0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
 
 pub struct Package<'a> {
@@ -57,7 +57,7 @@ impl<'a> Package<'a> {
             let locked = bytes.windows(name.len()).any(|w| w == name);
             return Err(if locked { Error::Locked } else { Error::Old });
         }
-        let zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| Error::NotWord)?;
+        let zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| Error::Damaged)?;
         if zip.len() > MAX_PARTS {
             return Err(Error::TooBig);
         }
@@ -70,12 +70,12 @@ impl<'a> Package<'a> {
         let file = match zip.by_name(name) {
             Ok(f) => f,
             Err(zip::result::ZipError::FileNotFound) => return Ok(None),
-            Err(_) => return Err(Error::NotWord),
+            Err(_) => return Err(Error::Damaged),
         };
         // What it says its size is may not be so: it's what comes out that counts.
         let most = most.min(self.left.get());
         let mut out = Vec::new();
-        file.take(most + 1).read_to_end(&mut out).map_err(|_| Error::NotWord)?;
+        file.take(most + 1).read_to_end(&mut out).map_err(|_| Error::Damaged)?;
         if out.len() as u64 > most {
             return Err(Error::TooBig);
         }
@@ -91,7 +91,7 @@ impl<'a> Package<'a> {
     /// One the document can do without, if it can be read. Being too big is still an error.
     pub fn extra(&self, name: &str) -> Result<Option<Element>, Error> {
         match self.xml(name) {
-            Err(Error::NotWord) => Ok(None),
+            Err(Error::Damaged) => Ok(None),
             other => other,
         }
     }
@@ -112,6 +112,16 @@ impl<'a> Package<'a> {
         };
         Ok(Links(root.all("Relationship").filter_map(link).collect()))
     }
+}
+
+/// A file of `parts`, in this order.
+pub fn packed<'p>(parts: impl IntoIterator<Item = (&'p str, &'p [u8])>) -> Vec<u8> {
+    let mut z = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for (name, bytes) in parts {
+        z.start_file(name, zip::write::SimpleFileOptions::default()).expect("a name of our own");
+        z.write_all(bytes).expect("memory");
+    }
+    z.finish().expect("memory").into_inner()
 }
 
 /// The name of the part `target` is, said in one in `folder`.

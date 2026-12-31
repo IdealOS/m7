@@ -33,7 +33,7 @@ Exceptions today:
 | [`bus-client`](https://github.com/moxonhq/moxon-os/tree/main/crates/bus-client) | Async client for the message bus, used by every service, osctl and (later) the app host. | `protocol` |
 | [`computer-link`](https://github.com/moxonhq/moxon-os/tree/main/crates/computer-link) | The encrypted connection between two of the user's computers, for sharing a mouse and keyboard. | `protocol` |
 | [`db`](https://github.com/moxonhq/moxon-os/tree/main/crates/db) | The document store behind the db service: Loro documents, a SQLite JSON copy, queries and search. | `protocol` |
-| [`docx`](https://github.com/moxonhq/moxon-os/tree/main/crates/docx) | Word files as Writer's documents: reads a .docx, and says what it left out. |  |
+| [`docx`](https://github.com/moxonhq/moxon-os/tree/main/crates/docx) | Word files as Writer's documents: reads a .docx, and says what it left out. | `ooxml` |
 | [`drawing`](https://github.com/moxonhq/moxon-os/tree/main/crates/drawing) | Vector pages, written as SVG and PDF: what a canvas is exported as. |  |
 | [`drives`](https://github.com/moxonhq/moxon-os/tree/main/crates/drives) | USB drives: finding FAT and exFAT volumes and mounting them, for backupd and importd. |  |
 | [`fetch`](https://github.com/moxonhq/moxon-os/tree/main/crates/fetch) | Fetching one web page safely for a service (feeds): HTTPS only, public addresses only, every redirect checked, time and size capped. Its net-fetch helper runs it sandboxed. | `protocol`, `sandbox` |
@@ -42,6 +42,7 @@ Exceptions today:
 | [`httpfile`](https://github.com/moxonhq/moxon-os/tree/main/crates/httpfile) | A file on a web server read as a local one: Read and Seek over HTTP Range requests, read ahead on a thread of its own. | `mdns` |
 | [`keyframes`](https://github.com/moxonhq/moxon-os/tree/main/crates/keyframes) | Where a video file's keyframes are, from its index (Matroska Cues, MP4 sample tables), and a Matroska file read so that symphonia seeks in it rightly. |  |
 | [`mdns`](https://github.com/moxonhq/moxon-os/tree/main/crates/mdns) | Looks up .local names (Bonjour / multicast DNS) for the services that reach servers on the home network, since the device's own resolver doesn't, and finds what's offered there. |  |
+| [`ooxml`](https://github.com/moxonhq/moxon-os/tree/main/crates/ooxml) | What Word and Excel files have in common: a zip of XML parts, and the relationships between them. |  |
 | [`osfonts`](https://github.com/moxonhq/moxon-os/tree/main/crates/osfonts) | The system's built-in fonts, and which of them each CSS family means. |  |
 | [`pages`](https://github.com/moxonhq/moxon-os/tree/main/crates/pages) | An HTML page or plain text as a PDF: laid out as on screen, split into pages of paper, its text real text. | `osfonts`, `pdf`, `protocol` |
 | [`pdf`](https://github.com/moxonhq/moxon-os/tree/main/crates/pdf) | Reading PDFs with hayro: what a PDF says about itself, its outline, each page's text, and a page as pixels. |  |
@@ -53,6 +54,7 @@ Exceptions today:
 | [`va`](https://github.com/moxonhq/moxon-os/tree/main/crates/va) | Video decoded by a PC's graphics, through libva when the system has it: H.264 and H.265, frames as dma-bufs in the graphics' own tiles. | `h264`, `hevc`, `v4l2` |
 | [`webfilter`](https://github.com/moxonhq/moxon-os/tree/main/crates/webfilter) | Which requests of a web page are for adverts or trackers: for Web and Web Lite, which don't make them. |  |
 | [`webimage`](https://github.com/moxonhq/moxon-os/tree/main/crates/webimage) | Pictures from the web for the html node (Feeds' articles, Mail's remote pictures): found in a simple HTML tree, fetched through the sandboxed net-fetch, and checked before they're kept. | `fetch` |
+| [`xlsx`](https://github.com/moxonhq/moxon-os/tree/main/crates/xlsx) | Excel files as Sheets' spreadsheets: reads what's in an .xlsx, says what it left out, and makes one. | `ooxml` |
 
 ## Programs
 
@@ -72,7 +74,7 @@ Exceptions today:
 | [`dbd`](https://github.com/moxonhq/moxon-os/tree/main/crates/dbd) | The db service: the document store on the bus. | `bus-client`, `db`, `protocol` |
 | [`devd`](https://github.com/moxonhq/moxon-os/tree/main/crates/devd) | The dev service: saves the Inspector's edits to an app's source, on the Mac that develops it. | `bus-client`, `protocol` |
 | [`feedd`](https://github.com/moxonhq/moxon-os/tree/main/crates/feedd) | Feeds: parses RSS, Atom and JSON Feed in a sandboxed worker into Feed and FeedItem documents. | `bus-client`, `fetch`, `protocol`, `sandbox`, `webimage` |
-| [`importd`](https://github.com/moxonhq/moxon-os/tree/main/crates/importd) | The import service: files from a share or a folder, into the database as typed documents. | `bus-client`, `db`, `docx`, `drives`, `mdns`, `pdf`, `protocol`, `sandbox` |
+| [`importd`](https://github.com/moxonhq/moxon-os/tree/main/crates/importd) | The import service: files from a share or a folder, into the database as typed documents. | `bus-client`, `db`, `docx`, `drives`, `mdns`, `pdf`, `protocol`, `sandbox`, `xlsx` |
 | [`jellyfind`](https://github.com/moxonhq/moxon-os/tree/main/crates/jellyfind) | Jellyfin: signs in to a Jellyfin server and keeps its video library as documents. | `bus-client`, `mdns`, `protocol` |
 | [`maild`](https://github.com/moxonhq/moxon-os/tree/main/crates/maild) | The mail service: keeps a Gmail account in sync as documents. | `bus-client`, `fetch`, `protocol`, `sandbox`, `webimage` |
 | [`modeld`](https://github.com/moxonhq/moxon-os/tree/main/crates/modeld) | The model service: runs on-device models over documents in the background, one at a time; first, OCR for PDFs that have no text of their own. | `bus-client`, `pdf`, `protocol`, `sandbox` |

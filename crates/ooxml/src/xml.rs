@@ -1,4 +1,4 @@
-//! Just enough XML, by local names: a Word file's prefixes are its writer's to choose.
+//! Just enough XML, by local names: a file's prefixes are its writer's to choose.
 
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
@@ -21,12 +21,12 @@ pub struct Element {
 
 impl Element {
     pub fn parse(bytes: &[u8]) -> Result<Element, Error> {
-        let text = decoded(bytes).ok_or(Error::NotWord)?;
+        let text = decoded(bytes).ok_or(Error::Damaged)?;
         let mut reader = Reader::from_str(&text);
         let mut open: Vec<Element> = vec![Element::default()];
         let mut count = 0;
         loop {
-            match reader.read_event().map_err(|_| Error::NotWord)? {
+            match reader.read_event().map_err(|_| Error::Damaged)? {
                 Event::Start(e) => {
                     count += 1;
                     if count > MAX_ELEMENTS || open.len() > MAX_DEPTH {
@@ -40,34 +40,34 @@ impl Element {
                         return Err(Error::TooBig);
                     }
                     let e = started(&e, &reader)?;
-                    open.last_mut().ok_or(Error::NotWord)?.children.push(e);
+                    open.last_mut().ok_or(Error::Damaged)?.children.push(e);
                 }
                 Event::End(_) => {
-                    let done = open.pop().ok_or(Error::NotWord)?;
-                    open.last_mut().ok_or(Error::NotWord)?.children.push(done);
+                    let done = open.pop().ok_or(Error::Damaged)?;
+                    open.last_mut().ok_or(Error::Damaged)?.children.push(done);
                 }
                 Event::Text(t) => {
-                    open.last_mut().ok_or(Error::NotWord)?.text += &t.decode().map_err(|_| Error::NotWord)?;
+                    open.last_mut().ok_or(Error::Damaged)?.text += &t.decode().map_err(|_| Error::Damaged)?;
                 }
                 Event::CData(t) => {
-                    open.last_mut().ok_or(Error::NotWord)?.text += &t.decode().map_err(|_| Error::NotWord)?;
+                    open.last_mut().ok_or(Error::Damaged)?.text += &t.decode().map_err(|_| Error::Damaged)?;
                 }
                 Event::GeneralRef(r) => {
                     let c = match r.resolve_char_ref() {
                         Ok(Some(c)) => c,
-                        Ok(None) => named(&r.into_inner()).ok_or(Error::NotWord)?,
-                        Err(_) => return Err(Error::NotWord),
+                        Ok(None) => named(&r.into_inner()).ok_or(Error::Damaged)?,
+                        Err(_) => return Err(Error::Damaged),
                     };
-                    open.last_mut().ok_or(Error::NotWord)?.text.push(c);
+                    open.last_mut().ok_or(Error::Damaged)?.text.push(c);
                 }
-                // Word files have none, and one could name entities.
-                Event::DocType(_) => return Err(Error::NotWord),
+                // Office files have none, and one could name entities.
+                Event::DocType(_) => return Err(Error::Damaged),
                 Event::Eof => break,
                 _ => {}
             }
         }
-        let mut root = open.pop().filter(|_| open.is_empty()).ok_or(Error::NotWord)?;
-        root.children.pop().ok_or(Error::NotWord)
+        let mut root = open.pop().filter(|_| open.is_empty()).ok_or(Error::Damaged)?;
+        root.children.pop().ok_or(Error::Damaged)
     }
 
     pub fn attr(&self, name: &str) -> Option<&str> {
@@ -106,9 +106,9 @@ fn started(e: &BytesStart, reader: &Reader<&[u8]>) -> Result<Element, Error> {
     let name = |b: &[u8]| -> Box<str> { String::from_utf8_lossy(b).into() };
     let mut attrs = Vec::new();
     for a in e.attributes() {
-        let a = a.map_err(|_| Error::NotWord)?;
+        let a = a.map_err(|_| Error::Damaged)?;
         let v = a.decoded_and_normalized_value(quick_xml::XmlVersion::default(), reader.decoder());
-        attrs.push((name(a.key.local_name().as_ref()), v.map_err(|_| Error::NotWord)?.into()));
+        attrs.push((name(a.key.local_name().as_ref()), v.map_err(|_| Error::Damaged)?.into()));
     }
     Ok(Element { name: name(e.local_name().as_ref()), attrs: attrs.into(), ..Element::default() })
 }
@@ -153,7 +153,7 @@ mod tests {
     #[test]
     fn what_isnt_whole_or_is_a_trick_is_refused() {
         for bad in ["", "<a>", "<a></b>", "</a>", "<!DOCTYPE a [<!ENTITY x 'y'>]><a>&x;</a>", "<a>&x;</a>"] {
-            assert_eq!(Element::parse(bad.as_bytes()).err(), Some(Error::NotWord), "{bad}");
+            assert_eq!(Element::parse(bad.as_bytes()).err(), Some(Error::Damaged), "{bad}");
         }
         assert_eq!(Element::parse("<a>".repeat(10_000).as_bytes()).err(), Some(Error::TooBig));
         let wide = format!("<a>{}</a>", "<b/>".repeat(MAX_ELEMENTS));

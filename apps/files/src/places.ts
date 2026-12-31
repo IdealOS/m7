@@ -122,6 +122,7 @@ const TYPES: Record<string, string> = {
   docm: "Word document",
   xls: "Excel spreadsheet",
   xlsx: "Excel spreadsheet",
+  xlsm: "Excel spreadsheet",
   ppt: "PowerPoint deck",
   pptx: "PowerPoint deck",
   pages: "Pages document",
@@ -149,6 +150,7 @@ const KIND_TYPES: Record<Entry["kind"], string> = {
   audio: "Music",
   pdf: "PDF document",
   word: "Word document",
+  excel: "Excel spreadsheet",
   video: "Video",
   other: "File",
 };
@@ -175,6 +177,7 @@ export function iconOf(e: Entry): string {
     case "word":
       return "file-text";
     case "table":
+    case "excel":
       return "table";
     case "image":
       return "image";
@@ -195,10 +198,10 @@ export function importable(e: Entry): boolean {
   return e.kind !== "other" && e.kind !== "table";
 }
 
-/** Whether an entry can be opened from here: a PDF, Word or CSV file, which importd imports
+/** Whether an entry can be opened from here: a PDF, Word, Excel or CSV file, which importd imports
  * (once: it goes by the contents) and session opens in the Reader, Writer or Sheets. */
 export function openable(e: Entry): boolean {
-  return e.kind === "pdf" || e.kind === "word" || e.kind === "table";
+  return e.kind === "pdf" || e.kind === "word" || e.kind === "excel" || e.kind === "table";
 }
 
 /** An entry's size for the Size column: "" for a folder. */

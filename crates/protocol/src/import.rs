@@ -10,7 +10,7 @@
 //! with `login`.
 //!
 //! Each file becomes one document: `.txt` and `.md` files a `TextDocument`,
-//! a `.csv` or `.tsv` file a `Spreadsheet` (only when it's opened),
+//! an Excel file a `Spreadsheet`, and so is a `.csv` or `.tsv` file (only when it's opened),
 //! images (PNG, JPEG, GIF, HEIC, WebP) an `Image`, music (MP3, FLAC, AAC/M4A,
 //! Ogg, Opus, WAV, AIFF) a `Track` with what its tags say and its cover art, and
 //! a PDF a `Document` with what it says about itself, its outline and a thumbnail,
@@ -86,6 +86,9 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 /// A `.csv` or `.tsv` file becomes a `Spreadsheet` holding its text in `csv`, which Sheets
 /// makes cells of. Only `open`, `open_file` and `import_file` make one: an `import` passes
 /// them by, as one in a folder may be a password manager's export.
+///
+/// An `.xlsx` or `.xlsm` file becomes a `Spreadsheet` too, with what its first sheet has in
+/// `excel` (the `xlsx` crate's `Sheet`), which Sheets makes cells of.
 ///
 /// `read_text` is for the Passwords app only: it reads another password manager's
 /// export, which mustn't end up in the database (or its backups) as a blob would.
@@ -232,6 +235,7 @@ pub fn mime_of(name: &str) -> &'static str {
         "mp4" | "m4v" => "video/mp4",
         "mov" => "video/quicktime",
         "doc" => "application/msword",
+        "xls" => "application/vnd.ms-excel",
         "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
@@ -247,6 +251,7 @@ pub const EXTENSIONS: &[(Kind, &[&str])] = &[
     (Kind::Audio, &["mp3", "flac", "m4a", "aac", "ogg", "oga", "opus", "wav", "aiff", "aif", "alac"]),
     (Kind::Pdf, &["pdf"]),
     (Kind::Word, &["docx", "docm", "doc"]),
+    (Kind::Excel, &["xlsx", "xlsm", "xls"]),
     (Kind::Video, &["mp4", "m4v", "mov", "mkv"]),
 ];
 
@@ -601,6 +606,8 @@ pub enum Kind {
     Pdf,
     /// `.docx`: a `Writing`, one of Writer's documents. `.doc` too, which is refused.
     Word,
+    /// `.xlsx`: a `Spreadsheet`. `.xls` too, which is refused.
+    Excel,
     /// `.mp4`, `.m4v`, `.mov` and `.mkv`: a `Video`.
     Video,
     /// Anything else, not imported.

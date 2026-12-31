@@ -10,13 +10,13 @@
 //! starts another for the rest.
 //!
 //! On the wire, importd sends one message per file: a byte saying what to read
-//! (`a` music, `i` a picture, `p` a PDF, `w` a Word file) and the file's extension, with the
+//! (`a` music, `i` a picture, `p` a PDF, `w` a Word file, `x` an Excel file) and the file's extension, with the
 //! descriptor attached. Or, to list a computer's shares, `s` and JSON saying who to sign in
 //! as ([`ShareLogin`]), with a TCP connection to the computer attached: the
 //! reader speaks SMB on it (see [`crate::smb`]), since what a computer sends is
 //! as untrusted as a file. The reader answers with a little-endian `u32` length, that many
 //! bytes of JSON (a [`Reply`]), then `artwork` bytes of cover art (a PDF's
-//! thumbnail), then `text` bytes of a PDF's page text (a Word file's document, as
+//! thumbnail), then `text` bytes of a PDF's page text (a Word or Excel file's document, as
 //! JSON), then `display` bytes of a picture's display copy (a Word file's pictures). importd trusts none of it:
 //! [`check`] bounds every field.
 //!
@@ -58,6 +58,8 @@ pub enum Ask {
     Pdf,
     /// A Word file as one of Writer's documents.
     Word,
+    /// An Excel file as one of Sheets' spreadsheets.
+    Excel,
 }
 
 impl Ask {
@@ -67,6 +69,7 @@ impl Ask {
             Ask::Image => b'i',
             Ask::Pdf => b'p',
             Ask::Word => b'w',
+            Ask::Excel => b'x',
         }
     }
 }
@@ -113,6 +116,9 @@ pub struct Reply {
     /// What a Word file is; its document is the text, and its pictures the display copy.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub word: Option<WordReply>,
+    /// Whether it's an Excel file, whose sheet is the text.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub excel: bool,
     /// How many bytes of a PDF's page text follow the artwork.
     #[serde(default)]
     pub text: u32,
@@ -265,6 +271,8 @@ pub struct Found {
     pub photo: Option<PhotoFound>,
     /// A Word file's document, with its pictures.
     pub word: Option<docx::Writing>,
+    /// An Excel file's sheet.
+    pub excel: Option<xlsx::Sheet>,
     /// Why the reader could read nothing (the file is still imported, by its name).
     pub problem: Option<String>,
 }
@@ -326,6 +334,12 @@ pub fn check(reply: Reply, artwork: Vec<u8>, text: Vec<u8>, display: Vec<u8>) ->
     if let Some(word) = reply.word {
         return match check_word(&word, &text, &display) {
             Some(w) => Found { word: Some(w), ..Found::default() },
+            None => Found { problem: Some("import-reader read it wrongly".into()), ..Found::default() },
+        };
+    }
+    if reply.excel {
+        return match check_excel(&text) {
+            Some(s) => Found { excel: Some(s), ..Found::default() },
             None => Found { problem: Some("import-reader read it wrongly".into()), ..Found::default() },
         };
     }
@@ -484,6 +498,16 @@ fn check_word(r: &WordReply, text: &[u8], pictures: &[u8]) -> Option<docx::Writi
     (rest.is_empty() && !long).then_some(w)
 }
 
+/// The sheet the reader made of an Excel file, if it's one: only the fields one has, and no
+/// longer than Sheets keeps. Sheets checks what each cell says.
+fn check_excel(text: &[u8]) -> Option<xlsx::Sheet> {
+    let mut s: xlsx::Sheet = serde_json::from_slice(text).ok()?;
+    s.name = clean(Some(s.name), MAX_TAG_CHARS).unwrap_or_default();
+    let tidy = |k: String| clean(Some(k), MAX_CAMERA);
+    s.left_out = s.left_out.into_iter().take(50).filter_map(|(k, n)| Some((tidy(k)?, n))).collect();
+    (serde_json::to_vec(&s).ok()?.len() <= xlsx::MAX_DATA + 20_000).then_some(s)
+}
+
 /// Keep the shares in a list from the reader whose names could be a share's
 /// (no control characters or slashes, not too long), by name, at most
 /// [`MAX_SHARES`]; comments cut to [`MAX_SHARE_COMMENT`] characters.
@@ -614,6 +638,7 @@ pub fn answer(message: &[u8], file: &mut std::fs::File) -> (Reply, Vec<u8>) {
         Some(b'i') => answer_image(file, ext, Heif::system),
         Some(b'p') => answer_pdf(file),
         Some(b'w') => answer_word(file),
+        Some(b'x') => answer_excel(file),
         _ => failed("nothing to read".into()),
     }
 }
@@ -797,6 +822,18 @@ fn answer_word(file: &mut std::fs::File) -> (Reply, Vec<u8>) {
     images.into_iter().for_each(|i| tail.extend(i.bytes));
     let display = tail.len() as u32 - text;
     (Reply { word: Some(WordReply { pictures }), text, display, ..Reply::default() }, tail)
+}
+
+/// Read an Excel file as one of Sheets' spreadsheets.
+fn answer_excel(file: &mut std::fs::File) -> (Reply, Vec<u8>) {
+    let mut bytes = Vec::new();
+    // One byte over, so that a bigger one is refused and not cut.
+    let read = file.take(xlsx::MAX_FILE as u64 + 1).read_to_end(&mut bytes).map_err(|e| e.to_string());
+    let sheet = read.and_then(|_| xlsx::read(&bytes).map_err(|e| e.to_string()));
+    match sheet.and_then(|s| serde_json::to_vec(&s).map_err(|e| e.to_string())) {
+        Ok(text) => (Reply { excel: true, text: text.len() as u32, ..Reply::default() }, text),
+        Err(e) => (Reply { error: Some(e), ..Reply::default() }, Vec::new()),
+    }
 }
 
 /// Write `reply` and the bytes that follow it (its artwork, then its text) to `out`.
@@ -1312,6 +1349,33 @@ mod tests {
         }
         let (reply, a, t, d) = across(b"hello");
         assert_eq!(check(reply, a, t, d).problem.unwrap(), "it isn't a Word file, or it's damaged");
+    }
+
+    #[test]
+    fn an_excel_file_is_read_across_the_wire() {
+        let across = |bytes: &[u8]| {
+            let (path, mut file) = temp_file("excel.xlsx", bytes);
+            let (reply, tail) = answer(b"xxlsx", &mut file);
+            let _ = std::fs::remove_file(path);
+            let mut wire = Vec::new();
+            write_reply(&mut wire, &reply, &tail).unwrap();
+            let (reply, a, t, d) = read_reply(&wire[..]).unwrap();
+            check(reply, a, t, d)
+        };
+        let sheet: xlsx::Sheet = serde_json::from_str(
+            r#"{"name":"Costs","cells":{"A1":{"v":2.5},"B1":{"v":5.0,"f":"=A1*2"}},"looks":{"A1":{"bold":true}},"widths":{}}"#,
+        )
+        .unwrap();
+        assert_eq!(across(&xlsx::write(&sheet)).excel.unwrap(), sheet);
+        assert_eq!(across(b"hello").problem.unwrap(), "it isn't an Excel file, or it's damaged");
+        let long = format!(
+            r#"{{"name":"","cells":{{"A1":{{"v":"{}"}}}},"looks":{{}},"widths":{{}}}}"#,
+            "x".repeat(1_000_000)
+        );
+        for text in ["", "[]", r#"{"name":""}"#, &long] {
+            let found = check(Reply { excel: true, ..Reply::default() }, vec![], text.into(), vec![]);
+            assert!(found.excel.is_none() && found.problem.is_some());
+        }
     }
 
     #[test]

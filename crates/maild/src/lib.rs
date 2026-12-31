@@ -608,7 +608,7 @@ const OPEN_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 
 /// An attachment's name, with the extension that says its kind if it lacks
 /// one (importd goes by the name): a PDF sent as "invoice" is "invoice.pdf", a Word file
-/// "invoice.docx", and a CSV file "invoice.csv".
+/// "invoice.docx", an Excel file "invoice.xlsx", and a CSV file "invoice.csv".
 fn named(name: &str, mime: &str) -> String {
     let lower = name.to_ascii_lowercase();
     const WORD: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -617,6 +617,10 @@ fn named(name: &str, mime: &str) -> String {
     }
     if mime.eq_ignore_ascii_case(WORD) && ![".docx", ".docm"].iter().any(|e| lower.ends_with(e)) {
         return format!("{name}.docx");
+    }
+    const EXCEL: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    if mime.eq_ignore_ascii_case(EXCEL) && ![".xlsx", ".xlsm"].iter().any(|e| lower.ends_with(e)) {
+        return format!("{name}.xlsx");
     }
     if mime.eq_ignore_ascii_case("text/csv") && !lower.ends_with(".csv") {
         return format!("{name}.csv");
@@ -850,11 +854,14 @@ mod tests {
     #[test]
     fn an_attachments_name_says_its_kind() {
         let word = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        let excel = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
         for (name, mime, is) in [
             ("invoice", "application/pdf", "invoice.pdf"),
             ("Invoice.PDF", "application/pdf", "Invoice.PDF"),
             ("letter", word, "letter.docx"),
             ("Letter.docm", word, "Letter.docm"),
+            ("costs", excel, "costs.xlsx"),
+            ("Costs.XLSX", excel, "Costs.XLSX"),
             ("ridge.jpg", "image/jpeg", "ridge.jpg"),
         ] {
             assert_eq!(named(name, mime), is);

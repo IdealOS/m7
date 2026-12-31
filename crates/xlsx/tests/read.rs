@@ -1,0 +1,146 @@
+//! Workbooks written out part by part, as a file's are.
+
+use ooxml::packed;
+use serde_json::{Value as Json, json};
+use xlsx::{Error, Sheet, read};
+
+const START: &str = r#"<Relationships><Relationship Id="a" Type="http://x/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>"#;
+const LINKS: &str = r#"<Relationships xmlns="p">
+  <Relationship Id="r1" Type="http://x/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+  <Relationship Id="r2" Type="http://x/relationships/worksheet" Target="/xl/worksheets/sheet2.xml"/>
+  <Relationship Id="r3" Type="http://x/relationships/sharedStrings" Target="sharedStrings.xml"/>
+  <Relationship Id="r4" Type="http://x/relationships/styles" Target="styles.xml"/>
+  <Relationship Id="r5" Type="http://x/relationships/theme" Target="theme/theme1.xml"/>
+</Relationships>"#;
+const BOOK: &str = r#"<workbook xmlns:r="r"><sheets><sheet name="Notes" state="hidden" r:id="r2"/><sheet name="Budget" r:id="r1"/></sheets></workbook>"#;
+const STRINGS: &str = r#"<sst><si><t>Item</t></si><si><r><t>Cedar </t></r><r><rPr><b/></rPr><t>boards</t></r><rPh><t>no</t></rPh></si><si><t>two_x000D_
+lines</t></si></sst>"#;
+const STYLES: &str = r##"<styleSheet>
+  <numFmts><numFmt numFmtId="164" formatCode="[$£-809]#,##0.00"/></numFmts>
+  <fonts><font/><font><b/><i val="0"/><color theme="0"/></font><font><color rgb="FF000000"/></font></fonts>
+  <fills><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="solid"><fgColor theme="4" tint="-0.5"/></patternFill></fill></fills>
+  <cellXfs>
+    <xf numFmtId="0" fontId="0" fillId="0"/>
+    <xf numFmtId="0" fontId="1" fillId="1"><alignment horizontal="center"/></xf>
+    <xf numFmtId="164" fontId="2" fillId="0"/>
+    <xf numFmtId="14" fontId="0" fillId="0"/>
+  </cellXfs>
+</styleSheet>"##;
+const BESIDE: &str = r#"<Relationships>
+  <Relationship Id="r1" Type="http://x/relationships/drawing" Target="../drawings/drawing1.xml"/>
+  <Relationship Id="r2" Type="http://x/relationships/comments" Target="../comments1.xml"/>
+</Relationships>"#;
+const DRAWN: &str = r#"<wsDr><twoCellAnchor><from/><pic/></twoCellAnchor><oneCellAnchor><pic/></oneCellAnchor>
+  <twoCellAnchor><graphicFrame/></twoCellAnchor><twoCellAnchor><sp/></twoCellAnchor></wsDr>"#;
+const THEME: &str = r#"<a:theme xmlns:a="a"><a:themeElements><a:clrScheme>
+  <a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1><a:lt1><a:sysClr val="window" lastClr="FFFFFF"/></a:lt1>
+  <a:accent1><a:srgbClr val="4472C4"/></a:accent1></a:clrScheme></a:themeElements></a:theme>"#;
+
+fn opened(book: &str, sheet: &str) -> Result<Sheet, Error> {
+    let sheet = format!("<worksheet>{sheet}</worksheet>");
+    read(&packed([
+        ("_rels/.rels", START.as_bytes()),
+        ("xl/workbook.xml", book.as_bytes()),
+        ("xl/_rels/workbook.xml.rels", LINKS.as_bytes()),
+        ("xl/worksheets/sheet1.xml", sheet.as_bytes()),
+        ("xl/worksheets/_rels/sheet1.xml.rels", BESIDE.as_bytes()),
+        ("xl/drawings/drawing1.xml", DRAWN.as_bytes()),
+        ("xl/comments1.xml", b"<comments><authors/><commentList><comment/></commentList></comments>"),
+        ("xl/sharedStrings.xml", STRINGS.as_bytes()),
+        ("xl/styles.xml", STYLES.as_bytes()),
+        ("xl/theme/theme1.xml", THEME.as_bytes()),
+    ]))
+}
+
+fn cells(rows: &str) -> Json {
+    serde_json::to_value(opened(BOOK, &format!("<sheetData>{rows}</sheetData>")).unwrap().cells).unwrap()
+}
+
+#[test]
+fn cells_of_every_kind_are_read() {
+    let got = cells(
+        r#"<row r="1"><c r="A1" t="s"><v>0</v></c><c r="C1" t="s"><v>1</v></c><c r="D1" t="s"><v>2</v></c></row>
+        <row r="3"><c r="A3"><v>12.5</v></c><c r="B3" t="b"><v>1</v></c><c r="C3" t="inlineStr"><is><t>here</t></is></c>
+        <c r="D3" t="e"><v>#N/A</v></c><c r="E3" t="s"><v>99</v></c><c r="F3"/><c r="AA3"><v>1e3</v></c></row>"#,
+    );
+    let want = json!({
+        "A1": {"v": "Item"}, "C1": {"v": "Cedar boards"}, "D1": {"v": "two\nlines"},
+        "A3": {"v": 12.5}, "B3": {"v": true}, "C3": {"v": "here"}, "D3": {"v": "#N/A"}, "AA3": {"v": 1000.0},
+    });
+    assert_eq!(got, want);
+    let unnamed = cells("<row><c><v>1</v></c><c><v>2</v></c></row><row><c><v>3</v></c></row>");
+    assert_eq!(unnamed, json!({"A1": {"v": 1.0}, "B1": {"v": 2.0}, "A2": {"v": 3.0}}));
+}
+
+#[test]
+fn formulas_come_with_their_answers_and_copies_say_whose() {
+    let got = cells(
+        r#"<row r="1"><c r="A1"><v>2</v></c><c r="B1"><f t="shared" ref="B1:B2" si="0">A1*2</f><v>4</v></c></row>
+        <row r="2"><c r="A2"><v>3</v></c><c r="B2"><f t="shared" si="0"/><v>6</v></c>
+        <c r="C2" t="str"><f>_xlfn.CONCAT(A1,"&amp;")</f><v>2&amp;</v></c></row>"#,
+    );
+    assert_eq!(got["B1"], json!({"v": 4.0, "f": "=A1*2"}));
+    assert_eq!(got["B2"], json!({"v": 6.0, "of": "B1"}));
+    assert_eq!(got["C2"], json!({"v": "2&", "f": "=CONCAT(A1,\"&\")"}));
+}
+
+#[test]
+fn looks_and_widths_are_sheets_own() {
+    let s = opened(
+        BOOK,
+        r#"<cols><col min="2" max="3" width="20"/><col min="5" max="16384" width="9"/></cols><sheetData><row r="1">
+        <c r="A1" s="1" t="s"><v>0</v></c><c r="B1" s="1"/><c r="C1" s="2"><v>4.5</v></c><c r="D1" s="2"/><c r="E1" s="3"><v>46102</v></c>
+        </row></sheetData>"#,
+    )
+    .unwrap();
+    assert_eq!(s.name, "Budget", "the first that shows");
+    let looks = serde_json::to_value(&s.looks).unwrap();
+    let head = json!({"bold": true, "align": "center", "color": "#ffffff", "fill": "#223962"});
+    let want = json!({"A1": head, "B1": head, "C1": {"format": "money", "symbol": "£", "places": 2}, "E1": {"format": "date"}});
+    assert_eq!(looks, want, "an empty cell's is kept if it shows, and black is as usual");
+    assert_eq!((s.widths["B"], s.widths["C"], s.widths.get("D"), s.widths.len()), (145, 145, None, 254));
+}
+
+#[test]
+fn whats_not_here_is_counted() {
+    let s = opened(
+        BOOK,
+        r#"<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="IX1"><v>1</v></c></row><row r="10001"><c r="A10001"><v>1</v></c></row>
+        <row r="10002"><c r="A10002" s="1"/></row></sheetData><mergeCells><mergeCell ref="A1:B1"/></mergeCells>"#,
+    )
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(&s.left_out).unwrap(),
+        json!({"sheet": 1, "column": 2, "row": 1, "merged": 1, "picture": 2, "chart": 1, "shape": 1, "comment": 1})
+    );
+    assert_eq!(s.cells.len(), 1);
+}
+
+#[test]
+fn days_counted_from_1904_are_moved() {
+    let book = BOOK.replace("<sheets>", r#"<workbookPr date1904="1"/><sheets>"#);
+    let s = opened(
+        &book,
+        r#"<sheetData><row r="1"><c r="A1" s="3"><v>1</v></c><c r="B1"><v>1</v></c></row></sheetData>"#,
+    )
+    .unwrap();
+    assert_eq!(serde_json::to_value(&s.cells).unwrap(), json!({"A1": {"v": 1463.0}, "B1": {"v": 1.0}}));
+}
+
+#[test]
+fn what_isnt_a_workbook_or_is_too_much_is_refused() {
+    assert_eq!(read(b"hello").err(), Some(Error::NotExcel));
+    assert_eq!(read(&packed([("a.txt", &b"a"[..])])).err(), Some(Error::NotExcel));
+    assert_eq!(read(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1 and more").err(), Some(Error::Old));
+    let word = include_bytes!("../../docx/tests/files/trip.docx");
+    assert_eq!(read(word).err(), Some(Error::NotExcel));
+    assert_eq!(opened("<workbook><sheets/></workbook>", "").err(), Some(Error::NotExcel));
+    assert_eq!(opened("not xml", "").err(), Some(Error::NotExcel));
+    let row = |r: usize| {
+        format!(r#"<row r="{r}"><c r="A{r}" t="inlineStr"><is><t>{}</t></is></c></row>"#, "x".repeat(1000))
+    };
+    let long: String = (1..1000).map(row).collect();
+    assert_eq!(opened(BOOK, &format!("<sheetData>{long}</sheetData>")).err(), Some(Error::TooLong));
+    let odd = r#"<sheetData><row r="0"><c r="0"/><c r="ZZZZ1"><v>NaN</v></c></row><row r="4294967295"><c><v>1</v></c></row><row><c><v>1</v></c></row></sheetData>"#;
+    assert!(opened(BOOK, odd).is_ok());
+}

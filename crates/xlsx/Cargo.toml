@@ -1,0 +1,13 @@
+[package]
+name = "xlsx"
+description = "Excel files as Sheets' spreadsheets: reads what's in an .xlsx, says what it left out, and makes one."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+ooxml = { path = "../ooxml" }
+serde.workspace = true
+serde_json.workspace = true

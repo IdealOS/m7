@@ -149,6 +149,7 @@ mod tests {
         assert_eq!(video_type("a.mkv"), "video/x-matroska");
         assert_eq!(video_type("a.m4v"), "video/mp4");
         assert_eq!(kind_of("Budget.CSV"), Kind::Table);
+        assert_eq!(kind_of("Budget.XLSX"), Kind::Excel);
         assert_eq!(kind_of("archive.zip"), Kind::Other);
         assert_eq!(kind_of("README"), Kind::Other);
         assert_eq!(text_format("x.markdown"), "markdown");
