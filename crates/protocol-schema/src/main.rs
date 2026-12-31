@@ -278,6 +278,9 @@ fn document() -> Value {
     g.subschema_for::<protocol::audio::RepeatParams>();
     g.subschema_for::<protocol::audio::Leveling>();
     g.subschema_for::<protocol::audio::OutputsResult>();
+    g.subschema_for::<protocol::audio::InputsResult>();
+    g.subschema_for::<protocol::audio::RecordParams>();
+    g.subschema_for::<protocol::audio::RecordOpened>();
     g.subschema_for::<protocol::surface::AttachParams>();
     g.subschema_for::<protocol::surface::ReleaseParams>();
     g.subschema_for::<protocol::surface::VisibleParams>();
@@ -458,6 +461,7 @@ fn document() -> Value {
         "AUDIO_SERVICE": constant(protocol::audio::SERVICE.into(), "The name audiod claims."),
         "MAX_QUEUE": constant(protocol::audio::MAX_QUEUE.into(), "Most tracks audiod's queue holds."),
         "AUDIO_OUTPUT_KEY": constant(protocol::audio::OUTPUT_KEY.into(), "The Setting that picks audiod's sound output: an id from `outputs`, or null for the default."),
+        "AUDIO_INPUT_KEY": constant(protocol::audio::INPUT_KEY.into(), "The Setting that picks the microphone audiod records from: an id from `inputs`, or null for the first there is."),
         "AUDIO_LEVELING_KEY": constant(protocol::audio::LEVELING_KEY.into(), "The Setting that picks how audiod levels loudness: off, track or album."),
         "AUDIO_AUTO_SWITCH_KEY": constant(protocol::audio::AUTO_SWITCH_KEY.into(), "The Setting that says whether audiod plays to a Bluetooth headset as it connects: true (the default) or false."),
         "AUDIO_ALARMS_AT_ZERO_KEY": constant(protocol::audio::ALARMS_AT_ZERO_KEY.into(), "The Setting that says whether alarms are heard at volume 0: true, or false (the default)."),

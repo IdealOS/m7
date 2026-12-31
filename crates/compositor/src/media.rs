@@ -140,6 +140,7 @@ mod tests {
             repeat: Repeat::Off,
             output: None,
             headset: false,
+            recording: None,
             error: None,
         }
     }

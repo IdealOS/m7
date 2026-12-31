@@ -24,6 +24,11 @@
 //! and once a second while it plays. The clock is what's heard (the output's
 //! latency taken off), on [`monotonic_ns`]'s timeline, so videod shows each frame
 //! when its moment is heard.
+//!
+//! audiod also records from a microphone (`record`), for one caller at a time: an
+//! app needs the `microphone` capability besides `service:audio`, and
+//! [`AudioStatus::recording`] names whoever is listening. [`INPUT_KEY`] picks the
+//! microphone (one of those `inputs` lists).
 
 use serde::{Deserialize, Serialize};
 
@@ -50,6 +55,10 @@ pub const ALARMS_AT_ZERO_KEY: &str = "audio.alarms_at_zero";
 /// The volume, 0 to 1 as the dial goes, that alarms play at at least with
 /// [`ALARMS_AT_ZERO_KEY`] on.
 pub const ALARM_FLOOR: f32 = 0.5;
+
+/// The `Setting` whose value is the id of the microphone to record from (as
+/// `inputs` gives it), or `null` for the first one there is.
+pub const INPUT_KEY: &str = "audio.input";
 
 /// audiod's methods.
 ///
@@ -78,6 +87,8 @@ pub const ALARM_FLOOR: f32 = 0.5;
 /// | `sound_set`| [`SoundSetParams`]| null |
 /// | `synth`    | none, and the reading end of a pipe as a descriptor | streamed: one [`SynthOpened`], then nothing until it ends; services only, not apps (synthd) |
 /// | `samples`  | none, and the reading end of a pipe as a descriptor | streamed: one [`SamplesOpened`], then nothing until it ends |
+/// | `inputs`   | none              | [`InputsResult`]: the microphones there are now |
+/// | `record`   | [`RecordParams`], and the writing end of a pipe as a descriptor | streamed: one [`RecordOpened`], then nothing until it ends; apps need the `microphone` capability |
 pub mod method {
     pub const STATUS: &str = "status";
     pub const WATCH: &str = "watch";
@@ -102,6 +113,8 @@ pub mod method {
     pub const SOUND_SET: &str = "sound_set";
     pub const SYNTH: &str = "synth";
     pub const SAMPLES: &str = "samples";
+    pub const INPUTS: &str = "inputs";
+    pub const RECORD: &str = "record";
 }
 
 /// Error codes audiod sends, besides the broker's.
@@ -120,6 +133,11 @@ pub mod code {
     /// The sound output changed (and maybe its rate): a `synth` or `samples`
     /// stream ends, to be opened again.
     pub const OUTPUT_CHANGED: &str = "output_changed";
+    /// There's no microphone, or it couldn't be opened, or it went away while
+    /// recording.
+    pub const NO_INPUT: &str = "no_input";
+    /// Something else is recording: one caller has the microphone at a time.
+    pub const BUSY: &str = "busy";
 }
 
 /// The first part of `synth`'s stream. The pipe given to `synth` carries
@@ -148,6 +166,34 @@ pub const MAX_SAMPLES: usize = 4;
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SamplesOpened {
     pub rate: u32,
+}
+
+/// The rate `record` gives when none is asked for: what speech recognition takes.
+pub const RECORD_RATE: u32 = 16_000;
+/// The rates `record` can be asked for, lowest and highest.
+pub const RECORD_RATES: (u32, u32) = (8_000, 48_000);
+
+/// Params of `record`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct RecordParams {
+    /// Samples a second, within [`RECORD_RATES`] (default [`RECORD_RATE`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rate: Option<u32>,
+}
+
+/// The first part of `record`'s stream. audiod writes mono `f32` samples,
+/// little-endian, at `rate` Hz to the pipe given to `record`, as they're
+/// heard, whatever the microphone's own rate and channels. It never waits for
+/// the reader: sound that doesn't fit in the pipe is dropped. Recording stops when
+/// the stream is cancelled or the pipe's other end is closed, and the stream ends
+/// with [`code::NO_INPUT`] if the microphone goes away.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct RecordOpened {
+    pub rate: u32,
+    /// The microphone's name.
+    pub input: String,
 }
 
 /// Now on the system's monotonic clock (`CLOCK_MONOTONIC`), in nanoseconds: the
@@ -307,6 +353,29 @@ pub struct OutputsResult {
     pub current: Option<String>,
 }
 
+/// A microphone audiod can record from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct InputDevice {
+    /// What the `audio.input` setting holds to choose it.
+    pub id: String,
+    /// What to show: a USB headset's name.
+    pub name: String,
+    /// What sort of thing it is, to show an icon for.
+    #[serde(default)]
+    pub kind: OutputKind,
+}
+
+/// Result of `inputs`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct InputsResult {
+    pub inputs: Vec<InputDevice>,
+    /// The id of the one `record` would use now, if there's one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current: Option<String>,
+}
+
 /// One entry of the queue: a track and what to show for it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -356,6 +425,10 @@ pub struct AudioStatus {
     /// Whether that output is a Bluetooth headset.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub headset: bool,
+    /// Who is recording from the microphone, if anyone: an app's id, a
+    /// service's name, or `tool`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recording: Option<String>,
     /// The last thing that went wrong, such as a track that couldn't be played
     /// (and was skipped). Cleared by the next `play`.
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -340,9 +340,11 @@ Tracks follow each other without a gap. When one is heard to its end, its
 is skipped, and said in `error`. Formats: MP3, AAC (M4A), ALAC, FLAC, Vorbis, WAV
 and AIFF (not Opus). Error codes: `not_found`, `empty`, `too_many`.
 
-Two `Setting` documents steer audiod, which follows them live (Settings > Sound
-writes them):
+These `Setting` documents steer audiod, which follows them live (Settings > Sound
+writes the output and levelling):
 
+- `audio.input`: the `id` of a microphone from `inputs`, or `null` (or no setting) for
+  the first there is. A chosen one that isn't there isn't replaced by another.
 - `audio.output`: the `id` of an output from `outputs`, or `null` (or no
   setting) for the system's default. Changing it closes the old output, opens the
   new one and goes on from where the music was. An output that isn't there plays
@@ -399,10 +401,22 @@ What doesn't come in time is silence. Up to 4 play at once (`too_many`), and one
 with `output_changed` as `synth` does. A WebAssembly app has this from its host, as
 `sound` and `play` in [app.wit](../sdk/wit/app.wit), with no pipe to see to.
 
+audiod also records. `inputs` lists the microphones (`{inputs: [{id, name, kind}],
+current?}`), and `record` (streamed, params `{rate?}`) listens with the current one: its
+pipe, whose writing end is the descriptor given, gets mono `f32` samples at `rate` Hz (8000
+to 48000, or 16000 when not said, as speech recognition takes), whatever the microphone's own
+rate and channels. The stream's first part is `{rate, input}`, and recording stops when it's
+cancelled or the pipe's reading end closes. audiod never waits for the reader: sound that
+doesn't fit in the pipe is dropped. One caller records at a time (`busy`); with no microphone, or
+one unplugged while recording, the error is `no_input`. An app needs the `microphone`
+capability as well as `service:audio`, and losing it stops a recording at once. While something
+records, `recording` in the status says who. The microphone is open only then.
+
 Shorthands: `osctl audio status`, `watch`, `play ID... | --album NAME [--artist
 NAME] [--start N]`, `enqueue ID... [--next yes]`, `pause`, `resume`, `toggle`,
 `stop`, `next`, `previous`, `clear`, `jump N`, `remove N`, `seek SECS`, `volume V`,
-`shuffle on|off`, `repeat off|all|one`, `outputs`.
+`shuffle on|off`, `repeat off|all|one`, `outputs`, `inputs`, `record FILE
+[--seconds N] [--rate HZ]` (a WAV file, and how loud it was).
 
 ## synth: synthesized sounds
 

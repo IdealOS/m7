@@ -46,7 +46,7 @@ async fn start_unpluggable(dir: &Path, speed: f64) -> (Client, Arc<AtomicBool>) 
     tokio::spawn(dbd::serve(db_bus, db::Store::open(&path).unwrap(), dbd::Config::beside(&path)));
     let audio_bus = Client::connect(&socket).await.unwrap();
     audio_bus.claim(protocol::audio::SERVICE).await.unwrap();
-    let config = audiod::Config { silent: true, speed, ..audiod::Config::default() };
+    let config = audiod::Config { silent: true, tone_input: true, speed, ..audiod::Config::default() };
     let engine = audiod::Engine::start(&config);
     let unplug = engine.unplug_switch();
     tokio::spawn(audiod::serve(audio_bus, engine));
@@ -544,4 +544,101 @@ async fn apps_play_their_own_sound() {
     let (s, ..) = &mut playing[0];
     let e = tokio::time::timeout(Duration::from_secs(10), s.next()).await.unwrap().unwrap().unwrap_err();
     assert_eq!(code_of(e), code::OUTPUT_CHANGED);
+}
+
+/// The microphone (a tone here): one at a time, said in the status, and let go when the caller is done.
+#[tokio::test]
+async fn records_for_one_caller_at_a_time() {
+    let dir = TempDir::new("record");
+    let c = start(&dir.0, 1.0).await;
+    let record = async |params: Value| {
+        let (read, write) = std::io::pipe().unwrap();
+        let mut s = c
+            .request_stream_with(protocol::audio::SERVICE, "record", params, vec![write.into()])
+            .await
+            .unwrap();
+        let first = tokio::time::timeout(Duration::from_secs(5), s.next()).await.unwrap().unwrap();
+        (s, read, first)
+    };
+    assert_eq!(status(&c).await.recording, None);
+    let (s, mut read, first) = record(Value::Null).await;
+    assert_eq!(first.unwrap(), json!({"rate": 16_000, "input": "Test tone"}));
+    let heard = tokio::task::spawn_blocking(move || {
+        let mut bytes = vec![0; 4 * 4000];
+        std::io::Read::read_exact(&mut read, &mut bytes).unwrap();
+        (read, bytes)
+    });
+    let (read, bytes) = tokio::time::timeout(Duration::from_secs(5), heard).await.unwrap().unwrap();
+    assert!(bytes.as_chunks::<4>().0.iter().any(|b| f32::from_le_bytes(*b) > 0.4));
+    until(&c, "the status says who records", |s| s.recording.as_deref() == Some("tool")).await;
+    assert_eq!(code_of(record(Value::Null).await.2.unwrap_err()), code::BUSY);
+
+    // Cancelled: the microphone is free again.
+    drop(s);
+    drop(read);
+    until(&c, "it stops", |s| s.recording.is_none()).await;
+    let (mut s, read, first) = record(json!({"rate": 48_000})).await;
+    assert_eq!(first.unwrap()["rate"], 48_000);
+    // The reader going ends the stream too.
+    drop(read);
+    assert!(tokio::time::timeout(Duration::from_secs(5), s.next()).await.unwrap().is_none_or(|r| r.is_ok()));
+    until(&c, "it stops", |s| s.recording.is_none()).await;
+
+    let e = record(json!({"rate": 1})).await.2.unwrap_err();
+    assert_eq!(code_of(e), protocol::bus::code::BAD_REQUEST);
+}
+
+/// An app needs the `microphone` grant to listen, and stops hearing as soon as it's taken back.
+#[tokio::test]
+async fn apps_need_a_grant_to_record() {
+    const APP: &str = "org.example.recorder";
+    let dir = TempDir::new("record-grant");
+    let bus = busd::testing::TestBus::start(&dir.0.join("bus.sock"), Box::new(busd::AllowAll)).await;
+    // A stand-in permd, which has granted nothing yet, and publishes the grants below.
+    let perm = bus.system().await;
+    perm.claim(protocol::perm::SERVICE).await.unwrap();
+    let (mut requests, answers) = (perm.take_requests().unwrap(), perm.clone());
+    tokio::spawn(async move {
+        while let Some(bus_client::Incoming::Request { id, .. }) = requests.next().await {
+            answers.respond(id, Ok(json!({"version": 0, "grants": []}))).await.unwrap();
+        }
+    });
+    let audio = bus.system().await;
+    audio.claim(protocol::audio::SERVICE).await.unwrap();
+    let config = audiod::Config { silent: true, tone_input: true, ..audiod::Config::default() };
+    tokio::spawn(audiod::serve(audio, audiod::Engine::start(&config)));
+
+    let app = bus.app(APP).await;
+    let record = async || {
+        let (read, write) = std::io::pipe().unwrap();
+        let mut s = app
+            .request_stream_with(protocol::audio::SERVICE, "record", Value::Null, vec![write.into()])
+            .await
+            .unwrap();
+        let first = tokio::time::timeout(Duration::from_secs(5), s.next()).await.unwrap().unwrap();
+        (s, read, first)
+    };
+    let denied = protocol::bus::code::PERMISSION_DENIED;
+    assert_eq!(code_of(record().await.2.unwrap_err()), denied);
+
+    let grants = |version: i64, grants: Value| json!({"version": version, "grants": grants});
+    let one = json!([{"id": 1, "app": APP, "capability": "microphone", "granted": 0, "by": "t"}]);
+    let mut version = 0;
+    let (mut s, _read) = loop {
+        // Published again until audiod has subscribed and heard it.
+        version += 1;
+        assert!(version < 250, "the grant is heard");
+        perm.publish(protocol::perm::GRANTS_TOPIC, grants(version, one.clone())).await.unwrap();
+        let (s, read, first) = record().await;
+        if first.is_ok() {
+            break (s, read);
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    assert_eq!(status(&app).await.recording.as_deref(), Some(APP));
+
+    perm.publish(protocol::perm::GRANTS_TOPIC, grants(version + 1, json!([]))).await.unwrap();
+    let e = tokio::time::timeout(Duration::from_secs(5), s.next()).await.unwrap().unwrap().unwrap_err();
+    assert_eq!(code_of(e), denied);
+    assert_eq!(status(&app).await.recording, None);
 }

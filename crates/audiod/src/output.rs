@@ -628,7 +628,7 @@ const PERIOD: f64 = 0.05;
 /// Bluetooth (bluez-alsa's `bluealsa` PCM) the device's choice played about 2 s
 /// of a track every 10 s, which skips; a fixed 50 or 100 ms period plays in real
 /// time. cpal makes the buffer two periods, so the output holds about 100 ms.
-fn buffer_size(rate: u32, supported: &cpal::SupportedBufferSize) -> cpal::BufferSize {
+pub(crate) fn buffer_size(rate: u32, supported: &cpal::SupportedBufferSize) -> cpal::BufferSize {
     match *supported {
         cpal::SupportedBufferSize::Range { min, max } if min <= max => {
             let want = (rate as f64 * PERIOD).round() as u32;
@@ -641,7 +641,7 @@ fn buffer_size(rate: u32, supported: &cpal::SupportedBufferSize) -> cpal::Buffer
 /// Open an output with the period `want`, or with the device's own if it refuses that
 /// one. The sizes a device says it takes can be wider than those it does: ALSA's
 /// `dmix`, the default output of a PC's sound chip, takes only 1024 frames.
-fn or_its_own_period<T>(
+pub(crate) fn or_its_own_period<T>(
     want: cpal::BufferSize,
     mut open: impl FnMut(cpal::BufferSize) -> Result<T, cpal::Error>,
 ) -> Result<T, cpal::Error> {
@@ -683,7 +683,7 @@ pub fn outputs() -> Vec<OutputDevice> {
     let host = cpal::default_host();
     let all: Vec<OutputDevice> =
         host.output_devices().map(|ds| ds.filter_map(|d| describe(&d)).collect()).unwrap_or_default();
-    let mut picked = per_card(&all);
+    let mut picked = per_card(&all, card_id);
     if picked.is_empty() {
         picked = all;
     } else {
@@ -696,7 +696,7 @@ pub fn outputs() -> Vec<OutputDevice> {
 }
 
 /// A device's id and the name to show for it.
-fn describe(dev: &cpal::Device) -> Option<OutputDevice> {
+pub(crate) fn describe(dev: &cpal::Device) -> Option<OutputDevice> {
     use cpal::traits::DeviceTrait;
     let id = dev.id().ok()?.id().to_owned();
     let desc = dev.description().ok()?;
@@ -726,7 +726,7 @@ fn kind_of(id: &str, is_usb: impl Fn(&str) -> bool) -> OutputKind {
 }
 
 /// Of ALSA's many names for each card, the one to offer: see [`outputs`].
-fn per_card(all: &[OutputDevice]) -> Vec<OutputDevice> {
+fn per_card(all: &[OutputDevice], card_id: impl Fn(&str) -> Option<String>) -> Vec<OutputDevice> {
     let mut best: Vec<(String, usize, &OutputDevice)> = Vec::new();
     for o in all {
         let Some((kind, card)) = alsa_card(&o.id) else { continue };
@@ -743,23 +743,27 @@ fn per_card(all: &[OutputDevice]) -> Vec<OutputDevice> {
         }
     }
     // cpal also lists each card by number (`plughw:CARD=0,DEV=0`): drop those
-    // that are a card already offered by name.
-    // Compared by ALSA's own name for the card ("Card, Device"'s first part).
-    let shown = |o: &OutputDevice| o.name.split(", ").next().unwrap_or(&o.name).trim().to_owned();
-    let named: Vec<String> = best.iter().filter(|(c, ..)| !is_number(c)).map(|(.., o)| shown(o)).collect();
+    // that are a card already offered by its id.
+    let ids: Vec<String> = best.iter().map(|(c, ..)| c.clone()).filter(|c| !is_number(c)).collect();
     best.into_iter()
-        .filter(|(c, _, o)| !is_number(c) || !named.contains(&shown(o)))
+        .filter(|(c, ..)| !is_number(c) || !card_id(c).is_some_and(|id| ids.contains(&id)))
         .map(|(.., o)| o.clone())
         .collect()
 }
 
-fn is_number(card: &str) -> bool {
+/// The id of ALSA card number `n`: `Headphones` for `0`.
+fn card_id(n: &str) -> Option<String> {
+    let id = std::fs::read_to_string(format!("/proc/asound/card{n}/id")).ok()?;
+    Some(id.trim().to_owned())
+}
+
+pub(crate) fn is_number(card: &str) -> bool {
     !card.is_empty() && card.bytes().all(|b| b.is_ascii_digit())
 }
 
 /// An ALSA device id's kind and card: `("hdmi", "vc4hdmi0")` for
 /// `hdmi:CARD=vc4hdmi0,DEV=0`.
-fn alsa_card(id: &str) -> Option<(&str, String)> {
+pub(crate) fn alsa_card(id: &str) -> Option<(&str, String)> {
     let (kind, rest) = id.split_once(':')?;
     let card = rest.split(',').find_map(|p| p.strip_prefix("CARD="))?;
     Some((kind, card.to_owned()))
@@ -985,7 +989,8 @@ mod tests {
 
     #[test]
     fn alsa_offers_one_output_per_card_named_plainly() {
-        // As `aplay -L` lists a Pi 4 with a USB DAC.
+        // As `aplay -L` lists a Pi 4 with a USB DAC, with the names `describe` gives them.
+        let dev = |id: &str, name: &str| dev(id, &friendly(id, name));
         let all = [
             dev("default", "Playback/recording through the PulseAudio sound server"),
             dev("hw:CARD=Headphones,DEV=0", "bcm2835 Headphones, bcm2835 Headphones"),
@@ -999,12 +1004,17 @@ mod tests {
             dev("front:CARD=DAC,DEV=0", "USB Audio DAC, USB Audio"),
             // cpal's own entries for the cards, by number: the same cards again.
             dev("plughw:CARD=0,DEV=0", "bcm2835 Headphones, bcm2835 Headphones"),
+            dev("plughw:CARD=1,DEV=0", "vc4-hdmi-0, MAI PCM i2s-hifi-0"),
             dev("plughw:CARD=3,DEV=0", "USB Audio DAC, USB Audio"),
             // A card only listed by number stays.
             dev("plughw:CARD=4,DEV=0", "Other Card, Other Card"),
         ];
-        let named: Vec<(String, String)> =
-            per_card(&all).into_iter().map(|o| (friendly(&o.id, &o.name), o.id)).collect();
+        let named: Vec<(String, String)> = per_card(&all, |n| {
+            ["Headphones", "vc4hdmi0", "vc4hdmi1", "DAC"].get(n.parse::<usize>().ok()?).map(|s| s.to_string())
+        })
+        .into_iter()
+        .map(|o| (o.name, o.id))
+        .collect();
         assert_eq!(
             named,
             [
