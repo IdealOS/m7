@@ -7,7 +7,8 @@
 //! moment drops frames rather than falling behind for good.
 //!
 //! It starts paused, showing the first frame. A seek shows the keyframe it lands
-//! on, playing or not. At the end the last frame stays shown and it pauses; play
+//! on, playing or not; an exact one, the very frame asked for, once those from the
+//! keyframe up to it are decoded (they aren't shown). At the end the last frame stays shown and it pauses; play
 //! then starts it again from the top.
 //!
 //! With sound, the sound's clock is the master: a frame is shown when its moment
@@ -45,6 +46,8 @@ pub enum Command {
     Pause,
     /// Go to the keyframe at or before this frame.
     Seek(u32),
+    /// Go to this very frame.
+    SeekExactly(u32),
     /// The compositor is done with this buffer.
     Release(u32),
 }
@@ -154,7 +157,7 @@ pub fn run(
     let mut p = Player { ahead, ..Player::new(frame_rate, times, sound) };
     let played = p.run(&mut *source, frames, commands, &mut out);
     // The decoder may need these to finish what it has.
-    for r in p.ready.drain(..) {
+    for r in p.ready.drain(..).chain(p.passed.take()) {
         let _ = source.requeue(r.index);
     }
     if let Err(e) = played {
@@ -189,6 +192,10 @@ struct Player {
     shown: u32,
     /// The frame the last seek landed on.
     landed: u32,
+    /// An exact seek's frame, until it's decoded, and the last one before it: what's
+    /// shown if the film ends first.
+    until: Option<u32>,
+    passed: Option<Ready>,
     /// The sound is to play from this frame once enough past it are decoded, and
     /// since when.
     cue: Option<(u32, Instant)>,
@@ -235,6 +242,8 @@ impl Player {
             next: 0,
             shown: 0,
             landed: 0,
+            until: None,
+            passed: None,
             cue: None,
             waiting: None,
             own: false,
@@ -282,8 +291,8 @@ impl Player {
             }
             match source.poll(self.wait())? {
                 Polled::Ready { layout, buffers } => out(Out::Ready { layout, buffers, frames }),
-                Polled::Frame { index } => self.decoded(index),
-                Polled::Ended => self.drained = true,
+                Polled::Frame { index } => self.decoded(index, source)?,
+                Polled::Ended => self.drain(),
                 Polled::Idle => {}
             }
             self.show(source, out)?;
@@ -295,11 +304,37 @@ impl Player {
     }
 
     /// A frame came out of the decoder.
-    fn decoded(&mut self, index: u32) {
+    fn decoded(&mut self, index: u32, source: &mut dyn Source) -> Result<(), String> {
         let counted = self.time_of(self.next);
         self.next += 1;
         let time = self.times.as_ref().and_then(|t| t.pop()).unwrap_or(counted);
-        self.ready.push_back(Ready { index, time });
+        let frame = Ready { index, time };
+        if let Some(until) = self.until {
+            let old = if self.frame_at(time) < until {
+                self.passed.replace(frame)
+            } else {
+                self.until = None;
+                self.passed.take()
+            };
+            if let Some(old) = old {
+                source.requeue(old.index)?;
+            }
+            if self.until.is_some() {
+                return Ok(());
+            }
+        }
+        self.ready.push_back(frame);
+        Ok(())
+    }
+
+    /// The decoder has no more.
+    fn drain(&mut self) {
+        self.drained = true;
+        self.until = None;
+        if let Some(last) = self.passed.take() {
+            self.landed = self.frame_at(last.time);
+            self.ready.push_back(last);
+        }
     }
 
     /// Say whether playing is held up waiting on the sound, if that's changed:
@@ -327,7 +362,7 @@ impl Player {
         match c {
             Command::Play if self.ended => {
                 self.playing = true;
-                self.seek(0, source, commands, out)?;
+                self.seek(0, false, source, commands, out)?;
             }
             Command::Play => {
                 self.playing = true;
@@ -343,7 +378,13 @@ impl Player {
             }
             Command::Seek(frame) => {
                 self.seeking = Some((Instant::now(), frame));
-                self.seek(frame, source, commands, out)?;
+                self.seek(frame, false, source, commands, out)?;
+            }
+            Command::SeekExactly(frame) => {
+                self.seeking = Some((Instant::now(), frame));
+                if !self.skip_to(frame, source, out)? {
+                    self.seek(frame, true, source, commands, out)?;
+                }
             }
             Command::Release(index) => source.requeue(index)?,
         }
@@ -378,23 +419,49 @@ impl Player {
         }
     }
 
+    /// Show `frame` next if it's one of those decoded ahead: false if it isn't.
+    fn skip_to(
+        &mut self,
+        frame: u32,
+        source: &mut dyn Source,
+        out: &mut impl FnMut(Out),
+    ) -> Result<bool, String> {
+        let Some(i) = self.ready.iter().position(|r| self.frame_at(r.time) == frame) else {
+            return Ok(false);
+        };
+        for r in self.ready.drain(..i) {
+            source.requeue(r.index)?;
+        }
+        self.landed = frame;
+        self.show_next = true;
+        self.clock = None;
+        self.play_sound(out);
+        Ok(true)
+    }
+
     fn seek(
         &mut self,
         frame: u32,
+        exact: bool,
         source: &mut dyn Source,
         commands: &Receiver<Command>,
         out: &mut impl FnMut(Out),
     ) -> Result<(), String> {
-        for r in self.ready.drain(..) {
+        for r in self.ready.drain(..).chain(self.passed.take()) {
             source.requeue(r.index)?;
         }
+        self.until = None;
         if !self.settle(source, commands)? {
             // The player's own loop ends next.
             return Ok(());
         }
         let at = source.seek(frame)?;
         self.next = at;
-        self.landed = at;
+        if exact && frame > at {
+            self.until = Some(frame);
+        }
+        self.landed = self.until.unwrap_or(at);
+        let at = self.landed;
         self.cue = None;
         self.show_next = true;
         self.clock = None;
@@ -827,6 +894,29 @@ pub(crate) mod tests {
         assert!(seen.is_sorted() && seen.first() >= Some(&1) && seen.last() == Some(&5), "{seen:?}");
         // At 50 a second, frame 5 is due four periods after frame 1.
         assert!(t.elapsed() >= Duration::from_millis(75), "paced: {:?}", t.elapsed());
+    }
+
+    #[test]
+    fn an_exact_seek_shows_that_frame_and_none_of_those_before_it() {
+        let Run { tx, rx, positions, .. } = start_with(40, 50.0, Arc::default());
+        let Out::Ready { buffers, .. } = next(&rx) else { panic!("not ready first") };
+        let mut last = shown(&rx);
+        assert_eq!(positions.recv_timeout(Duration::from_secs(5)), Ok((0, false)));
+        // On within a group; to the one just after, decoded already; back; a keyframe;
+        // and past the end, which shows the last there is.
+        for (to, lands) in [(17, 17), (18, 18), (13, 13), (20, 20), (39, 39), (90, 39), (1, 1)] {
+            tx.send(Command::SeekExactly(to)).unwrap();
+            let now = shown(&rx);
+            assert_eq!(fake::frame_in(&buffers[now as usize]), lands, "to {to}");
+            assert_eq!(positions.recv_timeout(Duration::from_secs(5)), Ok((u32::from(lands), false)));
+            tx.send(Command::Release(last)).unwrap();
+            last = now;
+            // At the film's end that's said too.
+            while let Ok(o) = rx.recv_timeout(Duration::from_millis(30)) {
+                assert!(matches!(o, Out::Ended), "nothing more is shown");
+                let _ = positions.recv_timeout(Duration::from_secs(5));
+            }
+        }
     }
 
     #[test]

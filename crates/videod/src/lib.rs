@@ -280,7 +280,10 @@ impl Videod {
             video::method::PLAY => self.steer(who, params, Command::Play).await,
             video::method::PAUSE => self.steer(who, params, Command::Pause).await,
             video::method::SEEK => match parse::<SeekParams>(params) {
-                Ok(p) => self.steer(who, json!({"id": p.id}), Command::Seek(p.frame)).await,
+                Ok(p) => {
+                    let to = if p.exact { Command::SeekExactly(p.frame) } else { Command::Seek(p.frame) };
+                    self.steer(who, json!({"id": p.id}), to).await
+                }
                 Err(e) => Err(e),
             },
             video::method::DESCRIBE => {
@@ -347,7 +350,7 @@ impl Videod {
         match c {
             Command::Play => s.playing = true,
             Command::Pause => s.playing = false,
-            Command::Seek(_) => s.seeking = true,
+            Command::Seek(_) | Command::SeekExactly(_) => s.seeking = true,
             Command::Release(_) => {}
         }
         let _ = s.commands.send(c);
