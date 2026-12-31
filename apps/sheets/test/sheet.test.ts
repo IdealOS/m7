@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { areaOf, nameOf, placeOf } from "../src/address.ts";
-import type { Cell } from "../src/calc.ts";
-import { asData, changeOf, cleared, clipOf, draftOf, empty, filled, type Look, make, moved, movedTo, pasteArea, pasted, pastedText, patchFor, type Puts, readSheet, restyled, rowsOf, shown, textOfRows, typed } from "../src/sheet.ts";
+import { bookOf, type BookPuts, cutTo, movedIn } from "../src/book.ts";
+import { type Cell, MAIN } from "../src/calc.ts";
+import { asData, type Axis, changeOf, cleared, clipOf, draftOf, empty, filled, type Look, make, pasteArea, pasted, pastedText, patchFor, type Puts, readSheet, restyled, rowsOf, shown, textOfRows, typed } from "../src/sheet.ts";
 import { Fault } from "../src/values.ts";
 
 const sheet = (cells: Record<string, Cell>, looks: Record<string, Look> = {}) => {
@@ -19,6 +20,11 @@ const after = (s: ReturnType<typeof sheet>, puts: Puts | null) => {
   if (c) make(s, c);
   return Object.fromEntries([...s.cells].sort(([a], [b]) => (a < b ? -1 : 1)));
 };
+
+/** What an edit of a spreadsheet with only `s` in it puts there. */
+const only = (p: BookPuts | null): Puts | null => p && new Map(p.sheets).get(MAIN)!;
+const moved = (s: ReturnType<typeof sheet>, axis: Axis, at: number, count: number) => only(movedIn(bookOf(s), MAIN, axis, at, count));
+const movedTo = (s: ReturnType<typeof sheet>, clip: Parameters<typeof cutTo>[1], at: Parameters<typeof cutTo>[4]) => only(cutTo(bookOf(s), clip, MAIN, MAIN, at));
 
 test("what's typed reads back as it was typed", () => {
   const s = sheet({});
@@ -73,7 +79,7 @@ test("a sheet saved and read is the same, and what's wrong in one is left out", 
   const s = sheet({ A1: 1, B2: "=A1" }, { A1: { bold: true, fill: "#ffee00" } });
   s.widths.set("B", 200);
   assert.deepEqual(readSheet(asData(s)), s);
-  const bad = readSheet({ sheets: { main: { cells: { A1: 1, a2: 2, A3: { x: 1 }, A99999: 1 }, looks: { A1: { bold: "yes" }, B1: { color: "red", places: 99 } }, widths: { A: 1, "1": 5 } } } });
+  const bad = readSheet({ cells: { A1: 1, a2: 2, A3: { x: 1 }, A99999: 1 }, looks: { A1: { bold: "yes" }, B1: { color: "red", places: 99 } }, widths: { A: 1, "1": 5 } });
   assert.deepEqual([...bad.cells], [["A1", 1]]);
   assert.deepEqual([...bad.looks], [["B1", { places: 10 }]]);
   assert.deepEqual([...bad.widths], [["A", 24]]);
@@ -85,7 +91,8 @@ test("only what changed is saved", () => {
   const now = sheet({ A1: 1, C1: 3 }, { A1: { italic: true, color: "#000000" } });
   const all = new Set(["A1", "B1", "C1"]);
   assert.deepEqual(patchFor(now, { cells: all, looks: all, widths: new Set() }, old), {
-    sheets: { main: { cells: { B1: null, C1: 3 }, looks: { A1: { bold: null, italic: true, color: "#000000" } } } },
+    cells: { B1: null, C1: 3 },
+    looks: { A1: { bold: null, italic: true, color: "#000000" } },
   });
   assert.equal(patchFor(old, { cells: all, looks: all, widths: all }, old), null);
 });

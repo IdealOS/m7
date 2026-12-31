@@ -4500,10 +4500,10 @@ export type SampleParams = {
 export type SaveCsvParams = { doc: string; text: string };
 
 /**
- * Params of `save_excel`: the `Spreadsheet`, and what's in it, as the `xlsx` crate's `Sheet`:
- * its cells with what their formulas come to, which only Sheets works out.
+ * Params of `save_excel`: the `Spreadsheet`, and what's in it, as the `xlsx` crate's `Workbook`:
+ * its sheets' cells with what their formulas come to, which only Sheets works out.
  */
-export type SaveExcelParams = { doc: string; sheet: unknown };
+export type SaveExcelParams = { doc: string; book: unknown };
 
 /**
  * Params of `save_pdf`: the PDF sent with it is `title`'s (its document's name, unless

@@ -2,7 +2,7 @@
 
 use ooxml::packed;
 use serde_json::{Value as Json, json};
-use xlsx::{Error, Sheet, read};
+use xlsx::{Error, Sheet, Workbook, read};
 
 const START: &str = r#"<Relationships><Relationship Id="a" Type="http://x/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>"#;
 const LINKS: &str = r#"<Relationships xmlns="p">
@@ -36,13 +36,20 @@ const THEME: &str = r#"<a:theme xmlns:a="a"><a:themeElements><a:clrScheme>
   <a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1><a:lt1><a:sysClr val="window" lastClr="FFFFFF"/></a:lt1>
   <a:accent1><a:srgbClr val="4472C4"/></a:accent1></a:clrScheme></a:themeElements></a:theme>"#;
 
+/// The sheet called Budget of the workbook `book`, with `sheet` in it.
 fn opened(book: &str, sheet: &str) -> Result<Sheet, Error> {
+    whole(book, sheet, "<worksheet/>")
+        .map(|b| b.sheets.into_iter().find(|s| s.name == "Budget").unwrap_or_default())
+}
+
+fn whole(book: &str, sheet: &str, notes: &str) -> Result<Workbook, Error> {
     let sheet = format!("<worksheet>{sheet}</worksheet>");
     read(&packed([
         ("_rels/.rels", START.as_bytes()),
         ("xl/workbook.xml", book.as_bytes()),
         ("xl/_rels/workbook.xml.rels", LINKS.as_bytes()),
         ("xl/worksheets/sheet1.xml", sheet.as_bytes()),
+        ("xl/worksheets/sheet2.xml", notes.as_bytes()),
         ("xl/worksheets/_rels/sheet1.xml.rels", BESIDE.as_bytes()),
         ("xl/drawings/drawing1.xml", DRAWN.as_bytes()),
         ("xl/comments1.xml", b"<comments><authors/><commentList><comment/></commentList></comments>"),
@@ -93,7 +100,6 @@ fn looks_and_widths_are_sheets_own() {
         </row></sheetData>"#,
     )
     .unwrap();
-    assert_eq!(s.name, "Budget", "the first that shows");
     let looks = serde_json::to_value(&s.looks).unwrap();
     let head = json!({"bold": true, "align": "center", "color": "#ffffff", "fill": "#223962"});
     let want = json!({"A1": head, "B1": head, "C1": {"format": "money", "symbol": "£", "places": 2}, "E1": {"format": "date"}});
@@ -103,17 +109,37 @@ fn looks_and_widths_are_sheets_own() {
 
 #[test]
 fn whats_not_here_is_counted() {
-    let s = opened(
+    let b = whole(
         BOOK,
         r#"<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="IX1"><v>1</v></c></row><row r="10001"><c r="A10001"><v>1</v></c></row>
         <row r="10002"><c r="A10002" s="1"/></row></sheetData><mergeCells><mergeCell ref="A1:B1"/></mergeCells>"#,
+        r#"<worksheet><sheetData><row r="10001"><c r="A10001"><v>1</v></c></row></sheetData></worksheet>"#,
     )
     .unwrap();
     assert_eq!(
-        serde_json::to_value(&s.left_out).unwrap(),
-        json!({"sheet": 1, "column": 2, "row": 1, "merged": 1, "picture": 2, "chart": 1, "shape": 1, "comment": 1})
+        serde_json::to_value(&b.left_out).unwrap(),
+        json!({"hidden": 1, "column": 2, "row": 2, "merged": 1, "picture": 2, "chart": 1, "shape": 1, "comment": 1})
     );
-    assert_eq!(s.cells.len(), 1);
+    assert_eq!(b.sheets[1].cells.len(), 1);
+}
+
+#[test]
+fn every_sheet_comes_that_fits() {
+    let names = |b: &Workbook| b.sheets.iter().map(|s| s.name.clone()).collect::<Vec<_>>();
+    let long = |n: usize| {
+        let text = "x".repeat(1000);
+        let row = |r| format!(r#"<row r="{r}"><c r="A{r}" t="inlineStr"><is><t>{text}</t></is></c></row>"#);
+        format!("<sheetData>{}</sheetData>", (1..=n).map(row).collect::<String>())
+    };
+    let notes = |n| format!("<worksheet>{}</worksheet>", long(n));
+    let b = whole(BOOK, &long(400), &notes(400)).unwrap();
+    assert_eq!(names(&b), ["Notes", "Budget"], "in the order of their tabs");
+    // The first that shows goes first, and it's no good without it.
+    let b = whole(BOOK, &long(500), &notes(500)).unwrap();
+    assert_eq!((names(&b), &b.left_out["sheet"]), (vec!["Budget".to_owned()], &1));
+    let b = whole(BOOK, &long(5), "not xml").unwrap();
+    assert_eq!((names(&b), b.left_out.get("sheet")), (vec!["Budget".to_owned()], Some(&1)));
+    assert_eq!(whole(BOOK, &long(1000), &notes(1)).err(), Some(Error::TooLong));
 }
 
 #[test]

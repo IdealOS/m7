@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { COLUMNS, ROWS } from "../src/address.ts";
-import { Calc } from "../src/calc.ts";
+import { Calc, MAIN } from "../src/calc.ts";
 import { edited, joined, redone, start, undone } from "../src/history.ts";
 import { around, boxOf, colAt, drawn, edgesOf, inkOn, jump, summed, toSum, usageFor, wantsCell, within } from "../src/layout.ts";
 import { type Change, changeOf, empty, make, type Sheet } from "../src/sheet.ts";
 
+const on = (c: Change) => ({ tabs: new Map(), sheets: new Map([[MAIN, c]]) });
 const sheet = (cells: Record<string, number | string | boolean>): Sheet => ({ ...empty(), cells: new Map(Object.entries(cells)) });
 const show = (s: Sheet) => {
-  const calc = new Calc(s.cells);
+  const calc = Calc.one(s.cells);
   return drawn(s, (n) => calc.value(n), edgesOf(s.widths), { top: 0, left: 0, bottom: 9, right: 9 });
 };
 const all = { top: 0, left: 0, bottom: ROWS - 1, right: COLUMNS - 1 };
@@ -42,7 +43,7 @@ test("text runs on over empty cells, and a number too wide says so", () => {
 
 test("nothing's drawn under the cell being typed in, and text stops at it", () => {
   const s = sheet({ A1: "A long heading for the whole table", C1: 5, D1: 6 });
-  const calc = new Calc(s.cells);
+  const calc = Calc.one(s.cells);
   const d = drawn(s, (n) => calc.value(n), edgesOf(s.widths), { top: 0, left: 0, bottom: 1, right: 5 }, { row: 0, col: 1, to: 250 });
   assert.deepEqual(d.map((x) => [x.key, x.w]), [["tA1", 86], ["tD1", 86]]);
 });
@@ -100,21 +101,21 @@ test("edits are undone and redone, and a run of them as one", () => {
   const edit = (value: number, run?: string) => {
     const change: Change = changeOf(s, { cells: [["A1", value]] })!;
     make(s, change);
-    h = edited(h, { change, area, run });
+    h = edited(h, { change: on(change), tab: MAIN, area, run });
   };
   edit(1);
   edit(2, "drag");
   edit(3, "drag");
   assert.equal(h.past.length, 2);
   const [last, before] = undone(h)!;
-  make(s, last.change, true);
+  make(s, last.change.sheets.get(MAIN)!, true);
   assert.equal(s.cells.get("A1"), 1);
   const [again, after] = redone(before)!;
-  make(s, again.change);
+  make(s, again.change.sheets.get(MAIN)!);
   assert.equal(s.cells.get("A1"), 3);
   h = after;
   edit(4, "drag");
   assert.equal(h.past.length, 3);
   assert.equal(redone(h), null);
-  assert.deepEqual(joined({ cells: new Map([["A1", [1, 2]]]) }, { cells: new Map([["A1", [2, 3]]]) }).cells!.get("A1"), [1, 3]);
+  assert.deepEqual(joined(on({ cells: new Map([["A1", [1, 2]]]) }), on({ cells: new Map([["A1", [2, 3]]]) })).sheets.get(MAIN)!.cells!.get("A1"), [1, 3]);
 });

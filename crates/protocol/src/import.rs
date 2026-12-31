@@ -91,8 +91,8 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 /// makes cells of. Only `open`, `open_file` and `import_file` make one: an `import` passes
 /// them by, as one in a folder may be a password manager's export.
 ///
-/// An `.xlsx` or `.xlsm` file becomes a `Spreadsheet` too, with what its first sheet has in
-/// `excel` (the `xlsx` crate's `Sheet`), which Sheets makes cells of.
+/// An `.xlsx` or `.xlsm` file becomes a `Spreadsheet` too, with what its sheets have in
+/// `excel` (the `xlsx` crate's `Workbook`), which Sheets makes cells of.
 ///
 /// `read_text` is for the Passwords app only: it reads another password manager's
 /// export, which mustn't end up in the database (or its backups) as a blob would.
@@ -323,13 +323,13 @@ pub struct SavedCsv {
     pub doc: String,
 }
 
-/// Params of `save_excel`: the `Spreadsheet`, and what's in it, as the `xlsx` crate's `Sheet`:
-/// its cells with what their formulas come to, which only Sheets works out.
+/// Params of `save_excel`: the `Spreadsheet`, and what's in it, as the `xlsx` crate's `Workbook`:
+/// its sheets' cells with what their formulas come to, which only Sheets works out.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SaveExcelParams {
     pub doc: String,
-    pub sheet: serde_json::Value,
+    pub book: serde_json::Value,
 }
 
 /// Result of `save_excel`: the `SheetFile`.

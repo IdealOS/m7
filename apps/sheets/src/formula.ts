@@ -12,8 +12,13 @@ export interface Ref extends Place {
   readonly fixedRow: boolean;
   readonly fixedCol: boolean;
 }
-/** What a formula names: a cell, a block, or whole columns (`A:C`). */
-export type Target = { readonly kind: "cell"; readonly at: Ref } | { readonly kind: "area"; readonly from: Ref; readonly to: Ref; readonly columns?: boolean };
+/** What a formula names: a cell, a block, or whole columns (`A:C`), on its own sheet or the
+ * one called `sheet` (`Costs!B4`). */
+export type Target = { readonly sheet?: string } & ({ readonly kind: "cell"; readonly at: Ref } | { readonly kind: "area"; readonly from: Ref; readonly to: Ref; readonly columns?: boolean });
+/** A block a formula uses. */
+export interface Use extends Area {
+  readonly sheet?: string;
+}
 
 type Node =
   | { kind: "value"; value: Scalar }
@@ -25,7 +30,7 @@ type Node =
 export interface Formula {
   readonly root: Node;
   /** The cells and blocks it uses. */
-  readonly uses: readonly Area[];
+  readonly uses: readonly Use[];
   /** Whether it changes with the time, so it's worked out at each edit. */
   readonly timed: boolean;
 }
@@ -46,17 +51,19 @@ type Token =
   | { kind: "end"; text: ""; at: number };
 
 const CELL = String.raw`\$?[A-Za-z]{1,3}\$?[1-9]\d{0,6}`;
+/** A sheet's name before a place on it: in quotes if it's more than a word. */
+const SHEET = String.raw`(?:'(?:[^']|'')+'|[\p{L}_][\p{L}\p{N}_.]*)!`;
 const COLUMN = String.raw`\$?[A-Za-z]{1,3}`;
 const TOKEN = new RegExp(
   [
     String.raw`(\s+)`,
     String.raw`"((?:[^"]|"")*)"`,
-    String.raw`(${CELL}\s*:\s*${CELL}(?![\w(.])|${COLUMN}:${COLUMN}(?![\w(.$])|${CELL}(?![\w(.])|#REF!)`,
+    String.raw`((?:${SHEET})?(?:${CELL}\s*:\s*${CELL}(?![\w(.])|${COLUMN}:${COLUMN}(?![\w(.$])|${CELL}(?![\w(.])|#REF!))`,
     String.raw`(\d+(?:\.\d*)?(?:[eE][-+]?\d+)?|\.\d+(?:[eE][-+]?\d+)?)`,
     String.raw`([A-Za-z_][\w.]*)`,
     String.raw`(<=|>=|<>|[-+*/^%&=<>(),;])`,
   ].join("|"),
-  "y",
+  "yu",
 );
 
 function refOf(text: string): Ref | null {
@@ -64,17 +71,22 @@ function refOf(text: string): Ref | null {
   const ref = { row: Number(m[4]) - 1, col: columnOf(m[2]!), fixedCol: m[1] === "$", fixedRow: m[3] === "$" };
   return ref.row < ROWS && ref.col < COLUMNS ? ref : null;
 }
-function targetOf(text: string): Target | null {
+const NAMED = new RegExp(`^(${SHEET})?(.*)$`, "su");
+function targetOf(whole: string): Target | null {
+  const [, before, place] = NAMED.exec(whole)!;
+  const text = place!.toUpperCase();
   if (text === "#REF!") return null;
+  const name = before?.slice(0, -1);
+  const on = name === undefined ? {} : { sheet: name.startsWith("'") ? name.slice(1, -1).replaceAll("''", "'") : name };
   const [a, b] = text.split(":").map((t) => t.trim());
   if (b === undefined) {
     const at = refOf(a!);
-    return at && { kind: "cell", at };
+    return at && { ...on, kind: "cell", at };
   }
   const columns = !/\d/.test(text);
   const from = refOf(columns ? `${a}$1` : a!);
   const to = refOf(columns ? `${b}$${ROWS}` : b);
-  return from && to && { kind: "area", from, to, ...(columns ? { columns } : {}) };
+  return from && to && { ...on, kind: "area", from, to, ...(columns ? { columns } : {}) };
 }
 
 /** `text`, a formula without its `=`, in pieces. */
@@ -88,7 +100,7 @@ function tokens(text: string): Token[] {
     if (!m) return fail(text[at] === '"' ? "A text is missing its closing quote." : `Can't read "${text.slice(at, at + 12)}".`);
     if (m[1] !== undefined) out.push({ kind: "space", text: m[1], at });
     else if (m[2] !== undefined) out.push({ kind: "text", text: m[2].replaceAll('""', '"'), at });
-    else if (m[3] !== undefined) out.push({ kind: "target", text: m[3], at, target: targetOf(m[3].toUpperCase()) });
+    else if (m[3] !== undefined) out.push({ kind: "target", text: m[3], at, target: targetOf(m[3]) });
     else if (m[4] !== undefined) out.push({ kind: "number", text: m[4], at });
     else if (m[5] !== undefined) out.push({ kind: "name", text: m[5], at });
     else out.push({ kind: "op", text: m[6]!, at });
@@ -99,8 +111,15 @@ function tokens(text: string): Token[] {
 }
 
 const refText = (r: Ref) => `${r.fixedCol ? "$" : ""}${letters(r.col)}${r.fixedRow ? "$" : ""}${r.row + 1}`;
+/** `name` as a formula has it before a cell's: in quotes if it could be read as something else. */
+export const sheetText = (name: string): string =>
+  `${/^[\p{L}_][\p{L}\p{N}_.]*$/u.test(name) && !/^(?:[a-z]{1,3}\d+|r?\d*c?\d*|r|c|true|false)$/i.test(name) ? name : `'${name.replaceAll("'", "''")}'`}!`;
 function targetText(t: Target | null): string {
   if (!t) return "#REF!";
+  if (t.sheet !== undefined) {
+    const { sheet, ...here } = t;
+    return sheetText(sheet) + targetText(here);
+  }
   if (t.kind === "cell") return refText(t.at);
   if (t.columns) return `${t.from.fixedCol ? "$" : ""}${letters(t.from.col)}:${t.to.fixedCol ? "$" : ""}${letters(t.to.col)}`;
   return `${refText(t.from)}:${refText(t.to)}`;
@@ -132,7 +151,7 @@ export function copied(text: string, rows: number, cols: number): string {
   return rewritten(text, (t) => {
     if (t.kind === "cell") {
       const at = move(t.at);
-      return at && { kind: "cell", at };
+      return at && { ...t, at };
     }
     const [from, to] = [move(t.from), move(t.to)];
     return from && to && { ...t, from, to };
@@ -145,7 +164,7 @@ const LEVELS: readonly (readonly string[])[] = [["=", "<>", "<", "<=", ">", ">="
 class Reader {
   private at = 0;
   private depth = 0;
-  readonly uses: Area[] = [];
+  readonly uses: Use[] = [];
   timed = false;
   private readonly list: Token[];
 
@@ -202,7 +221,8 @@ class Reader {
     if (t.kind === "text") return { kind: "value", value: t.text };
     if (t.kind === "target") {
       if (!t.target) return { kind: "value", value: new Fault("#REF!") };
-      this.uses.push(t.target.kind === "cell" ? areaOf(t.target.at, t.target.at) : areaOf(t.target.from, t.target.to));
+      const area = t.target.kind === "cell" ? areaOf(t.target.at, t.target.at) : areaOf(t.target.from, t.target.to);
+      this.uses.push(t.target.sheet === undefined ? area : { ...area, sheet: t.target.sheet });
       return { kind: "target", target: t.target };
     }
     if (t.kind === "name") return this.named(t.text.toUpperCase());
@@ -254,10 +274,10 @@ export interface Block {
 export type Arg = Scalar | Block;
 export const isBlock = (a: Arg): a is Block => typeof a === "object" && a !== null && !isFault(a);
 
-/** The sheet, as a formula in it sees it. */
+/** The sheets, as a formula on one of them sees them: its own, or the one called `sheet`. */
 export interface Around {
-  cell(row: number, col: number): Scalar;
-  block(area: Area): Block;
+  cell(row: number, col: number, sheet?: string): Scalar;
+  block(area: Area, sheet?: string): Block;
   /** The time now, as a day number. */
   now: number;
 }
@@ -291,7 +311,7 @@ function evaluate(n: Node, s: Around): Arg {
     case "value":
       return n.value;
     case "target":
-      return n.target.kind === "cell" ? s.cell(n.target.at.row, n.target.at.col) : s.block(areaOf(n.target.from, n.target.to));
+      return n.target.kind === "cell" ? s.cell(n.target.at.row, n.target.at.col, n.target.sheet) : s.block(areaOf(n.target.from, n.target.to), n.target.sheet);
     case "plus":
       return single(evaluate(n.of, s));
     case "minus":

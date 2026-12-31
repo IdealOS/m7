@@ -116,7 +116,7 @@ pub struct Reply {
     /// What a Word file is; its document is the text, and its pictures the display copy.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub word: Option<WordReply>,
-    /// Whether it's an Excel file, whose sheet is the text.
+    /// Whether it's an Excel file, whose sheets are the text.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub excel: bool,
     /// How many bytes of a PDF's page text follow the artwork.
@@ -271,8 +271,8 @@ pub struct Found {
     pub photo: Option<PhotoFound>,
     /// A Word file's document, with its pictures.
     pub word: Option<docx::Writing>,
-    /// An Excel file's sheet.
-    pub excel: Option<xlsx::Sheet>,
+    /// An Excel file's sheets.
+    pub excel: Option<xlsx::Workbook>,
     /// Why the reader could read nothing (the file is still imported, by its name).
     pub problem: Option<String>,
 }
@@ -498,14 +498,17 @@ fn check_word(r: &WordReply, text: &[u8], pictures: &[u8]) -> Option<docx::Writi
     (rest.is_empty() && !long).then_some(w)
 }
 
-/// The sheet the reader made of an Excel file, if it's one: only the fields one has, and no
+/// The workbook the reader made of an Excel file, if it's one: only the fields one has, and no
 /// longer than Sheets keeps. Sheets checks what each cell says.
-fn check_excel(text: &[u8]) -> Option<xlsx::Sheet> {
-    let mut s: xlsx::Sheet = serde_json::from_slice(text).ok()?;
-    s.name = clean(Some(s.name), MAX_TAG_CHARS).unwrap_or_default();
+fn check_excel(text: &[u8]) -> Option<xlsx::Workbook> {
+    let mut b: xlsx::Workbook = serde_json::from_slice(text).ok()?;
+    for s in &mut b.sheets {
+        s.name = clean(Some(std::mem::take(&mut s.name)), MAX_TAG_CHARS).unwrap_or_default();
+    }
     let tidy = |k: String| clean(Some(k), MAX_CAMERA);
-    s.left_out = s.left_out.into_iter().take(50).filter_map(|(k, n)| Some((tidy(k)?, n))).collect();
-    (serde_json::to_vec(&s).ok()?.len() <= xlsx::MAX_DATA + 20_000).then_some(s)
+    b.left_out = b.left_out.into_iter().take(50).filter_map(|(k, n)| Some((tidy(k)?, n))).collect();
+    let long = serde_json::to_vec(&b).ok()?.len() > xlsx::MAX_DATA + 20_000;
+    (!b.sheets.is_empty() && !long).then_some(b)
 }
 
 /// Keep the shares in a list from the reader whose names could be a share's
@@ -829,8 +832,8 @@ fn answer_excel(file: &mut std::fs::File) -> (Reply, Vec<u8>) {
     let mut bytes = Vec::new();
     // One byte over, so that a bigger one is refused and not cut.
     let read = file.take(xlsx::MAX_FILE as u64 + 1).read_to_end(&mut bytes).map_err(|e| e.to_string());
-    let sheet = read.and_then(|_| xlsx::read(&bytes).map_err(|e| e.to_string()));
-    match sheet.and_then(|s| serde_json::to_vec(&s).map_err(|e| e.to_string())) {
+    let book = read.and_then(|_| xlsx::read(&bytes).map_err(|e| e.to_string()));
+    match book.and_then(|b| serde_json::to_vec(&b).map_err(|e| e.to_string())) {
         Ok(text) => (Reply { excel: true, text: text.len() as u32, ..Reply::default() }, text),
         Err(e) => (Reply { error: Some(e), ..Reply::default() }, Vec::new()),
     }
@@ -1362,17 +1365,18 @@ mod tests {
             let (reply, a, t, d) = read_reply(&wire[..]).unwrap();
             check(reply, a, t, d)
         };
-        let sheet: xlsx::Sheet = serde_json::from_str(
-            r#"{"name":"Costs","cells":{"A1":{"v":2.5},"B1":{"v":5.0,"f":"=A1*2"}},"looks":{"A1":{"bold":true}},"widths":{}}"#,
+        let book: xlsx::Workbook = serde_json::from_str(
+            r#"{"sheets":[{"name":"Costs","cells":{"A1":{"v":2.5},"B1":{"v":5.0,"f":"=A1*2"}},"looks":{"A1":{"bold":true}},"widths":{}},
+            {"name":"Notes","cells":{"A1":{"v":5.0,"f":"=Costs!B1"}},"looks":{},"widths":{}}]}"#,
         )
         .unwrap();
-        assert_eq!(across(&xlsx::write(&sheet)).excel.unwrap(), sheet);
+        assert_eq!(across(&xlsx::write(&book)).excel.unwrap(), book);
         assert_eq!(across(b"hello").problem.unwrap(), "it isn't an Excel file, or it's damaged");
         let long = format!(
-            r#"{{"name":"","cells":{{"A1":{{"v":"{}"}}}},"looks":{{}},"widths":{{}}}}"#,
+            r#"{{"sheets":[{{"name":"","cells":{{"A1":{{"v":"{}"}}}},"looks":{{}},"widths":{{}}}}]}}"#,
             "x".repeat(1_000_000)
         );
-        for text in ["", "[]", r#"{"name":""}"#, &long] {
+        for text in ["", "[]", r#"{"sheets":[]}"#, r#"{"sheets":[{"name":""}]}"#, &long] {
             let found = check(Reply { excel: true, ..Reply::default() }, vec![], text.into(), vec![]);
             assert!(found.excel.is_none() && found.problem.is_some());
         }

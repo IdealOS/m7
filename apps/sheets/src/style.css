@@ -1,6 +1,10 @@
 /* Sheets' look: paper-white cells with faint lines, and the selection in the accent. */
 .bar { background: var(--surface); }
 .line-under { border-bottom: 1px solid var(--border); }
+.over { border-top: 1px solid var(--border); }
+.tab { background: transparent; border-color: transparent; color: var(--muted); }
+.tab:hover { background: var(--control-hover); }
+.shown, .shown:hover { background: var(--control-pressed); color: var(--text); font-weight: bold; }
 .status { border-top: 1px solid var(--border); }
 .tool, .flat { background: transparent; border-color: transparent; }
 .tool:hover, .flat:hover { background: var(--control-hover); }

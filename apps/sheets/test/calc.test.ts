@@ -9,7 +9,7 @@ import { asTyped, dayOf, grouped, isFault, roundTo } from "../src/values.ts";
 const NOON = new Date(2026, 11, 31, 12);
 const over = (cells: Record<string, Cell>) => {
   const map = new Map(Object.entries(cells));
-  const calc = new Calc(map, () => NOON);
+  const calc = Calc.one(map, () => NOON);
   const set = (more: Record<string, Cell | undefined>) => {
     for (const [k, v] of Object.entries(more)) v === undefined ? map.delete(k) : map.set(k, v);
     calc.changed(Object.keys(more));

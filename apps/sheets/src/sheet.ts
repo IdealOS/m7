@@ -29,7 +29,7 @@ export interface Sheet {
 }
 export const PARTS = ["cells", "looks", "widths"] as const;
 export type Part = (typeof PARTS)[number];
-type Was = Cell | Look | undefined;
+export type Was = Cell | Look | undefined;
 export type Change = { readonly [P in Part]?: ReadonlyMap<string, readonly [before: Was, after: Was]> };
 
 export const WIDTH = 96;
@@ -42,7 +42,7 @@ export const widthOf = (s: Sheet, col: number): number => s.widths.get(letters(c
 
 // --- Changes ----------------------------------------------------------------------------
 
-const same = (a: unknown, b: unknown): boolean => a === b || (typeof a === "object" && typeof b === "object" && JSON.stringify(a) === JSON.stringify(b));
+export const same = (a: unknown, b: unknown): boolean => a === b || (typeof a === "object" && typeof b === "object" && JSON.stringify(a) === JSON.stringify(b));
 
 /** What's to be put where. Undefined takes away what's there. */
 export type Puts = { readonly [P in Part]?: Iterable<readonly [string, Was]> };
@@ -83,7 +83,7 @@ export function make(s: Sheet, c: Change, back = false): Record<Part, string[]> 
 // --- Reading and saving -------------------------------------------------------------------
 
 export type Fields = Record<string, unknown>;
-const fields = (v: unknown): Fields => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Fields) : {});
+export const fields = (v: unknown): Fields => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Fields) : {});
 const COLOR = /^#[0-9a-f]{6}$/i;
 
 function readLook(v: unknown): Look | undefined {
@@ -101,10 +101,9 @@ function readLook(v: unknown): Look | undefined {
   return Object.keys(look).length ? look : undefined;
 }
 
-/** The sheet a document holds. What isn't as it should be is left out. */
-export function readSheet(data: Fields): Sheet {
+/** The sheet these fields hold. What isn't as it should be is left out. */
+export function readSheet(f: Fields): Sheet {
   const s = empty();
-  const f = fields(fields(data["sheets"])["main"]);
   for (const [name, v] of Object.entries(fields(f["cells"]))) {
     const good = typeof v === "string" || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v));
     if (good && placeOf(name)) s.cells.set(name, v as Cell);
@@ -118,13 +117,13 @@ export function readSheet(data: Fields): Sheet {
   }
   return s;
 }
-/** The document's fields for a sheet as it is. */
-export const asData = (s: Sheet): Fields => ({ sheets: { main: Object.fromEntries(PARTS.map((p) => [p, Object.fromEntries(s[p])])) } });
+/** The fields for a sheet as it is. */
+export const asData = (s: Sheet): Fields => Object.fromEntries(PARTS.map((p) => [p, Object.fromEntries(s[p])]));
 
 /** The merge patch that saves these parts of `s` over `old`, a copy of what's saved. A
  * look's own fields are merged too, so ones that went are said to be gone. */
 export function patchFor(s: Sheet, names: Record<Part, ReadonlySet<string>>, old: Sheet): Fields | null {
-  const main: Fields = {};
+  const out: Fields = {};
   for (const part of PARTS) {
     const changes: Fields = {};
     for (const name of names[part]) {
@@ -133,9 +132,9 @@ export function patchFor(s: Sheet, names: Record<Part, ReadonlySet<string>>, old
       const gone = part === "looks" && was && now ? Object.fromEntries(Object.keys(was as Look).filter((k) => !(k in (now as Look))).map((k) => [k, null])) : null;
       changes[name] = now === undefined ? null : gone ? { ...gone, ...(now as Look) } : now;
     }
-    if (Object.keys(changes).length) main[part] = changes;
+    if (Object.keys(changes).length) out[part] = changes;
   }
-  return Object.keys(main).length ? { sheets: { main } } : null;
+  return Object.keys(out).length ? out : null;
 }
 
 // --- Typing -------------------------------------------------------------------------------
@@ -202,23 +201,20 @@ export function shown(v: Scalar, look: Look | undefined): string {
 
 export type Axis = "row" | "col";
 
-/** `count` rows or columns put in before `at`, or, if it's under 0, that many taken out
- * from `at` on. Cells move along, and formulas go on naming the ones they did. Null if
- * something would be pushed off the end. */
-export function moved(s: Sheet, axis: Axis, at: number, count: number): Puts | null {
-  const size = axis === "row" ? ROWS : COLUMNS;
-  const gone = count < 0 ? -count : 0;
-  /** Where row or column `n` is after, or null if it's taken out. */
-  const to = (n: number): number | null => (n < at ? n : n < at + gone ? null : n + count);
-  const move = (p: Place): Place | null => {
-    const n = to(p[axis]);
-    return n === null ? null : { ...p, [axis]: n };
-  };
+const endOf = (axis: Axis) => (axis === "row" ? ROWS : COLUMNS);
+/** Where row or column `n` is after `count` are put in before `at`, or, if that's under 0,
+ * taken out from it on: null if it's one of those. */
+const shifted = (at: number, count: number, n: number): number | null => (n < at ? n : n < at - count ? null : n + count);
+
+/** What a formula names, after `shifted` along `axis`: null if it's gone. */
+export function following(axis: Axis, at: number, count: number): (t: Target) => Target | null {
+  const size = endOf(axis);
+  const to = (n: number) => shifted(at, count, n);
   const ref = (r: Ref, n: number): Ref => ({ ...r, [axis]: n });
-  const rename = (t: Target): Target | null => {
+  return (t) => {
     if (t.kind === "cell") {
       const n = to(t.at[axis]);
-      return n === null || n >= size ? null : n === t.at[axis] ? t : { kind: "cell", at: ref(t.at, n) };
+      return n === null || n >= size ? null : n === t.at[axis] ? t : { ...t, at: ref(t.at, n) };
     }
     if (t.columns && axis === "row") return t;
     const [low, high] = t.from[axis] <= t.to[axis] ? [t.from, t.to] : [t.to, t.from];
@@ -227,6 +223,18 @@ export function moved(s: Sheet, axis: Axis, at: number, count: number): Puts | n
     const last = to(high[axis]) ?? at - 1;
     if (first > last || last >= size) return null;
     return first === low[axis] && last === high[axis] ? t : { ...t, from: ref(low, first), to: ref(high, last) };
+  };
+}
+
+/** `count` rows or columns put in before `at`, or, if it's under 0, that many taken out
+ * from `at` on. Cells move along, and formulas go on naming the ones they did, by what
+ * `follow` makes of each. Null if something would be pushed off the end. */
+export function moved(s: Sheet, axis: Axis, at: number, count: number, follow: (t: Target) => Target | null): Puts | null {
+  const size = endOf(axis);
+  const to = (n: number) => shifted(at, count, n);
+  const move = (p: Place): Place | null => {
+    const n = to(p[axis]);
+    return n === null ? null : { ...p, [axis]: n };
   };
 
   const put = <T extends Cell | Look>(from: ReadonlyMap<string, T>, change: (v: T) => T): Map<string, T | undefined> | null => {
@@ -240,7 +248,7 @@ export function moved(s: Sheet, axis: Axis, at: number, count: number): Puts | n
     }
     return out;
   };
-  const cells = put(s.cells, (c) => (isFormula(c) ? rewritten(c, rename) : c));
+  const cells = put(s.cells, (c) => (isFormula(c) ? rewritten(c, follow) : c));
   const looks = put(s.looks, (l) => l);
   if (!cells || !looks) return null;
   // A row put in looks like the one above it, so a table goes on as it was.
@@ -331,37 +339,6 @@ export function pasteArea(rows: number, cols: number, at: Area): Area {
   const [h, w] = [at.bottom - at.top + 1, at.right - at.left + 1];
   const [tall, wide] = [h % rows === 0 ? h : rows, w % cols === 0 ? w : cols];
   return { top: at.top, left: at.left, bottom: Math.min(ROWS, at.top + tall) - 1, right: Math.min(COLUMNS, at.left + wide) - 1 };
-}
-
-/** What was cut put at `at`. Formulas that name cells in it, its own and the rest of the
- * sheet's, go on naming them where they are now. */
-export function movedTo(s: Sheet, from: Clip, at: Place): Puts {
-  const { area } = from;
-  const [rows, cols] = [at.row - area.top, at.col - area.left];
-  const ref = (r: Ref): Ref => ({ ...r, row: r.row + rows, col: r.col + cols });
-  const within = (r: Ref) => holds(area, r.row, r.col);
-  const on = (r: Ref) => r.row < ROWS && r.col < COLUMNS;
-  const follow = (t: Target): Target | null => {
-    if (t.kind === "cell") return !within(t.at) ? t : on(ref(t.at)) ? { kind: "cell", at: ref(t.at) } : null;
-    if (t.columns || !within(t.from) || !within(t.to)) return t;
-    return on(ref(t.from)) && on(ref(t.to)) ? { ...t, from: ref(t.from), to: ref(t.to) } : null;
-  };
-  const again = (c: Cell): Cell => (isFormula(c) ? rewritten(c, follow) : c);
-  const cells: [string, Was][] = [];
-  const looks: [string, Was][] = [];
-  for (const [name, c] of s.cells) if (isFormula(c)) cells.push([name, again(c)]);
-  // It may be back where it was, if the cut's been undone.
-  for (const name of from.cells.keys()) cells.push([name, undefined]);
-  for (const name of from.looks.keys()) looks.push([name, undefined]);
-  for (const name of namesIn(area)) {
-    const p = placeOf(name)!;
-    if (!on({ ...p, row: p.row + rows, col: p.col + cols } as Ref)) continue;
-    const to = nameOf(p.row + rows, p.col + cols);
-    const c = from.cells.get(name);
-    cells.push([to, c === undefined ? undefined : again(c)]);
-    looks.push([to, from.looks.get(name)]);
-  }
-  return { cells, looks };
 }
 
 /** The first row of `a` (or, across, its first column) copied over the rest of it. */

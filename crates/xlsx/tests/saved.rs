@@ -1,39 +1,43 @@
 //! Files Excel saved: see `files/README.md`.
 
-use xlsx::{Error, Sheet, Value, read};
+use xlsx::{Error, Value, Workbook, read};
 
-fn file(name: &str) -> Result<Sheet, Error> {
+fn file(name: &str) -> Result<Workbook, Error> {
     read(&std::fs::read(format!("{}/tests/files/poi/{name}.xlsx", env!("CARGO_MANIFEST_DIR"))).unwrap())
 }
 
-/// How many cells, formulas and copies of formulas it has, and what was left out.
-fn sum(name: &str) -> (usize, usize, usize, String) {
-    let s = file(name).unwrap();
-    let left: Vec<String> = s.left_out.iter().map(|(k, n)| format!("{n} {k}")).collect();
-    let formulas = s.cells.values().filter(|c| c.formula.is_some()).count();
-    let copies = s.cells.values().filter(|c| c.copy_of.is_some()).count();
-    (s.cells.len(), formulas, copies, left.join(", "))
+/// How many cells, formulas and copies of formulas each sheet has, and what was left out.
+fn sum(name: &str) -> (Vec<(usize, usize, usize)>, String) {
+    let b = file(name).unwrap();
+    let left: Vec<String> = b.left_out.iter().map(|(k, n)| format!("{n} {k}")).collect();
+    let sheets = b.sheets.iter().map(|s| {
+        let formulas = s.cells.values().filter(|c| c.formula.is_some()).count();
+        let copies = s.cells.values().filter(|c| c.copy_of.is_some()).count();
+        (s.cells.len(), formulas, copies)
+    });
+    (sheets.collect(), left.join(", "))
 }
 
 #[test]
 fn each_has_its_cells_and_says_what_was_left_out() {
-    let is = |name, cells, formulas, copies, left: &str| {
-        assert_eq!(sum(name), (cells, formulas, copies, left.to_owned()), "{name}");
+    let is = |name, sheets: &[(usize, usize, usize)], left: &str| {
+        assert_eq!(sum(name), (sheets.to_vec(), left.to_owned()), "{name}");
     };
-    is("50784-font_theme_colours", 2, 0, 0, "");
-    is("55906-MultiSheetRefs", 16, 13, 0, "2 sheet");
-    is("AverageTaxRates", 384, 0, 0, "3 merged, 2 sheet");
-    is("DateFormatTests", 10, 0, 0, "1 sheet");
-    is("InlineStrings", 28, 6, 0, "");
-    is("NumberFormatTests", 10, 0, 0, "1 sheet");
-    is("SampleSS.strict", 4, 0, 0, "1 sheet");
-    is("TwoSheetsOneHidden", 1, 0, 0, "1 sheet");
-    is("WithChart", 12, 0, 0, "1 sheet");
-    is("WithVariousData", 21, 0, 0, "2 comment");
-    is("comments", 4, 0, 0, "3 comment");
-    is("shared_formulas", 81, 1, 39, "");
-    is("simple-monthly-budget", 49, 5, 0, "1 chart, 5 merged, 1 shape");
-    is("xlookup", 39, 1, 0, "2 sheet");
+    const NONE: (usize, usize, usize) = (0, 0, 0);
+    is("50784-font_theme_colours", &[(2, 0, 0), NONE, NONE], "");
+    is("55906-MultiSheetRefs", &[(16, 13, 0), (4, 0, 0), (3, 0, 0)], "");
+    is("AverageTaxRates", &[(384, 0, 0), (362, 0, 0), (364, 0, 0)], "9 merged");
+    is("DateFormatTests", &[(10, 0, 0), (184, 6, 39)], "");
+    is("InlineStrings", &[(28, 6, 0), NONE, NONE], "");
+    is("NumberFormatTests", &[(10, 0, 0), (1304, 64, 261)], "");
+    is("SampleSS.strict", &[(4, 0, 0), (11, 1, 0), NONE], "");
+    is("TwoSheetsOneHidden", &[(1, 0, 0), (1, 0, 0)], "1 hidden");
+    is("WithChart", &[(12, 0, 0), NONE, NONE], "1 chart");
+    is("WithVariousData", &[(21, 0, 0), NONE, NONE], "2 comment");
+    is("comments", &[(4, 0, 0), NONE, NONE], "3 comment");
+    is("shared_formulas", &[(81, 1, 39)], "");
+    is("simple-monthly-budget", &[(49, 5, 0)], "1 chart, 5 merged, 1 shape");
+    is("xlookup", &[(39, 1, 0), (38, 2, 0), (20, 1, 0)], "");
 }
 
 #[test]
@@ -43,7 +47,7 @@ fn one_with_a_password_is_refused() {
 
 #[test]
 fn names_and_tables_are_cells() {
-    let s = file("simple-monthly-budget").unwrap();
+    let s = &file("simple-monthly-budget").unwrap().sheets[0];
     let cell = |name: &str| {
         let c = &s.cells[name];
         (c.formula.as_deref().unwrap_or_default(), c.value.clone())

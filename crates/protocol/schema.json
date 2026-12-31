@@ -10866,16 +10866,16 @@
       "type": "object"
     },
     "SaveExcelParams": {
-      "description": "Params of `save_excel`: the `Spreadsheet`, and what's in it, as the `xlsx` crate's `Sheet`:\nits cells with what their formulas come to, which only Sheets works out.",
+      "description": "Params of `save_excel`: the `Spreadsheet`, and what's in it, as the `xlsx` crate's `Workbook`:\nits sheets' cells with what their formulas come to, which only Sheets works out.",
       "properties": {
+        "book": true,
         "doc": {
           "type": "string"
-        },
-        "sheet": true
+        }
       },
       "required": [
         "doc",
-        "sheet"
+        "book"
       ],
       "type": "object"
     },

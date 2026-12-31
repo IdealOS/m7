@@ -4,14 +4,14 @@
 
 import { countText } from "../../../sdk/src/count.ts";
 import { COLUMNS, placeOf, ROWS } from "./address.ts";
-import { Calc, type Cell, constant, isFormula } from "./calc.ts";
+import { type Book, called, idsOf, readBook } from "./book.ts";
+import { Calc, type Cell, constant, isFormula, MAIN } from "./calc.ts";
 import { copied, FormulaError, read } from "./formula.ts";
 import { inkOn } from "./layout.ts";
-import { asData, type Fields, type Look, readSheet, type Sheet } from "./sheet.ts";
+import { type Fields, fields, type Look } from "./sheet.ts";
 import { isFault, type Scalar } from "./values.ts";
 
 type Answer = string | number | boolean;
-const fields = (v: unknown): Fields => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Fields) : {});
 const isAnswer = (v: unknown): v is Answer => typeof v === "string" || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v));
 const ERROR = /^#(?:DIV\/0!|N\/A|NAME\?|NULL!|NUM!|REF!|VALUE!|SPILL!|CALC!|GETTING_DATA)$/;
 
@@ -25,13 +25,12 @@ function agrees(ours: Scalar, excels: Answer): boolean {
   return ours === excels;
 }
 
-/** The sheet an Excel file makes (its `Sheet`, from crates/xlsx), and how many of its
- * formulas are only their answers. */
-export function fromExcel(data: Fields): { sheet: Sheet; answers: number } {
-  const given = fields(data["cells"]);
+/** The cells of one of its sheets: the formulas, and the values Excel had for all of them. */
+function given(sheet: Fields): { formulas: Map<string, string>; excels: Map<string, Answer> } {
+  const cells = fields(sheet["cells"]);
   const formulas = new Map<string, string>();
   const excels = new Map<string, Answer>();
-  for (const [name, v] of Object.entries(given)) {
+  for (const [name, v] of Object.entries(cells)) {
     const at = placeOf(name);
     if (!at || at.row >= ROWS || at.col >= COLUMNS) continue;
     const cell = fields(v);
@@ -39,57 +38,78 @@ export function fromExcel(data: Fields): { sheet: Sheet; answers: number } {
     let formula = cell["f"];
     if (typeof cell["of"] === "string") {
       const first = placeOf(cell["of"]);
-      const text = fields(given[cell["of"]])["f"];
+      const text = fields(cells[cell["of"]])["f"];
       if (first && typeof text === "string") formula = copied(text, at.row - first.row, at.col - first.col);
     }
     if (typeof formula === "string" && formula.startsWith("=")) formulas.set(name, formula);
   }
+  return { formulas, excels };
+}
+
+/** The spreadsheet an Excel file makes (its `Workbook`, from crates/xlsx), and how many of
+ * its formulas are only their answers. */
+export function fromExcel(data: Fields): { book: Book; answers: number } {
+  // One made before there were several sheets has only what's in the first.
+  const sheets = (Array.isArray(data["sheets"]) ? data["sheets"] : [data]).map(fields);
+  // Two devices that open it at once make the same sheets.
+  const all = sheets.map((sheet, order) => ({ id: order === 0 ? MAIN : `s${order + 1}`, order, sheet, ...given(sheet) }));
 
   // Each formula is tried with Excel's answers in the cells it uses, so one that's
   // different here doesn't make those that use it look so too.
-  const around = new Map<string, Cell>([...excels].map(([n, v]) => [n, asCell(v)]));
-  for (const [name, f] of formulas) {
-    const v = excels.get(name);
-    if (v === undefined || (typeof v === "string" && ERROR.test(v))) around.set(name, f);
-  }
-  const calc = new Calc(around);
-  const cells = new Map<string, Cell>([...excels].map(([n, v]) => [n, asCell(v)]));
+  const around = new Map(
+    all.map(({ id, formulas, excels }) => {
+      const cells = new Map<string, Cell>([...excels].map(([n, v]) => [n, asCell(v)]));
+      for (const [name, f] of formulas) {
+        const v = excels.get(name);
+        if (v === undefined || (typeof v === "string" && ERROR.test(v))) cells.set(name, f);
+      }
+      return [id, { cells }] as const;
+    }),
+  );
+  const named = readBook({ sheets: Object.fromEntries(all.map(({ id, order, sheet }) => [id, { name: sheet["name"] || `Sheet ${order + 1}`, order }])) });
+  const calc = new Calc(around, (name) => called(named, name));
   let answers = 0;
-  for (const [name, text] of formulas) {
-    const excel = excels.get(name);
-    let good: boolean;
-    try {
-      const formula = read(text);
-      good = excel === undefined || formula.timed || agrees(calc.tried(formula), excel);
-    } catch (e) {
-      if (!(e instanceof FormulaError)) throw e;
-      good = excel === undefined;
+  const made = all.map(({ id, order, sheet, formulas, excels }) => {
+    const cells = new Map<string, Cell>([...excels].map(([n, v]) => [n, asCell(v)]));
+    for (const [name, text] of formulas) {
+      const excel = excels.get(name);
+      let good: boolean;
+      try {
+        const formula = read(text);
+        good = excel === undefined || formula.timed || agrees(calc.tried(formula, id), excel);
+      } catch (e) {
+        if (!(e instanceof FormulaError)) throw e;
+        good = excel === undefined;
+      }
+      if (good) cells.set(name, text);
+      else answers++;
     }
-    if (good) cells.set(name, text);
-    else answers++;
-  }
-  const { looks, widths } = data;
-  const main = fields(fields(asData({ cells, looks: new Map(), widths: new Map() })["sheets"])["main"]);
-  return { sheet: readSheet({ sheets: { main: { ...main, looks, widths } } }), answers };
+    return [id, { name: named.tabs.get(id)!.name, order, cells: Object.fromEntries(cells), looks: sheet["looks"], widths: sheet["widths"] }] as const;
+  });
+  return { book: readBook({ sheets: Object.fromEntries(made) }), answers };
 }
 
 const WHITE = "#ffffff";
 /** What crates/xlsx makes an Excel file of: each cell, and what a formula comes to, which
  * programs that don't work them out show. */
-export function toExcel(s: Sheet, value: (name: string) => Scalar): Fields {
-  const cells = [...s.cells].map(([name, cell]) => {
-    if (!isFormula(cell)) return [name, { v: constant(cell) }] as const;
-    const v = value(name);
-    return [name, { ...(v === null ? {} : { v: isFault(v) ? v.code : v }), f: cell }] as const;
-  });
+export function toExcel(b: Book, value: (name: string, sheet: string) => Scalar): Fields {
   // Sheets has white text on a dark cell without being told. Others don't.
   const inked = (look: Look): Look => (look.fill && !look.color && inkOn(look.fill) === WHITE ? { ...look, color: WHITE } : look);
-  const looks = [...s.looks].map(([name, look]) => [name, inked(look)] as const);
-  return { name: "", cells: Object.fromEntries(cells), looks: Object.fromEntries(looks), widths: Object.fromEntries(s.widths) };
+  const sheets = idsOf(b).map((id) => {
+    const s = b.sheets.get(id)!;
+    const cells = [...s.cells].map(([name, cell]) => {
+      if (!isFormula(cell)) return [name, { v: constant(cell) }] as const;
+      const v = value(name, id);
+      return [name, { ...(v === null ? {} : { v: isFault(v) ? v.code : v }), f: cell }] as const;
+    });
+    const looks = [...s.looks].map(([name, look]) => [name, inked(look)] as const);
+    return { name: b.tabs.get(id)!.name, cells: Object.fromEntries(cells), looks: Object.fromEntries(looks), widths: Object.fromEntries(s.widths) };
+  });
+  return { sheets };
 }
 
 const THINGS: readonly (readonly [kind: string, one: string, many: string])[] = [
-  ["sheet", "other sheet", "other sheets"],
+  ["sheet", "sheet", "sheets"],
   ["row", "row", "rows"],
   ["column", "column", "columns"],
   ["picture", "picture", "pictures"],
@@ -105,6 +125,7 @@ export function missing(data: Fields, answers: number): string {
   const gone = THINGS.flatMap(([kind, one, many]) => (count(kind) > 0 ? [countText(count(kind), one, many)] : []));
   return [
     ...(gone.length > 0 ? [`Left out of this copy: ${list(gone)}.`] : []),
+    ...(count("hidden") > 0 ? [count("hidden") === 1 ? "A hidden sheet isn't hidden here." : `${countText(count("hidden"), "hidden sheet", "hidden sheets")} aren't hidden here.`] : []),
     ...(count("merged") > 0 ? ["Merged cells are separate."] : []),
     ...(answers > 0 ? [answers === 1 ? "1 formula that would come out differently here is only its answer." : `${countText(answers, "formula", "formulas")} that would come out differently here are only their answers.`] : []),
   ].join(" ");

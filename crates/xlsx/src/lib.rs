@@ -1,11 +1,11 @@
-//! Excel files (`.xlsx`) as what Sheets makes a spreadsheet of ([`Sheet`]), and back
+//! Excel files (`.xlsx`) as what Sheets makes a spreadsheet of ([`Workbook`]), and back
 //! ([`write()`]).
 //!
 //! [`read`] takes a file's bytes, which may be anyone's, so it runs in `import-reader`'s
 //! sandbox, and there are limits to how much is unpacked ([`ooxml`]). A
 //! formula comes with the answer Excel last had for it: Sheets works out what it can, and
 //! keeps the answer to the rest. What Sheets has nothing for is left out and counted
-//! ([`Sheet::left_out`]), never dropped silently.
+//! ([`Workbook::left_out`]), never dropped silently.
 
 mod format;
 mod look;
@@ -15,10 +15,10 @@ mod write;
 
 pub use format::{Format, format_of};
 pub use look::Look;
-pub use read::{Cell, Sheet, Value, read};
+pub use read::{Cell, Sheet, Value, Workbook, read};
 pub use write::write;
 
-/// How many rows and columns one of Sheets' spreadsheets has.
+/// How many rows and columns one of Sheets' sheets has.
 pub const ROWS: u32 = 10_000;
 pub const COLUMNS: u32 = 256;
 pub use ooxml::MAX_FILE;

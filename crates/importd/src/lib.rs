@@ -1240,8 +1240,8 @@ impl Service {
                 if let Some(e) = found.problem {
                     return Err(e);
                 }
-                let sheet = found.excel.ok_or("import-reader read no Excel file")?;
-                json!({"title": stem(name), "excel": sheet, SOURCE_FIELD: origin})
+                let book = found.excel.ok_or("import-reader read no Excel file")?;
+                json!({"title": stem(name), "excel": book, SOURCE_FIELD: origin})
             }
             Kind::Video => {
                 let (found, poster) = self.probe(opened, file).await?;
@@ -1392,10 +1392,9 @@ impl Service {
     /// before.
     async fn save_excel(&self, p: SaveExcelParams) -> Result<SavedExcel, String> {
         let title = self.sheet_title(&p.doc).await?;
-        let mut sheet: xlsx::Sheet = serde_json::from_value(p.sheet).map_err(|e| e.to_string())?;
-        sheet.name.clone_from(&title);
+        let book: xlsx::Workbook = serde_json::from_value(p.book).map_err(|e| e.to_string())?;
         let bytes =
-            tokio::task::spawn_blocking(move || xlsx::write(&sheet)).await.map_err(|e| e.to_string())?;
+            tokio::task::spawn_blocking(move || xlsx::write(&book)).await.map_err(|e| e.to_string())?;
         let kind = protocol::import::XLSX;
         Ok(SavedExcel { doc: self.keep_sheet(&p.doc, &title, kind, &bytes).await? })
     }
