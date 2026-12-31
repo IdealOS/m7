@@ -289,3 +289,48 @@ fn selecting_over_cells_takes_whole_rows_and_delete_empties_them() {
     key(&mut d, Key::Char('x'));
     assert_eq!(text(&d), "before\nx\n\nthree\nfour\nafter");
 }
+
+#[test]
+fn a_line_between_a_tables_columns_drags() {
+    let mut d = desk();
+    let cell = |col: &str, text: &str| json!({"runs": [{"text": text}], "cell": {"table": "t", "row": "1", "column": col}});
+    let (w, node) = doc(&mut d, json!([cell("a", "one"), cell("b", "two"), {"runs": [{"text": "after"}]}]));
+    let tables =
+        |a: f32, b: f32| json!({"tables": {"t": {"columns": [{"id": "a", "w": a}, {"id": "b", "w": b}]}}});
+    set(&mut d, w, tables(1.0, 1.0));
+    let (left, two) = (on_letter(&mut d, node, 0), on_letter(&mut d, node, 4));
+    // The line is just left of the second cell's words.
+    let line = (0..30).map(|i| (two.0 - i as f32, two.1)).find(|&(x, y)| {
+        d.input(Input::MotionTo { x, y });
+        d.cursor_shape() == Shape::ResizeEw
+    });
+    let line = line.expect("there's a line to take");
+    let told = |out: &[Out]| events(out).into_iter().find(|e| e.1 == "table").map(|e| e.2);
+    let drag = |d: &mut Desktop, by: f32| {
+        d.input(Input::MotionTo { x: line.0, y: line.1 });
+        d.input(Input::Button { pressed: true });
+        d.input(Input::MotionTo { x: line.0 + by, y: line.1 });
+    };
+
+    // Escape puts it back, and nothing is told.
+    drag(&mut d, 60.0);
+    let moved = on_letter(&mut d, node, 4);
+    assert!((moved.0 - two.0 - 60.0).abs() < 1.0, "it shows as it's dragged");
+    key(&mut d, Key::Escape);
+    assert_eq!(on_letter(&mut d, node, 4), two);
+    assert_eq!(told(&d.input(Input::Button { pressed: false }).1), None);
+
+    drag(&mut d, 60.0);
+    let e = told(&d.input(Input::Button { pressed: false }).1).expect("the app hears");
+    assert_eq!(e["table"], "t");
+    let (a, b) =
+        (e["columns"][0]["w"].as_f64().unwrap() as f32, e["columns"][1]["w"].as_f64().unwrap() as f32);
+    assert!((a - b - 120.0).abs() < 0.5, "{a} {b}");
+    assert_eq!(on_letter(&mut d, node, 4), moved, "it stays till the app says");
+    set(&mut d, w, tables(a, b));
+    assert!((on_letter(&mut d, node, 4).0 - moved.0).abs() < 1.0);
+    // Undone by the app, it's as it was.
+    set(&mut d, w, tables(1.0, 1.0));
+    assert_eq!(on_letter(&mut d, node, 4), two);
+    assert_eq!(on_letter(&mut d, node, 0), left);
+}

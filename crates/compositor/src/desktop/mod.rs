@@ -823,6 +823,14 @@ enum Drag {
         start: Vec<table::Column>,
         width: f32,
     },
+    /// A line between the columns of a table in a document, moved from `from` (the pointer's
+    /// x then).
+    TableEdge {
+        node: NodeId,
+        edge: crate::flow::ColumnEdge,
+        from: f32,
+        moved: bool,
+    },
     /// A sortable column's title held: letting go on it sorts by it.
     Header {
         list: NodeId,

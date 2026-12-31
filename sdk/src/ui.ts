@@ -152,6 +152,7 @@ const HANDLERS: Record<string, string> = {
   onPaste: "paste",
   onParagraph: "paragraph",
   onPages: "pages",
+  onTable: "table",
   onPlaces: "places",
   onTyping: "typing",
   onTall: "tall",
@@ -1385,6 +1386,9 @@ export interface RichTextProps extends Common {
   avoid?: Prop<readonly Avoid[]>;
   /** How its tables look, by their ids. Paragraphs in one that isn't here are as any others. */
   tables?: Prop<Readonly<Record<string, RichTable>>>;
+  /** A line between two columns was dragged: the table's columns as they're to be, `w` in
+   * px. They show like that until `tables` has other columns for it. */
+  onTable?: (e: { table: string; columns: { id: string; w: number }[] }) => void;
   /** Where the paragraphs that have something pinned to them are, by `name`: the page,
    * and how far down that each starts. */
   onParas?: (at: Readonly<Record<string, { page: number; y: number }>>) => void;

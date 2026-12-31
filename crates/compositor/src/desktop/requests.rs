@@ -314,6 +314,7 @@ impl Desktop {
             | Drag::Track { node: n, .. }
             | Drag::Scrub(Scrub { node: n, .. })
             | Drag::Text { node: n, .. }
+            | Drag::TableEdge { node: n, .. }
             | Drag::Split(n)
             | Drag::Scroll { node: n, .. },
         ) = &self.drag
