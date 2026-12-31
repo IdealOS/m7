@@ -253,6 +253,176 @@ export function sampleLibrary(now: number): { docs: Doc[]; library: MemoryLibrar
   };
 }
 
+interface Made {
+  role?: string | Record<string, unknown>;
+  kind?: string | Record<string, unknown>;
+  style?: Record<string, unknown>;
+  link?: string;
+  in?: (Made | string)[];
+}
+
+/** An article as the device keeps one: simplehtml's tree, its nodes in one list. */
+export function articleTree(...content: Made[]): Record<string, unknown> {
+  const nodes: Record<string, unknown>[] = [];
+  const [styles, sets, links]: [unknown[], number[][], string[]] = [[], [], []];
+  const add = (m: Made | string): number => {
+    const { role, kind, style = {}, link, in: inside = [] } = typeof m === "string" ? { kind: { Text: m } } : m;
+    const at = nodes.push({ role, kind, style: styles.length }) - 1;
+    sets.push([styles.push(style) - 1]);
+    if (link) nodes[at].link = links.push(link) - 1;
+    // Children come after what they're in.
+    nodes[at].children = inside.map(add);
+    return at;
+  };
+  add({ role: "Document", style: { display: "Block" }, in: content });
+  return JSON.parse(JSON.stringify({ version: 1, lang: null, bands: [0], styles, sets, nodes, links })) as Record<
+    string,
+    unknown
+  >;
+}
+
+/** Made-up feeds, as the device fetched them. */
+export function sampleFeeds(now: number): Doc[] {
+  const HOUR = 3_600_000;
+  const block = { display: "Block" };
+  const p = (...inside: (Made | string)[]): Made => ({ role: "Paragraph", style: block, in: inside });
+  const h = (n: number, text: string): Made => ({
+    role: { Heading: n },
+    style: { ...block, font_weight: 700 },
+    in: [text],
+  });
+  const li = (list_style: string, ...inside: (Made | string)[]): Made => ({
+    role: "ListItem",
+    style: { display: "ListItem", list_style },
+    in: inside,
+  });
+  let n = 0;
+  const doc = (type: string, data: Record<string, unknown>, at = now): Doc => ({
+    id: `0193a0a0-0000-7000-b000-${String(++n).padStart(12, "0")}`,
+    type,
+    created: at,
+    updated: at,
+    data,
+  });
+  const tram = doc("Feed", {
+    url: "https://tram.example/feed.xml",
+    title: "Tram Notes",
+    link: "https://tram.example/",
+  });
+  const garden = doc("Feed", { url: "https://beds.example/rss", title: "The Raised Bed" });
+  const ferry = doc("Feed", {
+    url: "https://ferry.example/atom",
+    title: "Night Ferry Log",
+    error: "The server had a problem (503).",
+  });
+  const item = (feed: Doc, title: string, hoursAgo: number, summary: string, more: Record<string, unknown> = {}) =>
+    doc(
+      "FeedItem",
+      {
+        feed: { $link: feed.id },
+        key: title,
+        title,
+        summary,
+        date: now - hoursAgo * HOUR,
+        link: "https://tram.example/item",
+        htmlTree: articleTree(p(summary)),
+        ...more,
+      },
+      now - hoursAgo * HOUR,
+    );
+  return [
+    tram,
+    garden,
+    ferry,
+    item(
+      tram,
+      "The night line is back, with one more stop",
+      2,
+      "After two winters of works, the last tram runs again.",
+      {
+        author: "Ida Marsh",
+        htmlTree: articleTree(
+          p(
+            "After two winters of works, the last tram runs again. It leaves the harbour at ",
+            { role: "Strong", style: { font_weight: 700 }, in: ["12:40"] },
+            ", and there's ",
+            { role: "Link", link: "https://tram.example/map", in: ["a new map"] },
+            " to go with it.",
+          ),
+          {
+            role: "Figure",
+            style: block,
+            in: [
+              {
+                role: "Image",
+                kind: {
+                  Image: {
+                    src: { Remote: "https://tram.example/bridge.jpg" },
+                    alt: "A tram on the bridge at dusk",
+                    width: 800,
+                    height: 500,
+                  },
+                },
+              },
+            ],
+          },
+          h(2, "What's new"),
+          {
+            role: "List",
+            style: block,
+            in: [
+              li("Disc", "A stop at the fish market, on request"),
+              li("Disc", "Heated platforms at ", { style: { italic: true }, in: ["both"] }, " ends"),
+              li("Disc", "Tickets from the driver, if the machine is asleep"),
+            ],
+          },
+          {
+            role: "Blockquote",
+            style: block,
+            in: [p("I missed the sound of it more than the ride, one regular told us.")],
+          },
+          h(2, "The timetable"),
+          {
+            role: "Table",
+            kind: "Element",
+            style: { display: "Table" },
+            in: [
+              {
+                style: { display: "TableRowGroup" },
+                in: [
+                  ["ColumnHeader", "Stop", "Leaves"],
+                  ["Cell", "Harbour", "12:40"],
+                  ["Cell", "Fish market", "12:46"],
+                  ["Cell", "Hill Street", "12:58"],
+                ].map(([role, ...cells]) => ({
+                  role: "Row",
+                  style: { display: "TableRow" },
+                  in: cells.map((c) => ({
+                    role,
+                    kind: { Cell: { colspan: 1, rowspan: 1 } },
+                    style: { display: "TableCell" },
+                    in: [c],
+                  })),
+                })),
+              },
+            ],
+          },
+        ),
+      },
+    ),
+    item(garden, "Garlic goes in now, not in spring", 5, "It wants the cold. Push each clove in a thumb deep.", {
+      author: "Cleo Test",
+    }),
+    item(tram, "Why the 6 squeals on the corner of Hill Street", 27, "It's the curve, the rain and a very old rail.", {
+      starred: true,
+      read: true,
+    }),
+    item(ferry, "Fog all the way across", 40, "Ninety minutes at half speed, and one porpoise."),
+    item(garden, "What the frost took", 74, "The chard is gone. The leeks didn't notice.", { read: true }),
+    item(tram, "A drawer full of old tickets", 120, "Every colour they came in, from 1931 on.", { read: true }),
+  ];
+}
+
 /** Made-up devices to share the mouse and keyboard with. */
 export const sampleDevices: Device[] = [
   { key: "a1".repeat(32), name: "Kitchen" },

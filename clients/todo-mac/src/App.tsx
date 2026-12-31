@@ -3,12 +3,14 @@ import { useState } from "react";
 import { Button, Input, TextField } from "react-aria-components";
 import { PROJECT, TODO, completedPatch, newTodo, orderAfter, viewTitle } from "../../../apps/todo/src/todo.ts";
 import type { Todo, View } from "../../../apps/todo/src/todo.ts";
-import { SENT_FILE } from "./backend.ts";
+import { FEED, SENT_FILE } from "./backend.ts";
 import type { Backend } from "./backend.ts";
 import { Detail } from "./Detail.tsx";
 import { deviceName, usePhone, useStillPage } from "./device.ts";
 import { useControl } from "./control.ts";
 import { Devices } from "./Devices.tsx";
+import { Feeds } from "./Feeds.tsx";
+import { useFeeds } from "./feedStore.ts";
 import { errorText, useSyncStatus, useTodos, useTypes } from "./hooks.ts";
 import { JoinDialog } from "./Join.tsx";
 import { NOTE } from "../../../apps/notes/src/notes.ts";
@@ -41,6 +43,7 @@ interface Props {
 type Place =
   | { at: "todos" }
   | { at: "notes" }
+  | { at: "feeds" }
   /** Part of the library, perhaps only an album or playlist, with a document showing. */
   | { at: "library"; section: Exclude<Section, "query">; within: string | null; doc: Doc | null }
   | { at: "query" }
@@ -55,6 +58,7 @@ export function App({ backend, now = Date.now }: Props) {
   const s = useTodos(backend);
   const notes = useNotes(backend);
   const types = useTypes(backend);
+  const feeds = useFeeds(backend);
   const query = useQuery(backend);
   const control = useControl(backend);
   const [problem, setProblem] = useState<string | null>(null);
@@ -76,11 +80,13 @@ export function App({ backend, now = Date.now }: Props) {
   const [collapsed, onCollapse] = useCollapsed("sidebar");
   const [browsing, setBrowsing] = useState(false);
   const hasNotes = notes.available;
+  const hasFeeds = types.includes(FEED);
   const hasLibrary = LIBRARY_TYPES.some((t) => types.includes(t));
   const hasDevices = !phone && control.status !== null;
   const hasMessages = !phone && messages.status !== null;
   const shown: Place =
     (place.at === "notes" && !hasNotes) ||
+    (place.at === "feeds" && !hasFeeds) ||
     ((place.at === "library" || place.at === "query") && !hasLibrary) ||
     (place.at === "devices" && !hasDevices) ||
     (place.at === "messages" && !hasMessages)
@@ -111,6 +117,12 @@ export function App({ backend, now = Date.now }: Props) {
     setBrowsing(false);
     setProblem(null);
     setPlace({ at: "notes" });
+  };
+  const showFeeds = () => {
+    if (phone) feeds.open(null);
+    setBrowsing(false);
+    setProblem(null);
+    setPlace({ at: "feeds" });
   };
   const showSection = (section: Section) => {
     setProblem(null);
@@ -170,6 +182,7 @@ export function App({ backend, now = Date.now }: Props) {
           onView={show}
           notes={shown.at === "notes"}
           onNotes={hasNotes ? showNotes : undefined}
+          feeds={hasFeeds ? { open: showFeeds, current: shown.at === "feeds", unread: feeds.unread } : undefined}
           devices={shown.at === "devices"}
           onDevices={hasDevices ? () => setPlace({ at: "devices" }) : undefined}
           messages={shown.at === "messages"}
@@ -199,6 +212,18 @@ export function App({ backend, now = Date.now }: Props) {
         >
           {syncBar}
         </Notes>
+      )}
+      {shown.at === "feeds" && !(phone && browsing) && (
+        <Feeds
+          store={feeds}
+          now={now()}
+          onLists={onLists}
+          onOpenLink={openLink}
+          problem={problem}
+          onProblemSeen={() => setProblem(null)}
+        >
+          {syncBar}
+        </Feeds>
       )}
       {shown.at === "library" && !(phone && browsing) && (
         <Library

@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::cache::{FileCache, NoFile};
+use crate::feeds::{FEED, FEED_ITEM};
 
 /// What the to-do lists are made of.
 pub const TODO_TYPES: [&str; 3] = ["Todo", "Project", "Area"];
@@ -39,7 +40,7 @@ pub const NOTE_FIELDS: [&str; 3] = ["tags", "format", "archived"];
 /// The document types this app shows and syncs.
 pub const TYPES: &[&str] = &[
     "Todo", "Project", "Area", NOTE, "Document", "Image", "Album", "Video", "Sound", "Track", "Playlist",
-    SENT_FILE,
+    SENT_FILE, FEED, FEED_ITEM,
 ];
 /// The change set origin of edits made here.
 pub const ORIGIN: &str = "todo-mac";

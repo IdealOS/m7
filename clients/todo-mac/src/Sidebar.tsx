@@ -16,6 +16,7 @@ import {
   Music,
   NotebookPen,
   Plus,
+  Rss,
   Send,
   Sun,
 } from "lucide-react";
@@ -52,6 +53,8 @@ interface Props {
   notes: boolean;
   /** Shows the notes, where there are any to show. */
   onNotes?: () => void;
+  /** Shows the news feeds, where there can be any; whether they're showing, and how many items are unread. */
+  feeds?: { open(): void; current: boolean; unread: number };
   /** The part of the library showing, if it is. */
   section: Section | null;
   /** Shows part of the library, where there is one. */
@@ -75,9 +78,10 @@ interface Props {
   onLeave?: () => void;
 }
 
-/** The built-in lists, the notes and the library, then the open projects, by area, and the devices. */
+/** The built-in lists, the notes, the feeds and the library, then the open projects, by area, and the devices. */
 export function Sidebar(props: Props) {
-  const { view, onView, notes, onNotes, section, onSection, devices, onDevices, messages, onMessages, sending } = props;
+  const { view, onView, notes, onNotes, section, onSection, devices, onDevices, messages, onMessages, sending, feeds } =
+    props;
   const { todos, projects, areas, today, collapse, onNewProject, onLeave } = props;
   const n = counts(todos, today);
   const count = (k: ListKind) => (k === "inbox" ? n.inbox : k === "today" ? n.today : 0);
@@ -101,7 +105,12 @@ export function Sidebar(props: Props) {
     <nav className={collapse?.collapsed ? "sidebar collapsed" : "sidebar"} aria-label="Lists">
       {collapse && <PanelToggle name="the sidebar" side="left" {...collapse} />}
       <ul>{LISTS.map((l) => item({ kind: l.kind }, l.name, ICONS[l.kind], count(l.kind)))}</ul>
-      {onNotes && <ul>{entry("notes", "Notes", NotebookPen, notes, onNotes)}</ul>}
+      {(onNotes || feeds) && (
+        <ul>
+          {onNotes && entry("notes", "Notes", NotebookPen, notes, onNotes)}
+          {feeds && entry("feeds", "Feeds", Rss, feeds.current, () => feeds.open(), feeds.unread)}
+        </ul>
+      )}
       {onSection && (
         <section aria-label="Library">
           <h2 className="nav-heading">Library</h2>

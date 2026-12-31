@@ -16,6 +16,7 @@ use serde_json::Value;
 
 use crate::cache::{NoFile, Want};
 use crate::core::{Core, NOTE, TODO_TYPES, TYPES, is_server_file};
+use crate::feeds::{FEED, FEED_ITEM};
 use crate::media::{HEAD, Is, Media, file_name, sniff};
 
 /// Documents in a page.
@@ -219,6 +220,8 @@ impl Core {
         match store.get(id) {
             Ok(d) if TODO_TYPES.contains(&&*d.doc_type) => Ok(Some(d)),
             Ok(d) if d.doc_type == NOTE => Ok((!is_server_file(&d)).then_some(d)),
+            // The feeds have a place of their own.
+            Ok(d) if [FEED, FEED_ITEM].contains(&&*d.doc_type) => Ok(None),
             Ok(d) if TYPES.contains(&&*d.doc_type) => Ok(Some(shown(d))),
             Ok(_) | Err(db::Error::NotFound(_)) => Ok(None),
             Err(e) => Err(e.to_string()),
