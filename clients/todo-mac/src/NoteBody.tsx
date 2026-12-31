@@ -44,10 +44,12 @@ function show(view: EditorView, text: NoteText) {
 interface Props {
   text: NoteText;
   format: Format;
+  /** It's there, but another view of the note is showing. */
+  hidden?: boolean;
 }
 
 /** A note's text, to edit, styled as its format says. */
-export function NoteBody({ text, format }: Props) {
+export function NoteBody({ text, format, hidden }: Props) {
   const parent = useRef<HTMLDivElement>(null);
   const editor = useRef<{ view: EditorView; style: Compartment } | null>(null);
   useLayoutEffect(() => {
@@ -106,5 +108,5 @@ export function NoteBody({ text, format }: Props) {
       ]),
     });
   }, [text, format]);
-  return <div className="note-body" ref={parent} />;
+  return <div className="note-body" ref={parent} hidden={hidden} />;
 }
