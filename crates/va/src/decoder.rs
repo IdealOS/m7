@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use v4l2::pictures::Pictures;
 
-use crate::fill::{Codec, Shape};
+use crate::fill::{Codec, LARGEST, Shape};
 use crate::sys::{self, Id, Lib};
 
 /// Pictures queued with the graphics at once: the one they're on, and two behind it, so
@@ -94,6 +94,30 @@ impl Graphics {
         unsafe { sys::text((self.lib.vendor)(self.display)) }
     }
 
+    /// The largest picture it decodes in `profile` into surfaces of `format`, if it does.
+    fn largest(&self, profile: i32, format: u32) -> Option<(u32, u32)> {
+        let kinds = [sys::CONFIG_RT_FORMAT, sys::CONFIG_MAX_WIDTH, sys::CONFIG_MAX_HEIGHT];
+        let mut asked = kinds.map(|kind| sys::ConfigAttrib { kind, value: sys::CONFIG_NOT_SUPPORTED });
+        // SAFETY: a display that's started, and as many attributes as it's told.
+        let status = unsafe {
+            (self.lib.config_attributes)(
+                self.display,
+                profile,
+                sys::ENTRYPOINT_VLD,
+                asked.as_mut_ptr(),
+                asked.len() as i32,
+            )
+        };
+        let [formats, width, height] = asked.map(|a| a.value);
+        if status != 0 || formats == sys::CONFIG_NOT_SUPPORTED || formats & format == 0 {
+            return None;
+        }
+        // A driver that doesn't say how large hasn't said there's a limit.
+        let most =
+            |v: u32| if v == sys::CONFIG_NOT_SUPPORTED { LARGEST.into() } else { v.min(LARGEST.into()) };
+        Some((most(width), most(height)))
+    }
+
     fn check(&self, status: sys::Status, doing: &str) -> Result<(), String> {
         self.lib.check(status, doing)
     }
@@ -103,6 +127,27 @@ impl Drop for Graphics {
     fn drop(&mut self) {
         // SAFETY: it's not used again.
         unsafe { (self.lib.terminate)(self.display) };
+    }
+}
+
+/// The largest pictures the graphics decode, width and height, by kind of video.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Largest {
+    pub h264: Option<(u32, u32)>,
+    pub hevc: Option<(u32, u32)>,
+    pub hevc_ten: Option<(u32, u32)>,
+}
+
+/// What this PC's graphics decode; or why nothing.
+pub fn largest() -> Result<Largest, String> {
+    Ok(all_largest(&Graphics::open()?))
+}
+
+fn all_largest(g: &Graphics) -> Largest {
+    Largest {
+        h264: g.largest(sys::PROFILE_H264_HIGH, sys::RT_FORMAT_YUV420),
+        hevc: g.largest(sys::PROFILE_HEVC_MAIN, sys::RT_FORMAT_YUV420),
+        hevc_ten: g.largest(sys::PROFILE_HEVC_MAIN10, sys::RT_FORMAT_YUV420_10),
     }
 }
 

@@ -2,16 +2,19 @@
 //! server: sign in, sync the library into documents with their posters, sync
 //! again and fetch nothing new, notice an item the server dropped, and sign out.
 
+use std::cell::Cell;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use bus_client::{CallError, Client};
+use bus_client::{CallError, Client, Incoming};
 use jellyfind::api::Report;
 use jellyfind::fake::Fake;
 use protocol::db::Doc;
 use protocol::jellyfin::{ITEM_TYPE, SERVER_TYPE, SERVICE, Status};
+use protocol::video::Decodes;
 use serde_json::{Value, json};
 use tokio::net::UnixListener;
 
@@ -228,6 +231,16 @@ async fn an_item_is_played_and_the_server_told() {
             let (c, socket) = start_with_socket(&dir.0, fake.clone()).await;
             let video = Client::connect(&socket).await.unwrap();
             video.claim(protocol::video::SERVICE).await.unwrap();
+            // What the device's decoder takes, as videod says it.
+            let decodes = Rc::new(Cell::new(Decodes::PI_4));
+            let (says, mut asked, answers) = (decodes.clone(), video.take_requests().unwrap(), video.clone());
+            tokio::task::spawn_local(async move {
+                while let Some(asked) = asked.next().await {
+                    let Incoming::Request { id, method, .. } = asked else { continue };
+                    assert_eq!(method, "decodes");
+                    let _ = answers.respond(id, Ok(serde_json::to_value(says.get()).unwrap())).await;
+                }
+            });
 
             assert_eq!(call(&c, "play", json!({"item": "m1"})).await.unwrap_err().code(), "signed_out");
             let before = jellyfind::now_ms();
@@ -278,6 +291,12 @@ async fn an_item_is_played_and_the_server_told() {
             let items = docs(&c, ITEM_TYPE).await;
             assert_eq!(by_jid(&items, "m1").data["played"], true);
             assert!(by_jid(&items, "m1").data.get("position").is_none());
+
+            // The same film where the device has no decoder for it: converted.
+            decodes.set(Decodes { h264: None, ..Decodes::PI_4 });
+            assert_eq!(call(&c, "play", json!({"item": "m2"})).await.unwrap()["converted"], true);
+            decodes.set(Decodes::PI_4);
+            assert_eq!(call(&c, "play", json!({"item": "m2"})).await.unwrap()["converted"], false);
 
             // 4K HDR HEVC the server converts, from where it's to play, with its sound
             // in a session of its own.

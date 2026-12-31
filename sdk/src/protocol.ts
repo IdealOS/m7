@@ -1518,6 +1518,23 @@ export type Database = {
   write_rate?: number | null;
 };
 
+/** The most a decoder takes in one codec. */
+export type DecodeLimits = {
+  /** The largest picture, in pixels. */
+  width: number;
+  height: number;
+  /** 10-bit samples too, not only 8. */
+  ten_bit: boolean;
+  /** The most pictures a second it plays when they're larger than 1080p. */
+  large_rate: number;
+};
+
+/**
+ * Result of `decodes`: what the device's decoder takes, by codec. One it doesn't decode
+ * is left out. jellyfind asks, to have the server convert only the rest.
+ */
+export type Decodes = { h264?: DecodeLimits | null; hevc?: DecodeLimits | null };
+
 /** The `DEFAULT_KEY` setting's value. */
 export type DefaultPrinter = {
   /** Its `id`. */

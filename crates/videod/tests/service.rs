@@ -15,7 +15,7 @@ use bus_client::{CallError, Client, Incoming, Stream};
 use busd::testing::TestBus;
 use protocol::bus::code::{BAD_REQUEST, LIMIT_EXCEEDED, PERMISSION_DENIED};
 use protocol::surface::{DRM_FORMAT_NV12, SurfacePart};
-use protocol::video::{ProbeResult, SERVICE, VideoEvent, code};
+use protocol::video::{Decodes, ProbeResult, SERVICE, VideoEvent, code};
 use serde_json::{Value, json};
 use videod::source::fake;
 
@@ -97,7 +97,11 @@ impl Setup {
 }
 
 fn config(make_source: videod::source::MakeSource) -> videod::Config {
-    videod::Config { make_source, scratch: std::env::temp_dir().join("videod-test-scratch") }
+    videod::Config {
+        make_source,
+        scratch: std::env::temp_dir().join("videod-test-scratch"),
+        ..videod::Config::device()
+    }
 }
 
 fn faked() -> videod::Config {
@@ -526,4 +530,13 @@ async fn parts_of_a_video_make_a_new_one() {
         let e = tool.request(SERVICE, "cut_points", json!({"doc": doc})).await.unwrap_err();
         assert!(matches!(e, CallError::Bus(e) if e.code == code::NOT_CUTTABLE), "{film}");
     }
+}
+
+#[tokio::test]
+async fn it_says_what_the_decoder_takes() {
+    let config = videod::Config { decodes: || Decodes::PI_4, ..faked() };
+    let s = Setup::start("decodes", config).await;
+    let said = s.bus.system().await.request(SERVICE, "decodes", json!(null)).await.unwrap();
+    assert_eq!(said["h264"], json!({"width": 1920, "height": 1088, "ten_bit": false, "large_rate": 31.0}));
+    assert_eq!(serde_json::from_value::<Decodes>(said).unwrap(), Decodes::PI_4);
 }

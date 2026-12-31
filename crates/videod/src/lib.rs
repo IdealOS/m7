@@ -42,8 +42,8 @@ use protocol::surface::{
     DRM_FORMAT_P010, DRM_FORMAT_P030, DmabufLayout, ReleaseParams, SizeParams, SurfacePart, columns_modifier,
 };
 use protocol::video::{
-    self, DEFAULT_FRAME_RATE, DescribeParams, MAX_SESSIONS, OpenVideoParams, PictureInfo, ProbeResult,
-    SeekParams, SessionParams, VideoEvent, VideoInfo, code,
+    self, DEFAULT_FRAME_RATE, Decodes, DescribeParams, MAX_SESSIONS, OpenVideoParams, PictureInfo,
+    ProbeResult, SeekParams, SessionParams, VideoEvent, VideoInfo, code,
 };
 use protocol::{BusError, Sender};
 use serde_json::{Value, json};
@@ -62,16 +62,19 @@ pub struct Config {
     /// Where a video being cut is written, until dbd has it: on the disk, as it may be
     /// bigger than memory.
     pub scratch: PathBuf,
+    /// What that decoder takes.
+    pub decodes: fn() -> Decodes,
 }
 
 impl Config {
     /// The device's decoder: the Pi 4's hardware, or a PC's graphics. Elsewhere, none.
     pub fn device() -> Config {
         #[cfg(target_os = "linux")]
-        let make_source: MakeSource = Arc::new(source::hardware);
+        let (make_source, decodes): (MakeSource, fn() -> _) = (Arc::new(source::hardware), source::decodes);
         #[cfg(not(target_os = "linux"))]
-        let make_source: MakeSource = Arc::new(|_| Err("video decoding needs the device's hardware".into()));
-        Config { make_source, scratch: bus_client::paths::state("video") }
+        let (make_source, decodes): (MakeSource, fn() -> _) =
+            (Arc::new(|_| Err("video decoding needs the device's hardware".into())), Decodes::default);
+        Config { make_source, decodes, scratch: bus_client::paths::state("video") }
     }
 }
 
@@ -303,6 +306,18 @@ impl Videod {
                 tokio::spawn(async move {
                     let _turn = turn.acquire_owned().await;
                     let result = cut::cut(&bus, &who, params, scratch).await;
+                    let _ = bus.respond(id, result).await;
+                });
+                return;
+            }
+            video::method::DECODES => {
+                // It may have a driver to load.
+                let (bus, decodes) = (self.bus.clone(), self.config.decodes);
+                tokio::spawn(async move {
+                    let result = tokio::task::spawn_blocking(decodes)
+                        .await
+                        .map(|d| serde_json::to_value(d).expect("serializes"))
+                        .map_err(|e| error(bus_code::BAD_REQUEST, format!("looking for a decoder: {e}")));
                     let _ = bus.respond(id, result).await;
                 });
                 return;

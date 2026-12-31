@@ -33,7 +33,7 @@ use protocol::jellyfin::{
 };
 use protocol::progress::Progress;
 use protocol::secrets;
-use protocol::video::VideoInfo;
+use protocol::video::{self, Decodes, VideoInfo};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tokio::sync::{Mutex, Notify, watch};
@@ -46,6 +46,9 @@ use crate::sync::{Stop, blocking};
 pub const SESSION_SECRET: &str = "session";
 /// The secret holding the id this device signs in as.
 pub const DEVICE_SECRET: &str = "device";
+
+/// How long videod gets to say what it decodes, before a film is played.
+const ASK_VIDEOD: Duration = Duration::from_secs(3);
 
 /// What's kept of a sign-in.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -351,7 +354,7 @@ impl Shared {
             self.item(&p.item).await?.ok_or_else(|| error(bus_code::BAD_REQUEST, "There's no such item."))?;
         let (a, s, id) = (self.api.clone(), kept.session(), p.item.clone());
         let info = blocking(move || a.playback_info(&s, &id)).await.map_err(api_error)?;
-        let how = api::playable(&info, p.convert, p.audio, p.subtitle)
+        let how = api::playable(&info, self.decodes().await, p.convert, p.audio, p.subtitle)
             .map_err(|why| error(code::NOT_PLAYABLE, why))?;
         let source = how.source;
         let start = p.start.filter(|s| s.is_finite() && *s > 0.0).unwrap_or(0.0);
@@ -405,13 +408,33 @@ impl Shared {
         })
     }
 
+    /// What this device's decoder takes, as videod says. The Pi 4's if it doesn't say; or if
+    /// it has none, as converting wouldn't help and videod has the words for that.
+    async fn decodes(&self) -> Decodes {
+        let asked = self.bus.request(video::SERVICE, video::method::DECODES, Value::Null);
+        let said = match tokio::time::timeout(ASK_VIDEOD, asked).await {
+            Ok(Ok(v)) => serde_json::from_value(v).map_err(|e| e.to_string()),
+            Ok(Err(e)) => Err(e.to_string()),
+            Err(_) => Err("no answer".into()),
+        };
+        match said {
+            Ok(d) if d != Decodes::default() => d,
+            Ok(_) => Decodes::PI_4,
+            Err(e) => {
+                log::warn!("jellyfind: videod didn't say what it decodes: {e}");
+                Decodes::PI_4
+            }
+        }
+    }
+
     /// `describe`: what the file `play` would play of item `p.item` holds.
     async fn describe(&self, p: DescribeParams) -> Result<VideoInfo, BusError> {
         let kept = self.kept()?;
         self.item(&p.item).await?.ok_or_else(|| error(bus_code::BAD_REQUEST, "There's no such item."))?;
         let (a, s) = (self.api.clone(), kept.session());
         let info = blocking(move || a.playback_info(&s, &p.item)).await.map_err(api_error)?;
-        let how = api::playable(&info, false, None, None).map_err(|why| error(code::NOT_PLAYABLE, why))?;
+        let how = api::playable(&info, self.decodes().await, false, None, None)
+            .map_err(|why| error(code::NOT_PLAYABLE, why))?;
         Ok(how.source.describe())
     }
 
