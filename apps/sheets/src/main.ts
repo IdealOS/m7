@@ -65,7 +65,7 @@ const main = await openWindow(
     height: HEIGHT,
     style,
     keep: () => openId() ?? undefined,
-    menu: [{ action: "new-document" }, { action: "sheets.total" }, { action: "sheets.fill-down" }, { action: "sheets.fill-right" }, { action: "sheets.row-above" }, { action: "sheets.row-below" }, { action: "sheets.column-left" }, { action: "sheets.column-right" }, { action: "sheets.delete-rows" }, { action: "sheets.delete-columns" }, { action: "sheets.plain" }, { action: "sheets.save-csv" }, { action: "sheets.delete" }],
+    menu: [{ action: "new-document" }, { action: "sheets.total" }, { action: "sheets.fill-down" }, { action: "sheets.fill-right" }, { action: "sheets.row-above" }, { action: "sheets.row-below" }, { action: "sheets.column-left" }, { action: "sheets.column-right" }, { action: "sheets.delete-rows" }, { action: "sheets.delete-columns" }, { action: "sheets.plain" }, { action: "sheets.save-excel" }, { action: "sheets.save-csv" }, { action: "sheets.delete" }],
     actions: () => [...actions(), ...editing()],
     onClose: () => {
       const e = now();
