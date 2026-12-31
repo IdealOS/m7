@@ -29,6 +29,7 @@ mod runaway;
 #[cfg(target_os = "linux")]
 mod share;
 mod shm;
+mod stop;
 mod surface;
 
 use std::ops::ControlFlow;

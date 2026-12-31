@@ -26,6 +26,8 @@ export interface PageListener {
    * to load it again yet. `reload()` tries again; `onLoad` says when it's back.
    */
   onNoRoom?: () => void;
+  /** The page took too much memory, so it was stopped. `reload()` loads it again. */
+  onStopped?: () => void;
 }
 
 export interface Page {
@@ -100,6 +102,9 @@ export function open(url?: string, listener: PageListener = {}): Promise<Page> {
             break;
           case "no_room":
             listener.onNoRoom?.();
+            break;
+          case "stopped":
+            listener.onStopped?.();
             break;
           case "crashed":
             done(event.reason);

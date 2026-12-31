@@ -3591,6 +3591,11 @@ export type PageEvent =
    * loaded again yet: `reload` tries again. `load` events say when it's back.
    */
   | { event: "no_room" }
+  /**
+   * The page took too much memory, so it was stopped, for the others' sake:
+   * `reload` loads it again.
+   */
+  | { event: "stopped" }
   /** The page's content process failed; the stream ends after this. */
   | { event: "crashed"; reason: string };
 

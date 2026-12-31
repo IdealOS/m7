@@ -8412,6 +8412,19 @@
           "type": "object"
         },
         {
+          "description": "The page took too much memory, so it was stopped, for the others' sake:\n`reload` loads it again.",
+          "properties": {
+            "event": {
+              "const": "stopped",
+              "type": "string"
+            }
+          },
+          "required": [
+            "event"
+          ],
+          "type": "object"
+        },
+        {
           "description": "The page's content process failed; the stream ends after this.",
           "properties": {
             "event": {
