@@ -24,6 +24,7 @@ pub mod cache;
 pub mod control;
 pub mod core;
 pub mod library;
+mod link;
 pub mod media;
 #[cfg(target_os = "macos")]
 pub mod messages;
@@ -263,6 +264,12 @@ async fn open_file(
         open_path(&app, &path, in_finder)
     })
     .await
+}
+
+/// Open a web or email address in its own app.
+#[tauri::command]
+fn open_link(url: String) -> Result<(), String> {
+    link::open(&url)
 }
 
 #[cfg(target_os = "ios")]
@@ -631,6 +638,7 @@ pub fn run() {
             query,
             fetch_picture,
             open_file,
+            open_link,
             #[cfg(target_os = "macos")]
             control_status,
             #[cfg(target_os = "macos")]

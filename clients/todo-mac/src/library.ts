@@ -161,6 +161,59 @@ export const turned = (d: Doc): number => (d.type === "Image" ? ((num(d, "turn")
 export const hasFile = (d: Doc): boolean =>
   (blob(d, "blob") ?? blob(d, "audio") ?? (d.type === "Video" ? blob(d, "video") : undefined)) !== undefined;
 
+/** A list's column after the title. */
+export interface Column {
+  name: string;
+  of(d: Doc): string;
+  /** What to sort by, where the words don't sort as what they say does. */
+  by?(d: Doc): number | undefined;
+}
+
+const words = (name: string): Column => ({ name, of: (d) => detail(d, name) });
+const ADDED: Column = { name: "Added", of: (d) => day(d.created), by: (d) => d.created };
+const LENGTH: Column = { ...words("Length"), by: (d) => num(d, "duration") };
+
+export const COLUMNS: Record<Exclude<Section, "query">, Column[]> = {
+  photos: [],
+  everything: [{ name: "Kind", of: kindName }, { name: "About", of: about }, ADDED],
+  documents: [
+    words("Author"),
+    { ...words("Pages"), by: (d) => num(d, "pages") },
+    { ...words("Date"), by: (d) => num(d, "created") },
+  ],
+  music: [words("Artist"), words("Album"), LENGTH],
+  videos: [
+    LENGTH,
+    { ...words("Size"), by: (d) => (num(d, "width") ?? 0) * (num(d, "height") ?? 0) || undefined },
+    ADDED,
+  ],
+};
+
+/** The column of titles, which every list has first. */
+export const NAME: Column = { name: "Name", of: libraryTitle };
+
+/** An order the user chose, by a column. */
+export interface Sort {
+  column: Column;
+  descending: boolean;
+}
+
+// As the Finder does: "Track 2" before "Track 10", whatever the case.
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+/** `docs` in the order of `sort`. Those with nothing in the column come last either way, and
+ * those with the same stay in the order they were in. */
+export function sorted(docs: readonly Doc[], { column, descending }: Sort): Doc[] {
+  const way = descending ? -1 : 1;
+  return docs
+    .map((doc) => ({ doc, key: column.by ? column.by(doc) : column.of(doc) || undefined }))
+    .sort(({ key: a }, { key: b }) => {
+      if (a === undefined || b === undefined) return Number(a === undefined) - Number(b === undefined);
+      return way * (typeof a === "number" && typeof b === "number" ? a - b : collator.compare(String(a), String(b)));
+    })
+    .map(({ doc }) => doc);
+}
+
 /** How far a list has been read, to ask for the page after. */
 export type Next = Record<string, number>;
 
@@ -175,6 +228,8 @@ export interface What {
   within?: string;
   /** Words to search for. */
   text: string;
+  /** Another order than the list's own. */
+  sort?: Sort;
 }
 
 export interface ListState {
@@ -196,7 +251,16 @@ export interface LibraryList {
   more(): void;
 }
 
-/** The list of `what`. With `whole`, every page of it at once. */
+/** Documents of a sorted list shown at a time. */
+const SHOWN = 120;
+
+/**
+ * The list of `what`. With `whole`, every page of it at once.
+ *
+ * The database gives a page at a time in the list's own order. Another order is by what the
+ * window says of a document, which the database doesn't know, so all of it is loaded and
+ * sorted here, and only as much shown as has been scrolled to.
+ */
 export function libraryList(backend: Backend, what: What, whole = false): LibraryList {
   let state: ListState = { loaded: false, docs: [], more: false, error: null };
   const watchers = new Set<() => void>();
@@ -204,15 +268,23 @@ export function libraryList(backend: Backend, what: What, whole = false): Librar
     state = { ...state, ...patch };
     for (const f of watchers) f();
   };
+  /** What has been loaded, in the list's own order. */
+  let held: Doc[] = [];
   let next: Next | undefined;
   // Counts the loads, so an answer to an earlier one is dropped.
   let latest = 0;
   let adding = false;
 
-  /** Read the list from the start, at least `n` documents of it. */
+  /** Show the first `n` of what's loaded, in the order wanted. */
+  const arrange = (n: number) => {
+    const all = what.sort ? sorted(held, what.sort) : held;
+    set({ loaded: true, docs: all.slice(0, n), more: all.length > n || next !== undefined, error: null });
+  };
+  /** Read the list from the start, and show at least `n` documents of it. */
   const load = async (n: number) => {
     const mine = ++latest;
-    const { kind, within, text } = what;
+    const { kind, within, text, sort } = what;
+    const enough = sort ? Infinity : n;
     try {
       let docs: Doc[] = [];
       let page: Page | undefined;
@@ -221,25 +293,28 @@ export function libraryList(backend: Backend, what: What, whole = false): Librar
         do {
           page = await backend.library(kind, within, page?.next);
           docs = [...docs, ...page.docs];
-        } while (page.next && docs.length < n && mine === latest);
+        } while (page.next && docs.length < enough && mine === latest);
       }
       if (mine !== latest) return;
+      held = docs;
       next = page?.next;
-      set({ loaded: true, docs, more: next !== undefined, error: null });
+      arrange(sort ? Math.max(n, SHOWN) : docs.length);
     } catch (e) {
       if (mine === latest) set({ loaded: true, error: errorText(e) });
     }
   };
   const add = async () => {
+    if (state.docs.length < held.length) return arrange(state.docs.length + SHOWN);
     if (!next || adding) return;
     adding = true;
     const mine = latest;
     try {
       const page = await backend.library(what.kind, what.within, next);
       if (mine !== latest) return;
-      const have = new Set(state.docs.map((d) => d.id));
+      const have = new Set(held.map((d) => d.id));
+      held = [...held, ...page.docs.filter((d) => !have.has(d.id))];
       next = page.next;
-      set({ docs: [...state.docs, ...page.docs.filter((d) => !have.has(d.id))], more: next !== undefined });
+      arrange(held.length);
     } catch (e) {
       if (mine === latest) set({ error: errorText(e) });
     } finally {

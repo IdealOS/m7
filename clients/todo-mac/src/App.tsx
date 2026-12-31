@@ -26,6 +26,7 @@ import type { Doc } from "./sdk-types.ts";
 import { SendFiles } from "./SendFiles.tsx";
 import { useSending } from "./sending.ts";
 import { Sidebar } from "./Sidebar.tsx";
+import { useCollapsed, useTextSize } from "./stored.ts";
 import { SyncBar } from "./SyncBar.tsx";
 import { TodoList } from "./TodoList.tsx";
 import { useToday } from "./today.ts";
@@ -71,6 +72,8 @@ export function App({ backend, now = Date.now }: Props) {
   // A phone shows one screen at a time: the lists, a list, or a to-do over its list.
   const phone = usePhone();
   useStillPage(phone);
+  useTextSize(!phone);
+  const [collapsed, onCollapse] = useCollapsed("sidebar");
   const [browsing, setBrowsing] = useState(false);
   const hasNotes = notes.available;
   const hasLibrary = LIBRARY_TYPES.some((t) => types.includes(t));
@@ -106,6 +109,7 @@ export function App({ backend, now = Date.now }: Props) {
     // A phone starts from the list, not the note that was open over it.
     if (phone) setNote(null);
     setBrowsing(false);
+    setProblem(null);
     setPlace({ at: "notes" });
   };
   const showSection = (section: Section) => {
@@ -131,6 +135,10 @@ export function App({ backend, now = Date.now }: Props) {
     } catch (e) {
       setProblem(errorText(e));
     }
+  };
+  const openLink = (url: string) => {
+    setProblem(null);
+    backend.openLink(url).catch((e: unknown) => setProblem(errorText(e)));
   };
   const add = async () => {
     const data = newTodo(entry, view, today, orderAfter(s.todos));
@@ -173,12 +181,22 @@ export function App({ backend, now = Date.now }: Props) {
           projects={s.projects}
           areas={s.areas}
           today={today}
+          collapse={phone ? undefined : { collapsed, onCollapse }}
           onNewProject={() => void newProject()}
           onLeave={canLeave ? () => setLeaving(true) : undefined}
         />
       )}
       {shown.at === "notes" && !(phone && browsing) && (
-        <Notes {...notes} selected={note} onSelect={setNote} now={now()} onLists={onLists}>
+        <Notes
+          {...notes}
+          selected={note}
+          onSelect={setNote}
+          now={now()}
+          onLists={onLists}
+          follow={{ onOpenLink: openLink, onOpenDoc: (id) => void showDoc(id), pictureUrl: backend.pictureUrl }}
+          problem={problem}
+          onProblemSeen={() => setProblem(null)}
+        >
           {syncBar}
         </Notes>
       )}

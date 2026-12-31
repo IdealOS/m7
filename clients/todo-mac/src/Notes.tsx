@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, ChevronDown, ChevronLeft, Search, SquarePen, Trash2, X } from "lucide-react";
+import { Archive, ArchiveRestore, ChevronDown, ChevronLeft, Eye, Search, SquarePen, Trash2, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode, RefObject } from "react";
 import {
@@ -29,10 +29,14 @@ import type { NoteField } from "../../../apps/notes/src/notes.ts";
 import type { DeletedNote } from "./backend.ts";
 import { since } from "./hooks.ts";
 import { NoteBody } from "./NoteBody.tsx";
+import { NotePreview } from "./NotePreview.tsx";
+import type { Follow } from "./NotePreview.tsx";
 import { NoteTags } from "./NoteTags.tsx";
 import type { NoteText } from "./noteText.ts";
 import type { NoteStore, NotesState } from "./noteStore.ts";
+import { PanelToggle } from "./PanelToggle.tsx";
 import type { Doc } from "./sdk-types.ts";
+import { useCollapsed } from "./stored.ts";
 
 interface Props extends NotesState {
   selected: string | null;
@@ -46,6 +50,11 @@ interface Props extends NotesState {
   remove: NoteStore["remove"];
   bringBack: NoteStore["bringBack"];
   clearError(): void;
+  /** What a note's links and pictures need, to show it as it reads. */
+  follow: Follow;
+  /** Why a link wasn't followed. */
+  problem: string | null;
+  onProblemSeen(): void;
   /** On a phone, where a note covers the list: goes back from the list to the lists. */
   onLists?: () => void;
   /** What goes along the bottom. */
@@ -73,6 +82,10 @@ export function Notes(p: Props) {
   const [made, setMade] = useState<string | null>(null);
   const [place, setPlace] = useState<Place>("notes");
   const [done, setDone] = useState<Done | null>(null);
+  // Notes are shown as they read, one after another, until the user wants to write.
+  const [previewing, setPreviewing] = useState(false);
+  const [narrow, setNarrow] = useCollapsed("notes");
+  const collapsed = narrow && !p.onLists;
   const listed = p.notes.filter((d) => isArchived(d) === (place === "archive"));
   const tags = allTags(listed);
   const [picked, setPicked] = useState<string | null>(null);
@@ -91,6 +104,7 @@ export function Notes(p: Props) {
     setQuery("");
     setPicked(null);
     setMade(id);
+    setPreviewing(false);
     p.onSelect(id);
   };
   const go = (to: Place) => {
@@ -129,6 +143,11 @@ export function Notes(p: Props) {
           {p.error} <Button onPress={p.clearError}>Dismiss</Button>
         </p>
       )}
+      {p.problem && (
+        <p className="error" role="alert">
+          {p.problem} <Button onPress={p.onProblemSeen}>Dismiss</Button>
+        </p>
+      )}
       {done && (
         <p className="note-done" role="status">
           <span>{done.text}</span>
@@ -146,9 +165,12 @@ export function Notes(p: Props) {
         </p>
       )}
       <div className="notes">
-        <section className="notes-side" aria-label="All notes" inert={covered}>
+        <section className={collapsed ? "notes-side collapsed" : "notes-side"} aria-label="All notes" inert={covered}>
           <header className="notes-header">
             <h1>Notes</h1>
+            {!p.onLists && (
+              <PanelToggle name="the list of notes" side="left" collapsed={collapsed} onCollapse={setNarrow} />
+            )}
             <Button className="icon-button" aria-label="New note" onPress={() => void create()}>
               <SquarePen size={18} aria-hidden />
             </Button>
@@ -240,6 +262,9 @@ export function Notes(p: Props) {
             }
             onBack={p.onLists && (() => p.onSelect(null))}
             archived={isArchived(note)}
+            previewing={previewing}
+            onPreview={setPreviewing}
+            follow={p.follow}
             onArchive={() => void archive(note)}
             onDelete={() => void remove(note)}
           />
@@ -349,6 +374,10 @@ interface EditorProps extends FormatProps {
   tags: ReactNode;
   /** On a phone, goes back to the list this covers. */
   onBack?: () => void;
+  /** It's shown as it reads, if it's Markdown, rather than to edit. */
+  previewing: boolean;
+  onPreview(on: boolean): void;
+  follow: Follow;
   archived: boolean;
   /** Archives it, or takes it out of the archive. */
   onArchive(): void;
@@ -364,11 +393,16 @@ function NoteEditor({
   format,
   onFormat,
   onBack,
+  previewing,
+  onPreview,
+  follow,
   archived,
   onArchive,
   onDelete,
 }: EditorProps) {
   const [titleRef, titleProps] = useNoteText(title);
+  const canPreview = format === "markdown";
+  const preview = canPreview && previewing;
   return (
     <section className="note" aria-label="Note">
       {onBack && (
@@ -387,6 +421,11 @@ function NoteEditor({
           <Input ref={titleRef} className="title-input" placeholder="Title" {...titleProps.composition} />
         </TextField>
         <FormatChoice format={format} onFormat={onFormat} />
+        {canPreview && (
+          <ToggleButton className="icon-button" aria-label="Preview" isSelected={preview} onChange={onPreview}>
+            <Eye size={16} aria-hidden />
+          </ToggleButton>
+        )}
         <Button className="icon-button" aria-label={archived ? "Unarchive note" : "Archive note"} onPress={onArchive}>
           {archived ? <ArchiveRestore size={16} aria-hidden /> : <Archive size={16} aria-hidden />}
         </Button>
@@ -419,7 +458,9 @@ function NoteEditor({
         </DialogTrigger>
       </header>
       {tags}
-      <NoteBody text={body} format={format} />
+      {/* The editor stays, with its undo history and its place. */}
+      <NoteBody text={body} format={format} hidden={preview} />
+      {preview && <NotePreview text={body} {...follow} />}
     </section>
   );
 }

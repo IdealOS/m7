@@ -1,4 +1,6 @@
 import {
+  ArrowDown,
+  ArrowUp,
   ChevronDown,
   ChevronLeft,
   FileText,
@@ -33,15 +35,16 @@ import {
   TableHeader,
   TableLoadMoreItem,
 } from "react-aria-components";
+import type { SortDescriptor } from "react-aria-components";
 import type { Backend } from "./backend.ts";
 import { FileActions, FileMessage } from "./FileActions.tsx";
 import { useFiles } from "./files.ts";
 import type { Files } from "./files.ts";
 import {
+  COLUMNS,
+  NAME,
   SECTIONS,
   about,
-  day,
-  detail,
   details,
   hasFile,
   kindName,
@@ -62,18 +65,8 @@ const GATHERED: Partial<Record<Listed, { kind: Kind; name: string; all: string }
   music: { kind: "playlists", name: "Playlist", all: "All songs" },
 };
 
-/** The lists' columns after the title: a detail's name, or how to get it. */
-const COLUMNS: Record<Listed, { name: string; of: (d: Doc) => string }[]> = {
-  photos: [],
-  everything: [
-    { name: "Kind", of: kindName },
-    { name: "About", of: about },
-    { name: "Added", of: (d) => day(d.created) },
-  ],
-  documents: ["Author", "Pages", "Date"].map((name) => ({ name, of: (d) => detail(d, name) })),
-  music: ["Artist", "Album", "Length"].map((name) => ({ name, of: (d) => detail(d, name) })),
-  videos: ["Length", "Size", "Added"].map((name) => ({ name, of: (d) => detail(d, name) })),
-};
+/** The column that lists are by to begin with, the newest first, where it's one that shows. */
+const BY_DATE: SortDescriptor = { column: "Added", direction: "descending" };
 
 const ALL = "all";
 
@@ -109,11 +102,22 @@ export function Library(p: Props) {
   const [s, list] = useList(() => libraryList(backend, { kind: section, within: p.within ?? undefined, text: "" }));
   const files = useFiles(backend);
   const gathered = GATHERED[section];
-  const show = (id: string | null, text: string) => {
+  const [sort, setSort] = useState<SortDescriptor | null>(null);
+  const columns = [NAME, ...COLUMNS[section]];
+  const show = (id: string | null, text: string, by = sort) => {
     setWithin(id);
     setQuery(text);
-    list.show({ kind: section, within: id ?? undefined, text });
+    setSort(by);
+    const column = columns.find((c) => c.name === by?.column);
+    list.show({
+      kind: section,
+      within: id ?? undefined,
+      text,
+      sort: column && { column, descending: by?.direction === "descending" },
+    });
   };
+  // What a search finds comes the best match first.
+  const newestFirst = !query.trim() && COLUMNS[section].some((c) => c.name === BY_DATE.column);
   const title = SECTIONS.find((x) => x.section === section)?.name ?? "";
   const nothing = !s.loaded ? "" : query.trim() ? "Nothing found." : "Nothing here yet.";
   const open = (d: Doc) => {
@@ -211,6 +215,8 @@ export function Library(p: Props) {
           <div className={`library-list ${section}`}>
             <Table
               aria-label={title}
+              sortDescriptor={sort ?? (newestFirst ? BY_DATE : undefined)}
+              onSortChange={(by) => show(within, query, by)}
               selectionMode="single"
               selectionBehavior="replace"
               selectedKeys={selected ? [selected.id] : []}
@@ -224,17 +230,23 @@ export function Library(p: Props) {
               }}
             >
               <TableHeader>
-                <Column isRowHeader>Name</Column>
-                {COLUMNS[section].map(({ name }) => (
-                  <Column key={name}>{name}</Column>
+                {columns.map(({ name }) => (
+                  <Column key={name} id={name} isRowHeader={name === NAME.name} allowsSorting>
+                    {({ sortDirection }) => (
+                      <>
+                        {name}
+                        {sortDirection === "ascending" && <ArrowUp className="sort-arrow" size={12} aria-hidden />}
+                        {sortDirection === "descending" && <ArrowDown className="sort-arrow" size={12} aria-hidden />}
+                      </>
+                    )}
+                  </Column>
                 ))}
               </TableHeader>
               <TableBody renderEmptyState={() => <p className="empty">{nothing}</p>}>
                 <Collection items={s.docs}>
                   {(d) => (
                     <Row textValue={libraryTitle(d)}>
-                      <Cell>{libraryTitle(d)}</Cell>
-                      {COLUMNS[section].map(({ name, of }) => (
+                      {columns.map(({ name, of }) => (
                         <Cell key={name}>{of(d)}</Cell>
                       ))}
                     </Row>

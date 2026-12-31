@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App.tsx";
 import { memoryBackend } from "./backend.ts";
 import type { Backend, FileProgress, MemoryLibrary } from "./backend.ts";
-import { length, libraryTitle, turned } from "./library.ts";
+import { COLUMNS, length, libraryTitle, sorted, turned } from "./library.ts";
 import type { Doc } from "./sdk-types.ts";
 
 const NOW = Date.UTC(2026, 11, 11, 12);
@@ -165,6 +165,37 @@ describe("the lists", () => {
     // The heading, and the library's own: no notes or to-dos.
     expect(await screen.findAllByRole("row")).toHaveLength(8);
     expect(screen.queryByText("Trip")).toBeNull();
+  });
+
+  it("are sorted by a column's heading, all of them and not only the page that's loaded", async () => {
+    const { user, memory } = await setup("Everything", {}, { page: 3 });
+    const titles = () =>
+      screen
+        .getAllByRole("rowheader")
+        .map((c) => c.textContent)
+        .filter(Boolean);
+    await waitFor(() => expect(titles()).toHaveLength(3));
+    const heading = (name: string) => screen.getByRole("columnheader", { name });
+    expect(heading("Added")).toHaveAttribute("aria-sort", "descending");
+    await user.click(heading("Name"));
+    const byName = ["Boat", "Coast", "Gulls", "Lease", "Pier", "So Far", "Waves"];
+    await waitFor(() => expect(titles()).toEqual(byName));
+    expect(heading("Name")).toHaveAttribute("aria-sort", "ascending");
+    await user.click(heading("Name"));
+    await waitFor(() => expect(titles()).toEqual(byName.toReversed()));
+    await user.click(heading("Kind"));
+    // Album, PDF, photos, song, video.
+    await waitFor(() =>
+      expect(titles().filter((t) => !/Boat|Gulls|Pier/.test(t ?? ""))).toEqual(["Coast", "Lease", "So Far", "Waves"]),
+    );
+    await user.click(heading("Added"));
+    await waitFor(() => expect(titles()[0]).toBe("Lease"));
+    // What a search finds is in that order too, and so is what syncs in.
+    await user.click(heading("Name"));
+    await user.type(screen.getByRole("searchbox"), "p");
+    await user.clear(screen.getByRole("searchbox"));
+    act(() => memory.receive("v1", { title: "Ant" }));
+    await waitFor(() => expect(titles()[0]).toBe("Ant"));
   });
 
   it("are searched as you type", async () => {
@@ -355,5 +386,32 @@ describe("the library on a phone", () => {
     expect(await screen.findByRole("textbox", { name: "SQL" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Lists" }));
     expect(screen.queryByRole("textbox", { name: "SQL" })).toBeNull();
+  });
+});
+
+describe("sorting", () => {
+  const column = (section: "documents" | "music", name: string) => {
+    const found = COLUMNS[section].find((c) => c.name === name);
+    if (!found) throw new Error(`no column ${name}`);
+    return found;
+  };
+  const pdf = (id: string, data: Record<string, unknown>) => doc(id, "Document", data);
+  const ids = (docs: Doc[]) => docs.map((d) => d.id).join(" ");
+
+  it("goes by what numbers say, not how they're spelled, with what has none last", () => {
+    const docs = [pdf("a", { pages: 100 }), pdf("b", {}), pdf("c", { pages: 9 })];
+    expect(ids(sorted(docs, { column: column("documents", "Pages"), descending: false }))).toBe("c a b");
+    expect(ids(sorted(docs, { column: column("documents", "Pages"), descending: true }))).toBe("a c b");
+  });
+
+  it("goes by words whatever their case, and keeps the order of those that are the same", () => {
+    const docs = [
+      pdf("a", { author: "bo" }),
+      pdf("b", { author: "Al 10" }),
+      pdf("c", { author: "al 2" }),
+      pdf("d", { author: "Bo" }),
+    ];
+    expect(ids(sorted(docs, { column: column("documents", "Author"), descending: false }))).toBe("c b a d");
+    expect(ids(sorted(docs, { column: column("documents", "Author"), descending: true }))).toBe("a d b c");
   });
 });
