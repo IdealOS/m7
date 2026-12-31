@@ -8,6 +8,10 @@
 //! While there's no room for a new page, hidden ones are dropped, the one hidden
 //! longest first ([`crate::dropped`]).
 //!
+//! Going to another page in the same view isn't refused, so the page before it, which
+//! Servo keeps for Back, is kept only while less than half the budget is in use:
+//! room for one heavy page more. Otherwise Back loads it again.
+//!
 //! `BROWSER_HOST_MEMORY_MB` sets the budget (500 by default).
 //!
 //! The budget can't stop a page that's open from growing, and one did: to 900 MB,
@@ -161,6 +165,14 @@ impl Budget {
             crate::malloc::trim();
             now()
         })
+    }
+
+    /// Whether there's room to keep the page a view leaves, for Back: half the budget
+    /// is free. The next page isn't refused however heavy it is, and one alone can
+    /// take all of the budget.
+    pub fn room_for_past(&self) -> bool {
+        let (memory, gpu) = (self.memory.limit / 2, self.gpu.limit / 2);
+        fits(resident(), self.on_gpu(), available(), memory, gpu).is_ok()
     }
 
     /// Read the memory held every [`CHECK_EVERY`]: when resident memory first goes
@@ -321,6 +333,17 @@ mod tests {
         b.memory.over = true;
         b.memory.limit = u64::MAX;
         assert_eq!(b.room(), fits(None, None, available(), 0, 0));
+    }
+
+    #[test]
+    fn a_past_page_is_kept_while_half_the_budget_is_free() {
+        let Some(now) = resident() else { return }; // Not Linux.
+        if available().is_some_and(|a| a < 2 * SYSTEM_MIN) {
+            return;
+        }
+        assert!(budget(now * 4).room_for_past());
+        let b = budget(now * 3 / 2);
+        assert!(b.room().is_ok() && !b.room_for_past(), "room for a page, but not for a past one too");
     }
 
     #[test]

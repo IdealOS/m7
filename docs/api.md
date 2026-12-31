@@ -1090,7 +1090,7 @@ fetches pages itself, so they need no network grant.
 
 | method | params | result |
 | --- | --- | --- |
-| `open` | `{url?}`, streamed | `{event: "opened", id}`, then `url`, `title`, `load` (`started`, `parsed`, `complete`), `history` (`{back, forward}`) and `crashed` events |
+| `open` | `{url?}`, streamed | `{event: "opened", id}`, then `url`, `title`, `load` (`started`, `parsed`, `complete`), `history` (`{back, forward}`), `no_room` (it was let go while hidden, and there isn't memory to load it again: `reload` tries) and `crashed` events |
 | `navigate` | `{id, url}` | null (an address without a scheme gets `https://`) |
 | `back`, `forward`, `reload` | `{id}` | null |
 | `logins` | `{id, unlock?}` | `{origin?, form, locked, logins: [{id, title, username, site?}]}`: the vault's logins for the page's origin, then those for other addresses of its site (`site` says which), and whether it has a field to fill; `unlock` asks for the passphrase first |
@@ -2272,7 +2272,7 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
   `granted()` lists the app's grants.
 - **Terminals** (`pty.`): `open(cols?, rows?, onTitle?)` gives a session to show
   in a `terminal` node.
-- **Web pages** (`web.`): `open(url?, {onUrl, onTitle, onLoad, onHistory})`
+- **Web pages** (`web.`): `open(url?, {onUrl, onTitle, onLoad, onHistory, onNoRoom})`
   gives a page to show in a `surface` node, with `navigate(url)`, `back()`,
   `forward()`, `reload()`, `logins({unlock?})`, `fill(login)` and `close()`.
 - **PDFs** (`pdf.`): `open(doc, {onFailed, onSlow})` gives a document's `id`,
