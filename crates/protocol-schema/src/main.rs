@@ -217,6 +217,15 @@ fn document() -> Value {
     g.subschema_for::<protocol::sched::WakeupKeyParams>();
     g.subschema_for::<protocol::sched::ListWakeupsParams>();
     g.subschema_for::<protocol::sched::WakeupsResult>();
+    g.subschema_for::<protocol::spell::LanguagesResult>();
+    g.subschema_for::<protocol::spell::CheckParams>();
+    g.subschema_for::<protocol::spell::CheckResult>();
+    g.subschema_for::<protocol::spell::SuggestParams>();
+    g.subschema_for::<protocol::spell::SuggestResult>();
+    g.subschema_for::<protocol::spell::WordParams>();
+    g.subschema_for::<protocol::spell::WordsResult>();
+    g.subschema_for::<protocol::spell::LicenceParams>();
+    g.subschema_for::<protocol::spell::LicenceResult>();
     g.subschema_for::<protocol::weather::PlaceSearchParams>();
     g.subschema_for::<protocol::weather::PlaceSearchResult>();
     g.subschema_for::<protocol::weather::WeatherParams>();
@@ -477,6 +486,10 @@ fn document() -> Value {
         "MAX_WAKEUPS": constant(protocol::sched::MAX_WAKEUPS.into(), "Most wakeups one app may have set at once."),
         "MAX_WAKEUP_KEY": constant(protocol::sched::MAX_KEY.into(), "The longest wakeup key, in bytes."),
         "MAX_WAKEUP_NOTE": constant(protocol::sched::MAX_NOTE.into(), "The largest wakeup note, in bytes of JSON."),
+        "SPELL_SERVICE": constant(protocol::spell::SERVICE.into(), "The name spelld claims."),
+        "SPELLING_WORD_TYPE": constant(protocol::spell::WORD_TYPE.into(), "The type of the documents holding the person's own words."),
+        "MAX_SPELL_TEXT": constant(protocol::spell::MAX_TEXT.into(), "The most text one spelling check takes, in bytes over all its texts."),
+        "MAX_SPELL_WORD": constant(protocol::spell::MAX_WORD.into(), "The longest word that can be learned, in characters."),
         "KEEP_DUE_MS": constant(protocol::sched::KEEP_DUE_MS.into(), "How long a due wakeup waits for its app to listen before it's dropped."),
         "PRINT_SERVICE": constant(protocol::print::SERVICE.into(), "The name printd claims."),
         "PRINT_DEFAULT_KEY": constant(protocol::print::DEFAULT_KEY.into(), "The Setting that says which printer is the default: a DefaultPrinter."),

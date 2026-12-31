@@ -41,8 +41,22 @@ pub fn private_dir(dir: &Path) -> Result<(), String> {
         .map_err(|e| format!("{}: {e}", dir.display()))
 }
 
+/// The system's own folder in `~/.local/share`, wherever `$XDG_DATA_HOME` is:
+/// what a desktop in a folder of its own shares with the rest (wikis, voices).
+/// None with no home.
+pub fn home_data() -> Option<PathBuf> {
+    Some(ours(&PathBuf::from(std::env::var_os("HOME")?).join(".local/share")))
+}
+
 fn place(on_device: bool, device: &str, elsewhere: &str, home: PathBuf) -> PathBuf {
-    if on_device { Path::new(DATA).join(device) } else { home.join("idealos").join(elsewhere) }
+    if on_device { Path::new(DATA).join(device) } else { ours(&home).join(elsewhere) }
+}
+
+/// The system's folder in `home`: `idealos`, or `moxon` (#1597) where that's the one
+/// there is. The old one comes first, so that a new, empty folder never hides it.
+fn ours(home: &Path) -> PathBuf {
+    let (new, old) = (home.join("moxon"), home.join("idealos"));
+    if new.is_dir() && !old.is_dir() { new } else { old }
 }
 
 fn state_home() -> PathBuf {
@@ -74,6 +88,17 @@ mod tests {
             PathBuf::from("/home/me/.local/share/idealos/idealos.db")
         );
         assert_eq!(place(true, "feeds", "feeds", PathBuf::from("/x")), PathBuf::from("/data/feeds"));
+    }
+
+    #[test]
+    fn the_folder_there_is_used_by_either_name() {
+        let home = std::env::temp_dir().join(format!("bus-client-ours-{}", std::process::id()));
+        assert_eq!(ours(&home), home.join("idealos"), "neither");
+        std::fs::create_dir_all(home.join("moxon")).unwrap();
+        assert_eq!(place(false, "voices", "voices", home.clone()), home.join("moxon/voices"));
+        std::fs::create_dir_all(home.join("idealos")).unwrap();
+        assert_eq!(ours(&home), home.join("idealos"), "the data from before isn't hidden");
+        std::fs::remove_dir_all(&home).unwrap();
     }
 
     #[test]

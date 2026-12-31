@@ -46,6 +46,7 @@ Exceptions today:
 | [`print`](https://github.com/moxonhq/moxon-os/tree/main/crates/print) | Printing to AirPrint and IPP Everywhere printers: what a printer takes (IPP), how pages go on its paper, and PWG raster. | `mdns`, `pdf` |
 | [`sandbox`](https://github.com/moxonhq/moxon-os/tree/main/crates/sandbox) | Sandboxes set up between fork and exec: a network namespace, Landlock, seccomp, another user and resource limits. |  |
 | [`v4l2`](https://github.com/moxonhq/moxon-os/tree/main/crates/v4l2) | Just enough of V4L2 for the Pi 4's codecs: the device wrapper the compositor's screen sharing and videod share, the H.264 and HEVC decoders, and Annex B splitting. | `hevc` |
+| [`webfilter`](https://github.com/moxonhq/moxon-os/tree/main/crates/webfilter) | Which requests of a web page are for adverts or trackers: for Web and Web Lite, which don't make them. |  |
 | [`webimage`](https://github.com/moxonhq/moxon-os/tree/main/crates/webimage) | Pictures from the web for the html node (Feeds' articles, Mail's remote pictures): found in a simple HTML tree, fetched through the sandboxed net-fetch, and checked before they're kept. | `fetch` |
 
 ## Programs
@@ -82,11 +83,12 @@ Exceptions today:
 | [`session`](https://github.com/moxonhq/moxon-os/tree/main/crates/session) | First userspace process after init: starts and supervises system services. | `protocol`, `sandbox` |
 | [`sociald`](https://github.com/moxonhq/moxon-os/tree/main/crates/sociald) | Social accounts: posts to Bluesky for the user, with sign-ins kept in secretsd. | `bus-client`, `protocol` |
 | [`speechd`](https://github.com/moxonhq/moxon-os/tree/main/crates/speechd) | Text to speech and speech to text: runs a built-in voice, or the sherpa-onnx runtime on a voice's or recognizer's model, sandboxed, and has audiod play the speech. | `bus-client`, `protocol`, `sandbox` |
+| [`spelld`](https://github.com/moxonhq/moxon-os/tree/main/crates/spelld) | Spelling: checks text against a language's dictionary and the person's own words, and suggests corrections. | `bus-client`, `protocol` |
 | [`synthd`](https://github.com/moxonhq/moxon-os/tree/main/crates/synthd) | Synthesized sound: builds Web Audio–style graphs (oscillator, filters, envelopes) with web-audio-api-rs and streams what they play to audiod. | `bus-client`, `protocol` |
 | [`sysmond`](https://github.com/moxonhq/moxon-os/tree/main/crates/sysmond) | The sysmon service: CPU, memory, GPU, disk, network and processes, from /proc and /sys. | `bus-client`, `protocol` |
 | [`videod`](https://github.com/moxonhq/moxon-os/tree/main/crates/videod) | The video service: plays a Video's H.264 stream into a surface, decoded by the Pi 4's hardware, frames shown in place as NV12 dma-bufs. | `bus-client`, `hevc`, `httpfile`, `keyframes`, `protocol`, `v4l2` |
 | [`weatherd`](https://github.com/moxonhq/moxon-os/tree/main/crates/weatherd) | The weather: finds places by name and says what the weather is like there, from Open-Meteo, fetched through net-fetch. | `bus-client`, `fetch`, `protocol` |
-| [`weblited`](https://github.com/moxonhq/moxon-os/tree/main/crates/weblited) | Simple web pages for the Web Lite app: fetches a page, its style sheets and its pictures through the sandboxed net-fetch, and gives the page as a simple HTML tree, made by a sandboxed weblite-worker. | `bus-client`, `fetch`, `protocol`, `sandbox`, `webimage` |
+| [`weblited`](https://github.com/moxonhq/moxon-os/tree/main/crates/weblited) | Simple web pages for the Web Lite app: fetches a page, its style sheets and its pictures through the sandboxed net-fetch, and gives the page as a simple HTML tree, made by a sandboxed weblite-worker. | `bus-client`, `fetch`, `protocol`, `sandbox`, `webfilter`, `webimage` |
 | [`zimd`](https://github.com/moxonhq/moxon-os/tree/main/crates/zimd) | Offline wikis: reads ZIM archives (Kiwix's Wikipedia and others) from a folder, finds articles by title and gives each as a simple HTML tree, made by a sandboxed zim-worker. | `bus-client`, `protocol`, `sandbox` |
 
 ## Tools

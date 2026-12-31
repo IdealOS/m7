@@ -28,6 +28,7 @@
 #        tools/install-voices --local
 set -eu
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
+. "$REPO/tools/_data.sh"
 USAGE="usage: tools/install-voices HOST [PORT] | --local"
 HOST="${1:?$USAGE}"
 PORT="${2:-22}"
@@ -105,7 +106,7 @@ rm -rf "$CACHE/x"
 echo "$VERSION" > "$OUT/runtime/VERSION"
 
 if [ "$HOST" = --local ]; then
-	DEST="${XDG_DATA_HOME:-$HOME/.local/share}/idealos/voices"
+	DEST="$(data_dir)/voices"
 	rm -rf "$DEST"
 	mkdir -p "$(dirname "$DEST")"
 	cp -R "$OUT" "$DEST"

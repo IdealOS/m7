@@ -42,7 +42,7 @@ use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use protocol::db::{Doc, SqlResult};
+use protocol::db::{DeletedDoc, Doc, SqlResult};
 use serde_json::{Map, Value};
 use tauri::http::{Method, Request, Response, StatusCode, header};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -167,6 +167,18 @@ fn delete(core: State<Arc<Core>>, kick: State<Kick>, id: String) -> Result<(), S
     core.delete(&id)?;
     kick.send();
     Ok(())
+}
+
+#[tauri::command]
+fn deleted_notes(core: State<Arc<Core>>) -> Result<Vec<DeletedDoc>, String> {
+    core.deleted_notes()
+}
+
+#[tauri::command]
+fn bring_back(core: State<Arc<Core>>, kick: State<Kick>, id: String) -> Result<Doc, String> {
+    let doc = core.bring_back(&id)?;
+    kick.send();
+    Ok(doc)
 }
 
 #[tauri::command]
@@ -609,6 +621,8 @@ pub fn run() {
             update,
             splice,
             delete,
+            deleted_notes,
+            bring_back,
             sync_now,
             library,
             search_library,

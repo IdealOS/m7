@@ -9,7 +9,7 @@ import { test } from "node:test";
 // The SDK's source, and style sheets as their text, as app-host loads them.
 const sdkUrl = new URL("../../../sdk/src/index.ts", import.meta.url).href;
 registerHooks({
-  resolve: (specifier, context, next) => next(specifier === "@idealos/sdk" ? sdkUrl : specifier, context),
+  resolve: (specifier, context, next) => next(specifier === "moxonkit" ? sdkUrl : specifier, context),
   load: (url, context, next) => (url.endsWith(".css") ? { format: "module", source: 'export default ""', shortCircuit: true } : next(url, context)),
 });
 
@@ -42,7 +42,7 @@ test("the title names the saved game, then the one New Game deals; the green fil
     exit() {},
   };
   const files = readdirSync(new URL("../assets/", import.meta.url));
-  Object.assign(globalThis, { __idealos: host, __IDEALOS_ASSETS__: Object.fromEntries(files.map((f) => [f, f])) });
+  Object.assign(globalThis, { __moxon: host, __MOXON_ASSETS__: Object.fromEntries(files.map((f) => [f, f])) });
   // By URL: main.ts is typed for the app's runtime, not Node's.
   await import(new URL("../src/main.ts", import.meta.url).href);
   await settle();

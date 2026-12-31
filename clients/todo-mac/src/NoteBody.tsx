@@ -2,11 +2,14 @@ import { history, historyKeymap, insertNewline, standardKeymap } from "@codemirr
 import { Annotation, Compartment, EditorSelection, EditorState, Transaction } from "@codemirror/state";
 import { EditorView, keymap, placeholder } from "@codemirror/view";
 import { useLayoutEffect, useRef } from "react";
+import { isCode } from "../../../apps/editor/src/library.ts";
 import type { Format } from "../../../apps/editor/src/library.ts";
 import { changes, charsOf } from "./merge.ts";
 
 import type { NoteText } from "./noteText.ts";
+import { noteEmoji } from "./noteEmoji.ts";
 import { noteStyle } from "./noteStyle.ts";
+import { noteTasks } from "./noteTasks.ts";
 
 /** Marks a change that came from the note's text, which has it already. */
 const fromText = Annotation.define<boolean>();
@@ -95,7 +98,13 @@ export function NoteBody({ text, format }: Props) {
   }, [text]);
   useLayoutEffect(() => {
     const e = editor.current;
-    e?.view.dispatch({ effects: e.style.reconfigure(noteStyle(format)) });
+    e?.view.dispatch({
+      effects: e.style.reconfigure([
+        noteStyle(format),
+        format === "markdown" ? noteTasks : [],
+        isCode(format) ? [] : noteEmoji,
+      ]),
+    });
   }, [text, format]);
   return <div className="note-body" ref={parent} />;
 }

@@ -3,7 +3,7 @@
 // statistics in a MahjongStats document. The window reads the signals and sends
 // actions to `dispatch`; the writes happen here, in order.
 
-import { db, effect, signal } from "@idealos/sdk";
+import { db, effect, signal } from "moxonkit";
 
 import { LAYOUTS } from "./layouts.ts";
 import { MAHJONG_GAME, restore, saved } from "./save.ts";

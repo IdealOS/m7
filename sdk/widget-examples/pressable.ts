@@ -1,5 +1,5 @@
 // pressable: A card that's one control: click it, or Tab to it and press Enter or Space.
-import { label, pressable, signal, vstack } from "@idealos/sdk";
+import { label, pressable, signal, vstack } from "moxonkit";
 
 export default () => {
   const [opened, setOpened] = signal("Nothing opened yet");

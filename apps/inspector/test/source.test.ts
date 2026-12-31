@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { InspectNode } from "@idealos/sdk";
+import type { InspectNode } from "moxonkit";
 import {
   fileName,
   hint,

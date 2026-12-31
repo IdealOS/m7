@@ -3,16 +3,18 @@
 // the paragraph it goes with or the page it stays on, behind the words or in front.
 // They're in the order they're drawn, and like paragraphs, never changed in place.
 
-import type { Avoid, ObjectChange, Pin, PlaceOn } from "@idealos/sdk";
+import type { Avoid, ObjectChange, Pin, PlaceOn } from "moxonkit";
 import { changed, LEAST, merged as mergedShapes, newId, patched, readShape, round, type Shape } from "../../../sdk/src/shapes.ts";
 import { asData, but, type Fields, merged, para as newPara, type Paras, patchFor, readWriting, textOf } from "./model.ts";
+
+export type Wrap = "apart" | "around";
 
 export interface Placed extends Shape {
   readonly on: Pin;
   readonly behind?: boolean;
-  /** What the text does about it: stops above it and goes on below, or without, runs
-   * straight on. */
-  readonly wrap?: "apart";
+  /** What the text does about it: stops above it and goes on below, or goes beside it
+   * too, or without, runs straight on. */
+  readonly wrap?: Wrap;
   /** A text box's own: always one at least, and no pictures. Its box is as tall as they
    * need, or as `h` if that's more. */
   readonly paras?: Paras;
@@ -48,7 +50,7 @@ export function textBox(on: Pin, across: number, down = 0): Placed {
 }
 
 /** `bits` as a text box can have them: it has no pictures, and no pages to break. */
-export const boxable = (bits: Paras): Paras => bits.filter((p) => !p.picture).map((p) => (p.break ? but(p, ["break"]) : p));
+export const boxable = (bits: Paras): Paras => bits.filter((p) => !p.picture).map((p) => (p.break || p.section ? but(p, ["break", "section"]) : p));
 /** The text boxes among `things`. */
 export const boxesIn = (things: Things): readonly (Placed & { readonly paras: Paras })[] => things.filter((t): t is Placed & { readonly paras: Paras } => t.paras !== undefined);
 
@@ -56,8 +58,8 @@ export const boxesIn = (things: Things): readonly (Placed & { readonly paras: Pa
  * the paragraph it's by. */
 export function pinnedTo(t: Placed, on: PlaceOn, paras: Paras, page: boolean): Placed {
   const para = paras[Math.min(on.para, paras.length - 1)];
-  if (page || !para) return { ...t, y: round(t.y - on.page_y), on: { page: Math.min(on.page, LAST_PAGE) } };
-  return { ...t, y: round(t.y - on.para_y), on: { para: para.id } };
+  if (page || !para) return { ...t, x: round(t.x - on.page_x), y: round(t.y - on.page_y), on: { page: Math.min(on.page, LAST_PAGE) } };
+  return { ...t, x: round(t.x - on.para_x), y: round(t.y - on.para_y), on: { para: para.id } };
 }
 
 /** `t` as an edit on the page left it. What goes with the text goes with what it's by now,
@@ -108,8 +110,11 @@ const SPARE = 8;
 /** The room the text leaves for `t`: the upright box round it, however it's turned. */
 export function roomFor(t: Placed): Avoid {
   const turn = ((t.rotate ?? 0) * Math.PI) / 180;
-  const half = (Math.abs(t.w * Math.sin(turn)) + Math.abs(t.h * Math.cos(turn))) / 2 + (t.stroke && t.stroke !== "none" ? (t.strokeWidth ?? 1) / 2 : 0) + SPARE;
-  return { object: t.id, on: t.on, y: round(t.y + t.h / 2 - half), h: round(half * 2) };
+  const [sin, cos] = [Math.abs(Math.sin(turn)), Math.abs(Math.cos(turn))];
+  const more = (t.stroke && t.stroke !== "none" ? (t.strokeWidth ?? 1) / 2 : 0) + SPARE;
+  const [across, down] = [(t.w * cos + t.h * sin) / 2 + more, (t.w * sin + t.h * cos) / 2 + more];
+  const room = { object: t.id, on: t.on, y: round(t.y + t.h / 2 - down), h: round(down * 2) };
+  return t.wrap === "around" ? { ...room, x: round(t.x + t.w / 2 - across), w: round(across * 2) } : room;
 }
 
 /** `things` for pages with no text: each stays on its page where it is, `at` saying where
@@ -137,7 +142,7 @@ function readOne(id: string, v: unknown): Placed | null {
   const { on, behind, wrap, blocks, order } = v as Fields;
   const to = (typeof on === "object" && on !== null ? on : {}) as Fields;
   const page = typeof to.page === "number" && Number.isFinite(to.page) ? Math.max(0, Math.min(LAST_PAGE, Math.round(to.page))) : 0;
-  return { ...s, on: typeof to.para === "string" ? { para: to.para } : { page }, ...(behind === true ? { behind } : {}), ...(wrap === "apart" ? { wrap } : {}), ...(s.kind === "rect" && blocks !== undefined ? { paras: readBox({ blocks, order }) } : {}) };
+  return { ...s, on: typeof to.para === "string" ? { para: to.para } : { page }, ...(behind === true ? { behind } : {}), ...(wrap === "apart" || wrap === "around" ? { wrap } : {}), ...(s.kind === "rect" && blocks !== undefined ? { paras: readBox({ blocks, order }) } : {}) };
 }
 function readBox(data: Fields): Paras {
   const paras = boxable(readWriting(data));

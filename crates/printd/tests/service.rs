@@ -570,7 +570,7 @@ async fn an_app_prints_what_it_may_read_as_the_user_says() {
     let (reader, other) = (s.bus.app(READER).await, s.bus.app("org.idealos.other").await);
     let doc = s.doc.clone();
     let ask = |who: &Client| {
-        let (who, params) = (who.clone(), json!({ "doc": doc }));
+        let (who, params) = (who.clone(), json!({"doc": doc, "sides": "short"}));
         tokio::spawn(async move { who.request(SERVICE, "ask", params).await })
     };
     assert_eq!(ask(&reader).await.unwrap().unwrap_err().code(), PERMISSION_DENIED, "it can't read it");
@@ -589,7 +589,7 @@ async fn an_app_prints_what_it_may_read_as_the_user_says() {
     // Cancelled, nothing prints.
     let asking = ask(&reader);
     let (id, about) = s.dialog().await;
-    assert_eq!(about, json!({"name": "Reader", "title": "Sample"}));
+    assert_eq!(about, json!({"name": "Reader", "title": "Sample", "size": [21590, 27940], "sides": "short"}));
     assert_eq!(ask(&reader).await.unwrap().unwrap_err().code(), LIMIT_EXCEEDED, "one dialog at a time");
     s.compositor.respond(id, Ok(json!({}))).await.unwrap();
     assert_eq!(asking.await.unwrap().unwrap(), json!({}));
@@ -666,6 +666,7 @@ async fn an_app_prints_what_has_no_pages_of_its_own() {
     let asking = ask(letter.clone());
     let (id, about) = s.dialog().await;
     assert_eq!((&about["title"], &about["pages"]), (&json!("A letter"), &json!(4)), "{about}");
+    assert_eq!(about.get("size"), None, "it's made for whatever paper is chosen");
     s.choose(id, json!({})).await;
     let job = asking.await.unwrap().unwrap()["job"].as_u64().unwrap();
     let mut watch = Watch::start(&mail).await;

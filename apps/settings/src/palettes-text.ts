@@ -1,6 +1,6 @@
 // What the Colours section says and shows of a palette.
 
-import type { Palette } from "@idealos/sdk";
+import type { Palette } from "moxonkit";
 
 /** Room for a palette's colours in the list, and the narrowest and widest of each. */
 const STRIP = 320;

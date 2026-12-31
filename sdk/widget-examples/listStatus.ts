@@ -1,5 +1,5 @@
 // listStatus: What a list shows in place of rows: "Loading…", then why it's empty.
-import { listStatus, vstack } from "@idealos/sdk";
+import { listStatus, vstack } from "moxonkit";
 
 export default () =>
   vstack({ padding: 4 },

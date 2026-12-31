@@ -1,7 +1,7 @@
 // What an import would do, or did, in words. Apart from the window so the tests
 // can run it in Node.
 
-import type { ImportedLogins } from "@idealos/sdk";
+import type { ImportedLogins } from "moxonkit";
 import { countText } from "../../../sdk/src/count.ts";
 import type { Export } from "./exports.ts";
 

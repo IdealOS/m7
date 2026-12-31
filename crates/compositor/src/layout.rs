@@ -100,10 +100,10 @@ pub struct Layout {
     /// these, not of `paragraphs`.
     flows: HashMap<NodeId, crate::flow::Flow>,
     /// Layout passes since [`Layout::take_work`] last took them, styles left out.
-    work: crate::stats::Work,
+    work: crate::work::Work,
     /// Of `work`: laying out html nodes' trees, since [`Layout::take_html_work`]
     /// last took it. What's left is the widgets' own layout.
-    html_work: crate::stats::Work,
+    html_work: crate::work::Work,
     /// Html layout's time in the pass under way.
     html_time: std::time::Duration,
     /// Html nodes' trees laid out at the widths last asked for.
@@ -464,8 +464,8 @@ impl Layout {
             paragraphs: HashMap::default(),
             syntaxes: HashMap::default(),
             flows: HashMap::default(),
-            work: crate::stats::Work::default(),
-            html_work: crate::stats::Work::default(),
+            work: crate::work::Work::default(),
+            html_work: crate::work::Work::default(),
             html_time: std::time::Duration::ZERO,
             html: HashMap::default(),
             html_cache: crate::html::Cache::default(),
@@ -544,18 +544,18 @@ impl Layout {
     }
 
     /// The layout passes since [`Layout::take_work`] last took them.
-    pub fn work(&self) -> crate::stats::Work {
+    pub fn work(&self) -> crate::work::Work {
         self.work
     }
 
-    /// The layout passes since this was last called (see [`crate::stats::Work`]).
-    pub fn take_work(&mut self) -> crate::stats::Work {
+    /// The layout passes since this was last called (see [`crate::work::Work`]).
+    pub fn take_work(&mut self) -> crate::work::Work {
         std::mem::take(&mut self.work)
     }
 
     /// Of [`Layout::take_work`]'s passes, the html nodes' layout since this was
     /// last called: its time, and the html nodes laid out.
-    pub fn take_html_work(&mut self) -> crate::stats::Work {
+    pub fn take_html_work(&mut self) -> crate::work::Work {
         std::mem::take(&mut self.html_work)
     }
 
@@ -597,7 +597,8 @@ impl Layout {
             }
         }
         for root in others.into_iter().chain(rows).filter(|r| dirty.contains(r)) {
-            let ids = self.lay_out_root(scene, root, &mut out, None, &changed, !marks.all && !marks.roots);
+            let ids =
+                self.lay_out_root(scene, root, &mut out, None, &changed, Some(marks).filter(|m| !m.all));
             out.laid.push((root, ids));
         }
         self.kept.retain(|root, _| out.roots.contains(root));
@@ -623,7 +624,7 @@ impl Layout {
         let mut out = Computed::default();
         let taller = Rect { h: area.h + extra, ..area };
         for &root in &roots {
-            let _ = self.lay_out_root(scene, root, &mut out, Some(taller), &HashSet::default(), false);
+            let _ = self.lay_out_root(scene, root, &mut out, Some(taller), &HashSet::default(), None);
         }
         let changed = |id: &NodeId, after: &Rect| {
             !roots.contains(id)
@@ -645,14 +646,21 @@ impl Layout {
         out: &mut Computed,
         area: Option<Rect>,
         changed: &HashSet<NodeId>,
-        same_shape: bool,
+        marks: Option<&crate::scene::LayoutMarks>,
     ) -> Vec<NodeId> {
         // The tree as it was last pass. With no node made, moved, destroyed, shown
         // or hidden since (`same_shape`), it's the same tree: only the nodes that
         // changed are styled again, in place. Otherwise it's built from the scene.
         let keep = self.keep_trees && area.is_none();
         let mut kept = if keep { self.kept.remove(&root) } else { None };
-        let patched = same_shape && kept.as_mut().is_some_and(|k| restyle(scene, k, changed));
+        let patched = match (marks, kept.as_mut()) {
+            (Some(m), Some(k)) => (!m.shape || patch(scene, k, root, m)) && restyle(scene, k, changed),
+            _ => false,
+        };
+        // A tree half changed is no tree to compare with.
+        if !patched && marks.is_some_and(|m| m.shape) {
+            kept = None;
+        }
         let (mut tree, top, ids) = match kept.take_if(|_| patched) {
             Some(k) => {
                 self.paths.in_place += 1;
@@ -989,12 +997,111 @@ fn reuse(
     true
 }
 
+/// Whether `build` puts node `id` in its parent's tree: not if it's hidden, or
+/// a dialog (a root of its own).
+fn in_flow(scene: &Scene, id: NodeId) -> bool {
+    !hidden(scene, id) && scene.node(id).is_some_and(|n| n.kind != NodeKind::Dialog)
+}
+
+/// Make kept tree `kept`, under `root`, the shape the scene is now, after nodes
+/// were made, moved, destroyed, shown or hidden: the parents `marks` name get
+/// their children again, those already in the tree as they are and new ones
+/// built, and what's no longer in the tree is taken out of it. Styles are
+/// [`restyle`]'s to bring up to date. False if it can't be done (the tree is
+/// then no use).
+fn patch(scene: &Scene, kept: &mut Kept, root: NodeId, marks: &crate::scene::LayoutMarks) -> bool {
+    // A node made again is another node: out with the old one.
+    for id in &marks.made {
+        if let Some(old) = kept.index.remove(id) {
+            let _ = kept.tree.remove(old);
+        }
+    }
+    if !kept.index.contains_key(&root) {
+        return false;
+    }
+    // A node's children may be others if it gained or lost one, or one of them
+    // changed (it may be shown or hidden now).
+    let parents: HashSet<NodeId> =
+        marks.shallow.iter().copied().chain(marks.deep.iter().filter_map(|&id| scene.parent(id))).collect();
+    for parent in parents {
+        let (Some(&at), Some(node)) = (kept.index.get(&parent), scene.node(parent)) else { continue };
+        if !container_kind(node.kind) {
+            continue;
+        }
+        let mut children = Vec::with_capacity(node.children.len());
+        for &child in node.children.iter().filter(|&&c| in_flow(scene, c)) {
+            if let Some(&there) = kept.index.get(&child) {
+                children.push(there);
+                continue;
+            }
+            let mut built = Vec::new();
+            let Some(new) = build(scene, &mut kept.tree, child, &mut built, false) else { return false };
+            for (node, id) in built {
+                // One that was in the tree elsewhere, and is under a new node now.
+                if let Some(old) = kept.index.insert(id, node) {
+                    let _ = kept.tree.remove(old);
+                }
+            }
+            children.push(new);
+        }
+        if kept.tree.children(at).ok().as_ref() != Some(&children)
+            && kept.tree.set_children(at, &children).is_err()
+        {
+            return false;
+        }
+        // Where a child is among the others is part of its style (a split's panes).
+        for &child in &node.children {
+            let Some(&there) = kept.index.get(&child) else { continue };
+            let Some((style, _)) = node_style(scene, child, false) else { return false };
+            set_style(&mut kept.tree, there, style);
+        }
+    }
+    // The tree's nodes again, in the order `build` makes them. What's left over
+    // is gone from the scene, hidden, or in another tree now.
+    let mut ids = Vec::with_capacity(kept.ids.len());
+    if !listed(scene, &kept.index, root, true, &mut ids) {
+        return false;
+    }
+    if ids.len() != kept.index.len() {
+        let live: HashSet<NodeId> = ids.iter().map(|&(_, id)| id).collect();
+        let Kept { tree, index, .. } = kept;
+        index.retain(|id, node| {
+            live.contains(id) || {
+                let _ = tree.remove(*node);
+                false
+            }
+        });
+    }
+    kept.ids = ids;
+    true
+}
+
+/// The nodes of the tree under `id` in the order [`build`] makes them, each
+/// with its node in a kept tree, from `index`. False if one isn't in it.
+fn listed(
+    scene: &Scene,
+    index: &HashMap<NodeId, taffy::NodeId>,
+    id: NodeId,
+    root: bool,
+    out: &mut Vec<(taffy::NodeId, NodeId)>,
+) -> bool {
+    let Some(node) = scene.node(id) else { return true };
+    if hidden(scene, id) || (node.kind == NodeKind::Dialog && !root) {
+        return true;
+    }
+    if container_kind(node.kind) && !node.children.iter().all(|&c| listed(scene, index, c, false, out)) {
+        return false;
+    }
+    let Some(&at) = index.get(&id) else { return false };
+    out.push((at, id));
+    true
+}
+
 /// The nodes that may measure differently since the last pass: those `marks`
-/// name, and everything under them (a font is inherited; a node made again
-/// keeps its id).
+/// says changed or were made, and everything under them (a font is inherited).
 fn changed_under(scene: &Scene, marks: &crate::scene::LayoutMarks) -> HashSet<NodeId> {
     let mut out = HashSet::default();
-    let mut stack: Vec<NodeId> = marks.deep.iter().chain(&marks.shallow).copied().collect();
+    let mut stack: Vec<NodeId> = marks.deep.iter().chain(&marks.made).copied().collect();
     while let Some(id) = stack.pop() {
         if out.insert(id)
             && let Some(node) = scene.node(id)
@@ -1812,6 +1919,11 @@ impl Layout {
         self.flows.entry(node).or_default()
     }
 
+    /// The same, as it was last laid out, and the fonts to ask it with.
+    pub fn flow_and_fonts(&mut self, node: NodeId) -> Option<(&mut FontSystem, &mut crate::flow::Flow)> {
+        Some((&mut self.fonts, self.flows.get_mut(&node)?))
+    }
+
     /// `node`'s document, laid out in `font` at `width`, and the fonts to ask it with.
     pub fn laid_flow(
         &mut self,
@@ -1931,6 +2043,39 @@ impl Layout {
     ) -> Vec<(usize, f32)> {
         let (fonts, p) = self.paragraphs(node, text, font, width);
         p.tops_between(fonts, from, to)
+    }
+
+    /// The boxes of the tasks (Markdown's `- [ ]`) that show between `from` and `to`
+    /// from the top of `text` in text widget `node`: where each `[ ]` is, the
+    /// character it starts at, and whether it's checked.
+    pub fn tasks(
+        &mut self,
+        node: NodeId,
+        text: &str,
+        font: &Font,
+        width: Option<f32>,
+        (from, to): (f32, f32),
+    ) -> Vec<(Rect, usize, bool)> {
+        let (fonts, p) = self.paragraphs(node, text, font, width);
+        let tasks = p.tasks_between(fonts, from, to);
+        let mut lines = text.split('\n').scan(0, |at, line| {
+            let start = *at;
+            *at += line.chars().count() + 1;
+            Some(start)
+        });
+        // Each line is found going on from the one before.
+        let mut next = 0;
+        let mut found = Vec::new();
+        for (line, byte, checked) in tasks {
+            let Some(start) = lines.nth(line - next) else { break };
+            next = line + 1;
+            // What's before a box is a line's indent and marker: a byte a character.
+            let at = start + byte;
+            if let Some(&r) = rects_between(fonts, p, text, at, at + 3).first() {
+                found.push((r, at, checked));
+            }
+        }
+        found
     }
 
     /// The height of `text` in text widget `node`, wrapped at `width`: exact
@@ -2283,6 +2428,106 @@ mod tests {
         assert!(kept[0][1].w < kept[0][2].w / 2.0, "the first pane has 0.3 of the split: {:?}", kept[0]);
     }
 
+    /// When rows are put in another order, added, taken away, hidden, shown,
+    /// moved to another parent or made again as something else, the kept tree
+    /// is changed to match, not built again: the rows that stayed aren't
+    /// measured again, and everything lands where a fresh layout puts it.
+    #[test]
+    fn a_kept_tree_follows_nodes_that_come_go_and_move() {
+        let build = || {
+            let mut scene = Scene::new();
+            let mut ops = vec![
+                json!({"op": "create", "id": 1, "type": "vstack", "props": {"w": 600, "h": 4000}}),
+                json!({"op": "insert", "parent": 0, "child": 1, "index": 0}),
+                json!({"op": "create", "id": 2, "type": "vstack", "props": {}}),
+                json!({"op": "create", "id": 3, "type": "vstack", "props": {}}),
+                json!({"op": "insert", "parent": 1, "child": 2, "index": 0}),
+                json!({"op": "insert", "parent": 1, "child": 3, "index": 1}),
+            ];
+            for i in 0..100u64 {
+                let (row, label, button) = (10 + i * 3, 11 + i * 3, 12 + i * 3);
+                ops.extend([
+                    json!({"op": "create", "id": row, "type": "hstack", "props": {}}),
+                    json!({"op": "create", "id": label, "type": "label", "props": {"text": format!("Row {i}")}}),
+                    json!({"op": "create", "id": button, "type": "button", "props": {"label": "Open"}}),
+                    json!({"op": "insert", "parent": row, "child": label, "index": 0}),
+                    json!({"op": "insert", "parent": row, "child": button, "index": 1}),
+                    json!({"op": "insert", "parent": 2, "child": row, "index": i}),
+                ]);
+            }
+            for o in ops {
+                scene.apply(op(o));
+            }
+            scene
+        };
+        // As an app's list does it: every row put in again, in the new order.
+        let mut order: Vec<u64> = (0..100).map(|i| 10 + i * 3).collect();
+        order.swap(0, 50);
+        order.swap(1, 99);
+        let reorder: Vec<Value> = (order.iter().enumerate())
+            .map(|(i, row)| json!({"op": "insert", "parent": 2, "child": row, "index": i}))
+            .collect();
+        let changes = [
+            // The 51st row changes places with the first, and the 2nd with the last.
+            Value::Array(reorder),
+            // A new row, in the middle.
+            json!([{"op": "create", "id": 900, "type": "hstack", "props": {}},
+                   {"op": "create", "id": 901, "type": "label", "props": {"text": "A new row"}},
+                   {"op": "insert", "parent": 900, "child": 901, "index": 0},
+                   {"op": "insert", "parent": 2, "child": 900, "index": 40}]),
+            // One taken away, with what's in it.
+            json!([{"op": "destroy", "id": 71}, {"op": "destroy", "id": 72}, {"op": "destroy", "id": 70}]),
+            // One hidden, then shown again.
+            json!([{"op": "set", "id": 100, "props": {"hidden": true}}]),
+            json!([{"op": "set", "id": 100, "props": {"hidden": false}}]),
+            // One moved to the other stack, and a label out of its row.
+            json!([{"op": "insert", "parent": 3, "child": 130, "index": 0},
+                   {"op": "insert", "parent": 3, "child": 41, "index": 1}]),
+            // A label made again under its id, as a sized button; a row as a label.
+            json!([{"op": "create", "id": 53, "type": "button", "props": {"label": "Was a label", "w": 90, "h": 30}},
+                   {"op": "insert", "parent": 52, "child": 53, "index": 0},
+                   {"op": "destroy", "id": 62}, {"op": "destroy", "id": 63},
+                   {"op": "create", "id": 61, "type": "label", "props": {"text": "Was a row"}},
+                   {"op": "insert", "parent": 2, "child": 61, "index": 5}]),
+        ];
+        let run = |keep: bool| {
+            let mut scene = build();
+            let mut layout = Layout::new(crate::fonts::ui_only());
+            layout.keep_trees = keep;
+            layout.run(&mut scene);
+            layout.leaf_sizes = 0;
+            let (mut work, mut rects) = (Vec::new(), Vec::new());
+            for ops in &changes {
+                for o in ops.as_array().unwrap() {
+                    scene.apply(op(o.clone()));
+                }
+                layout.run(&mut scene);
+                work.push(std::mem::take(&mut layout.leaf_sizes));
+                rects.push((1..=901).map(|id| scene.layout_rect(id)).collect::<Vec<_>>());
+            }
+            (work, rects, layout.take_paths())
+        };
+        let ((kept, kept_rects, paths), (fresh, fresh_rects, _)) = (run(true), run(false));
+        assert_eq!(kept_rects, fresh_rects, "the same places either way");
+        for (i, (&kept, &fresh)) in kept.iter().zip(&fresh).enumerate() {
+            assert!(fresh >= 190, "change {i}: a fresh tree measures every leaf, {fresh}");
+            assert!(kept <= 12, "change {i}: a kept tree measures what came or changed, {kept}");
+        }
+        assert_eq!(
+            (paths.in_place, paths.compared, paths.built),
+            (7, 0, 1),
+            "built once, then changed in place"
+        );
+        // And the changes did what they say.
+        let y = |pass: usize, id: usize| kept_rects[pass][id - 1].expect("laid out").y;
+        assert!(y(0, 160) < y(0, 10) && y(0, 13) > y(0, 307), "put in another order");
+        assert_eq!(kept[0], 0, "rows in another order are the same rows: nothing to measure");
+        // The first pass, and each change but the new order, which makes no node a root or not one.
+        assert_eq!(paths.searches, 7);
+        assert!(kept_rects[2][69].is_none() && kept_rects[3][99].is_none() && kept_rects[4][99].is_some());
+        assert_eq!(kept_rects[6][52].map(|r| (r.w, r.h)), Some((90.0, 30.0)));
+    }
+
     /// Which nodes are layout roots is found once, and again only after a node
     /// is made, moved, destroyed, shown or hidden: not for a changed label.
     #[test]
@@ -2318,7 +2563,7 @@ mod tests {
         // And how each tree was come by, for the log.
         assert_eq!(
             layout.take_paths().summary(),
-            "7 passes, 5 root searches; trees: 2 in place, 1 compared, 3 built"
+            "7 passes, 5 root searches; trees: 4 in place, 0 compared, 2 built"
         );
     }
 

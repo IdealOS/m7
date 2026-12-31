@@ -15,6 +15,7 @@
 .flat:hover { background: var(--control-hover); border-color: transparent; }
 .flat:pressed { background: var(--control-pressed); border-color: transparent; }
 
+.done { background: var(--surface-alt); }
 .err { color: var(--danger); }
 .danger { background: var(--danger); border-color: var(--danger); color: #ffffff; }
 .danger:hover { background: #c92a2a; border-color: #c92a2a; }

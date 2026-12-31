@@ -10,6 +10,9 @@ use protocol::keymap::Standard;
 /// none is outlined, so a big file stays quick to move about in.
 const MAX_BRACKET_SCAN: usize = 512 * 1024;
 
+/// A row of a document no taller than this is one of text, not a picture.
+const TALL_ROW: f32 = 60.0;
+
 /// A text area's props that mark stretches of its text, and those that say where
 /// on screen they are.
 pub(super) const MARKS: [(&str, &str); 2] = [("marks", "_marks"), ("highlight", "_highlight")];
@@ -278,7 +281,7 @@ impl Desktop {
             // A document's caret has a little of what's round it shown too, and one
             // that isn't laid out yet has no top to be scrolled past.
             let (cy, ch, inner_h) = match self.layout.flow(node) {
-                Some(_) if rect.h < 3.0 * ch => (0.0, 0.0, 1.0),
+                Some(_) if rect.h < 3.0 * ch.min(TALL_ROW) => (0.0, 0.0, 1.0),
                 Some(flow) => flow.round_caret(cy, ch, inner_h),
                 None => (cy, ch, inner_h),
             };
@@ -308,6 +311,7 @@ impl Desktop {
         if multiline {
             self.show_document(node);
             self.show_gutter(node);
+            self.show_tasks(node);
             self.show_brackets(node);
             self.show_words_caret(node, (cx + pad_l, cy + crate::draw::AREA_TOP, ch));
         }
@@ -330,16 +334,7 @@ impl Desktop {
     /// Where the character ranges in text area `node`'s prop `name` are, or None
     /// before it's laid out.
     fn mark_rects(&mut self, node: NodeId, name: &str) -> Option<Vec<Value>> {
-        let ranges: Vec<(usize, usize)> = match self.prop(node, name) {
-            Some(Value::Array(marks)) => marks
-                .iter()
-                .filter_map(|r| {
-                    let r = r.as_array()?;
-                    Some((r.first()?.as_u64()? as usize, r.get(1)?.as_u64()? as usize))
-                })
-                .collect(),
-            _ => Vec::new(),
-        };
+        let ranges = self.marked(node, name);
         if ranges.is_empty() {
             return Some(Vec::new());
         }
@@ -357,6 +352,43 @@ impl Desktop {
             .map(|r| json!([r.x, r.y, r.w, r.h]))
             .collect();
         Some(rects)
+    }
+
+    /// The stretches of text area `node` its app has marked (`marks`), in characters.
+    fn marked(&self, node: NodeId, name: &str) -> Vec<(usize, usize)> {
+        let marks = self.prop(node, name).and_then(Value::as_array).into_iter().flatten();
+        let at = |r: &Value, i: usize| Some(r.as_array()?.get(i)?.as_u64()? as usize);
+        marks.filter_map(|r| Some((at(r, 0)?, at(r, 1)?))).collect()
+    }
+
+    /// The mark at (`x`, `y`) in text area `node`, if its app has a menu for marks.
+    pub(super) fn mark_at(&mut self, node: NodeId, x: f32, y: f32) -> Option<Mark> {
+        self.prop(node, "mark_menu").filter(|v| !v.is_null())?;
+        if self.read_only(node) {
+            return None;
+        }
+        let rect = self.scene.screen_rects().get(&node)?.0;
+        let (x, y) = self.local(node, x, y);
+        let at = self.index_at(node, rect, x, y);
+        // The nearest place may be past the letter that's under the pointer.
+        let on = if self.before_index(node, rect, x, y, at) { at.checked_sub(1)? } else { at };
+        let (from, to) = self.marked(node, "marks").into_iter().find(|&(a, b)| a <= on && on < b)?;
+        Some(Mark { node, from, to })
+    }
+
+    /// The user's edit `s` of `node`'s document moves its marks along with their
+    /// words, until its app says where they are now.
+    pub(super) fn move_marks(&mut self, node: NodeId, s: &Splice) {
+        let marks = self.marked(node, "marks");
+        let (end, added) = (s.at + s.delete, s.insert.chars().count());
+        let moved: Vec<(usize, usize)> = marks
+            .iter()
+            .filter(|&&(a, b)| b <= s.at || a >= end)
+            .map(|&(a, b)| if a >= end { (a - s.delete + added, b - s.delete + added) } else { (a, b) })
+            .collect();
+        if moved != marks {
+            self.set(node, json!({"marks": moved}));
+        }
     }
 
     /// The room left and right of text widget `node`'s text (see `draw::text_pad`).
@@ -401,6 +433,71 @@ impl Desktop {
         let caret = self.edits.get(&node).map_or(0, Edit::caret);
         let at = text.chars().take(caret).filter(|&c| c == '\n').count() + 1;
         Some(json!({"w": w, "rows": rows, "at": at}))
+    }
+
+    /// Put checkboxes over the tasks that show in Markdown text area `node`
+    /// (`_tasks`: each one's place, size, whether it's checked, and the character
+    /// its `[ ]` starts at). There, empty or not, it has the text's own `- [ ]`
+    /// drawn clear.
+    pub(super) fn show_tasks(&mut self, node: NodeId) {
+        let on = self.markdown(node) && self.layout.flow(node).is_none();
+        let tasks = if on { self.tasks(node) } else { None };
+        let tasks = tasks.map_or(Value::Null, Value::Array);
+        if self.prop(node, "_tasks").cloned().unwrap_or(Value::Null) != tasks {
+            self.set(node, json!({"_tasks": tasks}));
+        }
+    }
+
+    /// What [`Desktop::show_tasks`] shows, or None before `node` is laid out.
+    fn tasks(&mut self, node: NodeId) -> Option<Vec<Value>> {
+        let rect = self.scene.layout_rect(node).or_else(|| self.scene.local_rect(node))?;
+        let text = self.text_value(node);
+        let font = self.font_of(node);
+        let (pad_l, pad_r) = self.text_pad(node);
+        let width = Some((rect.w - pad_l - pad_r).max(1.0));
+        let scrolled = num(&self.scene.node(node).expect("exists").props, "_scroll", 0.0);
+        let view = (scrolled - 2.0, scrolled + (rect.h - 8.0).max(1.0));
+        let tasks = self.layout.tasks(node, &text, &font, width, view);
+        let boxes = tasks.into_iter().map(|(r, at, checked)| {
+            let size = (font.size * 1.15).min(r.h).round();
+            json!([r.x + (r.w - size) / 2.0, r.y + (r.h - size) / 2.0, size, checked, at])
+        });
+        Some(boxes.collect())
+    }
+
+    /// Whether `node` is a text area of Markdown.
+    fn markdown(&self, node: NodeId) -> bool {
+        self.kind(node) == Some(NodeKind::TextArea)
+            && self.prop(node, "secret").and_then(Value::as_bool) != Some(true)
+            && self.scene.node(node).and_then(|n| Syntax::of(&n.props)) == Some(Syntax::Markdown)
+    }
+
+    /// The character the task whose checkbox is at (`x`, `y`) in text area `node`,
+    /// at `rect`, has its `[ ]` at. None where it can't be changed.
+    pub(super) fn task_at(&self, node: NodeId, rect: Rect, x: f32, y: f32) -> Option<usize> {
+        let tasks = self.prop(node, "_tasks")?.as_array()?;
+        if self.read_only(node) {
+            return None;
+        }
+        let scrolled = num(&self.scene.node(node)?.props, "_scroll", 0.0);
+        let (left, top) = (rect.x + self.text_pad(node).0, rect.y + 6.0 - scrolled);
+        tasks.iter().find_map(|t| {
+            let n = |i: usize| t.get(i).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+            let area = Rect { x: left + n(0), y: top + n(1), w: n(2), h: n(2) }.expand(3.0);
+            area.contains(x, y).then(|| t.get(4)?.as_u64()).flatten().map(|at| at as usize)
+        })
+    }
+
+    /// Check or uncheck the task in text area `node` whose `[ ]` is at character
+    /// `at`, as a click on its checkbox does. The caret goes to its words.
+    pub(super) fn press_task(&mut self, node: NodeId, at: usize) {
+        self.set_focus(Some(node));
+        self.edit(node, |e| e.toggle_task_at(at));
+    }
+
+    /// The focused text area, if it's Markdown that can be changed.
+    pub(super) fn task_focus(&self) -> Option<NodeId> {
+        self.focus.filter(|&n| self.scene.node(n).is_some() && self.markdown(n) && !self.read_only(n))
     }
 
     /// The font node `node`'s text is drawn in, from its style and props.
@@ -513,9 +610,15 @@ impl Desktop {
     }
 
     /// Do one of code's editing actions (comments, moving and copying lines,
-    /// brackets) in the focused text area, if it's code. None elsewhere, so the
+    /// brackets) in the focused text area, if it's code, or check a task off in one
+    /// that's Markdown. None elsewhere, so the
     /// keys go on as typing: Alt-Up is still by paragraphs in other text.
     pub(super) fn code_action(&mut self, action: Standard) -> Option<By> {
+        if action == Standard::ToggleCheckbox {
+            let node = self.task_focus()?;
+            self.edit(node, Edit::toggle_tasks);
+            return Some(By::Widget);
+        }
         let node = self.code_focus()?;
         let syntax = self.scene.node(node).and_then(|n| Syntax::of(&n.props));
         match action {

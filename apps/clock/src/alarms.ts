@@ -17,7 +17,7 @@ import {
   toggle,
   vstack,
   type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { type Alarm, dayLetter, daysText, nextRing, untilText } from "./clock.ts";
 import type { Store } from "./store.ts";
 

@@ -2,7 +2,7 @@
 // taken), moved with the arrow keys to the nearest free tile that way, and the
 // keys that act where it is or on the game.
 
-import type { KeyEvent } from "@idealos/sdk";
+import type { KeyEvent } from "moxonkit";
 
 import { type Board, freeTiles } from "./board.ts";
 import type { Layout } from "./layouts.ts";

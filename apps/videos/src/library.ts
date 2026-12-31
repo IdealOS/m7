@@ -19,7 +19,7 @@ import {
   virtualList,
   vstack,
   type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { detailsButton, detailsPanel } from "./details.ts";
 import {
   columnsFor,

@@ -1,6 +1,6 @@
 // Counter: the smallest app with a window. A button adds one; the label follows.
 
-import { button, label, openWindow, signal, vstack } from "@idealos/sdk";
+import { button, label, openWindow, signal, vstack } from "moxonkit";
 
 const [count, setCount] = signal(0);
 

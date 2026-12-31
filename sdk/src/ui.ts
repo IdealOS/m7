@@ -19,7 +19,7 @@
 import { appId, request, stream } from "./bus.ts";
 import { here, origin, sdkCode } from "./debug.ts";
 import { logError, logWarn, queueMicrotask } from "./env.ts";
-import type { ActionDone, AnswerCloseParams, CheckStyleResult, ExportCanvasParams, ExportCanvasResult, ExportFormat, ClipFile, ClipImage, Clipboard, CommitResult, FullScreenParams, FullScreenResult, KeepWindowParams, KeptResult, NodeKind, RaiseWindowResult, SceneOp, StyleError, WindowActionsResult, WindowEvent } from "./protocol.ts";
+import type { ActionDone, AnswerCloseParams, CheckStyleResult, ExportCanvasParams, ExportCanvasResult, ExportFormat, ExportSheet, ClipFile, ClipImage, Clipboard, CommitResult, FullScreenParams, FullScreenResult, KeepWindowParams, KeptResult, NodeKind, RaiseWindowResult, SceneOp, StyleError, WindowActionsResult, WindowEvent } from "./protocol.ts";
 import { effect, onCleanup, root, signal, untrack } from "./signals.ts";
 import type { Signal } from "./signals.ts";
 
@@ -1157,6 +1157,12 @@ export interface TextAreaProps extends TextProps {
    */
   pasteHtml?: Prop<boolean>;
   /**
+   * Complete emoji names: a colon and a letter (`:ta`) open a list of the emoji
+   * whose names match, which Return, Tab or a click puts in the text. A whole name
+   * and a colon (`:tada:`) becomes its emoji at once. For prose, not code.
+   */
+  emoji?: Prop<boolean>;
+  /**
    * Only show the text: it can be selected, copied and scrolled, but typing,
    * pasting and cutting do nothing. The app still sets `value`.
    */
@@ -1206,6 +1212,8 @@ export interface RichParagraph {
   readonly keep?: boolean;
   /** Start a page with it. */
   readonly break?: boolean;
+  /** Start a page with it, and from there on have pages like this. */
+  readonly section?: RichSheet;
   /** A picture in place of text (its text is then the one character U+FFFC). */
   readonly picture?: { readonly blob: string; readonly w: number; readonly h: number };
   /** What a {@link pinned} thing knows it by, to go where it goes. */
@@ -1243,14 +1251,21 @@ export interface ParagraphKey {
   readonly at: number;
 }
 
-/** The paper of a {@link richText}, in px, 96 to the inch. */
-export interface RichPages {
+/** The paper of a {@link richText}, or of a section of it, in px, 96 to the inch. */
+export interface RichSheet {
   readonly w: number;
   readonly h: number;
   /** Top, right, bottom, left. */
   readonly margins: readonly [number, number, number, number];
   /** Print each page's number at its bottom. */
   readonly numbers?: boolean;
+  /** Pages face each other, as a book's: the left margin is the inside one, so it's on the
+   * right of every second page. */
+  readonly facing?: boolean;
+}
+
+/** The pages of a {@link richText}. */
+export interface RichPages extends RichSheet {
   /** How many pages there are at least, whatever the text needs. */
   readonly least?: number;
   /** There's no text on them, only the things placed there: nothing can be typed, and
@@ -1259,13 +1274,16 @@ export interface RichPages {
 }
 
 /** Room on a {@link richText}'s pages that its text goes above and below: `h` tall, and
- * from `y` down from what the thing it's for is pinned to. `object` is that thing's name:
+ * from `y` down from what the thing it's for is pinned to. With `x` (from the paper's left)
+ * and `w`, the text goes beside it too, on the side with more room. `object` is that thing's name:
  * where it could be pinned is worked out as if it took no room. */
 export interface Avoid {
   readonly object: string;
   readonly on: Pin;
   readonly y: number;
   readonly h: number;
+  readonly x?: number;
+  readonly w?: number;
 }
 
 /** Changes a {@link richText} from code: made by {@link richControl}. */
@@ -1303,6 +1321,14 @@ export interface RichTextProps extends Common {
   zoom?: Prop<number>;
   /** Stretches of the text to point out, as `[from, to]` characters: what's found, say. */
   highlight?: Prop<readonly (readonly [number, number])[]>;
+  /** Mistakes, as `[from, to]` characters: underlined in the theme's `--danger`. What's typed
+   * moves them along until they're set again. */
+  marks?: Prop<readonly (readonly [number, number])[]>;
+  /** A secondary click on one of `marks` selected it and opened the text's menu: what can be
+   * done about it, up to 20 labels for the top of that menu. They may take a moment to come. */
+  onMark?: (at: readonly [number, number]) => readonly string[] | Promise<readonly string[]>;
+  /** One of the labels `onMark` gave was chosen. */
+  onMarkMenu?: (item: string, at: readonly [number, number]) => void;
   /** Never scroll: show all of it, and say by `onTall` how tall to make it. For words in an
    * object on a canvas, which a double click or Enter opens to type in and Escape closes. */
   fits?: Prop<boolean>;
@@ -1336,12 +1362,15 @@ export interface RichTextProps extends Common {
 export type Pin = { readonly page: number } | { readonly para: string };
 
 /** Where a thing on a page could be pinned: the page it's on and the paragraph (its
- * number) it's by. `page_y` and `para_y` are how far down from where it's pinned now each
- * of them starts, so its `y` from there is that much less. */
+ * number) it's by. `page_x` and `para_x` are how far across from where it's pinned now the
+ * paper of each is, and `page_y` and `para_y` how far down each starts, so its `x` and `y`
+ * from there are that much less. */
 export interface PlaceOn {
   readonly page: number;
+  readonly page_x: number;
   readonly page_y: number;
   readonly para: number;
+  readonly para_x: number;
   readonly para_y: number;
 }
 
@@ -1367,9 +1396,22 @@ export interface PageThings {
  * and writes a PDF with a page for each of its own.
  */
 export function richText(props: RichTextProps): UiNode {
-  const { control, paragraphs, things, ...rest } = props;
-  const n = node("text_area", { ...rest, rich: { rev: 0, at: 0, remove: 0, insert: paragraphs } }, things ? [things.behind, things.front] : []);
-  if (control instanceof Control) control[ATTACH](win(), n.id);
+  const { control, paragraphs, things, onMark, onMarkMenu, ...rest } = props;
+  const n = node("text_area", { ...rest, ...(onMark ? { mark_menu: true } : {}), rich: { rev: 0, at: 0, remove: 0, insert: paragraphs } }, things ? [things.behind, things.front] : []);
+  const w = win();
+  if (control instanceof Control) control[ATTACH](w, n.id);
+  if (onMark) {
+    w.on(n.id, "mark", (value) => {
+      const at = value as [number, number];
+      const answer = (items: readonly string[]) => w.send({ op: "set", id: n.id, props: { mark_menu: { at, items } } });
+      Promise.resolve(onMark(at)).then(answer, () => answer([]));
+    });
+    w.on(n.id, "mark_menu", (value) => {
+      const { at, item } = value as { at: [number, number]; item: string };
+      onMarkMenu?.(item, at);
+    });
+    onCleanup(() => w.handlers.delete(n.id));
+  }
   return n;
 }
 
@@ -2811,8 +2853,12 @@ export interface AppWindow {
    * `richText` one with all its pages. The file
    * is a blob in db for a document to refer to (`{"$blob": blob}`, which keeps
    * it); `left_out` says what it couldn't hold.
+   *
+   * With `sheets`, a PDF has those instead of a page each: the pages, by number from
+   * 0, are placed on them at their own size, turned by quarters, as often as you like.
+   * That's how to print ten business cards to a sheet, or a card that folds.
    */
-  exportCanvas(canvas: UiNode | readonly UiNode[], options: { format: ExportFormat; title?: string }): Promise<ExportCanvasResult>;
+  exportCanvas(canvas: UiNode | readonly UiNode[], options: { format: ExportFormat; title?: string; sheets?: readonly ExportSheet[] }): Promise<ExportCanvasResult>;
 }
 
 function logStyleErrors(errors: readonly StyleError[]) {
@@ -2988,12 +3034,12 @@ export function openWindow(options: WindowOptions, build: () => UiNode): Promise
               () => false,
             );
           };
-          const exportCanvas = (canvas: UiNode | readonly UiNode[], { format, title }: { format: ExportFormat; title?: string }) => {
+          const exportCanvas = (canvas: UiNode | readonly UiNode[], { format, title, sheets }: { format: ExportFormat; title?: string; sheets?: readonly ExportSheet[] }) => {
             // As it is now, with what was just changed: sent before the export is asked
             // for, even with a commit unanswered.
             opened.flush(true);
             const canvases = (Array.isArray(canvas) ? canvas : [canvas]).map((c: UiNode) => c.id);
-            const params: ExportCanvasParams = { window: event.window, canvases, format, ...(title === undefined ? {} : { title }) };
+            const params: ExportCanvasParams = { window: event.window, canvases, format, ...(title === undefined ? {} : { title }), ...(sheets?.length ? { sheets: [...sheets] } : {}) };
             return request<ExportCanvasResult>("compositor", "export_canvas", params, { timeoutMs: 120_000 });
           };
           resolve({ id: event.window, size, close, closed, setStyle, raise, setFullScreen, exportCanvas });

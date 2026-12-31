@@ -17,8 +17,7 @@
 use std::sync::Arc;
 
 use crate::groups::{Blend, Group, Lens};
-use crate::render::{layer_bounds, text_bounds};
-use crate::scene::{DrawList, ImageItem, Layer, Rect};
+use crate::scene::{DrawList, ImageItem, Layer, Rect, layer_bounds, text_bounds};
 
 /// How much a lens can enlarge.
 pub const ZOOM: std::ops::RangeInclusive<u32> = 1..=32;

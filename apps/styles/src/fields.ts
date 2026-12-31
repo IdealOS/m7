@@ -1,7 +1,7 @@
 // The small controls that rows and layers are made of: a field that keeps
 // what's typed, a size, and a colour.
 
-import { button, each, hstack, label, signal, textField, type UiNode } from "@idealos/sdk";
+import { button, each, hstack, label, signal, textField, type UiNode } from "moxonkit";
 import { shownLength, typedLength, opacity, withOpacity } from "./layers.ts";
 import type { Pickers } from "./pickers.ts";
 import { type Color, type Length, parseColor, printColor } from "./values.ts";

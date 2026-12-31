@@ -22,10 +22,8 @@ fn ocrs(models: &Path) -> Ocrs {
 }
 
 fn models() -> Option<PathBuf> {
-    let dir = std::env::var_os("MODELD_TEST_MODELS").map(PathBuf::from).or_else(|| {
-        let home = std::env::var_os("HOME")?;
-        Some(PathBuf::from(home).join(".local/share/idealos/models"))
-    })?;
+    let dir = std::env::var_os("MODELD_TEST_MODELS").map(PathBuf::from);
+    let dir = dir.or_else(|| Some(bus_client::paths::home_data()?.join("models")))?;
     if ocrs(&dir).available().is_ok() {
         Some(dir)
     } else {

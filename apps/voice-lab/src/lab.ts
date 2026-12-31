@@ -2,7 +2,7 @@
 // in Node: what's happening to the utterance under way, the runs so far, and
 // how each is said.
 
-import type { Clip, ListenPart, Piece, Progress, RecognitionTiming, Recognizer, SpeakPart, Timing, Voice } from "@idealos/sdk";
+import type { Clip, ListenPart, Piece, Progress, RecognitionTiming, Recognizer, SpeakPart, Timing, Voice } from "moxonkit";
 import { countText, numberText } from "../../../sdk/src/count.ts";
 
 /** What the lab is doing. */

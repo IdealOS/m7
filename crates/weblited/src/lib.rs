@@ -14,7 +14,9 @@ pub mod sheets;
 pub mod svg;
 pub mod worker;
 
+use std::ops::ControlFlow;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -75,6 +77,8 @@ pub struct Weblited {
     pages: Semaphore,
     pictures: Semaphore,
     held: std::cell::RefCell<Held>,
+    /// Whether pages go without their adverts and trackers ([`webfilter`]).
+    block: Arc<AtomicBool>,
 }
 
 /// Pages' trees, as JSON, held for the compositor to take (`tree`): a page
@@ -116,6 +120,7 @@ impl Weblited {
             pages: Semaphore::new(PAGES_AT_ONCE),
             pictures: Semaphore::new(PICTURES_AT_ONCE),
             held: Default::default(),
+            block: Arc::new(AtomicBool::new(true)),
         }
     }
 
@@ -161,6 +166,7 @@ impl Weblited {
         }
         let _turn = turn.acquire().await.expect("never closed");
         let (fetch, read) = (self.fetch.clone(), self.read.clone());
+        let block = self.block.load(Relaxed);
         if method == method::PAGE {
             // The top of a long page, sent as a part as soon as it's read.
             let (tops, mut top) = tokio::sync::mpsc::unbounded_channel();
@@ -168,8 +174,14 @@ impl Weblited {
                 let early = |page: WebLitePage, embedded: Vec<Embedded>, tree: Tree| {
                     let _ = tops.send((page, embedded, tree.json(held)));
                 };
-                let (page, embedded, tree) =
-                    page_and_tree(&fetch, &read, &url, post, stream.is_some().then_some(&early as &Early))?;
+                let (page, embedded, tree) = page_and_tree(
+                    &fetch,
+                    &read,
+                    &url,
+                    post,
+                    stream.is_some().then_some(&early as &Early),
+                    block,
+                )?;
                 Ok::<_, BusError>((page, embedded, tree.json(held)))
             });
             tokio::pin!(work);
@@ -354,7 +366,8 @@ pub fn page(
         page
     };
     let early = early.map(|early| move |page, embedded, tree| early(with_tree(page, tree), embedded));
-    let (page, embedded, tree) = page_and_tree(fetch, read, url, None, early.as_ref().map(|e| e as &Early))?;
+    let (page, embedded, tree) =
+        page_and_tree(fetch, read, url, None, early.as_ref().map(|e| e as &Early), true)?;
     Ok((with_tree(page, tree), embedded))
 }
 
@@ -366,7 +379,7 @@ pub fn posted(
     url: &str,
     post: &str,
 ) -> Result<(WebLitePage, Vec<Embedded>), BusError> {
-    let (mut page, embedded, tree) = page_and_tree(fetch, read, url, Some(post.into()), None)?;
+    let (mut page, embedded, tree) = page_and_tree(fetch, read, url, Some(post.into()), None, true)?;
     page.html_tree = to_value(&tree.0);
     Ok((page, embedded))
 }
@@ -378,6 +391,7 @@ fn page_and_tree(
     url: &str,
     post: Option<String>,
     early: Option<&Early>,
+    block: bool,
 ) -> Result<(WebLitePage, Vec<Embedded>, Tree), BusError> {
     let url = webimage::fetch_url(url)
         .ok_or_else(|| error(code::UNREACHABLE, "Web Lite opens only web addresses (https://)."))?;
@@ -393,14 +407,16 @@ fn page_and_tree(
         }
         k => return Err(error(code::UNREADABLE, format!("Web Lite can't show this kind of file ({k})."))),
     };
-    let mut job = Job { url: r.url, charset, plain, sheets: None, imports: Vec::new(), svg: false };
+    let wanted = |url: &String| !(block && webfilter::blocks_url(url, &r.url));
+    let mut job = Job { url: r.url.clone(), charset, plain, sheets: None, imports: Vec::new(), svg: false };
     let failed = |why| error(code::UNREADABLE, format!("The page couldn't be shown: {why}."));
     let top = if plain { None } else { first_part(&body) };
     let sent = std::sync::atomic::AtomicBool::new(false);
     let read_all = |job: &Job| read_with_top(read, job, &body, top, early, &sent);
     let mut answer = read_all(&job).map_err(failed)?;
     if let Answer::Sheets(urls) = answer {
-        job.sheets = Some(style_sheets(fetch, urls, SHEETS_TIME));
+        job.sheets =
+            Some(style_sheets(fetch, urls.into_iter().map(|u| u.filter(wanted)).collect(), SHEETS_TIME));
         answer = read_all(&job).map_err(failed)?;
     }
     // What those sheets import, a level at a time. Each round adds to what's
@@ -411,12 +427,15 @@ fn page_and_tree(
         if new.is_empty() || job.imports.len() + new.len() > MAX_IMPORTS {
             return Err(failed("its style sheets never came".into()));
         }
-        let sheets = style_sheets(fetch, new.iter().cloned().map(Some).collect(), SHEETS_TIME);
+        let sheets =
+            style_sheets(fetch, new.iter().map(|u| Some(u.clone()).filter(wanted)).collect(), SHEETS_TIME);
         job.imports.extend(new.into_iter().zip(sheets));
         answer = read(&job, &body).map_err(failed)?;
     }
     let Answer::Page(doc) = answer else { return Err(failed("its style sheets never came".into())) };
-    Ok(self::answer(&job.url, doc, false))
+    let (mut page, embedded, tree) = self::answer(&job.url, doc, false);
+    page.pictures.retain(wanted);
+    Ok((page, embedded, tree))
 }
 
 /// The style sheets at `urls`, by position, a few fetched at once: `None` for
@@ -538,6 +557,16 @@ fn content_type(header: &str) -> (String, Option<String>) {
 pub async fn serve(bus: Client, weblited: Weblited) -> Result<(), String> {
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };
     let weblited = Rc::new(weblited);
+    let (settings, block) = (bus.clone(), weblited.block.clone());
+    tokio::task::spawn_local(async move {
+        let query = json!({"type": "Setting", "where": {"key": webfilter::SETTING}});
+        bus_client::live::follow(&settings, query, |docs| {
+            let off = bus_client::live::setting(docs, webfilter::SETTING) == Some(&json!(false));
+            block.store(!off, Relaxed);
+            ControlFlow::Continue(())
+        })
+        .await;
+    });
     // Requests being answered: when the last is done, a page and its
     // pictures have gone through, and what they took is handed back.
     let busy = Rc::new(std::cell::Cell::new(0usize));
@@ -628,7 +657,7 @@ mod tests {
         let (whole, _) = page(&fetch, &read, "https://harbour.example/tides", None).unwrap();
         // Held, the tree is apart from the page, as the JSON the answer would carry.
         let (mut held, _, tree) =
-            page_and_tree(&fetch, &read, "https://harbour.example/tides", None, None).unwrap();
+            page_and_tree(&fetch, &read, "https://harbour.example/tides", None, None, true).unwrap();
         assert!(held.html_tree.is_null());
         let TreeJson::Hold(json) = tree.json(true) else { panic!("not to hold") };
         // (The same tree: a size's digits differ, written straight from an f32.)
@@ -656,7 +685,8 @@ mod tests {
     #[test]
     fn a_pages_forms_come_with_it() {
         let (fetch, read) = weblited();
-        let (found, _, _) = page_and_tree(&fetch, &read, "https://harbour.example/find", None, None).unwrap();
+        let (found, _, _) =
+            page_and_tree(&fetch, &read, "https://harbour.example/find", None, None, true).unwrap();
         let forms = found.forms["forms"].as_array().expect("forms");
         // The first is one a narrow page hides: still the page's, as the
         // page may be shown wider.
@@ -830,6 +860,28 @@ mod tests {
         let fit = MAX_SHEETS_BYTES / MAX_SHEET_BYTES;
         let came: Vec<bool> = sheets("big", fit + 2).iter().map(Option::is_some).collect();
         assert_eq!(came, (0..fit + 2).map(|i| i < fit).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_page_goes_without_its_adverts() {
+        let (fetch, read) = weblited();
+        let site = fetch.clone();
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        struct Seen(Fetcher, Arc<Mutex<Vec<String>>>);
+        impl Fetch for Seen {
+            fn fetch(&self, req: &Request) -> Result<Fetched, fetch::Error> {
+                self.1.lock().unwrap().push(req.url.clone());
+                self.0.fetch(req)
+            }
+        }
+        let fetch: Fetcher = Arc::new(Seen(site, asked.clone()));
+        let at = "https://harbour.example/adverts";
+        let (page, _, _) = page_and_tree(&fetch, &read, at, None, None, true).unwrap();
+        assert_eq!(page.pictures, ["https://harbour.example/lighthouse.png"]);
+        assert_eq!(*asked.lock().unwrap(), [at, "https://harbour.example/style.css"]);
+        let (page, _, _) = page_and_tree(&fetch, &read, at, None, None, false).unwrap();
+        assert_eq!(page.pictures.len(), 2);
+        assert!(asked.lock().unwrap().contains(&"https://cdn.taboola.com/a.css".to_string()));
     }
 
     #[test]

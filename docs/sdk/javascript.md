@@ -97,7 +97,7 @@ what an app can rely on today.
 
 The SDK's TypeScript settings use the standard ES2023 library, which declares
 all of `Intl`, so code that uses a missing piece
-passes `idealos check` and then throws when the app runs. Until the SDK's type
+passes `moxon check` and then throws when the app runs. Until the SDK's type
 definitions match the runtime, check this page before reaching for a library
 object you know from the browser.
 

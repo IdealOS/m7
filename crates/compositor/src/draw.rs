@@ -864,20 +864,52 @@ fn pointed_out(o: &mut Out, p: &Props, origin: (f32, f32), clip: Rect, style: &S
             o.quad_clipped(at, Rgba([r, g, b, 90]), Rgba::TRANSPARENT, 0.0, 0.0, clip);
         }
     }
-    // Marks (a checker's mistakes, `marks`): a tint over each marked
-    // stretch and a line under it, in --danger.
+    // Marks (a checker's mistakes, `marks`): a line under each marked stretch, in
+    // --danger, and a tint over it but on a document's paper, which is for reading.
     if let Some(Value::Array(marks)) = p.get("_marks") {
         let Rgba([r, g, b, _]) = style.var("danger");
         let (tint, line) = (Rgba([r, g, b, 40]), Rgba([r, g, b, 255]));
         for m in marks {
             let n = |i: usize| m.get(i).and_then(Value::as_f64).unwrap_or(0.0) as f32;
             let at = Rect { x: origin.0 + n(0), y: origin.1 + n(1), w: n(2).max(4.0), h: n(3) };
-            o.quad_clipped(at, tint, Rgba::TRANSPARENT, 0.0, 0.0, clip);
+            if !p.contains_key("_document") {
+                o.quad_clipped(at, tint, Rgba::TRANSPARENT, 0.0, 0.0, clip);
+            }
             let under = Rect { y: at.y + at.h - 2.0, h: 2.0, ..at };
             o.quad_clipped(under, line, Rgba::TRANSPARENT, 0.0, 0.0, clip);
         }
     }
 }
+
+/// A checkbox over each task that shows in a Markdown text area (`_tasks`), as a
+/// checkbox widget looks.
+fn checkboxes(o: &mut Out, p: &Props, origin: (f32, f32), clip: Rect, style: &Style) {
+    let (accent, edge) = (style.var("accent"), style.var("muted"));
+    for (i, t) in p.get("_tasks").and_then(Value::as_array).into_iter().flatten().enumerate() {
+        let n = |i: usize| t.get(i).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+        let at = Rect { x: (origin.0 + n(0)).round(), y: (origin.1 + n(1)).round(), w: n(2), h: n(2) };
+        let on = t.get(3).and_then(Value::as_bool) == Some(true);
+        let fill = if on { accent } else { Rgba::TRANSPARENT };
+        o.quad_clipped(at, fill, if on { accent } else { edge }, 1.5, theme::radius::S.min(n(2) / 4.0), clip);
+        if on && let Some(check) = crate::fonts::icon("check") {
+            let size = (n(2) * 0.78).round();
+            o.label(
+                TASK_KEY + i as u32,
+                None,
+                check.to_string(),
+                &crate::fonts::icon_font(size),
+                style.var("accent-text"),
+                Align::Center,
+                false,
+                line_in(at, size),
+                clip,
+            );
+        }
+    }
+}
+
+/// The first key of a text area's checkmarks, past any line number's.
+const TASK_KEY: u32 = 1 << 16;
 
 /// The paper of a text area's document, with its text's top left at `origin`.
 fn papers(o: &mut Out, d: &Value, origin: (f32, f32), clip: Rect) {
@@ -1497,6 +1529,7 @@ pub fn draw(
                             text: style.color,
                             muted: var("muted"),
                             accent: var("accent"),
+                            task: if p.contains_key("_tasks") { Rgba::TRANSPARENT } else { var("accent") },
                             code: var("syntax-code"),
                             keyword: var("syntax-keyword"),
                             string: var("syntax-string"),
@@ -1508,6 +1541,7 @@ pub fn draw(
                     });
                 }
             }
+            checkboxes(&mut o, p, origin, inner_clip, style);
             if focused && !apart {
                 area_caret(&mut o, p, origin, inner_clip, style, line);
             }
@@ -1649,10 +1683,10 @@ pub fn draw(
             // the pictures, the time and the pointer (Desktop::draw_list). An
             // effect it doesn't know draws nothing.
             if let (Some(code), Some(source)) = (
-                p.get("effect").and_then(Value::as_str).and_then(crate::shader::effect),
+                p.get("effect").and_then(Value::as_str).and_then(crate::effects::effect),
                 p.get("blob").and_then(Value::as_str),
             ) {
-                let spec = crate::shader::ShaderSpec {
+                let spec = crate::effects::ShaderSpec {
                     node: id,
                     code,
                     params: p.get("params").cloned().unwrap_or(Value::Null),
@@ -1884,6 +1918,10 @@ fn round_top(quad: &mut QuadItem) {
     quad.rect.h = taller;
 }
 
+/// How wide the border round a window is (`.window`'s `border-width`): the title
+/// bar and the content area are this far inside the frame.
+pub const FRAME_BORDER: f32 = 1.0;
+
 /// The least a window's content is rounded by, logical px: any less, as at the
 /// system sheet's `--radius`, and a square corner is under a pixel past the
 /// window's curve, so nothing is changed.
@@ -1907,8 +1945,8 @@ impl Inside {
     /// Inside the border of a window whose frame is `frame`, drawn with corners of
     /// `radius`. `None` if they're too little round to matter.
     pub(crate) fn of(frame: Rect, radius: f32) -> Option<Inside> {
-        let rect = frame.expand(-crate::apps::FRAME_BORDER);
-        let radius = (radius - crate::apps::FRAME_BORDER).min(rect.w / 2.0).min(rect.h / 2.0);
+        let rect = frame.expand(-FRAME_BORDER);
+        let radius = (radius - FRAME_BORDER).min(rect.w / 2.0).min(rect.h / 2.0);
         (radius >= LEAST_CUT).then_some(Inside { rect, radius })
     }
 

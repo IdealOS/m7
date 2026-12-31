@@ -7,7 +7,7 @@
 // where the press and drag are, in points, once the text is there, so a press
 // before it arrives isn't lost.
 
-import { links, memo, path, pdf, rect, setClipboard, signal, untrack, type UiNode } from "@idealos/sdk";
+import { links, memo, path, pdf, rect, setClipboard, signal, untrack, type UiNode } from "moxonkit";
 import { boxes, find, hit, isEmpty, selectedText, type Line, type Selection } from "./selection.ts";
 
 /** The selection's colour, over the white of a page in either theme. */

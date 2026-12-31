@@ -2,7 +2,7 @@
 // typed back, the upload rates offered, and lines about the last backup and one in
 // progress. The UI is in main.ts (backupSection).
 
-import type { BackupPlace, OffsiteBackedUp, Progress, SyncStatus } from "@idealos/sdk";
+import type { BackupPlace, OffsiteBackedUp, Progress, SyncStatus } from "moxonkit";
 import { countText } from "../../../sdk/src/count.ts";
 
 /** The recovery code's twelve words, from backupd's numbered display of them. */

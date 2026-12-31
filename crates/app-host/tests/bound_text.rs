@@ -16,9 +16,9 @@ use tokio::net::UnixListener;
 /// Opens a window with a text area bound to note `NOTE_ID`'s `body`, then waits.
 const APP: &str = r#"
 const note = globalThis.NOTE_ID;
-__idealos.stream("compositor", "open_window", { title: "Bound", width: 400, height: 200 }, async (ev) => {
+__moxon.stream("compositor", "open_window", { title: "Bound", width: 400, height: 200 }, async (ev) => {
   if (ev.kind !== "opened") return;
-  await __idealos.request("compositor", "commit", { window: ev.window, ops: [
+  await __moxon.request("compositor", "commit", { window: ev.window, ops: [
     { op: "create", id: 2, type: "vstack", props: { padding: 10 } },
     { op: "create", id: 3, type: "text_area", props: { bind: { doc: note, path: "body" }, h: 120 } },
     { op: "insert", parent: 1, child: 2, index: 0 },

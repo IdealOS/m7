@@ -26,5 +26,8 @@
   {"says": "past the end is the end", "at": 9, "remove": 9, "insert": "!", "look": "",
    "was": [{"runs": [["a", ""]]}], "now": [{"runs": [["a!", ""]]}]},
   {"says": "characters, not bytes", "at": 2, "remove": 1, "insert": "é", "look": "",
-   "was": [{"runs": [["a😀bc", ""]]}], "now": [{"runs": [["a😀éc", ""]]}]}
+   "was": [{"runs": [["a😀bc", ""]]}], "now": [{"runs": [["a😀éc", ""]]}]},
+  {"says": "a section stays with the first of a paragraph split", "at": 1, "remove": 0, "insert": "\n", "look": "", "was": [{"runs": [["ab", ""]], "section": {"w": 600, "h": 400}}], "now": [{"runs": [["a", ""]], "section": {"w": 600, "h": 400}}, {"runs": [["b", ""]]}]},
+  {"says": "a section whose first line was empty stays when that goes", "at": 0, "remove": 1, "insert": "", "look": "", "was": [{"runs": [], "section": {"w": 600, "h": 400}}, {"runs": [["b", "i"]], "align": "right"}], "now": [{"runs": [["b", "i"]], "align": "right", "section": {"w": 600, "h": 400}}]},
+  {"says": "a section goes with the break before it", "at": 1, "remove": 1, "insert": "", "look": "", "was": [{"runs": [["a", ""]]}, {"runs": [["b", ""]], "section": {"w": 600, "h": 400}}], "now": [{"runs": [["ab", ""]]}]}
 ]

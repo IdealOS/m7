@@ -2,11 +2,10 @@
 //! archives in DIR (by default `~/.local/share/idealos/zim`; the device's
 //! session.conf says `/data/zim`). Its helper, `zim-worker`, is found beside it.
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use bus_client::args::{Args, Spec};
-use bus_client::service;
+use bus_client::{paths, service};
 use zimd::Zimd;
 
 const SPEC: Spec = Spec { program: "zimd", flags: &[], values: &[("--dir", "DIR")] };
@@ -16,9 +15,7 @@ fn main() {
     let args = Args::from_env(&SPEC);
     let socket = args.socket();
     let dir = args.path("--dir");
-    let Some(dir) =
-        dir.or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share/idealos/zim")))
-    else {
+    let Some(dir) = dir.or_else(|| Some(paths::home_data()?.join("zim"))) else {
         args.fail("no --dir, and no HOME to find one in");
     };
     let Some(worker) = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("zim-worker")))

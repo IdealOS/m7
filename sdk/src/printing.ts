@@ -15,12 +15,12 @@ import { request, stream } from "./bus.ts";
 import { after, logError } from "./env.ts";
 import { progressBar } from "./progress.ts";
 import { MAX_COPIES, PRINT_SERVICE } from "./protocol.ts";
-import type { AskToPrintParams, AskToPrintResult, PrintJob, PrintJobs, PrintPage } from "./protocol.ts";
+import type { AskToPrintParams, AskToPrintResult, PrintJob, PrintJobs, PrintPage, PrintSides } from "./protocol.ts";
 import { effect, onCleanup, signal, untrack } from "./signals.ts";
 import { button, each, hstack, isCommand, label, vstack, type KeyEvent, type UiNode } from "./ui.ts";
 
 export { MAX_COPIES };
-export type { PrintPage };
+export type { PrintPage, PrintSides };
 
 /** How long the dialog may wait for the user (as long as printd waits). */
 const DIALOG_TIMEOUT_MS = 10 * 60 * 1000;
@@ -47,6 +47,10 @@ const AGAIN_AFTER_MS = 5_000;
  * `text`; the system splits it into pages of the paper chosen, between lines, pictures
  * and table rows. With a `heading`, its title and those lines are printed above it.
  *
+ * `sides` is what the dialog starts with, for something made to be printed on both:
+ * `"long"` if the paper turns over its long edge, `"short"` if over its short one. The
+ * user can choose otherwise, and a printer that can't starts with one side.
+ *
  * Resolves with the job's id once the
  * user has pressed Print, or undefined if they cancelled, or saved a page as a PDF
  * instead (`status` says so). Rejects with the error's
@@ -55,8 +59,8 @@ const AGAIN_AFTER_MS = 5_000;
  * (the page is too long, or isn't one), `not_saved` (the user chose to save it as a
  * PDF, and that failed).
  */
-export async function print(what: string | PrintPage): Promise<number | undefined> {
-  const params: AskToPrintParams = typeof what === "string" ? { doc: what } : { page: what };
+export async function print(what: string | PrintPage, { sides }: { sides?: PrintSides } = {}): Promise<number | undefined> {
+  const params: AskToPrintParams = { ...(typeof what === "string" ? { doc: what } : { page: what }), ...(sides ? { sides } : {}) };
   const answer = await request<AskToPrintResult>(PRINT_SERVICE, "ask", params, { timeoutMs: DIALOG_TIMEOUT_MS });
   if (answer.saved && typeof what !== "string") noteSaved(what.title);
   return answer.job ?? undefined;

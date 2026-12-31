@@ -31,6 +31,13 @@ fi
 # When the image was built: the earliest the clock can be (see usr/libexec/idealos/clock).
 date -u +%s >"$TARGET_DIR/etc/idealos/built"
 
+# The system's folders by their next names too (#1597), so that programs and scripts
+# from after they change find them on this image.
+for dir in usr/libexec etc usr/share opt; do
+	rm -f "$TARGET_DIR/$dir/moxon"
+	[ ! -d "$TARGET_DIR/$dir/idealos" ] || ln -s idealos "$TARGET_DIR/$dir/moxon"
+done
+
 # The root filesystem is read-only, so Buildroot points /etc/dropbear at /var/run
 # and dropbear makes new host keys on every boot. Keep them on /data instead (S05data
 # creates the directory) so the host key, and ssh's known_hosts entry, stay valid.

@@ -561,21 +561,7 @@ impl Background {
     }
 }
 
-/// Snow over the desktop, for the renderer.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Particles {
-    /// Animation seconds, already scaled by the speed.
-    pub time: f32,
-    /// Flakes per million logical pixels.
-    pub per_megapixel: f32,
-}
-
-impl Particles {
-    /// How many flakes cover a screen of `w` by `h` logical pixels.
-    pub fn count(&self, w: f32, h: f32) -> u32 {
-        (self.per_megapixel * w * h / 1e6).round().clamp(0.0, 20_000.0) as u32
-    }
-}
+pub use crate::scene::Particles;
 
 /// Snow's time wraps round at this many seconds before it reaches the shader, so
 /// its f32 sums keep their precision: the flakes take new places once every

@@ -1,9 +1,9 @@
 {
-  "name": "@idealos/app-social",
+  "name": "@moxon/app-social",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "idealos": {
+  "moxon": {
     "id": "org.idealos.social",
     "name": "Social",
     "category": "Internet",

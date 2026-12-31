@@ -17,6 +17,7 @@ export const SECTIONS = [
   "Date & Time",
   "Language",
   "Location",
+  "Web",
   "Mail",
   "Chat",
   "Storage",

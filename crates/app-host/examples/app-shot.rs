@@ -339,7 +339,7 @@ impl Setup {
                 let app = dir.join("..").join(app);
                 let manifest = std::fs::read_to_string(app.join("package.json")).map_err(|e| at(&e))?;
                 let manifest: Value = serde_json::from_str(&manifest).map_err(|e| at(&e))?;
-                let id = manifest["idealos"]["id"].as_str().ok_or_else(|| at(&"the app behind has no id"))?;
+                let id = manifest["moxon"]["id"].as_str().ok_or_else(|| at(&"the app behind has no id"))?;
                 let its_setup = app.join("screenshot.json");
                 if its_setup.is_file() {
                     let its = Setup::read(&its_setup)?;
@@ -589,10 +589,13 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let window = if setup.last_window { own.iter().max() } else { own.first() }.copied();
     let window = window.ok_or("no window")?;
     // Click its title bar, so it's always shown active (otherwise that depends
-    // on whether the desktop looked for the frontmost window before now).
+    // on whether the desktop looked for the frontmost window before now). Not with a
+    // list open from the last step (emoji, as they're typed): that would put it away.
     let frame = desktop.apps.frame_of(window).ok_or("the window closed")?;
     let r = desktop.scene.local_rect(frame).ok_or("the window closed")?;
-    click(&mut desktop, &bridge, r.x + r.w / 2.0, r.y + 10.0);
+    if !desktop.menu_is_open() {
+        click(&mut desktop, &bridge, r.x + r.w / 2.0, r.y + 10.0);
+    }
     if setup.fit {
         bridge.send(desktop.fit_window_to_content(window));
     }
@@ -765,6 +768,9 @@ async fn start_services(
         sched_store.set(app, key, at, w.get("note").cloned().unwrap_or_default()).map_err(|r| r.message())?;
     }
     tokio::task::spawn_local(schedd::serve(claim(protocol::sched::SERVICE).await?, sched_store, sched));
+    // Spelling, in American English.
+    let spell = spelld::Config::new(std::path::PathBuf::from("/nowhere"));
+    tokio::task::spawn_local(spelld::serve(claim(protocol::spell::SERVICE).await?, spell));
     // Speech: both voices and the recognizers "installed" (empty files where
     // speechd looks), each utterance a moment's silence that says it took as
     // long as Piper on a Pi 4, and each listen hearing the sample clip's words

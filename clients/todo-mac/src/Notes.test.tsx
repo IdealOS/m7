@@ -114,6 +114,44 @@ describe("the notes", () => {
     expect(await screen.findByText("No note selected")).toBeInTheDocument();
   });
 
+  it("archives a note, which only the archive then lists and finds", async () => {
+    const { user, list, open, saved } = await setup([note("a", "Bread", "water"), note("b", "Cabin", "water too")]);
+    await open("Bread");
+    await user.click(screen.getByRole("button", { name: "Archive note" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Archived “Bread”.");
+    expect((await saved("a"))?.archived).toBe(true);
+    expect(within(list).queryByText("Bread")).toBeNull();
+    await user.type(screen.getByRole("searchbox", { name: "Search notes" }), "water");
+    expect(within(list).getAllByRole("row")).toHaveLength(1);
+
+    await user.click(screen.getByRole("radio", { name: "Archived" }));
+    const archive = screen.getByRole("grid", { name: "Archived notes" });
+    expect(within(archive).getAllByRole("row")).toHaveLength(1);
+    await user.type(screen.getByRole("searchbox", { name: "Search the archive" }), "water");
+    await user.click(within(archive).getByText("Bread"));
+    await user.click(screen.getByRole("button", { name: "Unarchive note" }));
+    expect(await within(archive).findByText("No notes found.")).toBeInTheDocument();
+    expect(await saved("a")).not.toHaveProperty("archived");
+  });
+
+  it("brings a deleted note back, at once or later", async () => {
+    const { backend, user, open } = await setup([note("a", "Bread", "340 g water")]);
+    const remove = async () => {
+      await open("Bread");
+      await user.click(screen.getByRole("button", { name: "Delete note" }));
+      await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete" }));
+      await waitFor(async () => expect(await backend.notes()).toHaveLength(0));
+    };
+    await remove();
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(async () => expect(await backend.notes()).toHaveLength(1));
+    await remove();
+    await user.click(screen.getByRole("radio", { name: "Deleted" }));
+    await user.click(await screen.findByRole("button", { name: "Put back Bread" }));
+    expect(await screen.findByText("Nothing has been deleted.")).toBeInTheDocument();
+    expect((await backend.notes())[0]?.data.body).toBe("340 g water");
+  });
+
   it("sends typing as small splices, their positions in characters", async () => {
     const backend = memoryBackend([note("a", "Trip", "🧦🌊 socks")], () => NOW);
     const splice = vi.spyOn(backend, "splice");
@@ -275,6 +313,56 @@ describe("a note's format", () => {
     expect(marked.field.querySelector(".cm-line span")).toBeNull();
     expect(marked.field).not.toHaveClass("code");
     expect((await saved("a"))?.body).toBe(body);
+  });
+
+  it("shows a Markdown note's tasks as checkboxes, which a click or a key checks", async () => {
+    const body = "- [ ] milk\n1. [x] eggs\n\n```\n- [ ] code\n```\n\nbread";
+    const { user, open, saved } = await setup([note("a", "Shopping", body, undefined, { format: "markdown" })]);
+    const text = await open("Shopping");
+    const boxes = () => within(text.field).getAllByRole("checkbox");
+    expect(boxes().map((b) => b.getAttribute("aria-checked"))).toEqual(["false", "true"]);
+    // The code block's isn't one, and a number stays.
+    expect(text.field.textContent).toContain("1. ");
+    expect(text.field.textContent).toContain("- [ ] code");
+    await user.click(boxes()[0]);
+    expect(text.value()).toBe(body.replace("[ ] milk", "[x] milk"));
+    await waitFor(async () => expect((await saved("a"))?.body).toBe(text.value()));
+    // Both are checked, so the shortcut unchecks both.
+    const mac = navigator.platform.startsWith("Mac");
+    const press = () =>
+      fireEvent.keyDown(text.field, { key: "U", keyCode: 85, shiftKey: true, metaKey: mac, ctrlKey: !mac });
+    text.select(8, 20);
+    press();
+    expect(text.value()).toBe(body.replace("[x] eggs", "[ ] eggs"));
+    // A line that isn't a task becomes one.
+    text.select(text.value().length);
+    press();
+    expect(text.value()).toMatch(/\n- \[ \] bread$/);
+    expect(text.caret()).toBe(text.value().length);
+    await text.undo();
+    expect(text.value()).toMatch(/\nbread$/);
+  });
+
+  it("completes emoji by name, in words but not in code", async () => {
+    const { open, saved } = await setup([
+      note("a", "Plans", "", undefined, { format: "markdown" }),
+      note("b", "main.rs", "", undefined, { format: "rust" }),
+    ]);
+    const text = await open("Plans");
+    act(() => text.view.focus());
+    await text.type("at 10:30 :tad");
+    const list = await screen.findByRole("listbox");
+    expect(within(list).getAllByRole("option")[0]).toHaveTextContent("🎉 tada");
+    fireEvent.keyDown(text.field, { key: "Tab", keyCode: 9 });
+    expect(text.value()).toBe("at 10:30 🎉");
+    expect(text.view.hasFocus).toBe(true);
+    await waitFor(async () => expect((await saved("a"))?.body).toBe("at 10:30 🎉"));
+
+    const code = await open("main.rs");
+    act(() => code.view.focus());
+    await code.type(" :tad");
+    await act(() => new Promise((done) => setTimeout(done, 200)));
+    expect(screen.queryByRole("listbox")).toBeNull();
   });
 
   it("keeps another format when the text is edited", async () => {

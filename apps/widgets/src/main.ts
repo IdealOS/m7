@@ -7,7 +7,7 @@
 // come back after a restart. A widget redraws only when its timer or the
 // database says so, or when it's used.
 
-import { widgetHost } from "@idealos/sdk";
+import { widgetHost } from "moxonkit";
 import { analogClock, digitalClock } from "./clocks.ts";
 import { caffeine, nowPlayingWidget, theme, volume } from "./controls.ts";
 import { news, stats, tasks, weather } from "./info.ts";

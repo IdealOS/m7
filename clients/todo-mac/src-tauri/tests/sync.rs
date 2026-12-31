@@ -178,6 +178,44 @@ fn a_note_edited_on_both_sides_while_apart_keeps_both_edits() {
 }
 
 #[test]
+fn a_note_is_archived_deleted_and_brought_back_on_every_device() {
+    let dir = temp("archive");
+    let server = BackupServer::start(dir.0.join("server"));
+    let (mut pi, mac) = joined(&dir, &server, &["TextDocument"]);
+    let note = obj(json!({"title": "Trip", "body": "Pack socks"}));
+    let id = pi.store.create("TextDocument", &note, "test").unwrap().id;
+    pi.sync();
+    mac.sync().unwrap();
+    mac.update(&id, &obj(json!({"archived": true}))).unwrap();
+    mac.sync().unwrap();
+    pi.sync();
+    assert_eq!(pi.store.get(&id).unwrap().data["archived"], true);
+
+    // Deleted on the Mac, and brought back there.
+    mac.delete(&id).unwrap();
+    assert_eq!(mac.deleted_notes().unwrap()[0].title.as_deref(), Some("Trip"));
+    mac.sync().unwrap();
+    pi.sync();
+    assert!(pi.store.get(&id).is_err());
+    assert_eq!(mac.bring_back(&id).unwrap().data["body"], "Pack socks");
+    assert!(mac.deleted_notes().unwrap().is_empty());
+    assert!(mac.bring_back(&id).is_err(), "it isn't deleted");
+    mac.sync().unwrap();
+    pi.sync();
+    assert_eq!(pi.store.get(&id).unwrap().data["archived"], true);
+
+    // Deleted on the device, and brought back on the Mac.
+    pi.store.delete(&id, "test").unwrap();
+    pi.sync();
+    mac.sync().unwrap();
+    assert!(mac.notes().unwrap().is_empty());
+    mac.bring_back(&id).unwrap();
+    mac.sync().unwrap();
+    pi.sync();
+    assert_eq!(pi.body(&id), "Pack socks");
+}
+
+#[test]
 fn a_link_added_or_removed_on_the_mac_is_in_the_notes_list_on_the_device() {
     let dir = temp("links");
     let server = BackupServer::start(dir.0.join("server"));

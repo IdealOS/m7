@@ -1,9 +1,9 @@
 {
-  "name": "@idealos/app-contacts",
+  "name": "@moxon/app-contacts",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "idealos": {
+  "moxon": {
     "id": "org.idealos.contacts",
     "name": "Contacts",
     "autostart": false,

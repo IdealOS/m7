@@ -39,7 +39,7 @@ import {
   type Hit,
   type IconName,
   type TimelineEntry,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { appNames, changesOf, deletionOf, detail, fieldRows, headline, merged, typeName, versionBefore, versionsOf, type Change, type FieldRow, type Touched } from "./changes.ts";
 
 const ROW = 52;
@@ -195,7 +195,7 @@ await openWindow({ title: "History", width: 940, height: 620, style, menu: [{ ac
     const text = search().trim();
     const mine = ++finding;
     if (text === "" || view().kind === "deleted") return setHits([]);
-    db.find(text, { limit: 40 }).then(
+    db.find(text, { limit: 40, archived: true }).then(
       (found) => mine === finding && setHits(found),
       (err) => mine === finding && failed("Couldn't search", err),
     );

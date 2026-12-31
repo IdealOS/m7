@@ -67,6 +67,7 @@ mod devices;
 mod document;
 mod editmenu;
 mod effects;
+mod emoji;
 mod exports;
 mod find;
 mod floating;
@@ -951,6 +952,14 @@ struct Submenu {
     active: bool,
 }
 
+/// A marked stretch (`marks`) of text area `node`: characters `from` to `to`.
+#[derive(Clone, Copy, PartialEq)]
+struct Mark {
+    node: NodeId,
+    from: usize,
+    to: usize,
+}
+
 #[derive(Clone, Copy)]
 enum MenuFor {
     Select(NodeId),
@@ -959,15 +968,19 @@ enum MenuFor {
     Context(NodeId),
     /// A secondary click on text (a text field or area, a terminal, read-only
     /// text): its Edit commands, then `context`'s own items, if a node there
-    /// has a context menu.
+    /// has a context menu. On a marked stretch of a text area whose app offers
+    /// a menu for those (`mark_menu`), its items for `mark` come first.
     Edit {
         context: Option<NodeId>,
+        mark: Option<Mark>,
     },
     /// The Apps menu, opened at a point on the desktop (a secondary click there)
     /// or under the Apps button (none): a widget chosen from it goes there.
     Launcher {
         at: Option<(f32, f32)>,
     },
+    /// The emoji whose names match what's typed in a text area.
+    Emoji(NodeId),
     /// An app window's app menu, from the button at its title bar's right end.
     App(u64),
 }
@@ -1179,6 +1192,9 @@ pub struct Desktop {
     /// frames nothing, so it doesn't pause while a window is moved.
     background_on_plane: Option<f32>,
     menu: Option<Menu>,
+    /// The text area and the character where an emoji's name starts that Escape put
+    /// the list away for: it stays away until another is typed.
+    emoji_dismissed: Option<(NodeId, usize)>,
     switcher_until: Option<Instant>,
     /// The window that fills the screen, if one does.
     full_screen: Option<fullscreen::FullScreen>,
@@ -1489,6 +1505,7 @@ impl Desktop {
             animation_budget: None,
             background_pixels: 0.0,
             menu: None,
+            emoji_dismissed: None,
             switcher_until: None,
             full_screen: None,
             asked_of: None,
@@ -2027,11 +2044,19 @@ impl Desktop {
         }
         // Text areas with line numbers number what shows now (and those that
         // stopped having them put them away).
+        let tasked: Vec<NodeId> = (touched_areas.iter().chain(self.scene.last_laid()))
+            .copied()
+            .filter(|&id| self.prop(id, "syntax").is_some() || self.prop(id, "_tasks").is_some())
+            .collect();
         let numbered: Vec<NodeId> = (touched_areas.into_iter().chain(self.scene.last_laid().iter().copied()))
             .filter(|&id| self.prop(id, "lineNumbers").is_some() || self.prop(id, "_gutter").is_some())
             .collect();
         for area in numbered {
             self.show_gutter(area);
+        }
+        // Checkboxes over the tasks that show, now the numbers have their room.
+        for area in tasked {
+            self.show_tasks(area);
         }
         self.size_terminals();
         self.size_surfaces();

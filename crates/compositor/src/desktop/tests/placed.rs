@@ -496,3 +496,41 @@ fn typing_in_a_new_box_in_view_doesnt_scroll() {
     assert_eq!(p.d.focus, Some(p.node(WORDS)));
     assert_eq!(scroll(&p), was);
 }
+
+#[test]
+fn a_thing_taken_to_a_narrower_page_doesnt_move_when_its_pinned_there() {
+    let mut p = page();
+    // The third paragraph's page is 200 wide, in the middle: 80 further right.
+    let section = json!({"w": 200, "h": 300, "margins": [40, 40, 40, 40]});
+    let third = json!({"section": section, "runs": [{"text": "Third"}]});
+    let change = json!({"rich": {"rev": 0, "at": 2, "remove": 1, "insert": [third]}});
+    let ops = json!([
+        {"op": "set", "id": AREA, "props": change},
+        {"op": "set", "id": FRONT_PIN, "props": {"anchor": {"page": 0}}},
+        {"op": "set", "id": FRONT, "props": {"x": 150, "y": 530}},
+    ]);
+    commit(&mut p.d, 3000, p.w, ops);
+    p.d.relayout();
+    let mid = p.middle(AREA);
+    move_to(&mut p.d, mid);
+    p.d.input(Input::Scroll { dx: 0.0, dy: 400.0 });
+    p.d.relayout();
+    let front = p.middle(FRONT);
+    let out = pull(&mut p.d, front, (0.0, 30.0));
+    let all = heard(&out, "edit");
+    let c = &all.last().unwrap()["changes"][0];
+    let n = |v: &Value| v.as_f64().unwrap();
+    assert_eq!(
+        (c["on"]["page"].as_u64(), n(&c["on"]["page_x"]), n(&c["on"]["para_x"])),
+        (Some(1), 80.0, 80.0)
+    );
+    let before = p.at(FRONT);
+    let (x, y) = (150.0 - 80.0, 560.0 - n(&c["on"]["page_y"]));
+    let ops = json!([
+        {"op": "set", "id": FRONT_PIN, "props": {"anchor": {"page": 1}}},
+        {"op": "set", "id": FRONT, "props": {"x": x, "y": y}},
+    ]);
+    commit(&mut p.d, 3001, p.w, ops);
+    p.d.relayout();
+    near(p.at(FRONT), before);
+}

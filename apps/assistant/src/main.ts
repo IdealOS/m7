@@ -10,7 +10,7 @@
 // each keystroke from the second letter, and only the latest answer is shown.
 
 import style from "./style.css";
-import { activateApp, db, each, effect, hstack, label, memo, openWindow, request, signal, textField, vstack, windowActions, runAction, type Hit, type OpenedIn, type WindowActionsResult } from "@idealos/sdk";
+import { activateApp, db, each, effect, hstack, label, memo, openWindow, request, signal, textField, vstack, windowActions, runAction, type Hit, type OpenedIn, type WindowActionsResult } from "moxonkit";
 import { appEntries, matchActions, matchApps, moved } from "./match.ts";
 import { choosable, FIND_LIMIT, Latest, NO_ACTIONS, OneAtATime, openersOf, rows, searchesDocs, TYPES, type Row } from "./results.ts";
 

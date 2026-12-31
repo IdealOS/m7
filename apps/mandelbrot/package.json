@@ -1,9 +1,9 @@
 {
-  "name": "@idealos/app-mandelbrot",
+  "name": "@moxon/app-mandelbrot",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "idealos": {
+  "moxon": {
     "id": "org.idealos.mandelbrot",
     "name": "Mandelbrot",
     "category": "Games",

@@ -7,7 +7,7 @@
 // the lists follow the database as it changes, from here or anywhere else.
 
 import style from "./style.css";
-import { findAction, openWindow, split, textControl, vstack, type AppAction } from "@idealos/sdk";
+import { findAction, openWindow, split, textControl, vstack, type AppAction } from "moxonkit";
 import { detailPane } from "./detail.ts";
 import { listPane } from "./list.ts";
 import { sidebar } from "./sidebar.ts";

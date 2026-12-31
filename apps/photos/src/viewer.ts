@@ -24,7 +24,7 @@ import {
   toolbar,
   vstack,
   type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { addOptions, NEW_ALBUM } from "./albums.ts";
 import { setAsBackground, type Library } from "./library.ts";
 import { clipItem, positionText, shownBlob, sizeText, takenText, type Photo } from "./photos.ts";

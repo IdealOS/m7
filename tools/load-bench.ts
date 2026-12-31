@@ -29,9 +29,9 @@ function bundle(dir: string, out: string) {
     [
       "--yes", "esbuild@0.28.2", join(dir, "src", "main.ts"),
       "--bundle", "--format=esm", "--target=es2022", "--log-level=warning",
-      `--alias:@idealos/sdk=${join(REPO, "sdk", "src", "index.ts")}`,
+      `--alias:moxonkit=${join(REPO, "sdk", "src", "index.ts")}`,
       "--loader:.css=text", "--loader:.wgsl=text",
-      `--define:__IDEALOS_ASSETS__=${JSON.stringify(assets)}`, `--outfile=${out}`,
+      `--define:__MOXON_ASSETS__=${JSON.stringify(assets)}`, `--outfile=${out}`,
     ],
     { stdio: ["ignore", "inherit", "inherit"] },
   );

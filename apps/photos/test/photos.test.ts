@@ -4,7 +4,7 @@ import { test } from "node:test";
 // Months and times are in the device's time zone; these tests pin it.
 process.env.TZ = "UTC";
 
-import type { Doc } from "@idealos/sdk";
+import type { Doc } from "moxonkit";
 import {
   columnsFor,
   photoCount,

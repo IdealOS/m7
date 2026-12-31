@@ -198,7 +198,7 @@ export function detailSvg(asOf: string): string {
 
   // ---- Apps ----
   const yApps = 76;
-  band(yApps, 124, "Apps", ["TypeScript, written", "against @idealos/sdk", "apps/*"]);
+  band(yApps, 124, "Apps", ["TypeScript, written", "against moxonkit", "apps/*"]);
   const apps = [
     ["Editor", "Tasks", "Mail", "Contacts", "Music", "Photos", "Web", "Files"],
     ["Terminal", "Settings", "Database", "Reader", "Monitor", "Inspector", "Style Editor", "Gallery"],
@@ -228,7 +228,7 @@ export function detailSvg(asOf: string): string {
       "QuickJS (rquickjs) runs the app's TypeScript",
       "modules; the bus is its only way out",
     ]);
-    card(X0 + cw + gap, yRt + 12, cw, 76, "@idealos/sdk", "sdk/", [
+    card(X0 + cw + gap, yRt + 12, cw, 76, "moxonkit", "sdk/", [
       "Signals, windows and widgets, db queries and",
       "live queries, typed bus calls",
     ]);
@@ -327,6 +327,7 @@ export function detailSvg(asOf: string): string {
     [["synthd", "Synthesized sound effects, mixed by audiod"], ["modeld", "On-device models: OCR for scanned PDFs"]],
     [["passwordsd", "Website logins, locked by a passphrase"], ["printd", "AirPrint printers and the print queue"]],
     [["schedd", "Wakes apps at times they set (alarms)"], ["jellyfind", "A Jellyfin server's library → documents"]],
+    [["spelld", "Spelling, with Hunspell dictionaries"]],
     [["browser-host", "Servo, drawing pages offscreen"], ["remoted", "Files on other machines, over SSH"]],
     [["zimd", "Offline wikis from ZIM files, sandboxed"], ["computersd", "Other computers' mouse and keyboard"]],
     [["chatd-imessage", "A Mac's messages, from computersd → documents"], ["chatd-matrix", "Matrix rooms → documents; secrets in secretsd"]],

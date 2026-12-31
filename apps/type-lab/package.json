@@ -1,9 +1,9 @@
 {
-  "name": "@idealos/app-type-lab",
+  "name": "@moxon/app-type-lab",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "idealos": {
+  "moxon": {
     "id": "org.idealos.type-lab",
     "name": "Type Lab",
     "category": "Developer",

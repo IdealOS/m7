@@ -6,7 +6,7 @@
 // maild sends the answer to Google, which tells the organizer (see
 // crates/maild/src/calendar.rs).
 
-import type { Doc } from "@idealos/sdk";
+import type { Doc } from "moxonkit";
 import type { Address } from "./mail.ts";
 
 /** An email's invite, as maild reads it. */

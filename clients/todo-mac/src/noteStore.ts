@@ -4,9 +4,9 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Format } from "../../../apps/editor/src/library.ts";
-import { changedTags, newNote, NOTE, noteField } from "../../../apps/notes/src/notes.ts";
+import { archiving, changedTags, newNote, NOTE, noteField } from "../../../apps/notes/src/notes.ts";
 import type { NoteField } from "../../../apps/notes/src/notes.ts";
-import type { Backend, Patch } from "./backend.ts";
+import type { Backend, DeletedNote, Patch } from "./backend.ts";
 import { errorText } from "./hooks.ts";
 import { noteText } from "./noteText.ts";
 import type { NoteText } from "./noteText.ts";
@@ -18,6 +18,8 @@ export interface NotesState {
   loaded: boolean;
   /** The most recently changed first. */
   notes: readonly Doc[];
+  /** Those deleted, which can be brought back, the latest first. */
+  deleted: readonly DeletedNote[];
   error: string | null;
 }
 
@@ -33,7 +35,12 @@ export interface NoteStore {
   /** Add and take off tags. Resolves to whether that was saved. */
   tag(id: string, change: { add?: readonly string[]; remove?: readonly string[] }): Promise<boolean>;
   setFormat(id: string, format: Format): Promise<boolean>;
-  remove(id: string): Promise<void>;
+  /** Put a note in the archive, or take it out. */
+  archive(id: string, on: boolean): Promise<boolean>;
+  /** Resolves to whether it was deleted. */
+  remove(id: string): Promise<boolean>;
+  /** Resolves to whether the note is back. */
+  bringBack(id: string): Promise<boolean>;
   clearError(): void;
 }
 
@@ -41,7 +48,7 @@ const newestFirst = (docs: readonly Doc[]) =>
   [...docs].sort((a, b) => b.updated - a.updated || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
 
 export function noteStore(backend: Backend): NoteStore {
-  let state: NotesState = { available: false, loaded: false, notes: [], error: null };
+  let state: NotesState = { available: false, loaded: false, notes: [], deleted: [], error: null };
   const watchers = new Set<() => void>();
   const set = (patch: Partial<NotesState>) => {
     state = { ...state, ...patch };
@@ -65,11 +72,12 @@ export function noteStore(backend: Backend): NoteStore {
     for (const [field, text] of texts.get(d.id) ?? []) text.arrived(noteField(d, field));
   };
   const load = async () => {
-    const notes = newestFirst(await backend.notes());
+    const [found, deleted] = [await backend.notes(), await backend.deletedNotes()];
+    const notes = newestFirst(found);
     const ids = new Set(notes.map((d) => d.id));
     for (const id of texts.keys()) if (!ids.has(id)) texts.delete(id);
     notes.forEach(arrived);
-    set({ loaded: true, notes });
+    set({ loaded: true, notes, deleted });
   };
   const reload = () =>
     inTurn(async () => {
@@ -112,6 +120,16 @@ export function noteStore(backend: Backend): NoteStore {
     return done === true;
   };
 
+  /** Delete a note, or bring it back, and load what there is then. */
+  const gone = async (id: string, change: (id: string) => Promise<unknown>) => {
+    const done = await inTurn(async () => {
+      await change(id);
+      await load();
+      return true;
+    });
+    return done === true;
+  };
+
   return {
     state: () => state,
     subscribe: (f) => {
@@ -140,12 +158,9 @@ export function noteStore(backend: Backend): NoteStore {
       }),
     tag: (id, change) => update(id, (d) => ({ tags: changedTags(d, change) })),
     setFormat: (id, format) => update(id, () => ({ format })),
-    remove: async (id) => {
-      await inTurn(async () => {
-        await backend.remove(id);
-        await load();
-      });
-    },
+    archive: (id, on) => update(id, () => archiving(on)),
+    remove: (id) => gone(id, (i) => backend.remove(i)),
+    bringBack: (id) => gone(id, (i) => backend.bringBack(i)),
     clearError: () => set({ error: null }),
   };
 }
@@ -155,6 +170,6 @@ export function useNotes(backend: Backend): NotesState & Omit<NoteStore, "state"
   const [store] = useState(() => noteStore(backend));
   useEffect(() => store.start(), [store]);
   const state = useSyncExternalStore(store.subscribe, store.state);
-  const { text, create, tag, setFormat, remove, clearError } = store;
-  return { ...state, text, create, tag, setFormat, remove, clearError };
+  const { text, create, tag, setFormat, archive, remove, bringBack, clearError } = store;
+  return { ...state, text, create, tag, setFormat, archive, remove, bringBack, clearError };
 }

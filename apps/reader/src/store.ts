@@ -2,7 +2,7 @@
 // pages turn. Only the Reader writes `reader.places`, so one copy in memory is
 // enough for all its windows; writes go one at a time, in order.
 
-import { db } from "@idealos/sdk";
+import { db } from "moxonkit";
 import { PLACES_KEY, placesFrom, withPlace, type Place } from "./places.ts";
 
 export interface Places {

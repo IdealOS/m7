@@ -25,11 +25,11 @@ test("the docs' Apps page has every app, in its category, with its picture", () 
   const apps: Entry[] = readdirSync(new URL("apps/", REPO))
     .filter((app) => existsSync(new URL(`apps/${app}/package.json`, REPO)))
     .map((app) => {
-      const { idealos } = JSON.parse(readFileSync(new URL(`apps/${app}/package.json`, REPO), "utf8")) as {
-        idealos: { name: string; category?: string };
+      const { moxon } = JSON.parse(readFileSync(new URL(`apps/${app}/package.json`, REPO), "utf8")) as {
+        moxon: { name: string; category?: string };
       };
       // app-shots takes no picture of the apps it skips.
-      return { category: idealos.category ?? NO_CATEGORY, name: idealos.name, app: SKIPPED.includes(app) ? undefined : app };
+      return { category: moxon.category ?? NO_CATEGORY, name: moxon.name, app: SKIPPED.includes(app) ? undefined : app };
     });
 
   const page = readFileSync(new URL("docs/apps.md", REPO), "utf8");

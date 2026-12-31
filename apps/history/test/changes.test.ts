@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { ChangeKind, TimelineEntry, VersionInfo } from "@idealos/sdk";
+import type { ChangeKind, TimelineEntry, VersionInfo } from "moxonkit";
 import { appNames, aroundChange, changesOf, deletionOf, detail, fieldRows, headline, makerName, merged, RUN_GAP, typeName, valueText, versionBefore, versionsOf } from "../src/changes.ts";
 
 const NOTES = "org.idealos.notes";

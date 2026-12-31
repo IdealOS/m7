@@ -1,5 +1,5 @@
 // buttonGroup: Buttons joined in a row, as a segmented control, with one outline round them all.
-import { buttonGroup, signal, vstack } from "@idealos/sdk";
+import { buttonGroup, signal, vstack } from "moxonkit";
 
 export default () => {
   const [view, setView] = signal("Week");

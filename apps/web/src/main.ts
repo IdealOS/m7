@@ -30,7 +30,7 @@ import {
   type AppAction,
   type LoginChoice,
   type PageLogins,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { BOOKMARK, comparable, SEEDED_KEY, SEEDS } from "./bookmarks.ts";
 import { recorder } from "./history.ts";
 import { type Asked, filledText, insecure, keyMenu, UNLOCK } from "./passwords.ts";

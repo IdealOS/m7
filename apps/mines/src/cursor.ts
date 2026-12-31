@@ -1,7 +1,7 @@
 // Playing from the keyboard: the arrows move a cursor from cell to cell, and
 // Space or Enter does what a click there would.
 
-import type { KeyEvent } from "@idealos/sdk";
+import type { KeyEvent } from "moxonkit";
 
 import type { Action } from "./session.ts";
 import type { Direction } from "./topology.ts";

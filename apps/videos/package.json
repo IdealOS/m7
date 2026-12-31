@@ -1,9 +1,9 @@
 {
-  "name": "@idealos/app-videos",
+  "name": "@moxon/app-videos",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "idealos": {
+  "moxon": {
     "id": "org.idealos.videos",
     "name": "Videos",
     "category": "Media",

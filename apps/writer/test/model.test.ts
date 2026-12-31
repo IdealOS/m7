@@ -8,7 +8,7 @@ import {
   asData, atLevel, crossed, dressed, edit, type Flowing, found, inStyle, intern, listTyped, lookFor, lookOver, merged, para, type Para, type Paras, pasted, patchFor, PICTURE, plain, PLAIN,
   readWriting, replaced, shiftOf, slice, splice, startOf, textOf, tidy, totalOf, wholeText, wordsIn,
 } from "../src/model.ts";
-import { readPage, room, sheet } from "../src/styles.ts";
+import { lengthText, margined, onPaper, type Page, readLength, readPage, room, sheet, sized, unitFor, usual } from "../src/paper.ts";
 
 const p = (text: string, more: Partial<Para> = {}): Para => para({ runs: text ? [{ text, look: PLAIN }] : [], ...more });
 const bold = intern({ bold: true });
@@ -198,6 +198,69 @@ test("HTML goes both ways", () => {
 test("paper turns, and has room for text", () => {
   assert.deepEqual(room(readPage(undefined)), { w: 624, h: 864 });
   const side = readPage({ paper: "a4", landscape: true, margins: "narrow", numbers: false });
-  assert.deepEqual(sheet(side), { w: 1123, h: 794, margins: [48, 48, 48, 48], numbers: false });
+  assert.deepEqual(sheet(side), { w: 1123, h: 794, margins: [48, 48, 48, 48], numbers: false, facing: false });
   assert.equal(readPage({ paper: "constructor" }).paper, "letter");
+});
+
+test("paper can be any size, with any margins", () => {
+  const letter = readPage(undefined);
+  const change = (p: Page, to: Partial<Page> | null) => readPage({ ...p, ...to });
+  const own = change(letter, sized(letter, "w", 600));
+  assert.deepEqual([own.paper, own.size], ["custom", { w: 600, h: 1056 }]);
+  // Turned, what's across is still what's typed as across.
+  const side = change({ ...own, landscape: true }, sized({ ...own, landscape: true }, "w", 900));
+  assert.deepEqual([sheet(side).w, sheet(side).h, side.size], [900, 600, { w: 600, h: 900 }]);
+  assert.equal(sized(letter, "h", 20), null);
+  const margins = change(letter, margined(letter, 3, 150));
+  assert.deepEqual(sheet(margins).margins, [96, 96, 96, 150]);
+  assert.equal(margined(letter, 3, 500), null);
+  // Saved and read back, and what isn't right is as it was before.
+  assert.deepEqual(readPage(JSON.parse(JSON.stringify({ ...own, ...margined(own, 0, 0) }))), { ...own, margins: "custom", sides: [0, 96, 96, 96] });
+  assert.equal(readPage({ paper: "custom", size: { w: 5, h: 700 } }).paper, "letter");
+  assert.equal(readPage({ margins: "custom", sides: [1, 2, "3", 4] }).margins, "normal");
+  // Small paper has room for text whatever its margins.
+  assert.ok(room(readPage({ paper: "env10", margins: "wide" })).w > 75);
+});
+
+test("envelopes start sideways, and other paper turns back", () => {
+  const env = { ...readPage(undefined), ...onPaper(readPage(undefined), "env10") };
+  assert.deepEqual([sheet(env).w, sheet(env).h], [912, 396]);
+  assert.equal(onPaper(env, "a4").landscape, false);
+  assert.equal(onPaper(readPage({ landscape: true }), "a4").landscape, true);
+  assert.deepEqual(onPaper(env, "custom").size, { w: 396, h: 912 });
+});
+
+test("lengths are in what's used there, or what's typed", () => {
+  assert.deepEqual([usual("en-US").paper, usual("de-DE").paper, usual("zh-Hant-TW").paper, usual("en").paper], ["letter", "a4", "a4", "letter"]);
+  assert.deepEqual([unitFor("en-CA"), unitFor("es-MX"), unitFor("fr-FR")], ["in", "cm", "cm"]);
+  assert.deepEqual([lengthText(816, "in"), lengthText(794, "cm"), lengthText(96, "cm")], ["8.5in", "21cm", "2.5cm"]);
+  assert.deepEqual([readLength("1", "in"), readLength("2,54 cm", "in"), readLength("25.4mm", "in"), readLength("72pt", "cm"), readLength('1"', "cm")], [96, 96, 96, 96, 96]);
+  assert.deepEqual([readLength("", "in"), readLength("wide", "in"), readLength("-1", "in")], [null, null, null]);
+});
+
+test("a section has its own paper, from its first paragraph on", () => {
+  const wide = readPage({ paper: "letter", landscape: true });
+  const paras = [p("one"), p("two", { section: wide }), { ...picture(), picture: { blob: "b", w: 2000, h: 100 } }];
+  // Kept, and read back.
+  assert.deepEqual(readWriting(asData(paras))[1]!.section, wide);
+  assert.deepEqual(readWriting(asData([p("a", { section: readPage({ paper: "nothing" }) })]))[0]!.section, readPage(undefined));
+  // A picture in it has the room there is on that paper.
+  const letter = readPage(undefined);
+  const shown = drawn(paras, letter);
+  assert.deepEqual([shown[1]!.section?.w, shown[2]!.picture?.w], [1056, 864]);
+  assert.equal(drawn([paras[0]!, paras[2]!], letter)[1]!.picture?.w, 624);
+  // Changing only that is a change of only that paragraph, and pages face each other all through.
+  const next = paras.with(1, { ...paras[1]!, section: { ...wide, margins: "narrow" } });
+  const { change, shift } = changeTo(shown, drawn(next, letter))!;
+  assert.deepEqual([change.at, change.insert[0]!.section?.margins[0], shift], [1, 48, null]);
+  assert.equal(drawn(paras, { ...letter, facing: true })[1]!.section?.facing, true);
+});
+
+test("a section's start stays one paragraph's", () => {
+  const section = readPage({ paper: "a5" });
+  const paras = [p("one"), p("two", { section })];
+  const has = (all: Paras) => all.map((x) => x.section !== undefined);
+  assert.deepEqual(has(typed(paras, 5, "\n")), [false, true, false]);
+  assert.deepEqual(has(typed(paras, 3, "", 1)), [false]);
+  assert.deepEqual(has(pasted(paras, 4, 7, [p("a"), p("b")])[0]), [false, true, false]);
 });

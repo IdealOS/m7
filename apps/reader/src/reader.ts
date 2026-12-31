@@ -28,7 +28,7 @@ import {
   type AppAction,
   type AppWindow,
   type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { layout, pageShown, pageTyped, percent, zoomIn, zoomOut, type Size, type Zoom } from "./layout.ts";
 import { entriesFrom } from "./contents.ts";
 import { details, DETAILS_WIDTH } from "./details.ts";

@@ -36,7 +36,7 @@
 //   turns the pointer into a hand that pans.
 
 import style from "./style.css";
-import { button, byteText, canvas, db, each, group, importSvg, layers, hstack, label, openWindow, path, rect, request, scroll, select, signal, slider, svg, textField, toggle, untrack, vstack, type AppAction, type CanvasView, type Outline, type TextRun, type UiNode } from "@idealos/sdk";
+import { button, byteText, canvas, db, each, group, importSvg, layers, hstack, label, openWindow, path, rect, request, scroll, select, signal, slider, svg, textField, toggle, untrack, vstack, type AppAction, type CanvasView, type Outline, type TextRun, type UiNode } from "moxonkit";
 import { duplicated, edited, item, redo, start, undo, type Item } from "./drawing.ts";
 import { POSTCARD } from "./postcard.ts";
 import { commands, gear, heart, ring, rose, star } from "./shapes.ts";

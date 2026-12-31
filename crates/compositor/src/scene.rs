@@ -37,6 +37,8 @@ use crate::transform::Affine;
 
 /// The implicit root every window is inserted under.
 pub const ROOT: NodeId = 0;
+/// A photo background, over the desktop's rect (see [`crate::background`]).
+pub const DESKTOP_PHOTO: NodeId = 4;
 
 #[derive(Debug, Clone)]
 pub struct Node {
@@ -87,7 +89,7 @@ pub struct Scene {
     /// value (null if it had none), kept here while the inspector's is shown.
     shadowed: HashMap<NodeId, Props>,
     /// Style computing since [`Scene::take_style_work`] last took it.
-    style_work: Cell<crate::stats::Work>,
+    style_work: Cell<crate::work::Work>,
     /// App windows and menus cast a soft shadow (the `display.window_shadows` setting).
     shadows: bool,
     /// How each animating window (or ghost) is: what it morphs toward
@@ -300,6 +302,12 @@ pub struct LayoutMarks {
     /// A node was made, moved or destroyed, or shown or hidden: which nodes are
     /// layout roots may have changed. Otherwise they're the last pass's.
     pub roots: bool,
+    /// A node was made, moved (if only among its parent's children), destroyed,
+    /// shown or hidden: some tree isn't the shape it was. Set whenever `roots` is.
+    pub shape: bool,
+    /// Nodes made: one made again under an id that was in use is another node,
+    /// though nothing else says so.
+    pub made: HashSet<NodeId>,
 }
 
 impl LayoutMarks {
@@ -446,6 +454,7 @@ const VISUAL: &[&str] = &[
     "_marks",
     "_highlight",
     "_gutter",
+    "_tasks",
     "_brackets",
     "_found",
     "_scroll_x",
@@ -1445,7 +1454,7 @@ pub struct ImageItem {
     pub turn: u8,
     /// Or a shader node's effect, rendered for the node first (see
     /// [`crate::shader`]); `blob` then only names its texture.
-    pub shader: Option<std::sync::Arc<crate::shader::ShaderSpec>>,
+    pub shader: Option<std::sync::Arc<crate::effects::ShaderSpec>>,
     /// Or a group with effects, drawn into a texture first (see
     /// [`crate::groups`]); `blob` then only names it.
     pub group: Option<Arc<crate::groups::Group>>,
@@ -1510,12 +1519,54 @@ pub struct CanvasPart {
     pub zooming: bool,
 }
 
+/// Snow over the desktop, for the renderer.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Particles {
+    /// Animation seconds, already scaled by the speed.
+    pub time: f32,
+    /// Flakes per million logical pixels.
+    pub per_megapixel: f32,
+}
+
+impl Particles {
+    /// How many flakes cover a screen of `w` by `h` logical pixels.
+    pub fn count(&self, w: f32, h: f32) -> u32 {
+        (self.per_megapixel * w * h / 1e6).round().clamp(0.0, 20_000.0) as u32
+    }
+}
+
+pub(crate) fn text_bounds(t: &TextItem) -> Rect {
+    let area = if t.rect.w > 0.0 { t.rect } else { Rect { x: t.clip.x, w: t.clip.w, ..t.rect } };
+    // A stroke reaches out past the glyphs.
+    let reach = t.reach();
+    area.expand(reach).intersect(&t.clip)
+}
+
+/// Everything a layer can draw on (logical pixels), as damage tracking sees it.
+pub(crate) fn layer_bounds(l: &Layer) -> Option<Rect> {
+    let mut acc: Option<Rect> = None;
+    let mut add = |r: Rect| {
+        if !r.is_empty() {
+            acc = Some(acc.map_or(r, |a| a.union(&r)));
+        }
+    };
+    l.quads.iter().for_each(|q| add(q.rect.expand(2.0).intersect(&q.clip)));
+    l.texts.iter().for_each(|t| add(text_bounds(t).expand(2.0)));
+    l.images.iter().for_each(|i| add(i.rect.expand(2.0).intersect(&i.clip)));
+    l.paths.iter().for_each(|p| add(p.rect.expand(2.0).intersect(&p.clip)));
+    // Inside a transform, the box round where it's drawn.
+    match l.transform {
+        Some(t) => acc.map(|r| t.bounds(r).expand(2.0)),
+        None => acc,
+    }
+}
+
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct DrawList {
     pub layers: Vec<Layer>,
     /// Snow over the desktop (see [`crate::background`]), drawn over the backdrop and
     /// under every layer.
-    pub particles: Option<crate::background::Particles>,
+    pub particles: Option<Particles>,
     /// While the background animates: where the desktop shows, logical pixels. A
     /// change to the first layer (the desktop's own) or to `particles` damages only
     /// these, not the screen under the windows ([`crate::damage`]).
@@ -1556,7 +1607,7 @@ impl Scene {
             fade: Cell::new(None),
             anim: RefCell::new(Animator::default()),
             shadowed: HashMap::default(),
-            style_work: Cell::new(crate::stats::Work::default()),
+            style_work: Cell::new(crate::work::Work::default()),
             shadows: true,
             draw_cache: RefCell::new(DrawCache::default()),
             window_anims: HashMap::default(),
@@ -2468,13 +2519,13 @@ impl Scene {
         n
     }
 
-    /// The style computing done so far (see [`crate::stats::Work`]).
-    pub fn style_work(&self) -> crate::stats::Work {
+    /// The style computing done so far (see [`crate::work::Work`]).
+    pub fn style_work(&self) -> crate::work::Work {
         self.style_work.get()
     }
 
     /// The style computing done since this was last called, and start again.
-    pub fn take_style_work(&self) -> crate::stats::Work {
+    pub fn take_style_work(&self) -> crate::work::Work {
         self.style_work.take()
     }
 
@@ -3059,6 +3110,7 @@ impl Scene {
             self.note_blend(id);
             self.layout_marks.deep.insert(id);
             self.layout_marks.roots |= gone.contains_key("hidden");
+            self.layout_marks.shape |= self.layout_marks.roots;
             self.touch(id);
             let restyled = self.restyled_by(id, gone.keys());
             self.style_marks.get_mut().nodes.extend(restyled);
@@ -3281,21 +3333,40 @@ impl Scene {
             SceneOp::Set { id, props } => {
                 marks.deep.insert(*id);
                 marks.roots |= props.contains_key("hidden");
+                marks.shape |= marks.roots;
             }
-            SceneOp::Insert { parent, child, .. } => {
-                marks.roots = true;
-                marks.shallow.insert(*parent);
-                marks.deep.insert(*child);
-                // It leaves where it was.
-                marks.shallow.extend(parent_of(child));
+            SceneOp::Insert { parent, child, index } => {
+                let children = self.nodes.get(parent).map(|p| &p.children);
+                match children.filter(|_| parent_of(child) == Some(*parent)) {
+                    // Put where it is already: apps put every row of a list in
+                    // again, in order, when any of them moved.
+                    Some(c) if c.get((*index).min(c.len() - 1)) == Some(child) => {}
+                    // Moved among its parent's children: the parent's tree is
+                    // another shape, but nothing in the child is any different,
+                    // and the same nodes are layout roots.
+                    Some(_) => {
+                        marks.shape = true;
+                        marks.shallow.insert(*parent);
+                    }
+                    None => {
+                        (marks.roots, marks.shape) = (true, true);
+                        marks.shallow.insert(*parent);
+                        marks.deep.insert(*child);
+                        // It leaves where it was.
+                        marks.shallow.extend(parent_of(child));
+                    }
+                }
             }
             SceneOp::Remove { parent, .. } => {
-                marks.roots = true;
+                (marks.roots, marks.shape) = (true, true);
                 marks.shallow.insert(*parent);
             }
             // Destroyed, or created again (which destroys the old one first).
             SceneOp::Destroy { id } | SceneOp::Create { id, .. } => {
-                marks.roots = true;
+                (marks.roots, marks.shape) = (true, true);
+                if matches!(op, SceneOp::Create { .. }) {
+                    marks.made.insert(*id);
+                }
                 marks.shallow.extend(parent_of(id));
             }
             // Which events go to the app changes nothing on screen.

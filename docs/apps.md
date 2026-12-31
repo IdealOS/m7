@@ -76,7 +76,7 @@ The built-in desktop widgets: clocks, weather, today's tasks, now playing, unrea
 
 ### Writer
 
-A word processor, with documents laid out on real pages.
+A word processor, with documents laid out on real pages. It underlines misspelled words, and a right-click suggests what was meant. It makes business cards, labels and folded greeting cards too, put together on the sheet when they're printed.
 
 <img src="screenshots/apps/writer.png" alt="Writer" width="2508" height="1762" loading="lazy">
 

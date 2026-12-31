@@ -1,7 +1,7 @@
 // The Servers section's wording and checks: SSH servers the Editor opens
 // files on, through remoted.
 
-import type { RemoteServer } from "@idealos/sdk";
+import type { RemoteServer } from "moxonkit";
 
 /** The form for a new server, as typed. */
 export interface ServerForm {

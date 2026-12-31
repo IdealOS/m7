@@ -89,9 +89,9 @@ test("key repeat's labels", () => {
 
 test("a tap clicks unless it's turned off, and Settings may say so", () => {
   assert.deepEqual([undefined, true, false].map(tapClicks), [true, true, false]);
-  const { idealos } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
-    idealos: { permissions: { type?: string; access?: string[]; filter?: unknown }[] };
+  const { moxon } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
+    moxon: { permissions: { type?: string; access?: string[]; filter?: unknown }[] };
   };
-  const grant = idealos.permissions.find((p) => p.type === "Setting" && JSON.stringify(p.filter).includes(`"${TAP_TO_CLICK_KEY}"`));
+  const grant = moxon.permissions.find((p) => p.type === "Setting" && JSON.stringify(p.filter).includes(`"${TAP_TO_CLICK_KEY}"`));
   assert.deepEqual(grant?.access, ["read", "write", "create"]);
 });

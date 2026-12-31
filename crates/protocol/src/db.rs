@@ -375,6 +375,10 @@ pub struct FindParams {
     /// as `from` for an Email, to show beside its title.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fields: Vec<String>,
+    /// Notes that have been archived (a TextDocument's `archived`) too: they're left
+    /// out otherwise.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub archived: bool,
 }
 
 /// The shortest prefix, in letters and digits, `find` looks for in whole

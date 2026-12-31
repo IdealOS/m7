@@ -1,7 +1,7 @@
 // The dialog that makes a playlist or a smart playlist, renames one, or changes
 // a smart playlist's rules. It edits a draft; nothing is saved until Save.
 
-import { button, dialog, each, hstack, label, select, textControl, textField, vstack, type UiNode } from "@idealos/sdk";
+import { button, dialog, each, hstack, label, select, textControl, textField, vstack, type UiNode } from "moxonkit";
 import { canonical, type Order, type Played, type Rule } from "./playlists.ts";
 
 /** What's being edited: a new playlist (no `id`) or an existing one. */

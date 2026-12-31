@@ -3991,31 +3991,7 @@ fn curve_glyphs(
     }
 }
 
-pub(crate) fn text_bounds(t: &TextItem) -> Rect {
-    let area = if t.rect.w > 0.0 { t.rect } else { Rect { x: t.clip.x, w: t.clip.w, ..t.rect } };
-    // A stroke reaches out past the glyphs.
-    let reach = t.reach();
-    area.expand(reach).intersect(&t.clip)
-}
-
-/// Everything a layer can draw on (logical pixels), as damage tracking sees it.
-pub(crate) fn layer_bounds(l: &crate::scene::Layer) -> Option<Rect> {
-    let mut acc: Option<Rect> = None;
-    let mut add = |r: Rect| {
-        if !r.is_empty() {
-            acc = Some(acc.map_or(r, |a| a.union(&r)));
-        }
-    };
-    l.quads.iter().for_each(|q| add(q.rect.expand(2.0).intersect(&q.clip)));
-    l.texts.iter().for_each(|t| add(text_bounds(t).expand(2.0)));
-    l.images.iter().for_each(|i| add(i.rect.expand(2.0).intersect(&i.clip)));
-    l.paths.iter().for_each(|p| add(p.rect.expand(2.0).intersect(&p.clip)));
-    // Inside a transform, the box round where it's drawn.
-    match l.transform {
-        Some(t) => acc.map(|r| t.bounds(r).expand(2.0)),
-        None => acc,
-    }
-}
+pub(crate) use crate::scene::{layer_bounds, text_bounds};
 
 /// A rectangle of the frame (physical pixels) and a render target holding just it:
 /// an alias of the scanout buffer, see [`crate::alias`].

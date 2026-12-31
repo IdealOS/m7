@@ -6,9 +6,10 @@
 // anything: make new paragraphs, and `edit`.
 
 import {
-  button, canvasEach, type CanvasEditEvent, checkbox, db, dialog, effect, hstack, label, memo, menu, onCleanup, type Pin, pinned, type PlaceOn, printing, richText, select, signal, textControl, textField, untrack, vstack,
-  type AppAction, type ColorPicker, type Doc, type ObjectChange, type ParagraphKey, type PasteEvent, setClipboard, type UiNode,
-} from "@idealos/sdk";
+  button, canvasEach, type CanvasEditEvent, checkbox, db, dialog, each, effect, hstack, label, memo, menu, onCleanup, type Pin, pinned, type PlaceOn, printing, richText, scroll, select, signal, spelling, type Stored, textControl, textField, untrack, vstack,
+  type AppAction, type ColorPicker, type Doc, type ExportSheet, type ObjectChange, type ParagraphKey, type PasteEvent, setClipboard, type UiNode,
+} from "moxonkit";
+import { canHaveBacks, canMark, cardPage, CARDS, cardText, kindsFor, pagesOf, sheetsOf, sideName, sidesOf } from "./cards.ts";
 import { countText } from "../../../sdk/src/count.ts";
 import { copied, moved, restacked, type Shape, styled, type Where } from "../../../sdk/src/shapes.ts";
 import { type Raw, shapeNode } from "../../../sdk/src/shapenode.ts";
@@ -19,9 +20,12 @@ import {
   replaced, reshaped, slice, startOf, titleOf, totalOf, touched, wordsIn,
 } from "./model.ts";
 import { picturePicker } from "./pictures.ts";
-import { anchors, boxable, boxesIn, dropped, kept, made, NEW, type NewShape, type Placed, pageAdded, pageRemoved, placedPicture, pagesFor, pinnedTo, roomFor, textBox, type Things, unflowed } from "./placed.ts";
+import { anchors, boxable, boxesIn, dropped, kept, made, NEW, type NewShape, type Placed, pageAdded, pageRemoved, placedPicture, pagesFor, pinnedTo, roomFor, textBox, type Things, unflowed, type Wrap } from "./placed.ts";
+import { languageFor, languageName, type Range, speller, wordIn } from "./spelling.ts";
 import { store } from "./store.ts";
-import { FONTS, LINES, type Look, MARGINS, own, PAPERS, type Page, readPage, room, sheet, SIZES, STYLE_IDS, type StyleId, STYLES } from "./styles.ts";
+import { sheetPicture } from "./sheets.ts";
+import { type Card, type CardId, lengthText, margined, MARGINS, onPaper, type Page, PAPERS, readLength, readPage, room, sheet, sized, type Unit } from "./paper.ts";
+import { FONTS, LINES, type Look, own, SIZES, STYLE_IDS, type StyleId, STYLES } from "./styles.ts";
 import { type Selection, type Words, words } from "./words.ts";
 
 const ZOOMS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2];
@@ -47,10 +51,31 @@ export interface EditorOptions {
   doc: Doc;
   picker: ColorPicker;
   /** Write a node's pages as a PDF; its blob, and what's not in it. */
-  exportPdf: (node: UiNode, title: string) => Promise<{ blob: string; left_out: readonly { what: string }[] }>;
+  exportPdf: (node: UiNode, title: string, sheets?: readonly ExportSheet[]) => Promise<{ blob: string; left_out: readonly { what: string }[] }>;
+  /** What paper is measured in here, and what new documents start on. */
+  unit: Unit;
+  starts: Stored<Page>;
+  /** Whether to check spelling, and in what language where the document doesn't say. */
+  checks: Stored<Checks>;
+  locale: string;
   /** Ask to delete it. */
   onDelete: () => void;
 }
+
+/** How spelling is checked: the user's choice, for all their writing. */
+export interface Checks {
+  readonly on: boolean;
+  readonly language?: string;
+}
+export function readChecks(v: unknown): Checks {
+  const { on, language } = (v ?? {}) as { on?: unknown; language?: unknown };
+  return { on: on !== false, ...(typeof language === "string" ? { language } : {}) };
+}
+/** A document's language when it's in none to check. */
+const NO_LANGUAGE = "none";
+/** What to do about a misspelled word, besides what it may have been meant to be. */
+const IGNORE = "Ignore Spelling";
+const ADD = "Add to Dictionary";
 
 /** What was last copied here, which the clipboard has only as HTML. */
 let clip: { text: string; paras: Paras } | null = null;
@@ -66,6 +91,7 @@ const WIDE = [0.5, 1, 2, 3, 4, 6, 8, 12];
 export function editor(o: EditorOptions): Editor {
   const { id } = o.doc;
   const [problem, setProblem] = signal("");
+  const [setup, setSetup] = signal(false);
   const [message, setMessage] = signal("");
   const s = store(o.doc, setProblem);
   const [typing, setTyping] = signal<Look | null>(null);
@@ -84,6 +110,18 @@ export function editor(o: EditorOptions): Editor {
   /** The paragraphs typed in: the page's, or that box's. */
   const typed = memo((): Paras => box()?.paras ?? flowing());
   const page = memo(() => readPage(s.doc()?.data.page), (a, b) => JSON.stringify(a) === JSON.stringify(b));
+  /** The paragraph that starts the section the caret is in, or -1 in the first. */
+  const part = memo((): number => {
+    const now = flowing();
+    const i = place(now, s.now().selection[0])[0];
+    return now.findLastIndex((p, k) => k <= i && p.section !== undefined);
+  });
+  /** The page there. */
+  const pageHere = memo((): Page => {
+    const own = flowing()[part()]?.section;
+    return own ? { ...own, ...(page().facing ? { facing: true } : {}) } : page();
+  }, (a, b) => JSON.stringify(a) === JSON.stringify(b));
+  const card = () => page().card;
   const title = () => titleOf(s.doc()?.data ?? {});
   const fail = (e: Error) => setProblem(e.message);
 
@@ -99,12 +137,15 @@ export function editor(o: EditorOptions): Editor {
 
   // --- Keeping the text area the same ------------------------------------------------
 
+  /** Where typing left the caret, until it's moved: a word isn't wrong while it's typed. */
+  let typedTo: { box?: string; at: number } | null = null;
   const main = words({
     paras: () => untrack(paras),
-    drawn: () => untrack(() => drawn(flowing(), room(page()), anchors(placed()))),
+    drawn: () => untrack(() => drawn(flowing(), page(), anchors(placed()))),
     selection: () => untrack(s.now).selection,
     onEdit: (now, to, run) => {
       setTyping(null);
+      typedTo = { at: to[1] };
       s.edit({ paras: now, placed: kept(untrack(placed), untrack(paras), now), selection: to, box: undefined }, run);
     },
   });
@@ -238,19 +279,35 @@ export function editor(o: EditorOptions): Editor {
     const [now, caret] = pasted(untrack(typed), ...range(), bits);
     change(now, [caret, caret]);
   };
-  const pageBreak = then(() => {
-    if (untrack(box)) return;
-    if (untrack(bare)) return addPage();
+  /** Start a page at the caret, with `more` of the paragraph there. */
+  const newPage = (more: Partial<Para>) => {
     const now = untrack(paras);
     const [from, to] = range();
     const [i, off] = place(now, from);
-    if (from === to && off === 0 && lengthOf(now[i]!) > 0) return change(now.with(i, { ...now[i]!, break: true }));
+    if (from === to && off === 0 && lengthOf(now[i]!) > 0) return change(now.with(i, { ...now[i]!, ...more }));
     const split = edit(now, { at: from, remove: to - from, insert: "\n" }, lookFor(now, from));
     const k = place(split, from + 1)[0];
-    change(split.with(k, { ...split[k]!, break: true }), [from + 1, from + 1]);
+    change(split.with(k, { ...split[k]!, ...more }), [from + 1, from + 1]);
+  };
+  const pageBreak = then(() => {
+    if (untrack(box)) return;
+    if (untrack(bare)) return addPage();
+    newPage({ break: true });
   });
+  /** Pages from the caret on that have a size and margins of their own, to choose now. */
+  const newSection = () => {
+    if (untrack(box) || untrack(bare) || untrack(card)) return;
+    const { facing: _, ...own } = untrack(pageHere);
+    newPage({ section: own });
+    setSetup(true);
+  };
+  /** The section here goes on from the one before, on its paper. */
+  const joinSection = () => {
+    const [now, i] = [untrack(paras), untrack(part)];
+    if (i >= 0) change(now.with(i, but(now[i]!, ["break", "section"])));
+  };
   const insertPicture = (blob: string, width: number, height: number) => {
-    const { w, h } = room(untrack(page));
+    const { w, h } = room(untrack(pageHere));
     const k = Math.min(1, w / Math.max(1, width), h / Math.max(1, height));
     const picture = { blob, w: Math.max(1, Math.round(width * k)), h: Math.max(1, Math.round(height * k)) };
     put([para({ picture, runs: [{ text: PICTURE, look: PLAIN }], align: "center" })]);
@@ -270,7 +327,7 @@ export function editor(o: EditorOptions): Editor {
     pictures.show();
   };
   const resize = (percent: number) => {
-    const w = (room(untrack(page)).w * percent) / 100;
+    const w = (room(untrack(pageHere)).w * percent) / 100;
     shape((p) => (p.picture ? { ...p, picture: { ...p.picture, w, h: (p.picture.h * w) / p.picture.w } } : p));
   };
 
@@ -360,7 +417,7 @@ export function editor(o: EditorOptions): Editor {
     setTimeout(settle, 0);
   };
 
-  const across = () => sheet(untrack(page)).w;
+  const across = () => sheet(untrack(pageHere)).w;
   /** Where a new thing goes: by the caret, or a little down the text box that's in. On
    * pages with no text, where they're looked at. */
   const byCaret = (): [Pin, number] => {
@@ -387,7 +444,7 @@ export function editor(o: EditorOptions): Editor {
   };
   /** A picture as large as it is, but no more than half the text's width. */
   const placePicture = (blob: string, width: number, height: number) => {
-    const { w, h } = room(untrack(page));
+    const { w, h } = room(untrack(pageHere));
     const k = Math.min(1, w / 2 / Math.max(1, width), h / 2 / Math.max(1, height));
     const [on, down] = byCaret();
     add([placedPicture(blob, Math.max(1, width * k), Math.max(1, height * k), on, (across() - width * k) / 2, down)]);
@@ -398,8 +455,8 @@ export function editor(o: EditorOptions): Editor {
     const i = place(now, range()[0])[0];
     const p = now[i];
     if (!p?.picture) return;
-    const { margins } = sheet(untrack(page));
-    const { w: most } = room(untrack(page));
+    const { margins } = sheet(untrack(pageHere));
+    const { w: most } = room(untrack(pageHere));
     const k = Math.min(1, most / p.picture.w);
     const [w, h] = [p.picture.w * k, p.picture.h * k];
     const rest = now.length > 1 ? now.toSpliced(i, 1) : [para()];
@@ -445,9 +502,9 @@ export function editor(o: EditorOptions): Editor {
     focusThings();
   };
   /** Put what's selected in front of the text, behind it, or with the text above and
-   * below it. */
-  const putBy = (how: "front" | "behind" | "apart") => {
-    adjust(({ behind: _, wrap: __, ...t }) => (how === "behind" ? { ...t, behind: true } : how === "apart" ? { ...t, wrap: "apart" } : t));
+   * below it, or all around. */
+  const putBy = (how: "front" | "behind" | Wrap) => {
+    adjust(({ behind: _, wrap: __, ...t }) => (how === "behind" ? { ...t, behind: true } : how === "front" ? t : { ...t, wrap: how }));
     focusThings();
   };
 
@@ -529,6 +586,7 @@ export function editor(o: EditorOptions): Editor {
       selection: () => left.get(id) ?? [0, 0],
       onEdit: (paras, to, run) => {
         setTyping(null);
+        typedTo = { box: id, at: to[1] };
         putInBox(id, paras, to, run);
       },
     });
@@ -544,6 +602,8 @@ export function editor(o: EditorOptions): Editor {
     return richText({
       ...on.props, x: 0, y: 0, w: () => t().w, h: () => shown(t()).h, fits: true, class: "boxed", onParagraph,
       highlight: () => places().flatMap((p) => (p.box === id ? [p.at] : [])),
+      marks: () => misspelled(t().paras ?? [], id),
+      ...spelled(id),
       onTall: (h) => setTall((all) => new Map(all).set(id, h)),
       onSelect: (to) => {
         const [a, c] = left.get(id) ?? [];
@@ -647,13 +707,88 @@ export function editor(o: EditorOptions): Editor {
     back();
   };
 
+  // --- Spelling ---------------------------------------------------------------------------
+
+  const [languages, setLanguages] = signal<readonly string[]>([]);
+  const [spellingSetup, setSpellingSetup] = signal(false);
+  const [mine, setMine] = signal<readonly string[]>([]);
+  /** What it's written in, or null if that's nothing to check. */
+  const language = memo((): string | null => {
+    const own = s.doc()?.data.language ?? o.checks.value().language;
+    if (typeof own === "string") return own === NO_LANGUAGE ? null : own;
+    return languageFor(o.locale, languages());
+  });
+  const ignored = memo((): readonly string[] => {
+    const own = s.doc()?.data.ignored;
+    return Array.isArray(own) ? own.filter((w) => typeof w === "string") : [];
+  }, (a, b) => a.join(" ") === b.join(" "));
+  const ignoring = memo(() => new Set(ignored()));
+  const checker = speller({
+    language: memo(() => (o.checks.value().on ? language() : null)),
+    paras: () => [...flowing(), ...boxesIn(placed()).flatMap((t) => t.paras)],
+    ignored: ignoring,
+    check: spelling.check,
+  });
+  onCleanup(checker.stop);
+  spelling.languages().then(setLanguages, () => {});
+  /** The misspelled words of the page's text, or of text box `id`. */
+  const misspelled = (now: Paras, id?: string): Range[] => {
+    const all = checker.marks(now);
+    const [a, c] = (id === undefined ? s.now().selection : s.now().box?.id === id ? s.now().box!.selection : undefined) ?? [-1, -1];
+    const typing = typedTo?.box === id && typedTo?.at === c && a === c;
+    return typing ? all.filter(([from, to]) => c < from || c > to) : all;
+  };
+  const parasIn = (id?: string): Paras => (id === undefined ? untrack(flowing) : (inBox(id) ?? []));
+  const wordAt = (at: Range, id?: string) => toText(slice(parasIn(id), ...at), [""]);
+  const suggested = async (at: Range, id?: string): Promise<string[]> => {
+    const [word, tag] = [wordAt(at, id), untrack(language)];
+    const found = tag === null ? [] : await spelling.suggest(tag, word).catch(() => []);
+    return [...found, IGNORE, ADD];
+  };
+  const respell = (item: string, at: Range, id?: string) => {
+    const word = wordIn(wordAt(at, id));
+    if (item === IGNORE) return void db.update(o.doc.id, { ignored: [...new Set([...untrack(ignored), word])] }).catch(fail);
+    if (item === ADD) return void spelling.learn(word).then(() => checker.learned(word)).catch(fail);
+    const now = replaced(parasIn(id), [at], item);
+    const end = at[0] + chars(item);
+    if (id === undefined) s.edit({ paras: now, placed: kept(untrack(placed), untrack(paras), now), selection: [end, end] });
+    else putInBox(id, now, [end, end]);
+    const on = id === undefined ? main : boxes.get(id)!;
+    on.want([end, end]);
+    on.sync();
+  };
+  const spelled = (id?: string) => ({
+    onMark: (at: Range) => suggested(at, id),
+    onMarkMenu: (item: string, at: Range) => respell(item, at, id),
+  });
+  /** Select the misspelled word after the caret, or the first. */
+  const nextMisspelling = () => {
+    const id = untrack(box)?.id;
+    const all = untrack(() => misspelled(parasIn(id), id));
+    const p = all.find(([from]) => from >= range()[1]) ?? all[0];
+    if (!p) return tell("No misspelled words here.");
+    current().control.select(...p);
+    back();
+  };
+  const openSpelling = () => {
+    setSpellingSetup(true);
+    spelling.languages().then(setLanguages, fail);
+    spelling.words().then(setMine, fail);
+  };
+  const forget = (word: string) =>
+    void spelling.forget(word).then(() => {
+      setMine((all) => all.filter((w) => w !== word));
+      checker.again();
+    }).catch(fail);
+
   // --- PDF and print ----------------------------------------------------------------------
 
   /** It as a PDF in Reader; that document's id. */
   const pdf = async (): Promise<string> => {
-    const name = untrack(title);
-    const made = await o.exportPdf(text, name);
-    const doc = await db.put("Document", { type: "application/pdf", title: name, pages: untrack(at).pages, blob: { $blob: made.blob } });
+    const [name, cards, { pages }] = [untrack(title), untrack(card), untrack(at)];
+    const sheets = cards && sheetsOf(cards, pages);
+    const made = await o.exportPdf(text, name, sheets);
+    const doc = await db.put("Document", { type: "application/pdf", title: name, pages: sheets?.length ?? pages, blob: { $blob: made.blob } });
     const left = made.left_out.map((l) => l.what);
     tell(`“${name}” is a PDF in Reader now${left.length > 0 ? `, without ${left.join(", ")}` : ""}.`);
     return doc.id;
@@ -668,13 +803,42 @@ export function editor(o: EditorOptions): Editor {
       .finally(() => setBusy(false));
   };
   const exportPdf = making("exported", pdf);
-  const print = making("printed", async () => printing.print(await pdf()));
+  const print = making("printed", async () => {
+    const cards = untrack(card);
+    await printing.print(await pdf(), cards ? { sides: sidesOf(cards) } : {});
+  });
 
   // --- The window's part --------------------------------------------------------------------
 
   const zoomBy = (by: 1 | -1) => setZoom((z) => (by > 0 ? ZOOMS.find((x) => x > z) : ZOOMS.findLast((x) => x < z)) ?? z);
-  const [setup, setSetup] = signal(false);
-  const setPage = (to: Partial<Page>) => void db.update(id, { page: { ...untrack(page), ...to } }).catch(fail);
+  const setDocument = (to: Partial<Page>) => void db.update(id, { page: readPage({ ...untrack(page), ...to }) }).catch(fail);
+  /** Have at least `n` pages, blank ones at the end. */
+  const havePages = (n: number) => {
+    const missing = n - untrack(at).pages;
+    if (missing <= 0) return;
+    if (untrack(bare)) s.edit({ sheets: n });
+    else s.edit({ paras: [...untrack(paras), ...Array.from({ length: missing }, () => para({ break: true }))] });
+    main.sync();
+  };
+  const setCard = (to: Card) => {
+    setDocument({ card: to });
+    havePages(pagesOf(to));
+  };
+  /** Make its pages cards of kind `kind`, or ordinary pages again. */
+  const setKind = (kind: CardId | null) => {
+    if (kind === untrack(card)?.id) return;
+    if (!kind) return setDocument({ card: undefined, size: undefined, sides: undefined, ...readPage({ ...untrack(o.starts.value), card: undefined }) });
+    setDocument({ facing: undefined, ...cardPage(kind) });
+    havePages(pagesOf({ id: kind }));
+  };
+  /** Change the pages of the section the caret is in. */
+  const setPage = (to: Partial<Page>) => {
+    const [now, i] = [untrack(paras), untrack(part)];
+    if (i < 0) return setDocument(to);
+    const { facing: _, ...own } = readPage({ ...now[i]!.section, ...to });
+    s.edit({ paras: now.with(i, { ...now[i]!, section: own }) }, "section");
+    main.sync();
+  };
   const actions = (): AppAction[] => [
     { id: "undo", enabled: s.canUndo(), run: () => step(s.undo) },
     { id: "redo", enabled: s.canRedo(), run: () => step(s.redo) },
@@ -702,8 +866,11 @@ export function editor(o: EditorOptions): Editor {
     { id: "writer.to-back", label: "Send to Back", enabled: holding().length > 0, run: () => arrange("back") },
     { id: "writer.delete", label: "Delete Object", enabled: holding().length > 0, run: removeThings },
     { id: "writer.page-break", label: bare() ? "Add Page" : "Insert Page Break", run: pageBreak },
+    { id: "writer.section", label: "Insert Section…", enabled: !bare() && !box() && !card(), run: newSection },
     { id: "writer.remove-page", label: "Remove Page", enabled: (s.now().sheets ?? 1) > 1, run: removePage },
     { id: "writer.page-setup", label: "Page Setup…", run: () => setSetup(true) },
+    { id: "writer.spelling", label: "Spelling…", run: openSpelling },
+    { id: "writer.next-misspelling", label: "Next Misspelled Word", run: nextMisspelling },
     { id: "writer.export-pdf", label: "Export as PDF", enabled: !busy(), run: exportPdf },
   ];
 
@@ -722,7 +889,7 @@ export function editor(o: EditorOptions): Editor {
     flat("printer", print),
     flat("trash-2", o.onDelete),
   );
-  const INSERT = ["Picture…", "Picture on Page…", "Text Box", ...NEW, "Page Break"];
+  const INSERT = ["Picture…", "Picture on Page…", "Text Box", ...NEW, "Page Break", "Section…"];
   const INSERT_BARE = ["Picture…", "Text Box", ...NEW, "Page"];
   const insert = () =>
     menu({
@@ -732,6 +899,7 @@ export function editor(o: EditorOptions): Editor {
         if (shape) insertShape(shape);
         else if (what === "Text Box") insertBox();
         else if (what === "Page Break" || what === "Page") pageBreak();
+        else if (what === "Section…") newSection();
         else pick(what === INSERT[1]);
       },
     });
@@ -778,8 +946,9 @@ export function editor(o: EditorOptions): Editor {
   const ORDER: readonly { name: string; where: Where }[] = [
     { name: "Bring to Front", where: "front" }, { name: "Bring Forward", where: "forward" }, { name: "Send Backward", where: "backward" }, { name: "Send to Back", where: "back" },
   ];
-  const DEPTHS = ["In front of text", "Behind text", "Text above and below"];
-  const HOW = ["front", "behind", "apart"] as const;
+  const DEPTHS = ["In front of text", "Behind text", "Text above and below", "Text around"];
+  const HOW = ["front", "behind", "apart", "around"] as const;
+  const how = (t?: Placed) => HOW.indexOf(t?.wrap ?? (t?.behind ? "behind" : "front"));
   const STAYS = ["Moves with text", "Stays on page"];
   const drawnOnes = () => holding().some((t) => t.kind !== "image");
   /** The tools for what's selected on the page, in place of the text's. */
@@ -791,7 +960,7 @@ export function editor(o: EditorOptions): Editor {
       w: 84, hidden: () => !drawnOnes(), options: () => [...new Set([...WIDE, lineWide()])].sort((a, b) => a - b).map((n) => `${n} px`), value: () => `${lineWide()} px`,
       onChange: (n) => (wear({ strokeWidth: parseFloat(n) }), focusThings()),
     }),
-    select({ w: 170, hidden: bare, options: DEPTHS, value: () => DEPTHS[holding()[0]?.wrap ? 2 : holding()[0]?.behind ? 1 : 0]!, onChange: (n) => putBy(HOW[DEPTHS.indexOf(n)]!) }),
+    select({ w: 170, hidden: bare, options: DEPTHS, value: () => DEPTHS[how(holding()[0])]!, onChange: (n) => putBy(HOW[DEPTHS.indexOf(n)]!) }),
     select({ w: 150, hidden: bare, options: STAYS, value: () => STAYS["page" in (holding()[0]?.on ?? {}) ? 1 : 0]!, onChange: (n) => pinTo(n === STAYS[1]) }),
     menu({ label: "Arrange", options: ORDER.map((x) => x.name), onChoose: (n) => arrange(ORDER.find((x) => x.name === n)!.where) }),
     button({ label: "Put in Text", class: "flat", hidden: () => bare() || holding().length !== 1 || holding()[0]!.kind !== "image", onClick: intoText }),
@@ -804,7 +973,7 @@ export function editor(o: EditorOptions): Editor {
   }
   /** How much of the text's width the picture here is, in percent. */
   function share(): number {
-    return Math.round((Math.min(here().picture?.w ?? 0, room(page()).w) / room(page()).w) * 100);
+    return Math.round((Math.min(here().picture?.w ?? 0, room(pageHere()).w) / room(pageHere()).w) * 100);
   }
 
   const findBar = hstack(
@@ -840,6 +1009,8 @@ export function editor(o: EditorOptions): Editor {
     },
     things: { behind: thingsOn(layersOf[0]!, 0), front: thingsOn(layersOf[1]!, 1) },
     highlight: () => places().flatMap((p) => (p.box === undefined ? [p.at] : [])),
+    marks: () => misspelled(flowing()),
+    ...spelled(),
     grow: 1,
     class: "desk",
     ...clipboard,
@@ -853,29 +1024,118 @@ export function editor(o: EditorOptions): Editor {
   const status = hstack(
     { padding: [4, 12], gap: 12, align: "center", class: "bar status" },
     label({ text: () => `Page ${at().page} of ${at().pages}`, class: "hint" }),
+    label({ text: () => (card() ? sideName(card()!, at().page, at().pages) : ""), class: "hint", hidden: () => !card() }),
     label({ text: counted, class: "hint" }),
     label({ text: () => problem() || (busy() ? "Making the PDF…" : message()), class: () => (problem() ? "err" : "hint"), truncate: true, grow: 1 }),
     button({ label: "Dismiss", hidden: () => problem() === "", onClick: () => setProblem("") }),
+    button({ icon: "spell-check", class: "flat", onClick: openSpelling }),
     flat("zoom-out", () => zoomBy(-1)),
     label({ text: () => `${Math.round(zoom() * 100)}%`, w: 40, align: "center", class: "hint" }),
     flat("zoom-in", () => zoomBy(1)),
   );
 
-  const line = (name: string, control: UiNode) => hstack({ gap: 10, align: "center" }, label({ text: name, w: 90 }), control);
+  const line = (name: string, ...controls: UiNode[]) => hstack({ gap: 10, align: "center" }, label({ text: name, w: 90 }), ...controls);
   const names = (all: Readonly<Record<string, { name: string }>>) => Object.values(all).map((x) => x.name);
+  const nameIn = (all: Readonly<Record<string, { name: string }>>, id: string) => all[id]?.name ?? OWN;
+  const OWN = "Custom";
   const TURNS = ["Upright", "Sideways"];
+  /** What's being typed as one of the lengths. It shows as typed while the page has one of
+   * `seen`, what it was and what's been typed since: each takes a moment to be saved.
+   * What isn't a length it can have puts the page back as it was. */
+  const [draft, setDraft] = signal<{ key: string; text: string; ok: boolean; seen: readonly number[]; was: Page } | null>(null);
+  const choose = (to: Partial<Page>) => {
+    setDraft(null);
+    setPage(to);
+  };
+  const length = (key: string, w: number, now: () => number, change: (n: number) => Partial<Page> | null) => {
+    const mine = () => (draft()?.key === key ? draft() : null);
+    const type = (text: string) => {
+      const px = readLength(text, o.unit);
+      const to = px === null ? null : change(px);
+      const { seen, was } = untrack(mine) ?? { seen: [untrack(now)], was: untrack(pageHere) };
+      setDraft({ key, text, ok: to !== null, seen: to ? [...seen, px!] : seen, was });
+      setPage(to ?? { size: undefined, sides: undefined, ...was });
+    };
+    return textField({
+      w, onChange: type, onScrub: type,
+      scrub: { min: 0, step: 0.1 },
+      value: () => {
+        const d = mine();
+        return d?.seen.includes(now()) ? d.text : lengthText(now(), o.unit);
+      },
+      class: () => (mine()?.ok === false ? "err" : ""),
+    });
+  };
+  const side = (name: string, i: number, facing = name) =>
+    hstack({ gap: 6, align: "center" }, label({ text: () => (page().facing ? facing : name), w: 48, class: "hint" }), length(name, 80, () => sheet(pageHere()).margins[i]!, (n) => margined(untrack(pageHere), i, n)));
+  const closeSetup = () => {
+    setDraft(null);
+    setSetup(false);
+  };
+  const sections = memo(() => flowing().some((p) => p.section !== undefined));
+  const isStart = () => JSON.stringify(readPage(pageHere())) === JSON.stringify(readPage(o.starts.value()));
+  const PLAIN_PAGES = "Ordinary pages";
+  const kinds = kindsFor(o.starts.value().paper === "a4" || o.unit === "cm" ? "a4" : "letter");
+  /** What cards have no use for: their kind says it. */
+  const ordinary = (what: UiNode) => vstack({ hidden: () => card() !== undefined }, what);
   const setupDialog = dialog(
-    { hidden: () => !setup(), onCancel: () => setSetup(false), gap: 12, padding: 20, w: 360 },
+    { hidden: () => !setup(), onCancel: closeSetup, gap: 12, padding: 20, w: 420 },
     label({ text: "Page Setup", size: 18, weight: "bold" }),
-    line("Paper", select({ grow: 1, options: names(PAPERS), value: () => PAPERS[page().paper].name, onChange: (n) => setPage({ paper: named(PAPERS, n) }) })),
-    line("Turned", select({ grow: 1, options: TURNS, value: () => TURNS[page().landscape ? 1 : 0]!, onChange: (n) => setPage({ landscape: n === TURNS[1] }) })),
-    line("Margins", select({ grow: 1, options: names(MARGINS), value: () => MARGINS[page().margins].name, onChange: (n) => setPage({ margins: named(MARGINS, n) }) })),
-    checkbox({ label: "Number the pages", checked: () => page().numbers, onChange: (numbers) => setPage({ numbers }) }),
+    label({ text: () => `The section with page ${at().page}. The rest of the document stays as it is.`, class: "hint", hidden: () => part() < 0 && !sections() }),
+    line("Pages", select({ grow: 1, options: [PLAIN_PAGES, ...kinds.map((k) => CARDS[k].name)], value: () => (card() ? CARDS[card()!.id].name : PLAIN_PAGES), onChange: (n) => setKind(kinds.find((k) => CARDS[k].name === n) ?? null), hidden: () => part() >= 0 || sections() })),
+    vstack(
+      { gap: 10, hidden: () => !card() },
+      label({ text: () => (card() ? cardText(card()!) : ""), class: "hint" }),
+      sheetPicture(() => (setup() ? card() : undefined), () => at().pages),
+      checkbox({ label: "Every second page is the back of the one before", checked: () => card()?.back === true, onChange: (back) => setCard({ ...untrack(card)!, back }), hidden: () => !card() || !canHaveBacks(card()!.id) }),
+      checkbox({ label: "Marks to cut by", checked: () => card()?.marks === true, onChange: (marks) => setCard({ ...untrack(card)!, marks }), hidden: () => !card() || !canMark(card()!.id) }),
+    ),
+    ordinary(line("Paper", select({ grow: 1, options: [...names(PAPERS), OWN], value: () => nameIn(PAPERS, pageHere().paper), onChange: (n) => choose(onPaper(untrack(pageHere), n === OWN ? "custom" : named(PAPERS, n))) }))),
+    ordinary(line("Size", length("w", 126, () => sheet(pageHere()).w, (n) => sized(untrack(pageHere), "w", n)), label({ text: "×" }), length("h", 126, () => sheet(pageHere()).h, (n) => sized(untrack(pageHere), "h", n)))),
+    ordinary(line("Turned", select({ grow: 1, options: TURNS, value: () => TURNS[pageHere().landscape ? 1 : 0]!, onChange: (n) => choose({ landscape: n === TURNS[1] }) }))),
+    line("Margins", select({ grow: 1, options: [...names(MARGINS), OWN], value: () => nameIn(MARGINS, pageHere().margins), onChange: (n) => choose(n === OWN ? { margins: "custom", sides: sheet(untrack(pageHere)).margins } : { margins: named(MARGINS, n), sides: undefined }) })),
+    line("", side("Top", 0), side("Bottom", 2)),
+    line("", side("Left", 3, "Inside"), side("Right", 1, "Outside")),
+    ordinary(checkbox({ label: "Number the pages", checked: () => pageHere().numbers, onChange: (numbers) => setPage({ numbers }) })),
+    ordinary(checkbox({ label: "Facing pages, as in a book", checked: () => page().facing === true, onChange: (facing) => setDocument({ facing }) })),
     checkbox({ label: "No flowing text, only what you place", checked: bare, onChange: setBare }),
     label({ text: "The text is kept. It shows again when you turn this off.", class: "hint", hidden: () => !bare() || wordsIn(paras()) === 0 }),
-    hstack({ justify: "end" }, button({ label: "Done", class: "primary", onClick: () => setSetup(false) })),
+    hstack({ hidden: () => part() < 0 }, button({ label: "Join to the Section Before", onClick: joinSection })),
+    hstack(
+      { gap: 8, align: "center" },
+      button({ label: "Use for New Documents", hidden: () => isStart() || card() !== undefined, onClick: () => o.starts.save(untrack(pageHere)) }),
+      label({ text: () => (isStart() ? "New documents start like this." : ""), class: "hint", grow: 1 }),
+      button({ label: "Done", class: "primary", onClick: closeSetup }),
+    ),
   );
 
-  const node = vstack({ grow: 1, h: "fill" }, top, bar, thingBar, pageBar, findBar, printing.status(), text, status, setupDialog, pictures.node);
+  const NOT_CHECKED = "Not checked";
+  const calledIn = (tag: string | null) => (tag === null ? NOT_CHECKED : languageName(tag));
+  /** A row for each word, with a way to take it out. */
+  const wordRows = (all: () => readonly string[], out: (word: string) => void) =>
+    scroll({ h: () => Math.min(150, 30 * all().length), hidden: () => all().length === 0 }, vstack({}, each(() => [...all()], (w) => w, (w) => hstack({ h: 30, align: "center", gap: 8 }, label({ text: w, grow: 1 }), button({ icon: "x", class: "flat", onClick: () => out(untrack(w)) })))));
+  const spellingDialog = dialog(
+    { hidden: () => !spellingSetup(), onCancel: () => setSpellingSetup(false), gap: 12, padding: 20, w: 420 },
+    label({ text: "Spelling", size: 18, weight: "bold" }),
+    checkbox({ label: "Underline misspelled words", checked: () => o.checks.value().on, onChange: (on) => o.checks.save({ ...untrack(o.checks.value), on }) }),
+    line("Written in", select({
+      grow: 1, options: () => [...new Set([...languages(), ...(language() ? [language()!] : [])])].map(languageName).concat(NOT_CHECKED), value: () => calledIn(language()),
+      onChange: (n) => void db.update(id, { language: untrack(languages).find((l) => languageName(l) === n) ?? NO_LANGUAGE }).catch(fail),
+    })),
+    label({ text: checker.problem, class: "err", hidden: () => checker.problem() === "" }),
+    label({ text: "Right-click an underlined word for suggestions. What you write is checked on this device.", class: "hint" }),
+    label({ text: "Your dictionary", class: "hint", hidden: () => mine().length === 0 }),
+    wordRows(mine, forget),
+    label({ text: "Ignored in this document", class: "hint", hidden: () => ignored().length === 0 }),
+    wordRows(ignored, (word) => void db.update(id, { ignored: untrack(ignored).filter((w) => w !== word) }).catch(fail)),
+    hstack(
+      { gap: 8, align: "center" },
+      button({ label: "Use for Other Documents", hidden: () => (language() ?? NO_LANGUAGE) === o.checks.value().language, onClick: () => o.checks.save({ ...untrack(o.checks.value), language: untrack(language) ?? NO_LANGUAGE }) }),
+      label({ text: "", grow: 1 }),
+      button({ label: "Done", class: "primary", onClick: () => setSpellingSetup(false) }),
+    ),
+  );
+
+  const node = vstack({ grow: 1, h: "fill" }, top, bar, thingBar, pageBar, findBar, printing.status(), text, status, setupDialog, spellingDialog, pictures.node);
   return { node, actions, unsaved: s.unsaved, flush: s.flush, focus: back };
 }

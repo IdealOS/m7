@@ -4,7 +4,7 @@
 // below; left and right go to the nearest pile that way. Which pile is nearest
 // comes from where the rules place the piles, so every game's table works.
 
-import type { KeyEvent } from "@idealos/sdk";
+import type { KeyEvent } from "moxonkit";
 
 import type { Place, State } from "./game.ts";
 import type { Action, Selection } from "./session.ts";

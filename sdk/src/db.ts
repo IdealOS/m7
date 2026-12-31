@@ -143,7 +143,7 @@ export function search(text: string, options: { type?: string; limit?: number; f
  * has a title, a snippet for body matches and only the `fields` asked for, so it
  * is quick enough to call on every keystroke.
  */
-export function find(text: string, options: { types?: string[]; limit?: number; fields?: string[] } = {}): Promise<Hit[]> {
+export function find(text: string, options: { types?: string[]; limit?: number; fields?: string[]; archived?: boolean } = {}): Promise<Hit[]> {
   return request<FindResult>("db", "find", { text, ...options }).then((r) => r.hits);
 }
 

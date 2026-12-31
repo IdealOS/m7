@@ -149,6 +149,7 @@ struct Places {
 
 impl Dialog {
     pub fn new(what: AskPrintParams) -> Dialog {
+        let sides = what.sides.unwrap_or_default();
         Dialog {
             what,
             printers: Asked::Waiting,
@@ -158,7 +159,7 @@ impl Dialog {
             details: Asked::Waiting,
             copies: "1".into(),
             pages: String::new(),
-            sides: PrintSides::One,
+            sides,
             color: true,
             paper: None,
             focus: Control::Printer,
@@ -263,10 +264,39 @@ impl Dialog {
         all.into_iter().map(|p| p.name.as_str()).collect()
     }
 
+    /// The printer's paper that's the size the document's pages are, one that's loaded if
+    /// it can be.
+    fn own_paper(&self) -> Option<&str> {
+        let size = self.what.size.filter(|_| !self.saving)?;
+        let d = self.details()?;
+        self.papers().into_iter().find(|name| d.paper.iter().any(|p| p.name == *name && is_size(p, size)))
+    }
+
+    /// What to know about the paper that'll be used: that it isn't in the printer, or
+    /// isn't the document's size.
+    fn about_paper(&self) -> Option<String> {
+        let d = self.details()?;
+        let name = *self.papers().get(self.paper_at())?;
+        if !d.loaded.is_empty() && !d.loaded.iter().any(|l| l == name) {
+            return Some(format!("The printer doesn't have {} loaded.", paper_words(name)));
+        }
+        let paper = d.paper.iter().find(|p| p.name == name)?;
+        let (w, h) = self.what.size.filter(|size| !is_size(paper, *size))?;
+        // As the paper is measured: in inches, or in millimetres.
+        let size = if name.ends_with("in") {
+            let side = |n: u32| (f64::from(n) / 25.4).round() / 100.0;
+            format!("{} × {} in", side(w), side(h))
+        } else {
+            let side = |n: u32| (f64::from(n) / 100.0).round();
+            format!("{} × {} mm", side(w), side(h))
+        };
+        Some(format!("The pages are {size}, and will be resized to fit."))
+    }
+
     /// The paper that'll be used, among [`Dialog::papers`].
     fn paper_at(&self) -> usize {
-        let usual = self.details().and_then(|d| d.usual.clone());
-        let name = self.paper.clone().or(usual);
+        let usual = || self.details().and_then(|d| d.usual.clone());
+        let name = self.paper.clone().or_else(|| self.own_paper().map(str::to_owned)).or_else(usual);
         self.papers().iter().position(|p| Some(*p) == name.as_deref()).unwrap_or(0)
     }
 
@@ -622,7 +652,9 @@ impl Dialog {
                     d.stopped,
                 ))
             }
-            _ => self.missing.as_ref().map(|m| (format!("{} isn't on the network now.", clip(m, 40)), false)),
+            _ => (self.missing.as_ref().map(|m| format!("{} isn't on the network now.", clip(m, 40))))
+                .or_else(|| self.about_paper())
+                .map(|says| (says, false)),
         }
     }
 
@@ -809,6 +841,14 @@ fn side_words(s: PrintSides) -> &'static str {
     }
 }
 
+/// Whether `paper` is `size`, either way up. PDFs round their sizes, so it's near enough
+/// within 2 mm.
+fn is_size(paper: &Paper, size: (u32, u32)) -> bool {
+    let near = |a: u32, b: u32| a.abs_diff(b) <= 200;
+    let is = |w, h| near(paper.width, w) && near(paper.height, h);
+    is(size.0, size.1) || is(size.1, size.0)
+}
+
 /// A paper size's PWG name in words: `na_letter_8.5x11in` is `Letter, 8.5 × 11 in`.
 fn paper_words(name: &str) -> String {
     let mut parts = name.splitn(3, '_');
@@ -863,16 +903,21 @@ mod tests {
     }
 
     fn details(id: &str) -> PrinterDetails {
-        let paper = |name: &str| Paper { name: name.into(), width: 1, height: 1 };
+        let paper = |(name, width, height): (&str, u32, u32)| Paper { name: name.into(), width, height };
         PrinterDetails {
             id: id.into(),
             name: format!("Printer {id}"),
             color: true,
             sides: vec![PrintSides::One, PrintSides::Long, PrintSides::Short],
             copies: 20,
-            paper: ["iso_a4_210x297mm", "na_index-4x6_4x6in", "na_letter_8.5x11in", "custom_min_3x5in"]
-                .map(paper)
-                .into(),
+            paper: [
+                ("iso_a4_210x297mm", 21000, 29700),
+                ("na_index-4x6_4x6in", 10160, 15240),
+                ("na_letter_8.5x11in", 21590, 27940),
+                ("custom_min_3x5in", 7620, 12700),
+            ]
+            .map(paper)
+            .into(),
             loaded: vec!["na_letter_8.5x11in".into()],
             usual: Some("na_letter_8.5x11in".into()),
             stopped: false,
@@ -885,7 +930,9 @@ mod tests {
             name: "Reader".into(),
             title: "Garden Notes".into(),
             pages,
+            size: None,
             can_save: false,
+            sides: None,
         })
     }
 
@@ -1125,6 +1172,38 @@ mod tests {
     }
 
     #[test]
+    fn a_document_starts_on_its_own_paper() {
+        let on = |size: (u32, u32)| {
+            let mut d = ready(Some(2));
+            d.what.size = Some(size);
+            d
+        };
+        let paper = |d: &mut Dialog| match press(d, Control::Print) {
+            Act::Print(chosen) => chosen.paper.unwrap(),
+            act => panic!("{act:?}"),
+        };
+        // As Writer's A4 is, which is whole pixels, and turned.
+        for size in [(21008, 29713), (29713, 21008)] {
+            let mut d = on(size);
+            assert!(says(&d, "A4, 210 × 297 mm"));
+            assert!(says(&d, "The printer doesn't have A4, 210 × 297 mm loaded."), "{:?}", texts(&d));
+            assert_eq!(paper(&mut d), "iso_a4_210x297mm");
+        }
+        let mut letter = on((21590, 27940));
+        assert!(!says(&letter, "loaded") && !says(&letter, "resized"));
+        assert_eq!(paper(&mut letter), LETTER);
+        // What the printer can't take goes on what it usually has.
+        let mut own = on((15240, 27940));
+        assert!(says(&own, "The pages are 6 × 11 in, and will be resized to fit."), "{:?}", texts(&own));
+        assert_eq!(paper(&mut own), LETTER);
+        // What's chosen is kept.
+        let mut d = on((21000, 29700));
+        d.paper = Some(LETTER.into());
+        assert!(says(&d, "The pages are 8.27 × 11.69 in, and will be resized to fit."), "{:?}", texts(&d));
+        assert_eq!(paper(&mut d), LETTER);
+    }
+
+    #[test]
     fn every_paper_a_pdf_is_saved_for_has_a_name() {
         for name in SAVED_PAPERS {
             assert_ne!(paper_words(name), *name);
@@ -1150,6 +1229,19 @@ mod tests {
             ..usual()
         };
         assert_eq!(press(&mut d, Control::Print), Act::Print(chosen));
+    }
+
+    #[test]
+    fn it_starts_with_the_sides_asked_for_if_the_printer_can() {
+        let start = |sides: Vec<PrintSides>| {
+            let what = dialog(Some(2)).what;
+            let mut d = Dialog::new(AskPrintParams { sides: Some(PrintSides::Short), ..what });
+            d.take_printers(Ok(PrintersResult { printers: vec![info("a", true)], missing_default: None }));
+            d.take_details("a", Ok(PrinterDetails { sides, ..details("a") }));
+            d.sides
+        };
+        assert_eq!(start(vec![PrintSides::One, PrintSides::Long, PrintSides::Short]), PrintSides::Short);
+        assert_eq!(start(vec![PrintSides::One]), PrintSides::One);
     }
 
     #[test]

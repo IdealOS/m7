@@ -3,7 +3,7 @@
 // the SDK's windows, which send one commit at a time, to be what the compositor's
 // own limits have to stand up to (#1430). It is never installed: the test runs it
 // with `app-host --source` and stops it. Kept out of fixtures/apps, which are.
-import { label, openWindow, request, vstack, type UiNode } from "@idealos/sdk";
+import { label, openWindow, request, vstack, type UiNode } from "moxonkit";
 
 let shown: UiNode | undefined;
 const win = await openWindow({ title: "Flood", width: 300, height: 120 }, () => vstack({ padding: 8 }, (shown = label({ text: "0" }))));

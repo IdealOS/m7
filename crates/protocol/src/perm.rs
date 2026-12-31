@@ -235,6 +235,7 @@ impl Rule {
                         "choose which computers may control this one, or show their messages here".into()
                     }
                     Some("sched") => "wake itself up at times it sets, even when it isn't open".into(),
+                    Some("spell") => "check your spelling, and see and change the words you've added".into(),
                     Some(s) if s.starts_with(crate::chat::SERVICE_PREFIX) => {
                         "sign in and out of your chat accounts, and see who is online in them".into()
                     }

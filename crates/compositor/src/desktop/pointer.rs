@@ -197,6 +197,10 @@ impl Desktop {
             self.swallow_release = true;
             return Effect::default();
         }
+        // A press off the list of emoji goes to what it's on, as well.
+        if !self.menu_contains(x, y) {
+            self.close_emoji();
+        }
         if self.menu.is_some() {
             self.menu_press(x, y);
             return Effect::default();
@@ -411,6 +415,10 @@ impl Desktop {
                         // Dragged, its number changes; a click edits it, once let go.
                         let text = self.text_value(node);
                         self.drag = Some(Drag::Scrub(Scrub { node, from: (x, y), text, active: false }));
+                        return Effect::default();
+                    }
+                    if let Some(at) = self.task_at(node, rect, x, y) {
+                        self.press_task(node, at);
                         return Effect::default();
                     }
                     let (unit, origin) = self.press_text(node, rect, x, y);
@@ -921,6 +929,9 @@ impl Desktop {
                     if at >= 0.0 && pos >= start + at - 2.0 && pos <= start + at + DIVIDER + 2.0 {
                         return Over::Divider(id, vertical);
                     }
+                }
+                Some(NodeKind::TextArea) if self.task_at(id, rect, x, y).is_some() => {
+                    return Over::Control(id);
                 }
                 Some(NodeKind::Vlist)
                     if matches!(

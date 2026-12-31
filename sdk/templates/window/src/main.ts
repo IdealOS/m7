@@ -2,7 +2,7 @@
 // of the signal, so it follows the count; the compositor draws and runs the
 // button, and the app hears the click.
 
-import { button, label, openWindow, signal, vstack } from "@idealos/sdk";
+import { button, label, openWindow, signal, vstack } from "moxonkit";
 import style from "./style.css";
 
 const [count, setCount] = signal(0);

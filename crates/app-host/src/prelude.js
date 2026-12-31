@@ -1,8 +1,8 @@
 // The globals every app sees, set up before its bundle runs. `__host` is the
 // native side (app-host's Rust); it speaks only numbers and JSON strings, and
 // answers through `__dispatch(id, kind, data)`. Everything here turns that into
-// ordinary JavaScript: console, timers, a lazy `Intl`, and `__idealos`, the low-level bus API that
-// @idealos/sdk wraps.
+// ordinary JavaScript: console, timers, a lazy `Intl`, and `__moxon`, the low-level bus API that
+// moxonkit wraps.
 (() => {
   const host = globalThis.__host;
   const callbacks = new Map();
@@ -107,7 +107,7 @@
   });
 
   const busError = (e) => Object.assign(new Error(e?.message ?? "bus error"), { code: e?.code ?? "unknown" });
-  globalThis.__idealos = {
+  globalThis.__moxon = {
     /**
      * A request; resolves with the result or rejects with an Error carrying `code`.
      * `options.timeoutMs` replaces the broker's default timeout.
@@ -195,4 +195,7 @@
       host.exit(code ?? 0);
     },
   };
+  // What it was called until SDK 0.2. An installed app carries the SDK it was
+  // built with, so one from before then looks here.
+  globalThis.__idealos = globalThis.__moxon;
 })();

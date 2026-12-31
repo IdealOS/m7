@@ -2,7 +2,7 @@
 // the whole, then a line for each changed prop, saved or not and why, until it's
 // dismissed (or another window is chosen).
 
-import { button, each, hstack, icon, label, vstack, type UiNode } from "@idealos/sdk";
+import { button, each, hstack, icon, label, vstack, type UiNode } from "moxonkit";
 import { saveLine, saveSummary } from "./model.ts";
 import type { Store } from "./store.ts";
 

@@ -4,7 +4,7 @@
 // shows in the history too and can be undone. Pinned versions, named, are kept
 // through history compaction.
 
-import { button, dateTimeText, db, each, effect, hstack, label, onCleanup, scroll, signal, slider, textField, untrack, vstack, type Doc, type UiNode, type VersionInfo } from "@idealos/sdk";
+import { button, dateTimeText, db, each, effect, hstack, label, onCleanup, scroll, signal, slider, textField, untrack, vstack, type Doc, type UiNode, type VersionInfo } from "moxonkit";
 import { around, changeBetween } from "./text.ts";
 import { titleOf } from "./library.ts";
 

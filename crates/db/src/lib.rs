@@ -22,6 +22,7 @@ mod cache;
 pub mod checkpoint;
 mod erase;
 pub mod export;
+mod file;
 pub mod find;
 mod history;
 pub mod import;
@@ -34,6 +35,7 @@ mod purge;
 pub mod query;
 mod reclaim;
 mod refs;
+mod rename_apps;
 pub mod retention;
 pub mod schemas;
 pub mod spent;
@@ -47,6 +49,7 @@ mod timeline;
 pub use blobs::{BlobInfo, Blobs};
 pub use cache::CacheUsage;
 pub use erase::{Erased, erase};
+pub use file::file_in;
 pub use history::FieldChange;
 pub use history::{ChangeSet, Version};
 pub use live::Watches;
@@ -55,6 +58,7 @@ pub use points::{PointInfo, Points, WentBack};
 pub use purge::Purged;
 pub use reclaim::{MAX_TRIM_BATCH, Trimmed, Vacuumed};
 pub use refs::{Backlink, Link, valid_hash as valid_blob_hash};
+pub use rename_apps::RenamedApps;
 pub use retention::{Compacted, Retention, compact_history};
 pub use sync::{Outgoing, Record};
 
@@ -586,34 +590,13 @@ impl Store {
         origin: &str,
         join: Option<i64>,
     ) -> Result<Doc> {
-        let peer = self.peer;
         let tx = write_tx(&mut self.conn)?;
-        let Some((row, doc_type, created)) = live_row(&tx, id)? else {
-            return Err(Error::NotFound(id.into()));
-        };
-        let doc = load(&tx, row, peer)?;
-        let mut before = Before::of(&doc);
-        let texts = schemas::text_fields(&doc_type);
-        // Undo goes back to after this, as it does for a splice.
-        loro_json::make_patched_text(&doc, patch, texts)?;
-        doc.commit();
-        before.frontiers = doc.oplog_frontiers();
-        loro_json::merge(&loro_json::data(&doc), patch, texts, schemas::whole_fields(&doc_type))?;
-        doc.commit();
-        let mut updated: i64 =
-            tx.query_row("SELECT updated FROM documents WHERE doc = ?1", [row], |r| r.get(0))?;
-        if doc.oplog_vv() != before.vv {
-            updated = now_ms();
-            body_refs::follow(&tx, id, &doc_type, &doc)?;
-            let set = match join {
-                Some(set) => joinable(&tx, set, origin)?,
-                None => change_set(&tx, updated, origin, None)?,
-            };
-            log_change(&tx, row, &doc_type, &doc, &before, set, updated)?;
-            check_guard(&tx, row, &doc_type, self.guard.as_ref())?;
-        }
+        let doc = patch_in(&tx, self.peer, id, patch, self.guard.as_ref(), |tx, now| match join {
+            Some(set) => joinable(tx, set, origin),
+            None => change_set(tx, now, origin, None),
+        })?;
         tx.commit()?;
-        Ok(Doc { id: id.into(), doc_type, created, updated, data: loro_json::read(&doc) })
+        Ok(doc)
     }
 
     /// Edit the text at field `path` (dotted keys) of document `id`: at character
@@ -1187,6 +1170,40 @@ fn insert(
     retention::record_blobs(tx, row, set)?;
     check_guard(tx, row, doc_type, guard)?;
     Ok(Doc { id, doc_type: doc_type.into(), created: now, updated: now, data: loro_json::read(doc) })
+}
+
+/// Apply a JSON merge patch to document `id`; if that changes it, as part of the change
+/// set `set` gives for the time.
+fn patch_in(
+    tx: &Transaction,
+    peer: u64,
+    id: &str,
+    patch: &Map<String, Value>,
+    guard: Option<&Map<String, Value>>,
+    set: impl FnOnce(&Transaction, i64) -> Result<i64>,
+) -> Result<Doc> {
+    let Some((row, doc_type, created)) = live_row(tx, id)? else {
+        return Err(Error::NotFound(id.into()));
+    };
+    let doc = load(tx, row, peer)?;
+    let mut before = Before::of(&doc);
+    let texts = schemas::text_fields(&doc_type);
+    // Undo goes back to after this, as it does for a splice.
+    loro_json::make_patched_text(&doc, patch, texts)?;
+    doc.commit();
+    before.frontiers = doc.oplog_frontiers();
+    loro_json::merge(&loro_json::data(&doc), patch, texts, schemas::whole_fields(&doc_type))?;
+    doc.commit();
+    let mut updated: i64 =
+        tx.query_row("SELECT updated FROM documents WHERE doc = ?1", [row], |r| r.get(0))?;
+    if doc.oplog_vv() != before.vv {
+        updated = now_ms();
+        body_refs::follow(tx, id, &doc_type, &doc)?;
+        let set = set(tx, updated)?;
+        log_change(tx, row, &doc_type, &doc, &before, set, updated)?;
+        check_guard(tx, row, &doc_type, guard)?;
+    }
+    Ok(Doc { id: id.into(), doc_type, created, updated, data: loro_json::read(&doc) })
 }
 
 fn change_set(tx: &Transaction, at: i64, origin: &str, undoes: Option<i64>) -> Result<i64> {

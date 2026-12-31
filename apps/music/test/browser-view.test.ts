@@ -6,13 +6,13 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { test } from "node:test";
 
-import type { UiNode } from "@idealos/sdk";
+import type { UiNode } from "moxonkit";
 import { albumOf, artistOf, genreOf, shelve, type Shelving } from "../src/browse.ts";
 import type { Track } from "../src/library.ts";
 
 const sdkUrl = new URL("../../../sdk/src/index.ts", import.meta.url).href;
-registerHooks({ resolve: (specifier, context, next) => next(specifier === "@idealos/sdk" ? sdkUrl : specifier, context) });
-const { memo, openWindow, signal } = await import("@idealos/sdk");
+registerHooks({ resolve: (specifier, context, next) => next(specifier === "moxonkit" ? sdkUrl : specifier, context) });
+const { memo, openWindow, signal } = await import("moxonkit");
 // By URL, as in grid.test.ts.
 const { songsPage }: { songsPage: (p: unknown, c: unknown, props: unknown) => UiNode } = await import(new URL("../src/views.ts", import.meta.url).href);
 
@@ -22,7 +22,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 test("picking in the column browser narrows the songs and selects none", async () => {
   const ops: Op[] = [];
   let tell: (p: unknown) => void = () => assert.fail("no window");
-  (globalThis as { __idealos?: unknown }).__idealos = {
+  (globalThis as { __moxon?: unknown }).__moxon = {
     request(_to: string, method: string, params: { ops?: Op[] }) {
       if (method === "commit") ops.push(...(params.ops ?? []));
       return Promise.resolve(null);

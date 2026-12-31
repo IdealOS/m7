@@ -18,7 +18,7 @@ import {
   type ComputersStatus,
   type LendingComputer,
   type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { computerLine, computersLine, controllers, messagesLine, messengerLine, messengers } from "./computers.ts";
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));

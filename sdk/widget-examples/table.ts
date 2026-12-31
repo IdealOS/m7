@@ -1,5 +1,5 @@
 // table: A virtual list with column headers the user can resize and click to sort.
-import { hstack, label, nextSort, signal, table, type Sort } from "@idealos/sdk";
+import { hstack, label, nextSort, signal, table, type Sort } from "moxonkit";
 
 const BOOKS = [
   { title: "Middlemarch", author: "George Eliot", year: 1871 },

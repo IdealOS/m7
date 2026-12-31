@@ -5,7 +5,7 @@
 // whether it's open or not, and tells Gmail what the app changes (see
 // crates/protocol/src/mail.rs).
 
-import type { Doc, PasteEvent, Progress, printing } from "@idealos/sdk";
+import type { Doc, PasteEvent, Progress, printing } from "moxonkit";
 import { byteText } from "../../../sdk/src/bytes.ts";
 import { countText } from "../../../sdk/src/count.ts";
 import { dateTimeText, dayText, whenText } from "../../../sdk/src/date.ts";

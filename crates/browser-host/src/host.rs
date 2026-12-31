@@ -22,11 +22,12 @@ use serde_json::{Value, json};
 use servo::{
     ClipboardAction, ClipboardDelegate, Code, DeviceIntRect, DevicePoint, InputEvent, JSValue, Key, KeyState,
     KeyboardEvent, LoadStatus, Location, Modifiers, MouseButton, MouseButtonAction, MouseButtonEvent,
-    MouseMoveEvent, NamedKey, RenderingContext, Servo, ServoBuilder, StringRequest, WebView, WebViewBuilder,
-    WebViewDelegate, WebViewPoint, WheelDelta, WheelEvent, WheelMode,
+    MouseMoveEvent, NamedKey, RenderingContext, Servo, ServoBuilder, StringRequest, WebResourceLoad, WebView,
+    WebViewBuilder, WebViewDelegate, WebViewPoint, WheelDelta, WheelEvent, WheelMode,
 };
 use url::Url;
 
+use crate::filter::Filter;
 use crate::gl::GpuContext;
 use crate::surface::{GPU_BUFFERS, Surface, checked};
 use crate::{Out, Waker, error};
@@ -40,6 +41,7 @@ struct Delegate {
     events: RefCell<Vec<PageEvent>>,
     frame: Cell<bool>,
     crashed: RefCell<Option<String>>,
+    filter: Filter,
 }
 
 /// A page's clipboard. Servo's own reaches for the desktop's; ours is the
@@ -87,6 +89,9 @@ impl WebViewDelegate for Delegate {
     fn notify_history_changed(&self, _: WebView, entries: Vec<Url>, current: usize) {
         let (back, forward) = (current > 0, current + 1 < entries.len());
         self.events.borrow_mut().push(PageEvent::History { back, forward });
+    }
+    fn load_web_resource(&self, view: WebView, load: WebResourceLoad) {
+        self.filter.load(view.url().as_ref(), load);
     }
     fn notify_crashed(&self, _: WebView, reason: String, _backtrace: Option<String>) {
         *self.crashed.borrow_mut() = Some(reason);
@@ -194,6 +199,8 @@ pub struct Host {
     runaway: crate::runaway::Watch,
     /// The modifier keys Servo takes to be held: one state for all its pages.
     held: Modifiers,
+    /// Keeps adverts and trackers out of every page.
+    filter: Filter,
 }
 
 fn parse<T: DeserializeOwned>(params: Value) -> Result<T, BusError> {
@@ -207,11 +214,16 @@ impl Host {
             servo::Preferences::default()
         });
         let servo = ServoBuilder::default().preferences(prefs).event_loop_waker(Box::new(waker)).build();
+        let filter = Filter::default();
+        servo.set_delegate(Rc::new(filter.clone()));
         let budget = crate::budget::Budget::from_env();
         log::info!(
-            "browser-host: memory budget {} MB (no new pages over it), limit {} MB (a fresh start over it)",
-            budget.limit >> 20,
-            budget.hard >> 20
+            "browser-host: memory budget {} MB and {} MB on the GPU (no new pages over it), \
+             limit {} MB and {} MB (a fresh start over it)",
+            budget.memory.limit >> 20,
+            budget.gpu.limit >> 20,
+            budget.memory.hard >> 20,
+            budget.gpu.hard >> 20
         );
         Host {
             servo,
@@ -224,7 +236,14 @@ impl Host {
             budget,
             runaway: Default::default(),
             held: Modifiers::empty(),
+            filter,
         }
+    }
+
+    /// Block adverts and trackers, or don't: from the next request on, so a page
+    /// that's open shows the difference once it's loaded again.
+    pub fn block_ads(&self, on: bool) {
+        self.filter.set(on);
     }
 
     fn send(&self, id: u64, data: impl serde::Serialize) {
@@ -498,7 +517,7 @@ impl Host {
             .map_err(|e| error("unavailable", format!("no GL for a page: {e:?}")))?;
         let rc = Rc::new(rc);
         let _ = rc.make_current();
-        let delegate = Rc::new(Delegate::default());
+        let delegate = Rc::new(Delegate { filter: self.filter.clone(), ..Default::default() });
         let clip = Rc::new(Clip::default());
         let view = WebViewBuilder::new(&self.servo, rc.clone())
             .url(url)
@@ -570,6 +589,7 @@ impl Host {
         if let Some(page) = self.pages.remove(pid) {
             log::info!("browser-host: page {pid} closed");
             self.trim_at = Some(Instant::now() + TRIM_AFTER);
+            self.budget.page_closed();
             if let Some(s) = page.surface {
                 self.respond(s.req, Ok(Value::Null));
             }
@@ -579,7 +599,7 @@ impl Host {
     /// Whether browser-host holds more memory than its limit ([`crate::budget`]):
     /// a line for the log, with how much and which pages were open.
     pub fn over_limit(&mut self) -> Option<String> {
-        let held = self.budget.over_limit()?;
+        let over = self.budget.over_limit()?;
         let pages: Vec<String> = self
             .pages
             .iter()
@@ -589,9 +609,7 @@ impl Host {
             })
             .collect();
         Some(format!(
-            "{} MB in use, over the {} MB limit. Open: {}",
-            held >> 20,
-            self.budget.hard >> 20,
+            "{over} limit. Open: {}",
             if pages.is_empty() { "no pages".to_owned() } else { pages.join(", ") }
         ))
     }
@@ -613,8 +631,9 @@ impl Host {
             self.trim_at = None;
             crate::malloc::trim();
         }
+        self.budget.trim_gpu();
         if !self.pages.is_empty()
-            && let Some(held) = self.budget.check()
+            && let Some(over) = self.budget.check()
         {
             let pages: Vec<String> = self
                 .pages
@@ -625,9 +644,7 @@ impl Host {
                 })
                 .collect();
             log::warn!(
-                "browser-host: {} MB in use, over the {} MB budget; no new pages until it's back under. Open: {}",
-                held >> 20,
-                self.budget.limit >> 20,
+                "browser-host: {over} budget; no new pages until it's back under. Open: {}",
                 pages.join(", ")
             );
         }

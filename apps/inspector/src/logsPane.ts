@@ -18,7 +18,7 @@ import {
   vstack,
   type TextControl,
   type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import type { LogStore } from "./logStore.ts";
 import { clock, FILTERS, firstLine, levelColor, type Filter } from "./logs.ts";
 

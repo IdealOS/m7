@@ -64,6 +64,7 @@ import {
   nextSort,
   vstack,
   remote,
+  spelling,
   wakeups,
   widgetHost,
   nextBoundary,
@@ -71,7 +72,7 @@ import {
 
 type Stream = { to: string; method: string; params: unknown; part: (p: unknown) => void; end: (e?: Error) => void; cancelled: boolean };
 
-/** Stands in for app-host's `__idealos`. */
+/** Stands in for app-host's `__moxon`. */
 class FakeHost {
   requests: { to: string; method: string; params: unknown; options?: { timeoutMs?: number } }[] = [];
   streams: Stream[] = [];
@@ -97,7 +98,7 @@ class FakeHost {
 
 function fresh(): FakeHost {
   const host = new FakeHost();
-  (globalThis as { __idealos?: unknown }).__idealos = host;
+  (globalThis as { __moxon?: unknown }).__moxon = host;
   return host;
 }
 
@@ -328,6 +329,9 @@ test("an export is asked for after the changes made before it, even with a commi
   void win.exportCanvas(shown!, { format: "svg" });
   const sent = host.requests.filter((r) => r.to === "compositor").map((r) => r.method);
   assert.deepEqual(sent, ["commit", "commit", "export_canvas"]);
+  const sheets = [{ w: 816, h: 1056, places: [{ page: 0, x: 72, y: 48 }, { page: 0, x: 408, y: 48, turn: 2 }] }];
+  void win.exportCanvas(shown!, { format: "pdf", sheets });
+  assert.deepEqual((host.requests.at(-1)!.params as { sheets?: unknown }).sheets, sheets);
   assert.deepEqual(host.commits()[1].map((op) => (op.op === "set" ? op.props.text : undefined)), ["n 1"]);
 });
 
@@ -1367,6 +1371,8 @@ test("printing.print asks for the dialog, and says which job or that it was canc
   const page = { title: "Shopping", text: "Milk" };
   await printing.print(page);
   assert.deepEqual(host.requests[2].params, { page });
+  await printing.print("d1", { sides: "short" });
+  assert.deepEqual(host.requests[3].params, { doc: "d1", sides: "short" });
   const mods = { shift: false, ctrl: false, alt: false, logo: false };
   assert.ok(printing.isPrintKey({ key: "p", mods: { ...mods, logo: true } }));
   assert.ok(!printing.isPrintKey({ key: "p", mods }));
@@ -1696,14 +1702,32 @@ test("a node's origin names the source file for an app run from its sources, and
 test("asset() gives the hash build-app built in for a file of assets/, and refuses others", async () => {
   const { asset, assetNames } = await import("../src/assets.ts");
   assert.throws(() => asset("back.png"), /no asset "back.png"/, "an app built without assets has none");
-  const g = globalThis as { __IDEALOS_ASSETS__?: Record<string, string> };
-  g.__IDEALOS_ASSETS__ = { "back.png": "ab12", "AS.png": "cd34" };
+  const g = globalThis as { __MOXON_ASSETS__?: Record<string, string> };
+  g.__MOXON_ASSETS__ = { "back.png": "ab12", "AS.png": "cd34" };
   try {
     assert.equal(asset("back.png"), "ab12");
     assert.deepEqual(assetNames(), ["AS.png", "back.png"]);
     assert.throws(() => asset("toString"), /no asset/, "not the object's own properties");
   } finally {
+    delete g.__MOXON_ASSETS__;
+  }
+});
+
+test("on a system from before SDK 0.2, app-host is found by its old names", async () => {
+  const { asset } = await import("../src/assets.ts");
+  const { appId } = await import("../src/bus.ts");
+  const g = globalThis as { __moxon?: unknown; __idealos?: unknown; __IDEALOS_ASSETS__?: Record<string, string> };
+  const now = g.__moxon;
+  delete g.__moxon;
+  g.__idealos = { app: "org.example.old" };
+  g.__IDEALOS_ASSETS__ = { "back.png": "ab12" };
+  try {
+    assert.equal(appId(), "org.example.old");
+    assert.equal(asset("back.png"), "ab12");
+  } finally {
+    delete g.__idealos;
     delete g.__IDEALOS_ASSETS__;
+    if (now !== undefined) g.__moxon = now;
   }
 });
 
@@ -1951,6 +1975,31 @@ test("a style that follows a signal restyles the window as it changes", async ()
   assert.equal(sets().length, 1, "the same sheet isn't sent again");
   assert.deepEqual(await win.setStyle(null), [{ line: 1, col: 1, message: "a mistake" }], "its mistakes");
   assert.deepEqual(sets().at(-1), { window: 3, style: null });
+});
+
+test("spelling asks spelld, and gives positions for slice", async () => {
+  const host = fresh();
+  const text = "\u{1F600} I beleive you";
+  host.answer = (_to, method) =>
+    ({ check: { misspellings: [[{ start: 5, end: 12 }]] }, suggest: { suggestions: ["believe"] }, words: { words: ["Moxon"] }, languages: { languages: ["en-US"] } })[
+      method
+    ] ?? null;
+  assert.deepEqual(await spelling.languages(), ["en-US"]);
+  const [wrong] = await spelling.check("en-US", [text]);
+  const word = text.slice(wrong![0]!.start, wrong![0]!.end);
+  assert.equal(word, "beleive");
+  assert.deepEqual(await spelling.suggest("en-US", word), ["believe"]);
+  await spelling.learn("Moxon");
+  await spelling.forget("Mxon");
+  assert.deepEqual(await spelling.words(), ["Moxon"]);
+  assert.deepEqual(host.requests, [
+    { to: "spell", method: "languages", params: {} },
+    { to: "spell", method: "check", params: { language: "en-US", texts: [text] } },
+    { to: "spell", method: "suggest", params: { language: "en-US", word: "beleive" } },
+    { to: "spell", method: "learn", params: { word: "Moxon" } },
+    { to: "spell", method: "forget", params: { word: "Mxon" } },
+    { to: "spell", method: "words", params: {} },
+  ]);
 });
 
 test("wakeups set, cancel and list through sched, and onWake hears each as it comes due", async () => {

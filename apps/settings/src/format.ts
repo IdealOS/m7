@@ -3,7 +3,7 @@
 // this computer's address, and the command another computer watches a shared
 // screen with.
 
-import type { Connection as NetConnection, SshState, WifiBand, WifiNetwork } from "@idealos/sdk";
+import type { Connection as NetConnection, SshState, WifiBand, WifiNetwork } from "moxonkit";
 import { numberText } from "../../../sdk/src/count.ts";
 import { dateFormat } from "../../../sdk/src/date.ts";
 

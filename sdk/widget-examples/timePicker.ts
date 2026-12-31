@@ -1,5 +1,5 @@
 // timePicker: A ready-made dialog for choosing a time of day. Put its node last in the window.
-import { button, signal, timePicker, vstack } from "@idealos/sdk";
+import { button, signal, timePicker, vstack } from "moxonkit";
 
 export const height = 300;
 

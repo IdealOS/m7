@@ -1,9 +1,9 @@
 {
-  "name": "@idealos/app-wiki",
+  "name": "@moxon/app-wiki",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "idealos": {
+  "moxon": {
     "id": "org.idealos.wiki",
     "name": "Wiki",
     "category": "Internet",

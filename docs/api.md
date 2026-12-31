@@ -137,7 +137,7 @@ erased here, it would stay on the other devices. Backups already on a drive or t
 backup server keep what they hold.
 
 **System types** have JSON Schemas (`schemas/`): Album, App, Contact, Email, Image,
-Message, Palette, Playlist, Setting, Sound, StyleSheet, TextDocument and Track. Writes of those types are
+Message, Palette, Playlist, Setting, Sound, SpellingWord, StyleSheet, TextDocument and Track. Writes of those types are
 checked against them.
 
 Shorthands: `osctl db create TYPE JSON`, `get`, `update`, `delete`, `query`,
@@ -470,6 +470,41 @@ Synth Lab (a developer tool, #655) designs sounds: a voice's waveform, filter
 and envelope, a melody, and Randomize for sfxr-style blips. It saves them as
 `Sound` documents, keeping its own design under `lab` to open them again, and
 copies the JSON an app ships for `sound.define`.
+
+## spell: checking spelling
+
+`spelld` checks text for misspellings, in any language it has a dictionary for, and
+suggests what a word was meant to be. Apps need `service:spell`. The text checked is
+neither kept nor logged, and never leaves the device.
+
+| method | params | result |
+|--------|--------|--------|
+| `languages` | none | `{languages}`: tags, such as `en-US` |
+| `check` | `{language, texts}` | `{misspellings: [[{start, end}]]}`: for each text, where its misspelled words are, in UTF-16 code units (what JavaScript's `slice` takes). At most 1 MB of text |
+| `suggest` | `{language, word}` | `{suggestions}`: up to 8, likeliest first |
+| `learn`, `forget` | `{word}` | null: adds a word to the person's own, or takes it out |
+| `words` | none | `{words}`: the person's own |
+| `licence` | `{language}` | `{text}`: the dictionary's licence and credits |
+
+A language is a tag: `en` takes whichever English there is, but `en-GB` only that, since
+American spellings would be wrong. One there's no dictionary for is refused
+(`no_language`). American English is built in. Another is a pair of Hunspell files, such as
+`fr_FR.aff` and `fr_FR.dic` in UTF-8, in `/data/dictionaries`, with its licence in
+`fr_FR.license`.
+
+Web and email addresses, paths, file names, words with digits or in capitals, names like
+`iPhone`, and words in another alphabet are never called wrong. The person's own words are
+`SpellingWord` documents, so they're backed up, and right in every language: `moxon` is
+right with a capital too, but `Moxon` only with it.
+
+A dictionary is read when it's first asked for and let go after 5 minutes without use. In
+the SDK:
+
+```ts
+import { spelling } from "";
+const [wrong] = await spelling.check("en-US", ["I beleive you"]);   // [{ start: 2, end: 9 }]
+await spelling.suggest("en-US", "beleive");                         // ["believe", …]
+```
 
 ## sched: waking apps at a time
 
@@ -1427,8 +1462,12 @@ the changes it had made by then. Both sides must make an edit the same way:
 compositor's tests and Writer's both run. The other events are `select`, `paragraph`
 (`{key, at}`: a list's or an indent's key, for the app to act on), `pages`
 (`{page, pages}`) and `lost` (the change's `rev` is too old: send the whole document).
-Other props are `typing` (the look of what's typed next), `zoom`, `highlight` and
-`readOnly`. The SDK's `richText` wraps it.
+Other props are `typing` (the look of what's typed next), `zoom`, `highlight`, `marks`
+(mistakes, underlined; the user's edits move them along until the app sets them again) and
+`readOnly`. With a `mark_menu` prop (`true` at first), a secondary click on a mark selects it,
+opens the text's menu and sends `mark`, `[from, to]`. The app answers by setting `mark_menu`
+to `{at: [from, to], items}`, up to 20 labels that go at the top of that menu, and hears
+`mark_menu`, `{at, item}`, if one is chosen. The SDK's `richText` wraps it.
 
 A `graph` draws a history: one bar per number in `values` (0 to 1, oldest first,
 at most 600), right-aligned in `count` slots, in `color` (the accent by default)
@@ -1867,6 +1906,9 @@ own, sent with `open_window`. Layout stays in props.
   changes anything; off without the document), all of
   which Settings > Display writes. An app's sheet
   applies inside its windows only, never to the frame, title bar or prompts.
+- **Adverts and trackers**: the `Setting` with key `web.block_ads` and value `false`
+  lets Web and Web Lite fetch them. Without it they don't: `crates/webfilter` has the
+  list of domains.
 - **Desktop background**: the `Setting` with key `desktop.background` picks what
   the desktop shows, which Settings > Desktop and Photos' "Set as background"
   write. Its value is an object with a `kind`:
@@ -2118,14 +2160,14 @@ This section is the reference.
 
 Apps are TypeScript, run as written in QuickJS by `app-host`, sandboxed: each
 file is a module, whose types are stripped as it loads. `node
-tools/build-app.ts apps/NAME` gathers an app's files, with `@idealos/sdk`'s, to install; `osctl app install apps/NAME` installs and starts it. The manifest is the
-`idealos` section of the app's `package.json`: `id`, `name`, `autostart`, the
+tools/build-app.ts apps/NAME` gathers an app's files, with `moxonkit`'s, to install; `osctl app install apps/NAME` installs and starts it. The manifest is the
+`moxon` section of the app's `package.json`: `id`, `name`, `autostart`, the
 `permissions` rules it's granted, and the document types it `opens` (see
 [session](#session)).
 
 ```ts
 import style from "./style.css";
-import { openWindow, vstack, label, button, signal, db } from "@idealos/sdk";
+import { openWindow, vstack, label, button, signal, db } from "moxonkit";
 
 await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
   const [count, setCount] = signal(0);

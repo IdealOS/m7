@@ -20,7 +20,7 @@ import {
   type PrinterInfo,
   type PrintersResult,
   type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { aboutLine, jobsShown, missingLine, stateLine, summary, type Checked } from "./printers-text.ts";
 
 export function printersSection(shown: () => boolean): UiNode {

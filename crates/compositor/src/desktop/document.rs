@@ -100,6 +100,7 @@ impl Desktop {
                 "at": s.at, "remove": s.delete, "insert": s.insert, "rev": flow.rich.rev, "seen": flow.rich.seen, "look": look.said,
             });
             self.set(node, json!({"_value": text}));
+            self.move_marks(node, &s);
             self.event(node, "edit", said);
         }
         self.show_caret(node);
@@ -299,7 +300,7 @@ impl Desktop {
                     {
                         paras.insert(name.to_owned(), json!({"page": page, "y": objects::round(y)}));
                     }
-                    moved.push((pin, to.clone(), json!({"x": 0.0, "y": flow.anchor(to)})));
+                    moved.push((pin, to.clone(), flow.anchor(to)));
                 }
             }
         }
@@ -316,8 +317,12 @@ impl Desktop {
                 let held = self.scene.node(pin).map(|n| n.children.clone()).unwrap_or_default();
                 self.put_down(held);
             }
-            if self.prop(pin, "_anchored") != Some(&to) || self.prop(pin, "y") != Some(&at["y"]) {
-                self.set(pin, json!({"_anchored": to, "x": at["x"], "y": at["y"]}));
+            let (x, y) = (json!(at.0), json!(at.1));
+            if self.prop(pin, "_anchored") != Some(&to)
+                || self.prop(pin, "x") != Some(&x)
+                || self.prop(pin, "y") != Some(&y)
+            {
+                self.set(pin, json!({"_anchored": to, "x": x, "y": y}));
             }
         }
         for c in canvases {
@@ -331,20 +336,25 @@ impl Desktop {
     }
 
     /// Where `object`, on `canvas`, could be pinned: the page it's on (from 0) and the
-    /// paragraph it's by, each with how far down it starts from where it's pinned now.
-    pub(super) fn place_on(&self, canvas: NodeId, object: NodeId) -> Option<Value> {
-        let flow = self.layout.flow(self.scene.on_document(canvas)?)?;
+    /// paragraph it's by, each with how far across its paper is, and how far down it starts,
+    /// from where it's pinned now.
+    pub(super) fn place_on(&mut self, canvas: NodeId, object: NodeId) -> Option<Value> {
+        let area = self.scene.on_document(canvas)?;
         let (pose, at) = self.scene.pose(object)?;
         let (top, middle) = (pose.rect.y, pose.centre().1);
         // What it's in isn't scaled or turned, so its rect is the pages' but for the
         // canvas's corner.
-        let corner = self.scene.placed(canvas)?.rect.y;
-        let name = self.prop(object, "object").and_then(Value::as_str).unwrap_or_default();
-        let (page, para, starts) = flow.near(name, top - corner, middle - corner);
-        let pin = at.corner.1 - corner;
+        let corner = self.scene.placed(canvas)?.rect;
+        let corner = (corner.x, corner.y);
+        let name = self.prop(object, "object").and_then(Value::as_str).unwrap_or_default().to_owned();
+        let (fonts, flow) = self.layout.flow_and_fonts(area)?;
+        let (page, para, starts) = flow.near(fonts, &name, top - corner.1, middle - corner.1);
+        let pin = (at.corner.0 - corner.0, at.corner.1 - corner.1);
+        let from = |(x, y): (f32, f32)| (objects::round(x - pin.0), objects::round(y - pin.1));
+        let (on_page, by_para) = (from(flow.anchor(&json!({"page": page}))), from(starts));
         Some(json!({
-            "page": page, "page_y": objects::round(flow.anchor(&json!({"page": page})) - pin),
-            "para": para, "para_y": objects::round(starts - pin),
+            "page": page, "page_x": on_page.0, "page_y": on_page.1,
+            "para": para, "para_x": by_para.0, "para_y": by_para.1,
         }))
     }
 
@@ -397,11 +407,10 @@ impl Desktop {
         let (fonts, flow) = self.layout.laid_flow(node, &font, width).ok_or("not a document")?;
         (0..flow.pages())
             .map(|i| {
-                let ((w, h), (x, y), frame) =
-                    flow.page(fonts, i, &ready).ok_or("the document has no pages")?;
                 // Where it is among the pages, as things are placed on them.
-                let page = Rect { x: 0.0, y, w, h };
-                let words = crate::draw::document_page(node, &frame.0, (-x, 0.0), page, &style, &props);
+                let (page, frame) = flow.page(fonts, i, &ready).ok_or("the document has no pages")?;
+                let at = (-flow.paper_left(), 0.0);
+                let words = crate::draw::document_page(node, &frame.0, at, page, &style, &props);
                 let mut layers = vec![crate::draw::blank_page(node, page)];
                 layers.extend(behind.iter().cloned());
                 layers.push(words);

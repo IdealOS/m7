@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { PageLogins } from "@idealos/sdk";
+import type { PageLogins } from "moxonkit";
 import { askText, filledText, insecure, keyMenu, UNLOCK } from "../src/passwords.ts";
 
 function found(over: Partial<PageLogins>): PageLogins {

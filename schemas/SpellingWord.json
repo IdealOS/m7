@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "idealos:schema/SpellingWord",
+  "title": "SpellingWord",
+  "description": "A word the person added to their dictionary, which spelling checks take as right in every language.",
+  "type": "object",
+  "required": ["word"],
+  "properties": {
+    "word": { "type": "string", "minLength": 1, "maxLength": 100, "examples": ["Moxon"] }
+  },
+  "x-indexes": ["word"]
+}

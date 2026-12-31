@@ -162,7 +162,7 @@ pub struct InfoResult {
 
 /// The system's binaries, which `about` describes: the ones tools/build-device-bins
 /// builds (`DEVICE_BINS` in tools/_bins.sh; keep the two in step).
-pub const BINARIES: [&str; 42] = [
+pub const BINARIES: [&str; 43] = [
     "session",
     "busd",
     "dbd",
@@ -192,6 +192,7 @@ pub const BINARIES: [&str; 42] = [
     "weblited",
     "weblite-worker",
     "schedd",
+    "spelld",
     "remoted",
     "computersd",
     "chatd-imessage",
@@ -311,6 +312,18 @@ pub struct WindowLayout {
     pub workspace: u32,
     /// Bottom to top.
     pub windows: Vec<WindowPlace>,
+}
+
+impl WindowLayout {
+    /// Give the windows of the system's own apps the apps' new ids (#1596): a layout
+    /// kept before they were renamed opens the same apps again.
+    pub fn rename_apps(&mut self) {
+        for w in &mut self.windows {
+            if let Some(new) = crate::renamed::app(&w.app) {
+                w.app = new;
+            }
+        }
+    }
 }
 
 /// Where one of an app's windows is.

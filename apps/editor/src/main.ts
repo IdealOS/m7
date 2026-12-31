@@ -26,9 +26,9 @@
 // writing stands.
 
 import style from "./style.css";
-import { button, db, each, effect, findAction, hstack, label, memo, onCleanup, openWindow, opens, printing, remote, scroll, select, signal, split, textControl, textField, untrack, vstack, type AppAction, type AppWindow, type RemoteServer } from "@idealos/sdk";
+import { button, db, each, effect, findAction, hstack, label, memo, onCleanup, openWindow, opens, printing, remote, scroll, select, signal, split, textControl, textField, untrack, vstack, type AppAction, type AppWindow, type RemoteServer } from "moxonkit";
 import { convertNotes } from "./convert.ts";
-import { formatName, formatNamed, FORMATS, nextAfter, shown, titleOf, TYPE, type Format } from "./library.ts";
+import { formatName, formatNamed, FORMATS, isArchived, nextAfter, shown, titleOf, TYPE, type Format } from "./library.ts";
 import { documentPane, type Mode, type Panel } from "./pane.ts";
 import { remoteOpener } from "./remote.ts";
 import { SERVERS_SETTINGS } from "./remote-text.ts";
@@ -324,7 +324,7 @@ function openEditorWindow(doc?: string | null): Promise<AppWindow> {
     ),
     label({
       text: () => {
-        const n = docs().length;
+        const n = docs().filter((d) => !isArchived(d)).length;
         const v = visible().length;
         return v === n ? countText(n, "document", "documents") : `${v} of ${n} shown`;
       },

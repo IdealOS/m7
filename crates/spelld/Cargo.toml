@@ -1,0 +1,22 @@
+[package]
+name = "spelld"
+description = "Spelling: checks text against a language's dictionary and the person's own words, and suggests corrections."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+serde_json.workspace = true
+log.workspace = true
+tokio.workspace = true
+protocol.workspace = true
+bus-client.workspace = true
+# Reads Hunspell dictionaries, which most languages have. In Rust, no unsafe.
+spellbook = "0.4.2"
+
+[dev-dependencies]
+busd = { path = "../busd" }
+db = { path = "../db" }
+dbd = { path = "../dbd" }

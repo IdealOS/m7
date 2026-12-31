@@ -107,6 +107,7 @@
     "Alt+Down": "move-line-down",
     "Mod+Shift+D": "duplicate-line",
     "Mod+Shift+\\": "go-to-bracket",
+    "Mod+Shift+U": "toggle-checkbox",
     "Mod+Up": null,
     "Mod+Backspace": null,
     "Sys+A": null,

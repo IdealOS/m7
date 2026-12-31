@@ -1,4 +1,4 @@
-// What a paragraph's style looks like, the fonts and sizes there are, and paper.
+// What a paragraph's style looks like, and the fonts and sizes there are.
 
 import { intern } from "./model.ts";
 
@@ -68,44 +68,5 @@ export const FONTS: readonly { family: string; name: string }[] = [
 export const SIZES: readonly number[] = [8, 9, 10, 11, 11.5, 12, 14, 15, 16, 18, 20, 24, 28, 32, 36, 48, 60, 72];
 export const LINES: readonly number[] = [1, 1.1, 1.25, 1.5, 2];
 
-/** Px in a point, and in an inch. */
+/** Px in a point. */
 export const POINT = 96 / 72;
-const INCH = 96;
-export type PaperId = "letter" | "a4" | "legal" | "a5";
-export const PAPERS: Readonly<Record<PaperId, { name: string; w: number; h: number }>> = {
-  letter: { name: "US Letter", w: 816, h: 1056 },
-  a4: { name: "A4", w: 794, h: 1123 },
-  legal: { name: "US Legal", w: 816, h: 1344 },
-  a5: { name: "A5", w: 559, h: 794 },
-};
-export type MarginId = "narrow" | "normal" | "wide";
-export const MARGINS: Readonly<Record<MarginId, { name: string; across: number; down: number }>> = {
-  narrow: { name: "Narrow", across: 0.5, down: 0.5 },
-  normal: { name: "Normal", across: 1, down: 1 },
-  wide: { name: "Wide", across: 1.75, down: 1 },
-};
-
-/** A document's `page`. */
-export interface Page {
-  readonly paper: PaperId;
-  readonly margins: MarginId;
-  readonly landscape: boolean;
-  readonly numbers: boolean;
-}
-export function readPage(v: unknown): Page {
-  const p = (typeof v === "object" && v !== null ? v : {}) as Record<string, unknown>;
-  const known = <T extends string>(all: object, id: unknown, other: T) => (typeof id === "string" && Object.hasOwn(all, id) ? (id as T) : other);
-  return { paper: known(PAPERS, p.paper, "letter"), margins: known(MARGINS, p.margins, "normal"), landscape: p.landscape === true, numbers: p.numbers !== false };
-}
-/** It as the text area takes it. */
-export function sheet(p: Page): { w: number; h: number; margins: [number, number, number, number]; numbers: boolean } {
-  const { w, h } = PAPERS[p.paper];
-  const { across, down } = MARGINS[p.margins];
-  const [x, y] = [across * INCH, down * INCH];
-  return { ...(p.landscape ? { w: h, h: w } : { w, h }), margins: [y, x, y, x], numbers: p.numbers };
-}
-/** The room for text on it, in px. */
-export function room(p: Page): { w: number; h: number } {
-  const { w, h, margins: [t, r, b, l] } = sheet(p);
-  return { w: w - l - r, h: h - t - b };
-}

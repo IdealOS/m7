@@ -1,7 +1,7 @@
 // The Stopwatch tab: the time, Start and Stop, laps, and Reset. It keeps
 // counting with the app closed, since it's kept as when it started.
 
-import { button, each, hstack, label, scroll, vstack, type UiNode } from "@idealos/sdk";
+import { button, each, hstack, label, scroll, vstack, type UiNode } from "moxonkit";
 import { elapsed, lap, lapRows, startStopwatch, STOPPED, stopStopwatch, stopwatchText } from "./clock.ts";
 import type { Store } from "./store.ts";
 

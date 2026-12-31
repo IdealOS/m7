@@ -60,9 +60,7 @@ const DEFAULT_SIZE: (u32, u32) = (360, 240);
 /// Space around and between placed windows.
 const MARGIN: f32 = 60.0;
 const GAP: f32 = 24.0;
-/// How wide the border round a window is (`.window`'s `border-width`): the title
-/// bar and the content area are this far inside the frame.
-pub const FRAME_BORDER: f32 = 1.0;
+pub use crate::draw::FRAME_BORDER;
 /// How far the title bar's buttons sit in from the frame's sides.
 const EDGE: f32 = 10.0;
 /// Between the close, maximize and minimize buttons.
