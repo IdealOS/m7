@@ -59,6 +59,11 @@ pub fn is_keyframe(unit: &[u8]) -> bool {
     nal_units(unit).iter().any(|&(_, header)| unit[header] & 0x1f == 5)
 }
 
+/// Whether `data` has any of a picture in it, not only what goes before one.
+pub fn has_picture(data: &[u8]) -> bool {
+    nal_units(data).iter().any(|&(_, header)| matches!(data[header] & 0x1f, 1 | 5))
+}
+
 /// The stream's sequence and picture parameter sets (SPS and PPS NAL units, start
 /// codes included), in order, up to its first slice: what the decoder must read
 /// again before a keyframe it seeks to, which needn't repeat them.
@@ -136,6 +141,8 @@ mod tests {
         assert_eq!(keys, [true, false, true]);
         assert_eq!(parameter_sets(&stream), [&sps[..], &pps].concat(), "not the SEI, nothing after a slice");
         assert!(parameter_sets(&p).is_empty());
+        assert!(has_picture(&p) && has_picture(&stream));
+        assert!(!has_picture(&[&sps[..], &pps, &sei].concat()));
     }
 
     #[test]

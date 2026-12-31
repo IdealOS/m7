@@ -3479,6 +3479,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "h264-encoder"
+version = "0.1.0"
+dependencies = [
+ "h264",
+ "libc",
+ "log",
+ "v4l2",
+]
+
+[[package]]
 name = "half"
 version = "2.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

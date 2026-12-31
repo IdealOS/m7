@@ -25,6 +25,7 @@
     "feedd": "program",
     "fetch": "library",
     "h264": "library",
+    "h264-encoder": "library",
     "hevc": "library",
     "httpfile": "library",
     "importd": "program",
