@@ -217,7 +217,7 @@ export const isNothing = (p: Pending): boolean => p.tabs.size === 0 && p.sheets.
 export function note(p: Pending, also: { readonly tabs: Iterable<string>; readonly sheets: ReadonlyMap<string, Readonly<Record<Part, Iterable<string>>>> }) {
   for (const id of also.tabs) p.tabs.add(id);
   for (const [id, names] of also.sheets) {
-    const all = p.sheets.get(id) ?? { cells: new Set(), looks: new Set(), widths: new Set() };
+    const all = p.sheets.get(id) ?? { cells: new Set(), looks: new Set(), widths: new Set(), frozen: new Set() };
     for (const part of PARTS) for (const n of names[part]) all[part].add(n);
     if (PARTS.some((part) => all[part].size)) p.sheets.set(id, all);
   }
@@ -247,4 +247,4 @@ export function incoming(b: Book, saved: Book, pending: Pending): BookPuts {
   return { tabs, sheets };
 }
 /** Everything in it, as if it had all been changed. */
-export const allOf = (b: Book) => ({ tabs: b.tabs.keys(), sheets: new Map([...b.sheets].map(([id, s]) => [id, { cells: s.cells.keys(), looks: s.looks.keys(), widths: s.widths.keys() }])) });
+export const allOf = (b: Book) => ({ tabs: b.tabs.keys(), sheets: new Map([...b.sheets].map(([id, s]) => [id, { cells: s.cells.keys(), looks: s.looks.keys(), widths: s.widths.keys(), frozen: s.frozen.keys() }])) });

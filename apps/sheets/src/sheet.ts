@@ -1,5 +1,5 @@
-// A sheet: what's in its cells, how they look, and how wide its columns are, each by its
-// name. An edit is a `Change`: for each thing it changes, what was there and what is now.
+// A sheet: what's in its cells, how they look, how wide its columns are, and what stays in
+// view as it scrolls, each by its name. An edit is a `Change`: for each thing it changes, what was there and what is now.
 // That's what's saved, and what undoing puts back.
 
 import { type Area, COLUMNS, holds, letters, nameOf, type Place, placeOf, ROWS } from "./address.ts";
@@ -26,8 +26,10 @@ export interface Sheet {
   readonly looks: Map<string, Look>;
   /** Columns that aren't the usual width, by their letters. */
   readonly widths: Map<string, number>;
+  /** How many `rows` and `cols`, from the first, stay in view while the rest scroll. */
+  readonly frozen: Map<string, number>;
 }
-export const PARTS = ["cells", "looks", "widths"] as const;
+export const PARTS = ["cells", "looks", "widths", "frozen"] as const;
 export type Part = (typeof PARTS)[number];
 export type Was = Cell | Look | undefined;
 export type Change = { readonly [P in Part]?: ReadonlyMap<string, readonly [before: Was, after: Was]> };
@@ -37,7 +39,7 @@ export const MIN_WIDTH = 24;
 export const MAX_WIDTH = 800;
 export const MAX_PLACES = 10;
 
-export const empty = (): Sheet => ({ cells: new Map(), looks: new Map(), widths: new Map() });
+export const empty = (): Sheet => ({ cells: new Map(), looks: new Map(), widths: new Map(), frozen: new Map() });
 export const widthOf = (s: Sheet, col: number): number => s.widths.get(letters(col)) ?? WIDTH;
 
 // --- Changes ----------------------------------------------------------------------------
@@ -68,7 +70,7 @@ function set(s: Sheet, part: Part, name: string, to: Was) {
 /** Make `c` in `s`, or take it back. What's been changed since by someone else is left
  * alone. Returns what was changed, by part. */
 export function make(s: Sheet, c: Change, back = false): Record<Part, string[]> {
-  const done: Record<Part, string[]> = { cells: [], looks: [], widths: [] };
+  const done: Record<Part, string[]> = { cells: [], looks: [], widths: [], frozen: [] };
   for (const part of PARTS) {
     for (const [name, [before, after]] of c[part] ?? []) {
       const [from, to] = back ? [after, before] : [before, after];
@@ -114,6 +116,10 @@ export function readSheet(f: Fields): Sheet {
   }
   for (const [name, v] of Object.entries(fields(f["widths"]))) {
     if (/^[A-Z]{1,3}$/.test(name) && typeof v === "number" && Number.isFinite(v)) s.widths.set(name, Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, v)));
+  }
+  for (const axis of ["row", "col"] as const) {
+    const n = fields(f["frozen"])[KEPT[axis]];
+    if (Number.isInteger(n) && (n as number) > 0) s.frozen.set(KEPT[axis], Math.min(endOf(axis) - 1, n as number));
   }
   return s;
 }
@@ -200,6 +206,10 @@ export function shown(v: Scalar, look: Look | undefined): string {
 // --- Rows and columns ---------------------------------------------------------------------
 
 export type Axis = "row" | "col";
+
+/** What each is called in `frozen`. */
+export const KEPT = { row: "rows", col: "cols" } as const;
+export const frozenOf = (s: Sheet, axis: Axis): number => s.frozen.get(KEPT[axis]) ?? 0;
 
 const endOf = (axis: Axis) => (axis === "row" ? ROWS : COLUMNS);
 /** `count` rows or columns put in before `at`, or, if it's under 0, those from `at` on
@@ -288,13 +298,17 @@ export function moved(s: Sheet, l: Lines, follow: (t: Target) => Target | null):
       for (let i = 0; i < count; i++) looks.set(axis === "row" ? nameOf(at + i, p.col) : nameOf(p.row, at + i), look);
     }
   }
-  if (axis === "row") return { cells, looks };
+  // Those frozen stay so, and what's put in among them, or before them, is too.
+  const kept = frozenOf(s, axis);
+  const still = Math.min(size - 1, count > 0 ? (at < kept ? kept + count : kept) : (to(kept) ?? at + before(l.keep ?? [], kept)));
+  const frozen = kept ? [[KEPT[axis], still || undefined] as const] : [];
+  if (axis === "row") return { cells, looks, frozen };
   const widths = new Map<string, number | undefined>([...s.widths.keys()].map((k) => [k, undefined]));
   for (let c = 0; c < COLUMNS; c++) {
     const [w, n] = [s.widths.get(letters(c)), to(c)];
     if (w !== undefined && n !== null && n < COLUMNS) widths.set(letters(n), w);
   }
-  return { cells, looks, widths };
+  return { cells, looks, widths, frozen };
 }
 
 // --- Blocks of cells ----------------------------------------------------------------------

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { COLUMNS, ROWS } from "../src/address.ts";
 import { Calc, MAIN } from "../src/calc.ts";
 import { edited, joined, redone, start, undone } from "../src/history.ts";
-import { around, boxOf, colAt, drawn, edgesOf, inkOn, jump, summed, toSum, usageFor, wantsCell, within } from "../src/layout.ts";
+import { around, boxOf, colAt, drawn, edgesOf, inkOn, jump, keptOf, paneOf, summed, toSum, usageFor, wantsCell, within, without } from "../src/layout.ts";
 import { type Change, changeOf, empty, make, type Sheet } from "../src/sheet.ts";
 
 const on = (c: Change) => ({ tabs: new Map(), sheets: new Map([[MAIN, c]]) });
@@ -118,4 +118,26 @@ test("edits are undone and redone, and a run of them as one", () => {
   assert.equal(h.past.length, 3);
   assert.equal(redone(h), null);
   assert.deepEqual(joined(on({ cells: new Map([["A1", [1, 2]]]) }), on({ cells: new Map([["A1", [2, 3]]]) })).sheets.get(MAIN)!.cells!.get("A1"), [1, 3]);
+});
+
+test("what's kept in view leaves room for the rest, and hidden rows take none", () => {
+  const edges = edgesOf(new Map());
+  const room = { width: 1180, height: 780 };
+  assert.deepEqual(keptOf(edges, 3, 1, room), { rows: 3, cols: 1 });
+  assert.deepEqual(keptOf(edges, 3, 0, room, without(new Set([0, 5]))), { rows: 2, cols: 0 });
+  const most = keptOf(edges, 500, 90, room);
+  assert.ok(most.rows * 24 < 500 && most.rows > 10 && most.cols > 4 && most.cols < 9, JSON.stringify(most));
+  assert.deepEqual(keptOf(edges, 3, 3, { width: 200, height: 200 }), { rows: 0, cols: 0 });
+});
+
+test("each pane draws its own cells, and between them they draw all once", () => {
+  const a = { top: 0, left: 0, bottom: 31, right: 11 };
+  const k = { rows: 3, cols: 1 };
+  assert.deepEqual(paneOf(a, k, true, true), { top: 0, left: 0, bottom: 2, right: 0 });
+  assert.deepEqual(paneOf(a, k, true, false), { top: 0, left: 1, bottom: 2, right: 11 });
+  assert.deepEqual(paneOf({ ...a, top: 16, left: 4 }, k, false, false), { top: 16, left: 4, bottom: 31, right: 11 });
+  const none = { rows: 0, cols: 0 };
+  assert.deepEqual(paneOf(a, none, false, false), a);
+  const s = sheet({ A1: 1, B1: 2 });
+  assert.deepEqual(drawn(s, () => 1, edgesOf(new Map()), paneOf(a, none, true, true)), []);
 });

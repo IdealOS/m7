@@ -76,7 +76,7 @@ The built-in desktop widgets: clocks, weather, today's tasks, now playing, unrea
 
 ### Sheets
 
-Spreadsheets, each with as many sheets as you like: formulas can use cells on another, as in `=Costs!B4`, and follow it when it's renamed. They're written as Excel writes them, and changes from another device come in cell by cell. Sort & Filter puts a table's rows in order by the column you're in, or shows only those that match; a filter is only for the window it's in, and changes nothing in the sheet. Excel and CSV files open in it from Files and Mail, and it says what of an Excel file it left out. Save as Excel makes a file of all the sheets, and Save as CSV one of the sheet that's shown. Both are kept in the database, for Mail to attach.
+Spreadsheets, each with as many sheets as you like: formulas can use cells on another, as in `=Costs!B4`, and follow it when it's renamed. They're written as Excel writes them, and changes from another device come in cell by cell. Sort & Filter puts a table's rows in order by the column you're in, or shows only those that match; a filter is only for the window it's in, and changes nothing in the sheet. Rows & Columns can freeze the first rows and columns, so headings stay in view while the rest scrolls. Excel and CSV files open in it from Files and Mail, and it says what of an Excel file it left out. Save as Excel makes a file of all the sheets, and Save as CSV one of the sheet that's shown. Both are kept in the database, for Mail to attach.
 
 <img src="screenshots/apps/sheets.png" alt="Sheets" width="2428" height="1642" loading="lazy">
 

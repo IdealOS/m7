@@ -92,6 +92,25 @@ fn formulas_come_with_their_answers_and_copies_say_whose() {
 }
 
 #[test]
+fn rows_and_columns_kept_in_view_are_read() {
+    let frozen = |view: &str| {
+        let s = opened(BOOK, &format!("<sheetViews>{view}</sheetViews><sheetData/>")).unwrap();
+        serde_json::to_value(&s.frozen).unwrap()
+    };
+    let pane = r#"<sheetView><pane xSplit="1" ySplit="3" topLeftCell="B40" state="frozen"/></sheetView>"#;
+    assert_eq!(frozen(pane), json!({"rows": 3, "cols": 1}));
+    // Frozen when rows 1 and 2 were scrolled away.
+    let scrolled = r#"<sheetView topLeftCell="A3"><pane ySplit="1" state="frozenSplit"/></sheetView>"#;
+    assert_eq!(frozen(scrolled), json!({"rows": 3}));
+    // Split in two, not frozen: that's in twentieths of a point.
+    assert_eq!(frozen(r#"<sheetView><pane xSplit="2400" ySplit="900"/></sheetView>"#), json!({}));
+    assert_eq!(
+        frozen(r#"<sheetView><pane ySplit="1e30" state="frozen"/></sheetView>"#),
+        json!({"rows": 9999})
+    );
+}
+
+#[test]
 fn looks_and_widths_are_sheets_own() {
     let s = opened(
         BOOK,

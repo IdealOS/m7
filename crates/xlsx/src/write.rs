@@ -69,7 +69,7 @@ fn parts(sheets: &[Sheet]) -> Vec<(String, String)> {
             "xl/workbook.xml".to_owned(),
             // Excel works everything out again when it opens it.
             format!(
-                r#"{HEAD}<workbook xmlns="{MAIN}" xmlns:r="{LINK}"><sheets>{tabs}</sheets><calcPr fullCalcOnLoad="1"/></workbook>"#
+                r#"{HEAD}<workbook xmlns="{MAIN}" xmlns:r="{LINK}"><bookViews><workbookView/></bookViews><sheets>{tabs}</sheets><calcPr fullCalcOnLoad="1"/></workbook>"#
             ),
         ),
         (
@@ -113,7 +113,32 @@ fn page(s: &Sheet, looks: &mut Looks) -> String {
         cols = format!("<cols>{cols}</cols>");
     }
     format!(
-        r#"{HEAD}<worksheet xmlns="{MAIN}"><sheetFormatPr defaultColWidth="{USUAL}" defaultRowHeight="15"/>{cols}<sheetData>{rows}</sheetData></worksheet>"#
+        r#"{HEAD}<worksheet xmlns="{MAIN}">{}<sheetFormatPr defaultColWidth="{USUAL}" defaultRowHeight="15"/>{cols}<sheetData>{rows}</sheetData></worksheet>"#,
+        frozen(s)
+    )
+}
+
+/// The view of `s`, if some of it stays in view while the rest scrolls.
+fn frozen(s: &Sheet) -> String {
+    let of = |kind: &str| s.frozen.get(kind).copied().unwrap_or(0);
+    let (rows, cols) = (of("rows"), of("cols"));
+    let (mut splits, mut pane) = (String::new(), "bottomRight");
+    if cols > 0 {
+        let _ = write!(splits, r#" xSplit="{cols}""#);
+    } else {
+        pane = "bottomLeft";
+    }
+    if rows > 0 {
+        let _ = write!(splits, r#" ySplit="{rows}""#);
+    } else {
+        pane = "topRight";
+    }
+    if splits.is_empty() {
+        return String::new();
+    }
+    let first = format!("{}{}", letters(cols), rows + 1);
+    format!(
+        r#"<sheetViews><sheetView workbookViewId="0"><pane{splits} topLeftCell="{first}" activePane="{pane}" state="frozen"/><selection pane="{pane}"/></sheetView></sheetViews>"#
     )
 }
 

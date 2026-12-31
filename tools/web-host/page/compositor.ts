@@ -476,9 +476,7 @@ export class Win {
               const zoom = Math.min(zmax, Math.max(zmin, v.zoom * Math.exp(-e.deltaY / 200)));
               next = { x: v.x + px / v.zoom - px / zoom, y: v.y + py / v.zoom - py / zoom, zoom };
             } else next = { x: v.x + e.deltaX / v.zoom, y: v.y + e.deltaY / v.zoom, zoom: v.zoom };
-            n.props.view = next;
-            this.render(n, ["view"]);
-            this.event(id, "view", next);
+            this.look(n, next);
           },
           { passive: false },
         );
@@ -499,9 +497,7 @@ export class Win {
               const v = this.view(n);
               const next = { x: v.x - (m.clientX - at.x) / v.zoom, y: v.y - (m.clientY - at.y) / v.zoom, zoom: v.zoom };
               at = { x: m.clientX, y: m.clientY };
-              n.props.view = next;
-              this.render(n, ["view"]);
-              this.event(id, "view", next);
+              this.look(n, next);
             };
             addEventListener("pointermove", move);
             addEventListener("pointerup", stop);
@@ -515,6 +511,28 @@ export class Win {
   private view(n: Node) {
     const v = (n.props.view ?? {}) as { x?: number; y?: number; zoom?: number };
     return { x: v.x ?? 0, y: v.y ?? 0, zoom: v.zoom ?? 1 };
+  }
+
+  /** Have canvas `n` look at `to`, as far as its bounds let it, and those linked with it. */
+  private look(n: Node, to: { x: number; y: number; zoom: number }) {
+    const show = (c: Node, v: { x: number; y: number; zoom: number }) => {
+      const [w, h] = (c.props.bounds as [number, number] | undefined) ?? [Infinity, Infinity];
+      const keep = (at: number, size: number, shown: number) => (size === Infinity ? at : Math.max(0, Math.min(at, size - shown / v.zoom)));
+      const next = { x: keep(v.x, w, c.el.clientWidth), y: keep(v.y, h, c.el.clientHeight), zoom: v.zoom };
+      const was = this.view(c);
+      if (next.x === was.x && next.y === was.y && next.zoom === was.zoom) return was;
+      c.props.view = next;
+      this.render(c, ["view"]);
+      this.event(c.id, "view", next);
+      return next;
+    };
+    const v = show(n, to);
+    for (const c of this.nodes.values()) {
+      const [x, y] = [n.props.link_x !== undefined && c.props.link_x === n.props.link_x, n.props.link_y !== undefined && c.props.link_y === n.props.link_y];
+      if (c === n || c.kind !== "canvas" || !(x || y)) continue;
+      const was = this.view(c);
+      show(c, { x: x ? v.x : was.x, y: y ? v.y : was.y, zoom: v.zoom });
+    }
   }
 
   /** `onTrack`: the pointer pressed the node and where it goes until let go. */
@@ -839,7 +857,7 @@ export class Win {
     s.minHeight = typeof p.min_h === "number" ? `${p.min_h}px` : "";
     s.maxWidth = typeof p.max_w === "number" ? `${p.max_w}px` : "";
     s.maxHeight = typeof p.max_h === "number" ? `${p.max_h}px` : "";
-    s.flexShrink = SHRINKS.has(n.kind) ? "" : "0";
+    s.flexShrink = SHRINKS.has(n.kind) && !(n.kind === "canvas" && typeof p[main] === "number") ? "" : "0";
     if (parent?.id === CONTENT) {
       // A root fills the window's content area unless it has a size of its own.
       if (p.h === undefined) {
@@ -1159,6 +1177,11 @@ export class Win {
           box.style.transform = `translate(${(el.clientWidth - page[0] * scale) / 2}px, ${(el.clientHeight - page[1] * scale) / 2}px) scale(${scale})`;
           box.style.overflow = "hidden";
         } else box.style.transform = `scale(${v.zoom}) translate(${-v.x}px, ${-v.y}px)`;
+        if (changed.includes("reveal") && Array.isArray(p.reveal)) {
+          const [x, y, w, h] = p.reveal as [number, number, number, number];
+          const keep = (at: number, from: number, size: number, shown: number) => Math.min(Math.max(at, from + size - shown), from);
+          this.look(n, { x: keep(v.x, x, w, el.clientWidth / v.zoom), y: keep(v.y, y, h, el.clientHeight / v.zoom), zoom: v.zoom });
+        }
         break;
       }
       case "html":
