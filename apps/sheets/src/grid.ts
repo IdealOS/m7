@@ -7,10 +7,11 @@ import {
   type ColorPicker, canvas, canvasControl, canvasEach, type Clipboard, effect, hstack, type KeyEvent, label, memo, type PasteEvent, rect, setClipboard, signal, textControl, textField, type TrackEvent, type UiNode, untrack, vstack,
 } from "moxonkit";
 import { type Area, areaName, areaOf, COLUMNS, letters, nameOf, type Place, ROWS, sizeOf } from "./address.ts";
-import { type Book, type BookPuts, cutTo, movedIn } from "./book.ts";
-import { around, boxOf, colAt, type Drawn, drawn, edgesOf, jump, onSheet, ROW, rowAt, SIZE, summed, toSum, usageFor, wantsCell, within } from "./layout.ts";
-import { type Axis, cleared, type Clip, clipOf, draftOf, filled, type Look, MAX_PLACES, MAX_WIDTH, MIN_WIDTH, pasteArea, pasted, pastedText, type Puts, restyled, rowsOf, shown, textOfRows, typed, usedIn, widthOf } from "./sheet.ts";
+import { type Book, type BookPuts, called, cutTo, movedIn } from "./book.ts";
+import { around, boxOf, colAt, type Drawn, drawn, edgesOf, jump, onSheet, ROW, rowAt, rowsIn, SIZE, summed, toSum, usageFor, wantsCell, within, without } from "./layout.ts";
+import { type Axis, cleared, type Clip, clipOf, draftOf, filled, type Lines, type Look, MAX_PLACES, MAX_WIDTH, MIN_WIDTH, pasteArea, pasted, pastedText, type Puts, restyled, rowsOf, type Sheet, shown, textOfRows, typed, usedIn, widthOf } from "./sheet.ts";
 import type { Store } from "./store.ts";
+import { columnName, type Condition, type Filter, filtered, followedBy, NONE, sorted, tableAt, tableFor } from "./table.ts";
 import { type Format, isFault, plain, reason } from "./values.ts";
 
 /** The height of the column letters, and the width of the row numbers. */
@@ -31,6 +32,8 @@ export interface GridOptions {
   /** The window's size, which the grid is no larger than. */
   room: () => { width: number; height: number };
   onProblem: (text: string) => void;
+  /** Say what was done, for a while. */
+  onSaid: (text: string) => void;
 }
 export interface Grid {
   node: UiNode;
@@ -58,6 +61,16 @@ export interface Grid {
   removeLines: (axis: Axis) => void;
   fill: (across: boolean) => void;
   total: () => void;
+  /** Put the selected rows, or the table's, in order by the column the keyboard's in. */
+  sort: (down: boolean) => void;
+  /** The rows shown of the sheet that's shown, if not all of them are to be. */
+  filter: () => Filter | null;
+  /** Have it be by the column the keyboard's in too. Returns the condition's id. */
+  narrow: () => string | null;
+  /** Have these be its conditions, and look at each row again. With none, show them all. */
+  setConditions: (to: readonly Condition[]) => void;
+  /** What the column a condition is of is called. */
+  columnOf: (c: Condition) => string;
   selectAll: () => void;
   /** Show the sheet with this id. */
   turn: (tab: string) => void;
@@ -88,6 +101,29 @@ export function grid(o: GridOptions): Grid {
   /** The column Enter goes back to after Tab has gone along a row. */
   let home: number | null = null;
 
+  /** How each sheet's rows are filtered, by its id. */
+  const [filters, setFilters] = signal<ReadonlyMap<string, Filter>>(new Map());
+  const filter = memo(() => filters().get(s.tab()) ?? null);
+  const hidden = memo(() => filter()?.hidden ?? NONE);
+  const rows = memo(() => without(hidden()));
+  /** The row that's `by` from `row`, of those in sight. */
+  const along = (row: number, by: number) => {
+    const seen = untrack(rows);
+    return by === 0 ? row : seen.at(seen.place(row) + by);
+  };
+  const rowsOfArea = (a: Area) => rowsIn(untrack(rows), a);
+  const setFilter = (tab: string, to: Filter | null) => {
+    const all = new Map(untrack(filters));
+    if (to) all.set(tab, to);
+    else all.delete(tab);
+    setFilters(all);
+  };
+  /** Have the filter go along with rows or columns put in or taken out. */
+  const follow = (tab: string, l: Lines | undefined, back = false) => {
+    const f = untrack(filters).get(tab);
+    if (f && l) setFilter(tab, followedBy(f, l, back));
+  };
+
   /** What was selected on each sheet when it was last shown. */
   const left = new Map<string, readonly [Place, Place]>();
   let showing = untrack(s.tab);
@@ -107,19 +143,23 @@ export function grid(o: GridOptions): Grid {
   const [live, setLive] = signal<{ col: number; w: number } | null>(null);
   const edges = memo(() => edgesOf(s.sheet().widths, live()), (a, b) => a.every((x, i) => x === b[i]));
   const show = (p: Place) => {
-    const b = boxOf(untrack(edges), { top: p.row, left: p.col, bottom: p.row, right: p.col });
+    const b = boxOf(untrack(edges), { top: p.row, left: p.col, bottom: p.row, right: p.col }, untrack(rows));
     cells.reveal(b.x, b.y, b.w + 1, b.h + 1);
   };
   const go = (to: Place, extend = false) => {
-    const at = onSheet(to);
+    const place = onSheet(to);
+    const seen = untrack(rows);
+    const at = { ...place, row: seen.at(seen.place(place.row)) };
     if (!extend) setActive(at);
     setCorner(at);
     show(at);
   };
   const selectArea = (a: Area) => {
-    setActive({ row: a.top, col: a.left });
-    setCorner({ row: a.bottom, col: a.right });
-    show({ row: a.top, col: a.left });
+    const seen = untrack(rows);
+    const at = { row: seen.at(seen.place(a.top)), col: a.left };
+    setActive(at);
+    setCorner({ row: Math.max(at.row, a.bottom), col: a.right });
+    show(at);
   };
 
   // --- Changing it --------------------------------------------------------------------
@@ -131,13 +171,13 @@ export function grid(o: GridOptions): Grid {
       return p && { sheets: [[untrack(s.tab), p]] };
     }, over, run);
   /** The same, of any of the sheets. */
-  const putAll = (puts: () => BookPuts | null, over: number, run?: string): boolean => {
+  const putAll = (puts: () => BookPuts | null, over: number, run?: string, lines?: Lines): boolean => {
     if (over > MOST) {
       o.onProblem(`That's ${over.toLocaleString("en")} cells. Select ${MOST.toLocaleString("en")} or fewer.`);
       return false;
     }
     const all = puts();
-    if (all) s.edit(all, untrack(area), run);
+    if (all && s.edit(all, untrack(area), run, lines)) follow(untrack(s.tab), lines);
     o.onProblem("");
     return all !== null;
   };
@@ -173,29 +213,30 @@ export function grid(o: GridOptions): Grid {
     if (text !== draftOf(sheet.cells.get(name), sheet.looks.get(name))) put(() => typed(sheet, name, text), 1);
   };
   /** Put in what's typed and go on from it. */
-  const enter = (rows: number, cols: number) => {
+  const enter = (down: number, cols: number) => {
     commit();
     const { row, col } = untrack(active);
     if (cols !== 0) home ??= col;
-    go(rows !== 0 ? { row: row + rows, col: home ?? col } : { row, col: col + cols });
-    if (rows !== 0) home = null;
+    go(down !== 0 ? { row: along(row, down), col: home ?? col } : { row, col: col + cols });
+    if (down !== 0) home = null;
     cells.focus();
   };
 
   const restyle = (to: (l: Look) => { [K in keyof Look]: Look[K] | undefined }, run?: string) => {
     commit();
     const a = within(untrack(s.sheet), untrack(area), 100);
-    put(() => restyled(untrack(s.sheet), a, to), sizeOf(a), run);
+    put(() => restyled(untrack(s.sheet), a, to, untrack(hidden)), sizeOf(a), run);
   };
   const lookNow = () => untrack(s.sheet).looks.get(untrack(activeName)) ?? {};
-  const clear = () => put(() => cleared(untrack(s.sheet), untrack(area)), 0);
+  const clear = () => put(() => cleared(untrack(s.sheet), untrack(area), untrack(hidden)), 0);
 
   const insert = (axis: Axis, after: boolean) => {
     commit();
     const a = untrack(area);
     const [first, last] = axis === "row" ? [a.top, a.bottom] : [a.left, a.right];
-    const count = last - first + 1;
-    if (!putAll(() => movedIn(untrack(s.book), untrack(s.tab), axis, after ? last + 1 : first, count), 0)) o.onProblem(`There's no room: what's in the last ${axis === "row" ? "rows" : "columns"} would be pushed off the sheet.`);
+    const count = axis === "row" ? rowsOfArea(a).length : last - first + 1;
+    const l = { axis, at: after ? last + 1 : first, count };
+    if (!putAll(() => movedIn(untrack(s.book), untrack(s.tab), l), 0, undefined, l)) o.onProblem(`There's no room: what's in the last ${axis === "row" ? "rows" : "columns"} would be pushed off the sheet.`);
     else if (after) selectArea(axis === "row" ? { ...a, top: last + 1, bottom: Math.min(ROWS - 1, last + count) } : { ...a, left: last + 1, right: Math.min(COLUMNS - 1, last + count) });
     cells.focus();
   };
@@ -203,9 +244,56 @@ export function grid(o: GridOptions): Grid {
     commit();
     const a = untrack(area);
     const [first, last] = axis === "row" ? [a.top, a.bottom] : [a.left, a.right];
-    putAll(() => movedIn(untrack(s.book), untrack(s.tab), axis, first, first - last - 1), 0);
+    // Those hidden stay.
+    const keep = axis === "row" ? [...untrack(hidden)].filter((r) => r >= first && r <= last).sort((x, y) => x - y) : [];
+    const l = { axis, at: first, count: first - last - 1, keep };
+    putAll(() => movedIn(untrack(s.book), untrack(s.tab), l), 0, undefined, l);
     go({ row: a.top, col: a.left });
     cells.focus();
+  };
+
+  const table = <T>(does: (sheet: Sheet, value: Store["value"]) => T): T => untrack(() => does(s.sheet(), s.value));
+  const sort = (down: boolean) => {
+    commit();
+    cells.focus();
+    const { row, col } = untrack(active);
+    const t = table((sheet, value) => tableFor(sheet, value, untrack(area), { row, col }));
+    const found = t ? rowsOfArea(t.area) : [];
+    if (!t || found.length < 2) return o.onProblem("There's nothing to sort here. Select a cell in a table, or the rows to sort.");
+    const id = untrack(s.tab);
+    const here = (name: string) => called(untrack(s.book), name) === id;
+    const over = usedIn(untrack(s.sheet).cells, t.area, untrack(hidden)).length;
+    if (!put(() => table((sheet, value) => sorted(sheet, value, t.area, found, col, down, here)), over)) return;
+    const name = table((sheet, value) => columnName(sheet, value, t.heading, col));
+    o.onSaid(`Rows ${found[0]! + 1} to ${found.at(-1)! + 1} are sorted by ${name}${untrack(hidden).size ? ", but for the hidden ones" : ""}.`);
+  };
+
+  const setConditions = (to: readonly Condition[]) => {
+    const f = untrack(filter);
+    if (!f) return;
+    commit();
+    setFilter(untrack(s.tab), to.length ? table((sheet, value) => filtered(sheet, value, f.at, to)) : null);
+    // The keyboard goes to the nearest row over it that's in sight.
+    const at = untrack(active);
+    const seen = untrack(rows);
+    if (untrack(hidden).has(at.row)) go({ ...at, row: seen.at(seen.place(at.row) - 1) });
+    else show(at);
+  };
+  const narrow = (): string | null => {
+    commit();
+    const at = untrack(active);
+    const f = untrack(filter);
+    const t = table((sheet, value) => tableAt(sheet, value, f?.at ?? at));
+    if (!t || at.col < t.area.left || at.col > t.area.right) {
+      o.onProblem(f ? "This column isn't in the table that's filtered. Show all the rows first." : "There's no table here to filter. Select a cell in one.");
+      return null;
+    }
+    o.onProblem("");
+    const id = `f${Date.now()}`;
+    const how = typeof table((_, value) => value(nameOf(at.row, at.col))) === "number" ? "is over" : "contains";
+    if (!f) setFilter(untrack(s.tab), { at: { row: t.heading ?? t.area.top, col: t.area.left }, heading: t.heading !== null, conditions: [], hidden: NONE, of: 0 });
+    setConditions([...(f?.conditions ?? []), { id, col: at.col, how, text: "" }]);
+    return id;
   };
 
   // --- Copying ------------------------------------------------------------------------
@@ -215,16 +303,19 @@ export function grid(o: GridOptions): Grid {
     const sheet = untrack(s.sheet);
     const a = within(sheet, untrack(area));
     if (sizeOf(a) > MOST) return o.onProblem("That's too many cells to copy at once.");
-    const rows: string[][] = [];
-    for (let r = a.top; r <= a.bottom; r++) {
+    const from = rowsOfArea(a);
+    // What's cut is moved as a block, with nothing in it left behind unseen.
+    if (cut && from.length < a.bottom - a.top + 1) return o.onProblem("There are hidden rows between these. Copy them instead, or show all the rows first.");
+    const lines: string[][] = [];
+    for (const r of from) {
       const row: string[] = [];
       for (let c = a.left; c <= a.right; c++) row.push(shown(untrack(() => s.value(nameOf(r, c))), sheet.looks.get(nameOf(r, c))));
-      rows.push(row);
+      lines.push(row);
     }
-    const text = textOfRows(rows);
-    const html = `<table>${rows.map((r) => `<tr>${r.map((c) => `<td>${escaped(c)}</td>`).join("")}</tr>`).join("")}</table>`;
+    const text = textOfRows(lines);
+    const html = `<table>${lines.map((r) => `<tr>${r.map((c) => `<td>${escaped(c)}</td>`).join("")}</tr>`).join("")}</table>`;
     const item: Clipboard = { text, html };
-    clip = { ...clipOf(sheet, a, cut, text), doc: s.id, tab: untrack(s.tab) };
+    clip = { ...clipOf(sheet, a, cut, text, from), doc: s.id, tab: untrack(s.tab) };
     setClipboard(item).catch((e: Error) => o.onProblem(`Couldn't copy: ${e.message}`));
     if (cut) put(() => ({ ...cleared(sheet, a), looks: usedIn(sheet.looks, a).map((n) => [n, undefined] as const) }), 0);
   };
@@ -235,15 +326,21 @@ export function grid(o: GridOptions): Grid {
     // Cells cut from another spreadsheet, or a sheet that's gone, are copied here.
     const mine = last?.cut && (last.doc !== s.id || !untrack(s.book).tabs.has(last.tab)) ? { ...last, cut: false } : last;
     if (!mine && e.text === "") return;
-    const rows = mine ? null : rowsOf(e.text);
-    const [tall, wide] = mine ? [mine.area.bottom - mine.area.top + 1, mine.area.right - mine.area.left + 1] : [rows!.length, Math.max(...rows!.map((r) => r.length))];
+    const text = mine ? null : rowsOf(e.text);
+    const [tall, wide] = mine ? [mine.rows.length, mine.area.right - mine.area.left + 1] : [text!.length, Math.max(...text!.map((r) => r.length))];
     const at = within(sheet, untrack(area));
     // What was cut goes in one place, and once: after that it's as if it was copied there.
-    const to = pasteArea(tall, wide, mine?.cut ? { ...at, bottom: at.top, right: at.left } : at);
+    const seen = untrack(rows);
+    const top = seen.place(at.top);
+    // It goes in the rows in sight, so it's by how far down they are.
+    const over = pasteArea(tall, wide, mine?.cut ? { ...at, top, bottom: top, right: at.left } : { ...at, top, bottom: Math.max(top, seen.place(at.bottom + 1) - 1) });
+    const into = rowsOfArea({ ...over, top: seen.at(over.top), bottom: seen.at(over.bottom) });
+    const to = { ...over, top: into[0]!, bottom: into.at(-1)! };
+    if (mine?.cut && into.length < to.bottom - to.top + 1) return o.onProblem("There are hidden rows in the way. Show all the rows first.");
     const tab = untrack(s.tab);
     const good = mine?.cut
       ? putAll(() => cutTo(untrack(s.book), mine, mine.tab, tab, { row: to.top, col: to.left }), sizeOf(to))
-      : put(() => (mine ? pasted(mine, to) : pastedText(sheet, rows!, to)), sizeOf(to));
+      : put(() => (mine ? pasted(mine, to, into) : pastedText(sheet, text!, over, into)), sizeOf(over));
     if (!good) return;
     if (mine?.cut) clip = { ...clipOf(sheet, to, false, mine.text), doc: s.id, tab };
     selectArea(to);
@@ -251,10 +348,10 @@ export function grid(o: GridOptions): Grid {
 
   // --- Keys ---------------------------------------------------------------------------
 
-  const move = (rows: number, cols: number, e: KeyEvent) => {
+  const move = (down: number, cols: number, e: KeyEvent) => {
     home = null;
     const from = untrack(e.mods.shift ? corner : active);
-    go(e.mods.logo || e.mods.ctrl ? jump(untrack(s.sheet).cells, from, rows, cols) : { row: from.row + rows, col: from.col + cols }, e.mods.shift);
+    go(e.mods.logo || e.mods.ctrl ? jump(untrack(s.sheet).cells, from, down, cols, untrack(rows)) : { row: along(from.row, down), col: from.col + cols }, e.mods.shift);
   };
   const onKey = (e: KeyEvent) => {
     const arrow = ARROWS[e.key];
@@ -275,7 +372,7 @@ export function grid(o: GridOptions): Grid {
     const at = untrack(e.mods.shift ? corner : active);
     if (e.key === "Enter" || e.key === "F2") open();
     else if (e.key === "Backspace" || e.key === "Delete") clear();
-    else if (e.key === "PageUp" || e.key === "PageDown") go({ ...at, row: at.row + (e.key === "PageUp" ? -page : page) }, e.mods.shift);
+    else if (e.key === "PageUp" || e.key === "PageDown") go({ ...at, row: along(at.row, e.key === "PageUp" ? -page : page) }, e.mods.shift);
     else if (e.key === "Home") go({ row: e.mods.logo || e.mods.ctrl ? 0 : at.row, col: 0 }, e.mods.shift);
     else if (e.key === "End") {
       const used = within(untrack(s.sheet), { top: 0, left: 0, bottom: ROWS - 1, right: COLUMNS - 1 });
@@ -289,7 +386,7 @@ export function grid(o: GridOptions): Grid {
   let pressed = { at: 0, name: "" };
   let selecting = false;
   const onTrack = (e: TrackEvent) => {
-    const at = { row: rowAt(e.y), col: colAt(untrack(edges), e.x) };
+    const at = { row: rowAt(e.y, untrack(rows)), col: colAt(untrack(edges), e.x) };
     if (e.phase === "start") {
       const text = untrack(draft);
       if (text !== null && (wantsCell(text) || pointed)) {
@@ -349,7 +446,7 @@ export function grid(o: GridOptions): Grid {
     setCorner({ row: ROWS - 1, col: at });
   };
   const onNumbers = (e: TrackEvent) => {
-    const at = rowAt(e.y);
+    const at = rowAt(e.y, untrack(rows));
     if (e.phase === "start") {
       commit();
       cells.focus();
@@ -368,9 +465,10 @@ export function grid(o: GridOptions): Grid {
   // --- Drawing it ---------------------------------------------------------------------
 
   const [view, setView] = signal({ x: 0, y: 0 });
-  const ready = memo(() => around(edges(), view().x, view().y, o.room().width, o.room().height), equalArea);
+  /** Its rows are by how far down they are. */
+  const ready = memo(() => around(edges(), view().x, view().y, o.room().width, o.room().height, rows().count), equalArea);
   const right = () => edges()[COLUMNS]!;
-  const bottom = ROWS * ROW;
+  const bottom = () => rows().count * ROW;
   const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
   const one = memo((): Area => ({ top: active().row, left: active().col, bottom: active().row, right: active().col }));
@@ -381,7 +479,7 @@ export function grid(o: GridOptions): Grid {
   let before = new Map<string, Drawn>();
   /** What's drawn, each one that's as it was the very same, so it isn't sent again. */
   const pieces = memo(() => {
-    const all = drawn(s.sheet(), s.value, edges(), ready(), field()).map((d) => {
+    const all = drawn(s.sheet(), s.value, edges(), ready(), field(), rows()).map((d) => {
       const was = before.get(d.key);
       return was && same(was, d) ? was : d;
     });
@@ -390,7 +488,7 @@ export function grid(o: GridOptions): Grid {
   });
   type Item = { readonly key: string; readonly make?: () => UiNode; readonly piece?: Drawn };
   const block = (a: () => Area, props: Parameters<typeof rect>[0]) => {
-    const at = memo(() => boxOf(edges(), a()));
+    const at = memo(() => boxOf(edges(), a(), rows()));
     return rect({ x: () => at().x, y: () => at().y, w: () => at().w + 1, h: () => at().h + 1, color: "transparent", ...props });
   };
   /** What's over the cells: the selection, what hears the pointer, and the field typed in. */
@@ -402,7 +500,7 @@ export function grid(o: GridOptions): Grid {
       key: "field",
       make: () =>
         textField({
-          x: () => boxOf(edges(), one()).x, y: () => boxOf(edges(), one()).y, w: wide, h: ROW + 1, size: SIZE, class: "field", hidden: () => !typing(), value: () => draft() ?? "", control: inCell,
+          x: () => boxOf(edges(), one()).x, y: () => boxOf(edges(), one(), rows()).y, w: wide, h: ROW + 1, size: SIZE, class: "field", hidden: () => !typing(), value: () => draft() ?? "", control: inCell,
           onChange: (v) => {
             if (!untrack(typing)) return;
             [inTheBar, pointed] = [false, null];
@@ -434,7 +532,7 @@ export function grid(o: GridOptions): Grid {
       return drawnPiece(piece);
     },
     {
-      grow: 1, h: "fill", bounds: () => [right() + 1, bottom + 1], zoom_min: 1, zoom_max: 1, link_x: "x", link_y: "y", control: cells, class: "cells",
+      grow: 1, h: "fill", bounds: () => [right() + 1, bottom() + 1], zoom_min: 1, zoom_max: 1, link_x: "x", link_y: "y", control: cells, class: "cells",
       focusable: true, tabKey: true, onKey, onCopy: () => copy(false), onCut: () => copy(true), onPaste: paste,
       onView: (v) => setView({ x: v.x, y: v.y }),
     },
@@ -443,24 +541,24 @@ export function grid(o: GridOptions): Grid {
     const col = axis === "col";
     const on = (n: number) => () => (col ? n >= area().left && n <= area().right : n >= area().top && n <= area().bottom);
     return canvasEach(
-      () => ["back", ...(col ? range(ready().left, ready().right) : range(ready().top, ready().bottom)).map(String), "pointer"],
+      () => ["back", ...(col ? range(ready().left, ready().right) : range(ready().top, ready().bottom).map((i) => rows().at(i))).map(String), "pointer"],
       (k) => k,
       (k) => {
         const key = untrack(k);
-        if (key === "back") return rect({ x: 0, y: 0, w: col ? right : GUTTER, h: col ? HEAD : bottom, class: "head" });
-        if (key === "pointer") return rect({ x: 0, y: 0, w: col ? right : GUTTER, h: col ? HEAD : bottom, color: "transparent", onTrack: col ? onLetters : onNumbers });
+        if (key === "back") return rect({ x: 0, y: 0, w: col ? right : GUTTER, h: () => (col ? HEAD : bottom()), class: "head" });
+        if (key === "pointer") return rect({ x: 0, y: 0, w: col ? right : GUTTER, h: () => (col ? HEAD : bottom()), color: "transparent", onTrack: col ? onLetters : onNumbers });
         const n = Number(key);
         const lit = memo(on(n));
         const w = () => (col ? edges()[n + 1]! - edges()[n]! : GUTTER);
         // One for the whole of a head: its back, its edge and its name in a stack.
         return vstack(
-          { x: () => (col ? edges()[n]! : 0), y: col ? 0 : n * ROW, w: () => w() + (col ? 1 : 0), h: col ? HEAD : ROW + 1, justify: "center", class: () => (lit() ? "name lit" : "name") },
+          { x: () => (col ? edges()[n]! : 0), y: () => (col ? 0 : rows().place(n) * ROW), w: () => w() + (col ? 1 : 0), h: col ? HEAD : ROW + 1, justify: "center", class: () => (lit() ? "name lit" : "name") },
           label({ text: col ? letters(n) : String(n + 1), size: 12, align: "center", w: "fill", class: () => (lit() ? "lettering bright" : "lettering") }),
         );
       },
       col
         ? { grow: 1, h: HEAD, bounds: () => [right() + 1, HEAD], zoom_min: 1, zoom_max: 1, link_x: "x" }
-        : { w: GUTTER, h: "fill", bounds: [GUTTER, bottom + 1], zoom_min: 1, zoom_max: 1, link_y: "y" },
+        : { w: GUTTER, h: "fill", bounds: () => [GUTTER, bottom() + 1], zoom_min: 1, zoom_max: 1, link_y: "y" },
     );
   };
   const node = vstack(
@@ -499,8 +597,9 @@ export function grid(o: GridOptions): Grid {
     });
   });
   /** Show the sheet `e` was made on, with what was selected for it. */
-  const back = (e: { tab: string; area: Area } | null) => {
+  const back = (e: { tab: string; area: Area; lines?: Lines | undefined } | null, undoing: boolean) => {
     if (!e) return;
+    follow(e.tab, e.lines, undoing);
     s.show(e.tab);
     turned();
     if (untrack(s.tab) === e.tab) selectArea(e.area);
@@ -515,7 +614,7 @@ export function grid(o: GridOptions): Grid {
   const totals = memo(() => {
     const a = area();
     if (sizeOf(a) === 1) return "";
-    const { sum, numbers, count } = summed(s.value, usedIn(s.sheet().cells, a));
+    const { sum, numbers, count } = summed(s.value, usedIn(s.sheet().cells, a, hidden()));
     if (count === 0) return "";
     const tidy = (n: number) => plain(Number(n.toPrecision(12)));
     return [...(numbers ? [`Sum ${tidy(sum)}`, `Average ${tidy(sum / numbers)}`] : []), `Count ${count}`].join("    ");
@@ -527,7 +626,7 @@ export function grid(o: GridOptions): Grid {
     look: () => s.sheet().looks.get(activeName()) ?? {},
     hint,
     totals,
-    counts: () => ({ rows: area().bottom - area().top + 1, cols: area().right - area().left + 1 }),
+    counts: () => ({ rows: rowsIn(rows(), area()).length, cols: area().right - area().left + 1 }),
     focus: () => cells.focus(),
     commit,
     toggle: (what) => {
@@ -555,13 +654,18 @@ export function grid(o: GridOptions): Grid {
     fill: (across) => {
       commit();
       const a = within(untrack(s.sheet), untrack(area));
-      put(() => filled(untrack(s.sheet), a, across), sizeOf(a));
+      put(() => filled(untrack(s.sheet), a, across, rowsOfArea(a)), sizeOf(a));
     },
     total: () => {
       commit();
       const a = untrack(() => toSum(s.value, active()));
       begin(a ? `=SUM(${areaName(a)})` : "=SUM(");
     },
+    sort,
+    filter,
+    narrow,
+    setConditions,
+    columnOf: (c) => columnName(s.sheet(), s.value, filter()?.heading ? filter()!.at.row : null, c.col),
     selectAll,
     turn: (tab) => {
       commit();
@@ -579,10 +683,10 @@ export function grid(o: GridOptions): Grid {
     },
     undo: () => {
       if (untrack(typing)) return cancel();
-      back(s.undo());
+      back(s.undo(), true);
     },
     redo: () => {
-      back(s.redo());
+      back(s.redo(), false);
     },
   };
 }

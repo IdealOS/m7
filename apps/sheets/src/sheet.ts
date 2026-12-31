@@ -202,14 +202,42 @@ export function shown(v: Scalar, look: Look | undefined): string {
 export type Axis = "row" | "col";
 
 const endOf = (axis: Axis) => (axis === "row" ? ROWS : COLUMNS);
-/** Where row or column `n` is after `count` are put in before `at`, or, if that's under 0,
- * taken out from it on: null if it's one of those. */
-const shifted = (at: number, count: number, n: number): number | null => (n < at ? n : n < at - count ? null : n + count);
+/** `count` rows or columns put in before `at`, or, if it's under 0, those from `at` on
+ * looked through and taken out, but for the ones in `keep`, first to last. */
+export interface Lines {
+  readonly axis: Axis;
+  readonly at: number;
+  readonly count: number;
+  readonly keep?: readonly number[];
+}
+/** How many of `all`, first to last, are before `n`. */
+export function before(all: readonly number[], n: number): number {
+  let [low, high] = [0, all.length];
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (all[mid]! < n) low = mid + 1;
+    else high = mid;
+  }
+  return low;
+}
+/** Where row or column `n` is after `l`: null if it's taken out. */
+export const shifted = ({ at, count, keep = [] }: Lines) => (n: number): number | null => {
+  if (n < at) return n;
+  if (n >= at - count) return n + count + keep.length;
+  const i = before(keep, n);
+  return keep[i] === n ? at + i : null;
+};
+/** Where it is once `l` is undone. */
+export const shiftedBack = ({ axis, at, count, keep = [] }: Lines) => (n: number): number | null =>
+  count > 0 ? shifted({ axis, at, count: -count })(n) : n < at ? n : (keep[n - at] ?? n - count - keep.length);
 
-/** What a formula names, after `shifted` along `axis`: null if it's gone. */
-export function following(axis: Axis, at: number, count: number): (t: Target) => Target | null {
+/** What a formula names, after `l`: null if it's gone. */
+export function following(l: Lines): (t: Target) => Target | null {
+  const { axis, at, keep = [] } = l;
   const size = endOf(axis);
-  const to = (n: number) => shifted(at, count, n);
+  const to = shifted(l);
+  /** Where the next that's left is, if `n` isn't. */
+  const next = (n: number) => to(n) ?? at + before(keep, n);
   const ref = (r: Ref, n: number): Ref => ({ ...r, [axis]: n });
   return (t) => {
     if (t.kind === "cell") {
@@ -219,19 +247,20 @@ export function following(axis: Axis, at: number, count: number): (t: Target) =>
     if (t.columns && axis === "row") return t;
     const [low, high] = t.from[axis] <= t.to[axis] ? [t.from, t.to] : [t.to, t.from];
     // A block with an end taken out is what's left of it.
-    const first = to(low[axis]) ?? at;
-    const last = to(high[axis]) ?? at - 1;
+    const first = next(low[axis]);
+    const last = to(high[axis]) ?? next(high[axis]) - 1;
     if (first > last || last >= size) return null;
     return first === low[axis] && last === high[axis] ? t : { ...t, from: ref(low, first), to: ref(high, last) };
   };
 }
 
-/** `count` rows or columns put in before `at`, or, if it's under 0, that many taken out
- * from `at` on. Cells move along, and formulas go on naming the ones they did, by what
- * `follow` makes of each. Null if something would be pushed off the end. */
-export function moved(s: Sheet, axis: Axis, at: number, count: number, follow: (t: Target) => Target | null): Puts | null {
+/** Rows or columns put in or taken out, as `l` says. Cells move along, and formulas go on
+ * naming the ones they did, by what `follow` makes of each. Null if something would be
+ * pushed off the end. */
+export function moved(s: Sheet, l: Lines, follow: (t: Target) => Target | null): Puts | null {
+  const { axis, at, count } = l;
   const size = endOf(axis);
-  const to = (n: number) => shifted(at, count, n);
+  const to = shifted(l);
   const move = (p: Place): Place | null => {
     const n = to(p[axis]);
     return n === null ? null : { ...p, [axis]: n };
@@ -270,15 +299,16 @@ export function moved(s: Sheet, axis: Axis, at: number, count: number, follow: (
 
 // --- Blocks of cells ----------------------------------------------------------------------
 
-/** Every name in `a`. */
-export function* namesIn(a: Area): Generator<string> {
-  for (let r = a.top; r <= a.bottom; r++) for (let c = a.left; c <= a.right; c++) yield nameOf(r, c);
+const NONE: ReadonlySet<number> = new Set();
+/** Every name in `a`, but for the rows that are hidden. */
+export function* namesIn(a: Area, hidden = NONE): Generator<string> {
+  for (let r = a.top; r <= a.bottom; r++) if (!hidden.has(r)) for (let c = a.left; c <= a.right; c++) yield nameOf(r, c);
 }
-/** The names in `a` that have something in `map`. */
-export const usedIn = (map: ReadonlyMap<string, unknown>, a: Area): string[] =>
+/** The names in `a` that have something in `map`, but for the rows that are hidden. */
+export const usedIn = (map: ReadonlyMap<string, unknown>, a: Area, hidden = NONE): string[] =>
   [...map.keys()].filter((name) => {
     const at = placeOf(name)!;
-    return holds(a, at.row, at.col);
+    return holds(a, at.row, at.col) && !hidden.has(at.row);
   });
 /** The block all that's in the sheet fits in, from its first cell. */
 export function extent(s: Sheet): Area {
@@ -290,12 +320,12 @@ export function extent(s: Sheet): Area {
   return { top: 0, left: 0, bottom, right };
 }
 
-export const cleared = (s: Sheet, a: Area): Puts => ({ cells: usedIn(s.cells, a).map((n) => [n, undefined] as const) });
+export const cleared = (s: Sheet, a: Area, hidden = NONE): Puts => ({ cells: usedIn(s.cells, a, hidden).map((n) => [n, undefined] as const) });
 
-/** Every cell of `a` with its look changed by `to`. */
-export function restyled(s: Sheet, a: Area, to: (l: Look) => { [K in keyof Look]: Look[K] | undefined }): Puts {
+/** Every cell of `a` that isn't hidden with its look changed by `to`. */
+export function restyled(s: Sheet, a: Area, to: (l: Look) => { [K in keyof Look]: Look[K] | undefined }, hidden = NONE): Puts {
   return {
-    looks: [...namesIn(a)].map((name) => {
+    looks: [...namesIn(a, hidden)].map((name) => {
       const look = Object.fromEntries(Object.entries(to(s.looks.get(name) ?? {})).filter(([, v]) => v !== undefined)) as Look;
       return [name, Object.keys(look).length ? look : undefined] as const;
     }),
@@ -305,6 +335,8 @@ export function restyled(s: Sheet, a: Area, to: (l: Look) => { [K in keyof Look]
 /** A block that's been copied: its cells as they were, and where from. */
 export interface Clip {
   readonly area: Area;
+  /** Its rows: those hidden when it was copied aren't. */
+  readonly rows: readonly number[];
   readonly cells: ReadonlyMap<string, Cell>;
   readonly looks: ReadonlyMap<string, Look>;
   /** Whether it was cut, and not pasted yet: pasting then moves it. */
@@ -312,20 +344,22 @@ export interface Clip {
   /** What went on the clipboard, to know it by. */
   readonly text: string;
 }
-export function clipOf(s: Sheet, area: Area, cut: boolean, text: string): Clip {
+const rowsOfArea = (a: Area) => Array.from({ length: a.bottom - a.top + 1 }, (_, i) => a.top + i);
+export function clipOf(s: Sheet, area: Area, cut: boolean, text: string, rows: readonly number[] = rowsOfArea(area)): Clip {
   const of = <T>(map: ReadonlyMap<string, T>) => new Map(usedIn(map, area).map((n) => [n, map.get(n)!]));
-  return { area, cells: of(s.cells), looks: of(s.looks), cut, text };
+  return { area, rows, cells: of(s.cells), looks: of(s.looks), cut, text };
 }
 
-/** `from`'s cells pasted over all of `to`, again and again if it's larger. */
-export function pasted(from: Clip, to: Area): Puts {
+/** `from`'s cells pasted over the `rows` of `to`, again and again if it's larger. */
+export function pasted(from: Clip, to: Area, rows: readonly number[] = rowsOfArea(to)): Puts {
   const { area } = from;
-  const [rows, cols] = [area.bottom - area.top + 1, area.right - area.left + 1];
+  const cols = area.right - area.left + 1;
   const cells: [string, Was][] = [];
   const looks: [string, Was][] = [];
-  for (let r = to.top; r <= Math.min(to.bottom, ROWS - 1); r++) {
+  for (const [i, r] of rows.entries()) {
+    if (r >= ROWS) break;
     for (let c = to.left; c <= Math.min(to.right, COLUMNS - 1); c++) {
-      const [row, col] = [area.top + ((r - to.top) % rows), area.left + ((c - to.left) % cols)];
+      const [row, col] = [from.rows[i % from.rows.length]!, area.left + ((c - to.left) % cols)];
       const [name, source] = [nameOf(r, c), nameOf(row, col)];
       const cell = from.cells.get(source);
       cells.push([name, isFormula(cell) ? copied(cell, r - row, c - col) : cell]);
@@ -341,10 +375,10 @@ export function pasteArea(rows: number, cols: number, at: Area): Area {
   return { top: at.top, left: at.left, bottom: Math.min(ROWS, at.top + tall) - 1, right: Math.min(COLUMNS, at.left + wide) - 1 };
 }
 
-/** The first row of `a` (or, across, its first column) copied over the rest of it. */
-export function filled(s: Sheet, a: Area, across: boolean): Puts {
-  const first = across ? { ...a, right: a.left } : { ...a, bottom: a.top };
-  return pasted(clipOf(s, first, false, ""), a);
+/** The first of the `rows` of `a` (or, across, its first column) copied over the rest. */
+export function filled(s: Sheet, a: Area, across: boolean, rows: readonly number[] = rowsOfArea(a)): Puts {
+  const first = clipOf(s, across ? { ...a, right: a.left } : a, false, "", across ? rows : rows.slice(0, 1));
+  return pasted(first, a, rows);
 }
 
 // --- Text from elsewhere --------------------------------------------------------------------
@@ -379,15 +413,16 @@ export function rowsOf(text: string): string[][] {
 export const textOfRows = (rows: readonly (readonly string[])[]): string =>
   rows.map((r) => r.map((c) => (/[\t\n"]/.test(c) ? `"${c.replaceAll('"', '""')}"` : c)).join("\t")).join("\n");
 
-/** Rows of text put in from the first cell of `at`, each cell as if it were typed. */
-export function pastedText(s: Sheet, rows: readonly (readonly string[])[], at: Area): Puts {
+/** Rows of text put in the rows `to` from the first column of `at`, each cell as if it were
+ * typed. */
+export function pastedText(s: Sheet, text: readonly (readonly string[])[], at: Area, to?: readonly number[]): Puts {
   const cells: (readonly [string, Was])[] = [];
   const looks: (readonly [string, Was])[] = [];
-  const wide = Math.max(...rows.map((r) => r.length));
-  const to = pasteArea(rows.length, wide, at);
-  for (let r = to.top; r <= to.bottom; r++) {
-    for (let c = to.left; c <= to.right; c++) {
-      const puts = typed(s, nameOf(r, c), rows[(r - to.top) % rows.length]![(c - to.left) % wide] ?? "");
+  const wide = Math.max(...text.map((r) => r.length));
+  const over = pasteArea(text.length, wide, at);
+  for (const [i, r] of (to ?? rowsOfArea(over)).entries()) {
+    for (let c = over.left; c <= over.right; c++) {
+      const puts = typed(s, nameOf(r, c), text[i % text.length]![(c - over.left) % wide] ?? "");
       cells.push(...(puts.cells ?? []));
       looks.push(...(puts.looks ?? []));
     }

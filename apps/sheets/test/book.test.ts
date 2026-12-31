@@ -90,10 +90,10 @@ test("a sheet's name is one Excel takes, and no other's", () => {
 
 test("a row put in one sheet moves what the others name on it, and only that", () => {
   const b = book({ Costs: { A2: 1, B1: "=A2+Sum!A2" }, Sum: { A1: "=Costs!A2+A2", A2: "=SUM(costs!A1:A2)" } });
-  edit(b, movedIn(b, "Costs", "row", 1, 1));
+  edit(b, movedIn(b, "Costs", { axis: "row", at: 1, count: 1 }));
   assert.deepEqual(cells(b, "Sum"), { A1: "=Costs!A3+A2", A2: "=SUM(costs!A1:A3)" });
   assert.deepEqual(cells(b, "Costs"), { A3: 1, B1: "=A3+Sum!A2" });
-  edit(b, movedIn(b, "Costs", "row", 2, -1));
+  edit(b, movedIn(b, "Costs", { axis: "row", at: 2, count: -1 }));
   assert.equal(cells(b, "Sum").A1, "=#REF!+A2");
 });
 

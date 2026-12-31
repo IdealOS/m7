@@ -15,6 +15,7 @@ import {
 import { bookData, bookOf } from "./book.ts";
 import { toCsv } from "./csv.ts";
 import { toExcel } from "./excel.ts";
+import { type FilterBar, filterBar } from "./filter.ts";
 import { type Grid, grid } from "./grid.ts";
 import { empty } from "./sheet.ts";
 import { SPREADSHEET, type Store, store } from "./store.ts";
@@ -44,7 +45,7 @@ const ALIGNS = [
 ] as const;
 
 const [openId, setOpenId] = signal<string | null>(null);
-const [now, setNow] = signal<{ store: Store; grid: Grid; tabs: Tabs } | null>(null);
+const [now, setNow] = signal<{ store: Store; grid: Grid; tabs: Tabs; filter: FilterBar } | null>(null);
 /** The window's size, once it has one. */
 const [room, setRoom] = signal({ width: WIDTH, height: HEIGHT });
 let actions = (): AppAction[] => [];
@@ -67,7 +68,7 @@ const main = await openWindow(
     height: HEIGHT,
     style,
     keep: () => openId() ?? undefined,
-    menu: [{ action: "new-document" }, { action: "sheets.total" }, { action: "sheets.fill-down" }, { action: "sheets.fill-right" }, { action: "sheets.row-above" }, { action: "sheets.row-below" }, { action: "sheets.column-left" }, { action: "sheets.column-right" }, { action: "sheets.delete-rows" }, { action: "sheets.delete-columns" }, { action: "sheets.plain" }, { action: "sheets.new-sheet" }, { action: "sheets.rename-sheet" }, { action: "sheets.delete-sheet" }, { action: "sheets.save-excel" }, { action: "sheets.save-csv" }, { action: "sheets.delete" }],
+    menu: [{ action: "new-document" }, { action: "sheets.total" }, { action: "sheets.fill-down" }, { action: "sheets.fill-right" }, { action: "sheets.sort-up" }, { action: "sheets.sort-down" }, { action: "sheets.filter" }, { action: "sheets.show-all" }, { action: "sheets.row-above" }, { action: "sheets.row-below" }, { action: "sheets.column-left" }, { action: "sheets.column-right" }, { action: "sheets.delete-rows" }, { action: "sheets.delete-columns" }, { action: "sheets.plain" }, { action: "sheets.new-sheet" }, { action: "sheets.rename-sheet" }, { action: "sheets.delete-sheet" }, { action: "sheets.save-excel" }, { action: "sheets.save-csv" }, { action: "sheets.delete" }],
     actions: () => [...actions(), ...editing()],
     onClose: () => {
       const e = now();
@@ -104,6 +105,11 @@ const main = await openWindow(
     const [said, setSaid] = signal("");
     let quiet: ReturnType<typeof setTimeout> | undefined;
     onCleanup(() => quiet !== undefined && clearTimeout(quiet));
+    const say = (text: string) => {
+      setSaid(text);
+      if (quiet !== undefined) clearTimeout(quiet);
+      quiet = setTimeout(() => setSaid(""), 10_000);
+    };
     const saveAs = async (kind: "CSV" | "Excel") => {
       const { store: s, grid: g } = untrack(now)!;
       g.commit();
@@ -111,9 +117,7 @@ const main = await openWindow(
       try {
         const file = untrack(() => (kind === "CSV" ? { text: toCsv(s.sheet(), s.value) } : { book: toExcel(s.book(), s.value) }));
         await request("import", kind === "CSV" ? "save_csv" : "save_excel", { doc: s.id, ...file }, { timeoutMs: 60_000 });
-        setSaid(`“${title}” is ${kind === "CSV" ? "a CSV" : "an Excel"} file in the database now.`);
-        if (quiet !== undefined) clearTimeout(quiet);
-        quiet = setTimeout(() => setSaid(""), 10_000);
+        say(`“${title}” is ${kind === "CSV" ? "a CSV" : "an Excel"} file in the database now.`);
       } catch (e) {
         setProblem(`Couldn't save it as ${kind}: ${(e as Error).message}`);
       }
@@ -167,9 +171,10 @@ const main = await openWindow(
     const one = (doc: Doc) => {
       setProblem("");
       const s = store(doc, setProblem);
-      const g = grid({ store: s, picker, room, onProblem: setProblem });
+      const g = grid({ store: s, picker, room, onProblem: setProblem, onSaid: say });
       const t = tabs(s, g, setProblem);
-      const mine = { store: s, grid: g, tabs: t };
+      const f = filterBar(g);
+      const mine = { store: s, grid: g, tabs: t, filter: f };
       setNow(mine);
       setTimeout(g.focus, 0);
       onCleanup(() => {
@@ -188,6 +193,12 @@ const main = await openWindow(
         { name: () => `Insert ${lines(cols(), "Column")} Right`, run: () => g.insert("col", true) },
         { name: () => `Delete ${lines(rows(), "Row")}`, run: () => g.removeLines("row") },
         { name: () => `Delete ${lines(cols(), "Column")}`, run: () => g.removeLines("col") },
+      ];
+      const SORTS: readonly { name: string; run: () => void }[] = [
+        { name: "Sort Ascending", run: () => g.sort(false) },
+        { name: "Sort Descending", run: () => g.sort(true) },
+        { name: "Filter by This Column", run: f.add },
+        { name: "Show All Rows", run: f.clear },
       ];
       const paints = (icon: string, what: "color" | "fill") => menu({ icon, options: ["Colour…", "None"], onChoose: (c) => g.paint(what, c !== "None") });
       return vstack(
@@ -214,6 +225,7 @@ const main = await openWindow(
           paints("paint-bucket", "fill"),
           button({ icon: "sigma", label: "Total", class: "flat", onClick: g.total }),
           menu({ label: "Rows & Columns", options: () => LINES.map((x) => x.name()), onChoose: (n) => LINES.find((x) => untrack(x.name) === n)?.run() }),
+          menu({ label: "Sort & Filter", options: SORTS.map((x) => x.name), onChoose: (n) => SORTS.find((x) => x.name === n)?.run() }),
         ),
         // What the file it's a copy of had that it hasn't.
         hstack(
@@ -222,6 +234,7 @@ const main = await openWindow(
           label({ text: s.imported, size: 12, color: "$muted", grow: 1 }),
           button({ label: "Dismiss", onClick: () => void db.update(doc.id, { imported: null }).catch(fail) }),
         ),
+        f.node,
         g.bar,
         g.node,
         t.node,
@@ -261,7 +274,7 @@ effect(() => setRoom(main.size()));
 function editing(): AppAction[] {
   const e = now();
   if (!e) return [];
-  const { store: s, grid: g, tabs: t } = e;
+  const { store: s, grid: g, tabs: t, filter: f } = e;
   return [
     { id: "undo", enabled: s.canUndo(), run: g.undo },
     { id: "redo", enabled: s.canRedo(), run: g.redo },
@@ -275,6 +288,10 @@ function editing(): AppAction[] {
     { id: "sheets.total", label: "Total", run: g.total },
     { id: "sheets.fill-down", label: "Fill Down", run: () => g.fill(false) },
     { id: "sheets.fill-right", label: "Fill Right", run: () => g.fill(true) },
+    { id: "sheets.sort-up", label: "Sort Ascending", run: () => g.sort(false) },
+    { id: "sheets.sort-down", label: "Sort Descending", run: () => g.sort(true) },
+    { id: "sheets.filter", label: "Filter by This Column", run: f.add },
+    { id: "sheets.show-all", label: "Show All Rows", enabled: g.filter() !== null, run: f.clear },
     { id: "sheets.row-above", label: "Insert Row Above", run: () => g.insert("row", false) },
     { id: "sheets.row-below", label: "Insert Row Below", run: () => g.insert("row", true) },
     { id: "sheets.column-left", label: "Insert Column Left", run: () => g.insert("col", false) },

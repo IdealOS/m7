@@ -3,13 +3,15 @@
 
 import type { Area } from "./address.ts";
 import type { BookChange, Tab } from "./book.ts";
-import { type Change, PARTS } from "./sheet.ts";
+import { type Change, type Lines, PARTS } from "./sheet.ts";
 
 export interface Edit {
   readonly change: BookChange;
   /** The sheet it was made on, and what was selected there. */
   readonly tab: string;
   readonly area: Area;
+  /** The rows or columns it put in or took out there, if it did. */
+  readonly lines?: Lines | undefined;
   /** Edits one after another with the same name are undone as one (a colour being chosen). */
   readonly run?: string | undefined;
 }

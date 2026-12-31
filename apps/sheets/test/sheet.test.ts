@@ -23,7 +23,7 @@ const after = (s: ReturnType<typeof sheet>, puts: Puts | null) => {
 
 /** What an edit of a spreadsheet with only `s` in it puts there. */
 const only = (p: BookPuts | null): Puts | null => p && new Map(p.sheets).get(MAIN)!;
-const moved = (s: ReturnType<typeof sheet>, axis: Axis, at: number, count: number) => only(movedIn(bookOf(s), MAIN, axis, at, count));
+const moved = (s: ReturnType<typeof sheet>, axis: Axis, at: number, count: number) => only(movedIn(bookOf(s), MAIN, { axis, at, count }));
 const movedTo = (s: ReturnType<typeof sheet>, clip: Parameters<typeof cutTo>[1], at: Parameters<typeof cutTo>[4]) => only(cutTo(bookOf(s), clip, MAIN, MAIN, at));
 
 test("what's typed reads back as it was typed", () => {
