@@ -233,6 +233,19 @@ export interface Outbox {
 /** Where to pick files from. Only an iPhone keeps its photos apart. */
 export type PickFrom = "photos" | "files";
 
+/** The device's news feeds (src-tauri/src/feeds.rs). */
+export interface FeedDocs {
+  feeds: Doc[];
+  /** The newest first, without their articles. */
+  items: Doc[];
+}
+
+/** What to change of feeds' items. */
+export interface Marks {
+  read?: boolean;
+  starred?: boolean;
+}
+
 /** Files are over the window, went away again, or were added (dropped or picked). */
 export type Dragged = "over" | "gone" | "added";
 
@@ -266,6 +279,15 @@ export interface Backend {
   views(): Promise<View[]>;
   /** The answer to a query that only reads. */
   query(sql: string): Promise<QueryResult>;
+  /** The device's news feeds. */
+  feeds(): Promise<FeedDocs>;
+  /** An item's article, as the device keeps it (article.ts); null if it has none. */
+  article(id: string): Promise<unknown>;
+  /** Subscribe to the feed at a web address. The device fetches it once it has synced. */
+  subscribe(url: string): Promise<Doc>;
+  unsubscribe(id: string): Promise<void>;
+  /** Mark items read or starred, or not. */
+  markItems(ids: readonly string[], marks: Marks): Promise<void>;
   /** Where the picture that's blob `hash` can be loaded from. It's downloaded if it isn't here. */
   pictureUrl(hash: string): string;
   /** Download what's shown of a photo large, so its picture loads at once. */
@@ -343,6 +365,15 @@ export async function tauriBackend(): Promise<Backend> {
     libraryDoc: (id) => invoke<Doc | null>("library_doc", { id }),
     views: () => invoke<View[]>("views"),
     query: (sql) => invoke<QueryResult>("query", { sql }),
+    feeds: () => invoke<FeedDocs>("feeds"),
+    article: (id) => invoke<unknown>("article", { id }),
+    subscribe: (url) => invoke<Doc>("subscribe", { url }),
+    unsubscribe: async (id) => {
+      await invoke("unsubscribe", { id });
+    },
+    markItems: async (ids, marks) => {
+      await invoke("mark_items", { ids, marks });
+    },
     pictureUrl: (hash) => `library://localhost/${hash}`,
     fetchPicture: async (id) => {
       await invoke("fetch_picture", { id });
@@ -398,6 +429,9 @@ export async function tauriBackend(): Promise<Backend> {
 const NOTE = "TextDocument";
 /** What says a file is on its way to the device. */
 export const SENT_FILE = "SentFile";
+/** A news feed the device subscribes to, and one of its entries. */
+export const FEED = "Feed";
+const FEED_ITEM = "FeedItem";
 const TODO_TYPES = ["Todo", "Project", "Area"];
 /** A note's fields that `update` sets. */
 const NOTE_FIELDS = ["tags", "format", "archived"];
@@ -497,7 +531,30 @@ export function memoryBackend(
     for (const f of watchers) f(control);
   };
   return {
-    types: async () => [...TODO_TYPES, NOTE, ...LIBRARY_TYPES, SENT_FILE],
+    types: async () => [...TODO_TYPES, NOTE, ...LIBRARY_TYPES, SENT_FILE, FEED, FEED_ITEM],
+    feeds: async () => ({
+      feeds: every((d) => d.type === FEED),
+      items: every((d) => d.type === FEED_ITEM)
+        .map((d) => ({ ...d, data: merged(d.data, { htmlTree: null }) }))
+        .sort((a, b) => Number(b.data.date) - Number(a.data.date)),
+    }),
+    article: async (docId) => {
+      const d = docs.get(docId);
+      if (d?.type !== FEED_ITEM) throw new Error("That article isn't here any more.");
+      return structuredClone(d.data.htmlTree ?? null);
+    },
+    subscribe: async (url) => {
+      const d: Doc = { id: id(), type: FEED, created: now(), updated: now(), data: { url } };
+      docs.set(d.id, d);
+      return structuredClone(d);
+    },
+    unsubscribe: async (docId) => void docs.delete(docId),
+    markItems: async (ids, marks) => {
+      for (const i of ids) {
+        const d = docs.get(i);
+        if (d?.type === FEED_ITEM) change(d, { ...marks });
+      }
+    },
     sending: async () => structuredClone(outbox),
     pickFiles: async () => {},
     filesAdded: async () => false,

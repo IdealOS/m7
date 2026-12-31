@@ -815,6 +815,123 @@ button {
 .tag-popover:has([data-empty]) {
   display: none;
 }
+.feed-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 8px 16px 0;
+}
+.feed-choice {
+  flex: 1;
+  min-width: 0;
+}
+.feed-choice .select-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 8px;
+}
+.feed-choice .react-aria-SelectValue {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.feed-choice .react-aria-SelectValue .badge {
+  display: none;
+}
+.feed-options {
+  max-width: 340px;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.feed-options [role="option"] {
+  display: flex;
+  gap: 12px;
+}
+.feed-item {
+  position: relative;
+  padding-left: 20px;
+}
+.feed-item .note-name {
+  font-weight: 400;
+}
+.feed-item.unread .note-name {
+  font-weight: 600;
+}
+.feed-item.unread::before {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: calc(8px + 0.75em);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  transform: translateY(-50%);
+}
+.feed-problem {
+  margin: 0 16px 6px;
+  color: var(--danger);
+  font-size: calc(12px * var(--text-scale));
+}
+.feeds-none {
+  padding: 20px 16px;
+}
+.feeds-more {
+  margin: 6px 16px 10px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: none;
+}
+.feeds-more[data-hovered] {
+  background: var(--hover);
+}
+.feed-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 22px 16px 12px 28px;
+}
+.feed-header > div {
+  flex: 1;
+  min-width: 0;
+}
+.feed-header h1 {
+  margin: 0;
+  font-size: calc(22px * var(--text-scale));
+  line-height: 1.25;
+  overflow-wrap: break-word;
+  user-select: text;
+}
+.feed-header p {
+  margin: 4px 0 0;
+}
+.feed-page figure {
+  margin: 0 0 0.8em;
+}
+.feed-page dt {
+  font-weight: 600;
+}
+.feed-page dd {
+  margin: 0 0 0.6em 1.5em;
+}
+.feed-page figcaption {
+  color: var(--muted);
+  font-size: 0.9em;
+}
+/* What the article shows from elsewhere, in its place. */
+.elsewhere {
+  color: var(--muted);
+}
+.elsewhere .react-aria-Link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: inherit;
+}
 .note-none {
   flex: 1 1 300px;
   margin: 0;
@@ -1767,6 +1884,32 @@ button {
   .note-page,
   .note-body .cm-content {
     padding: 8px 20px calc(28px + env(safe-area-inset-bottom));
+  }
+  .feed-bar {
+    margin: 0 20px;
+  }
+  .feed-bar .icon-button,
+  .feed-header .icon-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .feed-choice .select-button,
+  .feeds-more {
+    min-height: 44px;
+  }
+  /* The buttons go beside Back, and the title below has the whole width. */
+  .feed-header {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-top: -44px;
+    padding: 0 12px 10px 20px;
+  }
+  .feed-header > div {
+    order: 1;
+    flex: 1 0 100%;
+  }
+  .feed-header h1 {
+    font-size: 24px;
   }
   .note-none {
     display: none;

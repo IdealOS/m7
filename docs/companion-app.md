@@ -64,6 +64,18 @@ Done in the pull request that adds this plan.
   the vault, and 39 MB with the thumbnails, which offsite backup sends anyway.
 - Text inside PDFs (`DocumentText`) isn't synced, so search finds only their details.
 
+### Feeds
+
+- `Feed` and `FeedItem` documents sync too, with a switch of their own in Settings, so the
+  Companion lists the device's news feeds and shows their articles.
+- Only the device fetches feeds. A feed subscribed to on the Mac syncs there, and feedd sees it
+  as it sees one made in the Feeds app. Read and starred go both ways.
+- The first sync after the switch goes on sends every article the device keeps: up to 500 for
+  each feed.
+- Pictures stay on the device, as cached blobs do. The Companion links to them instead.
+- Two devices that both run feedd and sync feeds would each fetch them all. An item both find
+  at the same moment is then there twice.
+
 ## 4. Quick file transfer
 
 - Drop a file on the window or the Dock icon. It goes in the Mac's database as a

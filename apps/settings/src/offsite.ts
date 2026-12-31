@@ -65,11 +65,13 @@ export function lastLine(last: OffsiteBackedUp, when: (ms: number) => string, si
 /** What can sync, each with a switch: a name and its document types. To-dos are the
  * Todo app's to-dos, projects and areas; notes are what the Editor edits; the
  * library is everything with a file, which the other devices download when it's opened;
- * a file sent here is imported once (backupd's incoming.rs). */
+ * a file sent here is imported once (backupd's incoming.rs). Feeds go with their articles,
+ * which the other devices only read: feedd fetches what's subscribed to there. */
 export const SYNC_KINDS = [
   { label: "Sync to-dos", types: ["Todo", "Project", "Area"] },
   { label: "Sync notes", types: ["TextDocument"] },
   { label: "Sync photos, videos, music and documents", types: ["Document", "Image", "Album", "Video", "Sound", "Track", "Playlist"] },
+  { label: "Sync feeds", types: ["Feed", "FeedItem"] },
   { label: "Import files sent from my other computers", types: ["SentFile"] },
 ] as const;
 

@@ -107,6 +107,14 @@ test("files sent from other computers have a switch of their own", () => {
   assert.deepEqual(syncChange(status, sent, false), { on: true, types: ["Todo"] });
 });
 
+test("feeds sync with their items", () => {
+  const feeds = SYNC_KINDS.find((k) => k.label === "Sync feeds")!;
+  const on = syncChange({ on: true, types: ["Todo"], busy: false }, feeds, true);
+  assert.deepEqual(on, { on: true, types: ["Todo", "Feed", "FeedItem"] });
+  // Without their items, there'd be nothing to read.
+  assert.equal(kindSyncs({ on: true, types: ["Feed"], busy: false }, feeds), false);
+});
+
 test("how the backups in a place are, in a line", () => {
   const when = (ms: number) => `at ${ms}`;
   assert.equal(backupPlaceLine({ place: "drive" }, when), "USB drive: none yet");
