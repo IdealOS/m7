@@ -144,6 +144,7 @@ impl Writer {
                 Item::Text(t) => self.text(t),
                 Item::Picture(p) => self.picture(p),
                 Item::Group(g) => self.group(g),
+                Item::Link { .. } => {}
             }
         }
     }

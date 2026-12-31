@@ -1094,8 +1094,19 @@ fn near(a: Rect, b: Rect, dx: f32, dy: f32) -> bool {
 fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
     // The effect is how the buffer is shown, not what it holds.
     // Which canvas it draws for changes nothing drawn.
-    let Layer { key: _, quads, texts, images, paths, effect: _, transform, canvas: _, zooming, scroll: _ } =
-        local;
+    let Layer {
+        key: _,
+        quads,
+        texts,
+        images,
+        paths,
+        effect: _,
+        transform,
+        canvas: _,
+        zooming,
+        scroll: _,
+        links: _,
+    } = local;
     if *zooming != screen.zooming {
         return false;
     }

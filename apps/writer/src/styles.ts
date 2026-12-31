@@ -12,9 +12,13 @@ export interface Look {
   readonly strike?: boolean;
   readonly color?: string;
   readonly highlight?: string;
+  /** The address it goes to (see links.ts). */
+  readonly link?: string;
 }
 
 export const INK = "#1f2328";
+/** The colour of a link that has none of its own. */
+export const LINK_INK = "#0b57d0";
 export type StyleId = "title" | "subtitle" | "h1" | "h2" | "h3" | "body" | "quote" | "code";
 
 export interface Style {

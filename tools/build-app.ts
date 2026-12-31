@@ -89,9 +89,9 @@ export function manifest(packageJson: string): Manifest {
   }
   if (app.schemes !== undefined) {
     // `settings:` (help pages' links to Settings sections) is Settings' alone.
-    const allowed = (s: unknown) => s === "https" || s === "http" || (s === "settings" && app.id === SETTINGS_ID);
+    const allowed = (s: unknown) => s === "https" || s === "http" || s === "mailto" || (s === "settings" && app.id === SETTINGS_ID);
     if (!Array.isArray(app.schemes) || !app.schemes.every(allowed)) {
-      throw new Error('"schemes" is a list of the URL schemes "https" and "http" ("settings" is for Settings)');
+      throw new Error('"schemes" is a list of the URL schemes "https", "http" and "mailto" ("settings" is for Settings)');
     }
     m.schemes = app.schemes;
   }

@@ -9,6 +9,7 @@
     "category": "Internet",
     "autostart": false,
     "opens": ["Email"],
+    "schemes": ["mailto"],
     "permissions": [
       { "type": "Thread", "access": ["read"] },
       { "type": "Email", "access": ["read", "write", "create"] },

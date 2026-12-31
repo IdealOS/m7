@@ -3,6 +3,7 @@
   "Mod+I": "writer.italic",
   "Mod+U": "writer.underline",
   "Mod+Shift+X": "writer.strike",
+  "Mod+K": "writer.link",
   "Mod+Alt+0": "writer.body",
   "Mod+Alt+1": "writer.h1",
   "Mod+Alt+2": "writer.h2",

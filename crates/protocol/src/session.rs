@@ -21,7 +21,8 @@
 //! `open_url` shows a web address (`https:` or `http:`) in the app whose
 //! manifest lists its scheme in `schemes` (the Web app), the same way: on its
 //! `opens` stream, starting it if it isn't running. No grant is needed, since
-//! an address is not a document.
+//! an address is not a document. A mail address (`mailto:`) goes to Mail, which
+//! starts a message.
 //!
 //! `logs` reads what an app printed: session gives each app its own pipe for its
 //! stdout and stderr, copies each line to the system log tagged with the app's id,
@@ -406,8 +407,8 @@ pub const MAX_AT: usize = 2048;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct OpenUrlParams {
-    /// An `https:` or `http:` address, or a Settings section (`settings:` and
-    /// its name), at most [`MAX_URL`] bytes.
+    /// An `https:`, `http:` or `mailto:` address, or a Settings section
+    /// (`settings:` and its name), at most [`MAX_URL`] bytes.
     pub url: String,
 }
 

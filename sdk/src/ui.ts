@@ -1189,6 +1189,9 @@ export interface TextLook {
   readonly color?: string;
   /** The colour behind it, likewise. */
   readonly highlight?: string;
+  /** The web or mail address it goes to. It's drawn no differently: say how with the rest. A PDF
+   * has it to click, and `onLink` hears of a click on it with Command held. */
+  readonly link?: string;
   readonly [key: string]: unknown;
 }
 
@@ -1329,6 +1332,9 @@ export interface RichTextProps extends Common {
   onMark?: (at: readonly [number, number]) => readonly string[] | Promise<readonly string[]>;
   /** One of the labels `onMark` gave was chosen. */
   onMarkMenu?: (item: string, at: readonly [number, number]) => void;
+  /** A link was clicked with Command held: its address, as the document has it. Check it
+   * before opening it if the document may hold any. */
+  onLink?: (address: string) => void;
   /** Never scroll: show all of it, and say by `onTall` how tall to make it. For words in an
    * object on a canvas, which a double click or Enter opens to type in and Escape closes. */
   fits?: Prop<boolean>;

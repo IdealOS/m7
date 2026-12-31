@@ -68,7 +68,7 @@ export function appsOpening(apps: readonly { data: Record<string, unknown> }[], 
 }
 
 /** Show the web address `url` (`https:` or `http:`) in the app that opens
- * web pages, starting it if need be. Resolves to that app's id. The app needs
+ * web pages, or start a message to a mail address (`mailto:`) in Mail, starting it if need be. Resolves to that app's id. The app needs
  * `service:session`. */
 export async function openUrl(url: string): Promise<string> {
   const r = await request<OpenedIn>("session", "open_url", { url });

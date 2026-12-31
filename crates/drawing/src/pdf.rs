@@ -4,6 +4,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use krilla::Document;
+use krilla::action::LinkAction;
+use krilla::annotation::{LinkAnnotation, Target};
 use krilla::blend::BlendMode;
 use krilla::color::rgb;
 use krilla::geom::{PathBuilder, Point as At, Size, Transform};
@@ -23,6 +25,10 @@ use kurbo::{Affine, BezPath, Cap, Join, PathEl, Rect, Shape as _};
 use crate::gradient::{Along, farthest};
 use crate::{Blend, File, Font, Group, How, Ink, Item, MaskBy, Page, Picture, Shape, Text, raster};
 
+/// The most links written in one PDF, and the longest address of one, in bytes.
+const MAX_LINKS: usize = 5_000;
+const MAX_ADDRESS: usize = 4_096;
+
 /// Points in a CSS pixel: 96 to the inch.
 const PX: f64 = 0.75;
 
@@ -31,6 +37,7 @@ pub fn pdf(pages: &[Page], title: &str) -> Result<Vec<u8>, String> {
     let mut w = Writer { fonts: HashMap::new(), pictures: HashMap::new() };
     let mut out = Document::new();
     out.set_metadata(Metadata::new().title(title.to_owned()));
+    let mut room = MAX_LINKS;
     for page in pages {
         let size = ((page.width * PX) as f32, (page.height * PX) as f32);
         let settings = PageSettings::from_wh(size.0, size.1).ok_or("a page with no size")?;
@@ -41,9 +48,67 @@ pub fn pdf(pages: &[Page], title: &str) -> Result<Vec<u8>, String> {
         w.items(&mut s, &page.items);
         s.pop();
         s.finish();
+        let mut found = Vec::new();
+        links(&page.items, Affine::IDENTITY, Rect::new(0.0, 0.0, page.width, page.height), &mut found);
+        found.truncate(room);
+        room -= found.len();
+        for (r, address) in found {
+            let [x0, y0, x1, y1] = [r.x0, r.y0, r.x1, r.y1].map(|v| (v * PX) as f32);
+            let Some(r) = krilla::geom::Rect::from_ltrb(x0, y0, x1, y1) else { continue };
+            to.add_annotation(LinkAnnotation::new(r, Target::Action(LinkAction::new(address).into())).into());
+        }
         to.finish();
     }
     out.finish().map_err(|e| format!("writing the PDF: {e:?}"))
+}
+
+/// The links in `items`, drawn through `t`, and where they are on the page: only what
+/// shows of them, inside `shown`.
+fn links(items: &[Item], t: Affine, shown: Rect, out: &mut Vec<(Rect, String)>) {
+    for item in items {
+        match item {
+            Item::Link { rect, address } => {
+                let r = t.transform_rect_bbox(*rect).intersect(shown);
+                if let Some(address) = address_in_pdf(address).filter(|_| r.width() > 0.0 && r.height() > 0.0)
+                {
+                    out.push((r, address));
+                }
+            }
+            Item::Group(g) => {
+                let t = t * g.transform;
+                let clip = g.clip.as_ref().map(|(c, _)| t.transform_rect_bbox(c.bounding_box()));
+                let shown = clip.map_or(shown, |c| c.intersect(shown));
+                if shown.area() > 0.0 {
+                    links(&g.items, t, shown, out);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// `address` as a PDF may say it, if it's a web or mail one: in ASCII.
+fn address_in_pdf(address: &str) -> Option<String> {
+    let (scheme, rest) = address.split_once(':')?;
+    let known = match scheme.to_ascii_lowercase().as_str() {
+        "http" | "https" => {
+            rest.strip_prefix("//").is_some_and(|r| !r.is_empty() && !r.starts_with(['/', '?', '#']))
+        }
+        "mailto" => !rest.is_empty(),
+        _ => false,
+    };
+    if !known || address.chars().any(char::is_control) {
+        return None;
+    }
+    let mut out = String::with_capacity(address.len());
+    for b in address.bytes() {
+        if b.is_ascii_graphic() {
+            out.push(b.into());
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    (out.len() <= MAX_ADDRESS).then_some(out)
 }
 
 struct Writer {
@@ -179,6 +244,7 @@ impl Writer {
                 Item::Text(t) => self.text(s, t),
                 Item::Picture(p) => self.picture(s, p),
                 Item::Group(g) => self.group(s, g),
+                Item::Link { .. } => {}
             }
         }
     }
@@ -338,6 +404,39 @@ impl Writer {
         self.items(s, &g.items);
         for _ in 0..pushed {
             s.pop();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn links_are_where_they_show() {
+        let link = |x: f64, address: &str| Item::Link {
+            rect: Rect::new(x, 10.0, x + 20.0, 20.0),
+            address: address.to_owned(),
+        };
+        let clip = Some((Rect::new(0.0, 0.0, 50.0, 50.0).to_path(0.1), false));
+        let items = vec![
+            link(40.0, "https://a.example/é"),
+            link(60.0, "https://b.example/"),
+            link(0.0, "file:///etc"),
+        ];
+        // Turned a quarter about its corner, as a card on a sheet is, and moved back.
+        let transform = Affine::translate((100.0, 0.0)) * Affine::new([0.0, 1.0, -1.0, 0.0, 0.0, 0.0]);
+        let group = Item::Group(Group { transform, clip, items, ..Group::default() });
+        let mut out = Vec::new();
+        links(&[group], Affine::IDENTITY, Rect::new(0.0, 0.0, 200.0, 200.0), &mut out);
+        assert_eq!(out, [(Rect::new(80.0, 40.0, 90.0, 50.0), "https://a.example/%C3%A9".to_owned())]);
+    }
+
+    #[test]
+    fn only_web_and_mail_addresses_are_written() {
+        assert!(address_in_pdf("MailTo:x@y.example").is_some());
+        for bad in ["https://", "https:///x", "javascript:x", "mailto:", "x", "https://a\nb"] {
+            assert_eq!(address_in_pdf(bad), None, "{bad}");
         }
     }
 }

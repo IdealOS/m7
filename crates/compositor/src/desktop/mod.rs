@@ -2279,6 +2279,7 @@ impl Desktop {
                 transform: None,
                 canvas: None,
                 scroll: None,
+                links: None,
                 zooming: 0,
             });
         }
@@ -2397,6 +2398,7 @@ impl Desktop {
                 transform: None,
                 canvas: None,
                 scroll: None,
+                links: None,
                 zooming: 0,
             };
             list.layers.insert(first, layer);
