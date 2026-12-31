@@ -60,8 +60,8 @@ test("links are kept, but not one that a document shouldn't have", () => {
 test("links are copied and pasted, escaped, and unsafe ones only as text", () => {
   const amp = edit(doc, { at: 0, remove: 16, insert: "x" }, to(`${site}?a=1&b="2"`));
   assert.match(toHtml(amp), /<a href="https:\/\/moxon\.example\/\?a=1&amp;b=&quot;2&quot;">x<\/a>/);
-  assert.deepEqual(linksIn(fromHtml(toHtml(doc))), [["the site", site]]);
-  const web = fromHtml(`<p>A <a class=x data-href="https://no.example" href='${site}' style="text-decoration:underline"><b>bold</b> one</a>, <a href="javascript:x">two</a>, <a href=/three>three</a></p>`);
+  assert.deepEqual(linksIn(fromHtml(toHtml(doc)).paras), [["the site", site]]);
+  const web = fromHtml(`<p>A <a class=x data-href="https://no.example" href='${site}' style="text-decoration:underline"><b>bold</b> one</a>, <a href="javascript:x">two</a>, <a href=/three>three</a></p>`).paras;
   assert.deepEqual(linksIn(web), [["bold", site], [" one", site]]);
   assert.equal(textOf(web[0]!), "A bold one, two, three");
   assert.ok(web[0]!.runs.every((r) => !r.look.underline));
