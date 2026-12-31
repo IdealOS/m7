@@ -55,6 +55,7 @@ import {
   type AppAction,
   type KeyEvent,
   type MenuItem,
+  type AppWindow,
 } from "moxonkit";
 import { openComposer } from "./compose.ts";
 import { inviteCard } from "./invitecard.ts";
@@ -156,7 +157,10 @@ const MENU: MenuItem[] = ["new-document", "find", "mail.edit-search", "print", "
 /** What Mail does, by name: set once the window is built. */
 let actions: () => AppAction[] = () => [];
 
-await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, actions: () => actions() }, () => {
+/** The window, once it's open. */
+let win: AppWindow | undefined;
+
+win = await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, actions: () => actions() }, () => {
   const threadDocs = db.live({ type: "Thread", orderBy: [["date", "desc"]], limit: 10_000 });
   const labelDocs = db.live({ type: "Label", limit: 500 });
   const accountDocs = db.live({ type: "MailAccount", limit: 1 });
@@ -446,10 +450,12 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
     void takeOut(t, c.add, c.remove).then((emails) => offerUndo(`Moved “${subjectOf(t)}” to ${name}.`, t, c.add, c.remove, emails));
   };
   // An email opened in Mail from elsewhere (the Database's Open with): its
-  // thread opens, in a mailbox that has it, once the threads are loaded.
+  // thread opens, in a mailbox that has it, once the threads are loaded. The window
+  // comes forward, as it may be behind the one it was opened from.
   const [wanted, setWanted] = signal<string | null>(null);
   onCleanup(
     opens.onOpen((id) => {
+      void win?.raise();
       db.get(id).then(
         (d) => {
           const threadId = emailOf(d).threadId;
@@ -462,6 +468,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
       // A mail address clicked in another app starts a message, to look over and send.
       const action = linkAction(url);
       if (action?.kind === "compose") write(action.draft);
+      void win?.raise();
     }),
   );
   effect(() => {

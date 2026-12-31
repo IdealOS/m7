@@ -96,6 +96,7 @@ import {
   type UiNode,
   type WifiBand,
   type WifiNetwork,
+  type AppWindow,
 } from "moxonkit";
 import { deviceState, errorWords, foundDevices, kindLabel, PAIR_TIMEOUT_MS, pairedDevices, summary } from "./bluetooth.ts";
 import { desktopSection } from "./desktop.ts";
@@ -2316,23 +2317,27 @@ function aboutSection(shown: () => boolean): UiNode {
 
 /** The window's id, once it's open. */
 let windowId = 0;
+/** The window, once it's open: a section can be asked for before that. */
+let win: AppWindow | undefined;
 /** What the window does by name, set once it's built: a function, so it
  * follows the section shown. */
 let actions = (): AppAction[] => [];
-const opened = await openWindow({ title: "Settings", width: 760, height: 600, menu: [{ action: "find" }], actions: () => actions() }, () => {
+win = await openWindow({ title: "Settings", width: 760, height: 600, menu: [{ action: "find" }], actions: () => actions() }, () => {
   const [section, setSection] = signal<Section>("Network");
   // Two sections have a search.
   actions = () =>
     section() === "Date & Time"
       ? [findAction(zoneSearch, "Find Time Zone")]
       : [findAction(shortcutSearch, "Find Shortcut", { enabled: section() === "Keyboard" })];
-  // Links to a section (a help page's `settings:bluetooth`) open it here.
+  // Links to a section (a help page's `settings:bluetooth`, Mail's Settings…) open it
+  // here, and the window comes forward: it may be open behind the others.
   opens.onOpen(
     () => {},
     undefined,
     (url) => {
       const s = sectionFor(url);
       if (s) setSection(s);
+      void win?.raise();
     },
   );
   // The sections as a list, each with its icon, the one shown selected.
@@ -2385,4 +2390,4 @@ const opened = await openWindow({ title: "Settings", width: 760, height: 600, me
   );
   return split({ ratio: 0.22, grow: 1 }, nav, content);
 });
-windowId = opened.id;
+windowId = win.id;
