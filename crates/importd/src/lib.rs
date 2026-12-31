@@ -141,23 +141,35 @@ fn may_use_text_files(from: Option<&Sender>) -> bool {
     }
 }
 
-/// The apps that may have a file made of a document of theirs, and the methods each may
-/// call: nothing else here is for them.
-const SAVERS: [(&str, &[&str]); 2] = [
+/// The apps that are here for one thing, and the methods each may call: nothing else is for them.
+const LIMITED: [(&str, &[&str]); 3] = [
     (protocol::import::SHEETS_APP, &[method::SAVE_CSV, method::SAVE_EXCEL]),
     (protocol::import::WRITER_APP, &[method::SAVE_WORD]),
+    (
+        protocol::import::MAIL_APP,
+        &[
+            method::DRIVES,
+            method::COMPUTERS,
+            method::LOGINS,
+            method::SHARES,
+            method::BROWSE,
+            method::COPY_FILE,
+        ],
+    ),
 ];
 
-/// Whether `from` may call `method`, as far as [`SAVERS`] go. Tools may call them all.
-fn may_save_files(from: Option<&Sender>, method: &str) -> bool {
-    let saving = SAVERS.iter().any(|s| s.1.contains(&method));
+/// The methods that make a file of a document, each for the one app in [`LIMITED`] with it.
+const SAVING: [&str; 3] = [method::SAVE_CSV, method::SAVE_EXCEL, method::SAVE_WORD];
+
+/// Whether `from` may call `method`, as far as [`LIMITED`] goes. Tools may call them all.
+fn may_call(from: Option<&Sender>, method: &str) -> bool {
     match from {
-        Some(Sender::App { app, .. }) => match SAVERS.iter().find(|s| s.0 == app) {
-            Some(own) => own.1.contains(&method),
-            None => !saving,
+        Some(Sender::App { app, .. }) => match LIMITED.iter().find(|l| l.0 == app) {
+            Some((_, own)) => own.contains(&method),
+            None => !SAVING.contains(&method),
         },
         Some(Sender::Conn(_)) => true,
-        _ => !saving,
+        _ => !SAVING.contains(&method),
     }
 }
 
@@ -1902,12 +1914,12 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
     );
     while let Some(incoming) = requests.next().await {
         match incoming {
-            Incoming::Request { id, method, from, .. } if !may_save_files(from.as_ref(), &method) => {
+            Incoming::Request { id, method, from, .. } if !may_call(from.as_ref(), &method) => {
                 let refused = match method.as_str() {
                     method::SAVE_CSV => "only Sheets may save CSV files",
                     method::SAVE_EXCEL => "only Sheets may save Excel files",
                     method::SAVE_WORD => "only Writer may save Word files",
-                    _ => "this app may only save its own files",
+                    _ => "this app may not ask that of import",
                 };
                 let _ = bus.respond(id, Err(error(bus_code::PERMISSION_DENIED, refused))).await;
             }
@@ -2046,30 +2058,38 @@ mod saver_tests {
     use super::*;
 
     #[test]
-    fn an_app_that_saves_files_may_save_its_own_kind_and_nothing_else() {
+    fn a_limited_app_may_call_its_own_methods_and_nothing_else() {
         let app = |id: &str| Some(Sender::App { app: id.to_owned(), conn: 1 });
         let files = app("org.moxon-os.files");
         let others = [
             method::IMPORT,
+            method::IMPORT_FILE,
             method::OPEN,
-            method::BROWSE,
-            method::DRIVES,
+            method::OPEN_FILE,
+            method::LOGIN,
+            method::LOGOUT,
             method::STATUS,
             method::WATCH,
+            method::REFRESH,
+            method::READ_TEXT,
             method::SAVE_TEXT,
+            method::DELETE_TEXT,
             method::UNDO,
         ];
-        for (id, own) in SAVERS {
-            let saver = app(id);
+        for (id, own) in LIMITED {
+            let limited = app(id);
             for m in others {
-                assert!(!may_save_files(saver.as_ref(), m), "{id} {m}");
-                assert!(may_save_files(files.as_ref(), m), "{m}");
+                assert!(!may_call(limited.as_ref(), m), "{id} {m}");
+                assert!(may_call(files.as_ref(), m), "{m}");
             }
-            for m in SAVERS.iter().flat_map(|s| s.1) {
-                assert_eq!(may_save_files(saver.as_ref(), m), own.contains(m), "{id} {m}");
-                assert!(!may_save_files(files.as_ref(), m) && !may_save_files(None, m), "{m}");
+            for m in LIMITED.iter().flat_map(|l| l.1) {
+                assert_eq!(may_call(limited.as_ref(), m), own.contains(m), "{id} {m}");
             }
         }
+        for m in SAVING {
+            assert!(!may_call(files.as_ref(), m) && !may_call(None, m), "{m}");
+        }
+        assert!(may_call(files.as_ref(), method::BROWSE) && may_call(files.as_ref(), method::COPY_FILE));
     }
 }
 

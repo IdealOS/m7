@@ -76,13 +76,13 @@ The built-in desktop widgets: clocks, weather, today's tasks, now playing, unrea
 
 ### Sheets
 
-Spreadsheets, each with as many sheets as you like: formulas can use cells on another, as in `=Costs!B4`, and follow it when it's renamed. They're written as Excel writes them, and changes from another device come in cell by cell. Excel and CSV files open in it from Files and Mail, and it says what of an Excel file it left out. Save as Excel makes a file of all the sheets, and Save as CSV one of the sheet that's shown. Both are kept in the database.
+Spreadsheets, each with as many sheets as you like: formulas can use cells on another, as in `=Costs!B4`, and follow it when it's renamed. They're written as Excel writes them, and changes from another device come in cell by cell. Excel and CSV files open in it from Files and Mail, and it says what of an Excel file it left out. Save as Excel makes a file of all the sheets, and Save as CSV one of the sheet that's shown. Both are kept in the database, for Mail to attach.
 
 <img src="screenshots/apps/sheets.png" alt="Sheets" width="2428" height="1642" loading="lazy">
 
 ### Writer
 
-A word processor, with documents laid out on real pages. It underlines misspelled words, and a right-click suggests what was meant. Links open with a Command-click, and work in the PDFs it makes. It makes business cards, labels and folded greeting cards too, put together on the sheet when they're printed. A Word file opened from Files or Mail becomes a document of its own here, which says what of the file it left out. Save as Word makes one, kept in the database.
+A word processor, with documents laid out on real pages. It underlines misspelled words, and a right-click suggests what was meant. Links open with a Command-click, and work in the PDFs it makes. It makes business cards, labels and folded greeting cards too, put together on the sheet when they're printed. A Word file opened from Files or Mail becomes a document of its own here, which says what of the file it left out. Save as Word makes one, kept in the database, for Mail to attach.
 
 <img src="screenshots/apps/writer.png" alt="Writer" width="2508" height="1762" loading="lazy">
 
@@ -96,7 +96,7 @@ News feeds, with unread and starred items. Subscriptions are kept fresh whether 
 
 ### Mail
 
-The Gmail account's mail: mailboxes and labels, threads, and each message in full. Reading, archiving and sending work without a network, and Gmail catches up later.
+The Gmail account's mail: mailboxes and labels, threads, and each message in full. Reading, archiving and sending work without a network, and Gmail catches up later. Attach sends files along: documents and pictures from the database, or files from a USB drive or a network share.
 
 <img src="screenshots/apps/mail.png" alt="Mail" width="2428" height="1856" loading="lazy">
 

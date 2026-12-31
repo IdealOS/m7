@@ -50,6 +50,9 @@ pub const SHEETS_APP: &str = "org.moxon-os.sheets";
 /// Writer, the one app that may have a Word file saved, and all it may ask for.
 pub const WRITER_APP: &str = "org.moxon-os.writer";
 
+/// Mail, which may look through drives and shares and copy a file to attach, and no more.
+pub const MAIL_APP: &str = "org.moxon-os.mail";
+
 /// The document field holding where an imported document came from: `{from,
 /// path, hash, imported}` (see [`Origin`]).
 pub const SOURCE_FIELD: &str = "source";
@@ -102,8 +105,10 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 /// Shares are never written to.
 ///
 /// `copy_file` reads one file of at most [`MAX_COPY_FILE_BYTES`] into db as a
-/// blob and imports nothing: Files copies it so it can be pasted (into Mail, as
-/// an attachment). Sources stay read-only.
+/// blob and imports nothing: Files copies it so it can be pasted, and Mail attaches it
+/// to a message. Sources stay read-only.
+///
+/// Mail may call only `drives`, `computers`, `logins`, `shares`, `browse` and `copy_file`.
 ///
 /// `open` and `open_file` import one file as an import does, unless a
 /// document of the same contents is there already, and then ask session to

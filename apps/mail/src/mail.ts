@@ -366,7 +366,7 @@ export interface Draft {
   replyTo?: string;
   /** That email's thread. */
   threadId?: string;
-  /** Files sent with it: pictures and files pasted in. */
+  /** Files sent with it: picked with Attach, or pasted in. */
   attachments?: DraftFile[];
 }
 
@@ -383,8 +383,19 @@ export interface DraftFile {
 /** Most files sent with one message (as maild takes). */
 export const MAX_DRAFT_FILES = 20;
 
+/** Most bytes of files sent with one message (as maild takes: Gmail's limit). */
+export const MAX_DRAFT_BYTES = 25_000_000;
+
+/** What's wrong with sending `files` together, or "": too many, or too big. A size that
+ * isn't known counts as nothing. */
+export function tooMuch(files: readonly { size?: number }[]): string {
+  if (files.length > MAX_DRAFT_FILES) return `A message can carry ${MAX_DRAFT_FILES} files, and this is ${files.length}.`;
+  const bytes = files.reduce((n, f) => n + (f.size ?? 0), 0);
+  return bytes <= MAX_DRAFT_BYTES ? "" : "That's too much to send. Gmail takes at most 25 MB with a message.";
+}
+
 /** File name endings for the picture types the clipboard holds. */
-const PICTURE_ENDINGS: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" };
+const PICTURE_ENDINGS: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp", "image/heic": "heic" };
 
 /** `name`, or with " 2", " 3", … before its ending if `taken` has it already. */
 export function freeName(name: string, taken: readonly string[]): string {
@@ -394,20 +405,23 @@ export function freeName(name: string, taken: readonly string[]): string {
   for (let n = 2; ; n++) if (!taken.includes(`${stem} ${n}${end}`)) return `${stem} ${n}${end}`;
 }
 
+/** Draft files `have` and those `added`, each with a name of its own. */
+export function withFiles(have: readonly DraftFile[], added: readonly DraftFile[]): DraftFile[] {
+  const all = [...have];
+  for (const f of added) all.push({ ...f, name: freeName(f.name, all.map((h) => h.name)) });
+  return all;
+}
+
+/** A name ending for a picture of type `mime`. */
+export const pictureEnding = (mime: string): string => PICTURE_ENDINGS[mime] ?? "img";
+
 /** The files a paste adds to draft files `have`: its picture, if it has one,
  * named for its type ("Picture.jpg"), and its files (copied in Files), by
  * their names. Only as many as there's room for. */
 export function pastedFiles(e: PasteEvent, have: readonly DraftFile[]): DraftFile[] {
-  const added: DraftFile[] = [];
-  const names = () => [...have, ...added].map((f) => f.name);
-  if (e.image) {
-    const end = PICTURE_ENDINGS[e.image.mime] ?? "img";
-    added.push({ name: freeName(`Picture.${end}`, names()), type: e.image.mime, blob: e.image.blob });
-  }
-  for (const f of e.files ?? []) {
-    added.push({ name: freeName(f.name, names()), type: f.mime, blob: f.blob, size: f.size });
-  }
-  return added.slice(0, Math.max(0, MAX_DRAFT_FILES - have.length));
+  const pasted: DraftFile[] = (e.files ?? []).map((f) => ({ name: f.name, type: f.mime, blob: f.blob, size: f.size }));
+  if (e.image) pasted.unshift({ name: `Picture.${pictureEnding(e.image.mime)}`, type: e.image.mime, blob: e.image.blob });
+  return withFiles(have, pasted).slice(have.length, Math.max(have.length, MAX_DRAFT_FILES));
 }
 
 /** How big messages' text can be, as shares of the size they ask for. */
@@ -526,6 +540,8 @@ export function outboxEmail(d: Draft, me: string, now: number, thread: string): 
   if (bad.length > 0) return { problem: `Not an address: ${bad.join(", ")}` };
   if (to.ok.length + cc.ok.length === 0) return { problem: "Who is it to?" };
   if (!me) return { problem: "No mail account is signed in." };
+  const over = tooMuch(d.attachments ?? []);
+  if (over) return { problem: over };
   const data: Record<string, unknown> = {
     outbox: true,
     from: { address: me },
