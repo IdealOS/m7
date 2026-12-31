@@ -80,6 +80,17 @@ impl Desktop {
         }
     }
 
+    /// The address of the link at (`x`, `y`) in `node`'s document, which is at `rect`.
+    pub(super) fn document_link(&self, node: NodeId, rect: Rect, x: f32, y: f32) -> Option<String> {
+        let links = self.prop(node, "_document")?.get("links")?.as_array()?;
+        let scrolled = self.prop(node, "_scroll").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+        let (x, y) = (x - rect.x - self.text_pad(node).0, y - rect.y - crate::draw::AREA_TOP + scrolled);
+        let n = |l: &Value, i: usize| l.get(i).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+        let at =
+            links.iter().find(|l| Rect { x: n(l, 0), y: n(l, 1), w: n(l, 2), h: n(l, 3) }.contains(x, y))?;
+        at.get(4)?.as_str().map(str::to_owned)
+    }
+
     /// What's typed next in `node`'s document looks like `look`.
     pub(super) fn type_as(&mut self, node: NodeId, look: &Value) {
         if let Some(flow) = self.layout.flow_mut(node) {

@@ -39,6 +39,10 @@
 //! 10-bit video, with the modifier [`columns_modifier`]. `stride` is then a column's
 //! width, 128, and `chroma_offset` where the first column's chroma starts.
 //!
+//! Intel's decoders write NV12 in the tiles their graphics read fastest:
+//! [`DRM_FORMAT_MOD_Y_TILED`]. `stride` is then a row of pixels' bytes across all the
+//! tiles, as if they were rows, and each plane starts at a tile.
+//!
 //! **Pixels an app draws itself.** An app has no name on the bus to attach to, so it
 //! goes the other way: it asks the compositor to `offer_surface`
 //! ([`OfferSurfaceParams`]), a streamed request whose parts ([`SurfaceEvent`]) say
@@ -56,8 +60,9 @@ use serde::{Deserialize, Serialize};
 pub const MAX_SIDE: u32 = 4096;
 /// Most buffers one surface has at once. A drawn surface needs two or three; a
 /// hardware video decoder decodes into each of its own set in turn (videod's take
-/// the decoder's minimum and four more), and every one is shared.
-pub const MAX_BUFFERS: u32 = 16;
+/// the decoder's minimum and four more), and every one is shared. H.264 may refer back
+/// to 16 frames. (No more than a message's descriptors: `unix::MAX_FDS_PER_MESSAGE`.)
+pub const MAX_BUFFERS: u32 = 24;
 
 /// The methods every surface service has, beside its own.
 ///
@@ -188,8 +193,8 @@ pub struct DmabufLayout {
     /// A DRM fourcc code: [`DRM_FORMAT_ABGR8888`] (bytes R, G, B, A, one plane) or
     /// [`DRM_FORMAT_NV12`] (video: luma, then interleaved chroma at `chroma_offset`).
     pub fourcc: u32,
-    /// A DRM format modifier: [`DRM_FORMAT_MOD_LINEAR`] (rows one after another) is
-    /// the one compositors take.
+    /// A DRM format modifier: [`DRM_FORMAT_MOD_LINEAR`] (rows one after another), or for
+    /// video [`columns_modifier`] or [`DRM_FORMAT_MOD_Y_TILED`].
     pub modifier: u64,
     /// Where the pixels start in each buffer, in bytes.
     #[serde(default)]
@@ -243,6 +248,10 @@ pub const DRM_FORMAT_NV12: u32 = u32::from_le_bytes(*b"NV12");
 pub const DRM_FORMAT_P030: u32 = u32::from_le_bytes(*b"P030");
 /// Pixels in rows, one after another, with no tiling.
 pub const DRM_FORMAT_MOD_LINEAR: u64 = 0;
+/// `I915_FORMAT_MOD_Y_TILED`: pixels in tiles of [`Y_TILE`] bytes by rows.
+pub const DRM_FORMAT_MOD_Y_TILED: u64 = 1 << 56 | 2;
+/// A tile's width in bytes, and its rows.
+pub const Y_TILE: (u32, u32) = (128, 32);
 
 /// A column's width in bytes ([`columns_modifier`]).
 pub const COLUMN: u32 = 128;

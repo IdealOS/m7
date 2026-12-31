@@ -3375,7 +3375,7 @@
           "type": "integer"
         },
         "modifier": {
-          "description": "A DRM format modifier: `DRM_FORMAT_MOD_LINEAR` (rows one after another) is\nthe one compositors take.",
+          "description": "A DRM format modifier: `DRM_FORMAT_MOD_LINEAR` (rows one after another), or for\nvideo `columns_modifier` or `DRM_FORMAT_MOD_Y_TILED`.",
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
@@ -15836,7 +15836,7 @@
     },
     "MAX_FDS_PER_MESSAGE": {
       "description": "Most file descriptors one message may carry.",
-      "value": 16
+      "value": 24
     },
     "MAX_FRAME_BYTES": {
       "description": "Largest frame the broker accepts, not counting the 4-byte length prefix.",

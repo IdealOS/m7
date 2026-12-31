@@ -45,7 +45,7 @@ const main = await openWindow(
     height: HEIGHT,
     style,
     keep: () => openId() ?? undefined,
-    menu: [{ action: "new-document" }, { action: "writer.new-cards" }, { action: "find" }, { action: "writer.picture" }, { action: "writer.page-break" }, { action: "writer.section" }, { action: "writer.remove-page" }, { action: "writer.page-setup" }, { action: "writer.spelling" }, { action: "writer.next-misspelling" }, { action: "writer.export-pdf" }, { action: "print" }, { action: "writer.delete" }],
+    menu: [{ action: "new-document" }, { action: "writer.new-cards" }, { action: "find" }, { action: "writer.picture" }, { action: "writer.page-break" }, { action: "writer.section" }, { action: "writer.remove-page" }, { action: "writer.page-setup" }, { action: "writer.link" }, { action: "writer.open-link" }, { action: "writer.remove-link" }, { action: "writer.spelling" }, { action: "writer.next-misspelling" }, { action: "writer.export-pdf" }, { action: "print" }, { action: "writer.delete" }],
     actions: () => [...actions(), ...(now()?.actions() ?? [])],
     onClose: () => {
       const e = now();

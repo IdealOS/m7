@@ -18,7 +18,7 @@
 //! A still picture (HEIC) is a stream of one: its record's parameter sets, then one
 //! access unit.
 
-mod bits;
+pub mod bits;
 pub mod config;
 pub mod nal;
 pub mod params;

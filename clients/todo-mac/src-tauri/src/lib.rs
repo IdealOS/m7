@@ -23,6 +23,7 @@ pub mod cache;
 #[cfg(target_os = "macos")]
 pub mod control;
 pub mod core;
+pub mod feeds;
 pub mod library;
 mod link;
 pub mod media;
@@ -56,6 +57,7 @@ use crate::control::mac::{HandsOff, Mac};
 #[cfg(target_os = "macos")]
 use crate::control::{Change, Control, ControlStatus, Hands};
 use crate::core::{Core, Keychain, MemorySecrets, Secrets, Splice, Spliced, Status};
+use crate::feeds::{Feeds, Marks};
 use crate::library::{Kind, Next, Page, ViewInfo};
 #[cfg(target_os = "macos")]
 use crate::messages::address_book::AddressBook;
@@ -227,6 +229,43 @@ async fn views(core: State<'_, Arc<Core>>) -> Result<Vec<ViewInfo>, String> {
 #[tauri::command]
 async fn query(core: State<'_, Arc<Core>>, sql: String) -> Result<SqlResult, String> {
     aside(core, move |c| c.query(&sql)).await
+}
+
+/// The device's news feeds, and their items without the articles.
+#[tauri::command]
+async fn feeds(core: State<'_, Arc<Core>>) -> Result<Feeds, String> {
+    aside(core, |c| c.feeds()).await
+}
+
+#[tauri::command]
+async fn article(core: State<'_, Arc<Core>>, id: String) -> Result<Option<Value>, String> {
+    aside(core, move |c| c.article(&id)).await
+}
+
+#[tauri::command]
+fn subscribe(core: State<Arc<Core>>, kick: State<Kick>, url: String) -> Result<Doc, String> {
+    let doc = core.subscribe(&url)?;
+    kick.send();
+    Ok(doc)
+}
+
+#[tauri::command]
+fn unsubscribe(core: State<Arc<Core>>, kick: State<Kick>, id: String) -> Result<(), String> {
+    core.unsubscribe(&id)?;
+    kick.send();
+    Ok(())
+}
+
+#[tauri::command]
+async fn mark_items(
+    core: State<'_, Arc<Core>>,
+    kick: State<'_, Kick>,
+    ids: Vec<String>,
+    marks: Marks,
+) -> Result<(), String> {
+    aside(core, move |c| c.mark_items(&ids, marks)).await?;
+    kick.send();
+    Ok(())
 }
 
 /// How much of a document's file is here, as it downloads.
@@ -636,6 +675,11 @@ pub fn run() {
             library_doc,
             views,
             query,
+            feeds,
+            article,
+            subscribe,
+            unsubscribe,
+            mark_items,
             fetch_picture,
             open_file,
             open_link,

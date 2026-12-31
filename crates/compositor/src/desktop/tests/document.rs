@@ -208,3 +208,33 @@ fn marks_move_along_with_typing() {
     key(&mut d, Key::Backspace);
     assert_eq!(d.prop(node, "marks"), Some(&json!([[18, 22]])));
 }
+
+#[test]
+fn a_link_opens_with_command_held_and_is_in_the_pdf() {
+    let mut d = desk();
+    let link =
+        |to: &str| json!({"runs": [{"text": "See "}, {"text": "the site", "link": to}, {"text": " now"}]});
+    let (w, node) = doc(&mut d, json!([link("https://moxon.example/a b"), link("javascript:alert(1)")]));
+    let at = on_letter(&mut d, node, 8);
+    let links =
+        |out: &[Out]| events(out).into_iter().filter(|e| e.1 == "link").map(|e| e.2).collect::<Vec<_>>();
+    // A plain click only puts the caret there.
+    assert_eq!(links(&click(&mut d, at)), [] as [Value; 0]);
+    let caret = d.edits[&node].caret();
+    assert!((7..=9).contains(&caret), "{caret}");
+    let held = Mods { logo: true, ..Mods::default() };
+    d.input(Input::Modifiers(held));
+    assert_eq!(links(&click(&mut d, at)), [json!("https://moxon.example/a b")]);
+    let off = on_letter(&mut d, node, 1);
+    assert_eq!(links(&click(&mut d, off)), [] as [Value; 0]);
+    d.input(Input::Modifiers(Mods::default()));
+
+    // The PDF has the web address, and not the script.
+    let p = json!({"window": w, "canvases": [AREA], "format": "pdf", "title": "Doc"});
+    let out = d.call(request(90, "export_canvas", p, false));
+    let job = out.into_iter().find_map(|o| if let Out::Export { job, .. } = o { Some(job) } else { None });
+    let bytes = job.unwrap().run().unwrap().bytes;
+    let has = |what: &str| bytes.windows(what.len()).any(|b| b == what.as_bytes());
+    assert!(has("(https://moxon.example/a%20b)"), "the link is there");
+    assert!(!has("javascript"), "only safe ones are");
+}

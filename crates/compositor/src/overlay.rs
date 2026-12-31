@@ -423,7 +423,7 @@ mod tests {
     }
 
     fn nv12() -> SharedFormat {
-        SharedFormat::Nv12 { chroma_offset: 1920 * 1088, colour: Colour::default() }
+        SharedFormat::Nv12 { chroma_offset: 1920 * 1088, colour: Colour::default(), tiled: false }
     }
 
     fn video(r: Rect) -> ImageItem {
@@ -494,6 +494,7 @@ mod tests {
             transform: None,
             canvas: None,
             scroll: None,
+            links: None,
             zooming: 0,
         };
         DrawList { layers: vec![back, window], ..Default::default() }

@@ -328,6 +328,7 @@ export default () =>
 | `marks` | `Prop<readonly (readonly [number, number])[]>` | Mistakes, as `[from, to]` characters: underlined in the theme's `--danger`. What's typed moves them along until they're set again. |
 | `onMark` | `(at: readonly [number, number]) => readonly string[] \| Promise<readonly string[]>` | A secondary click on one of `marks` selected it and opened the text's menu: what can be done about it, up to 20 labels for the top of that menu. They may take a moment to come. |
 | `onMarkMenu` | `(item: string, at: readonly [number, number]) => void` | One of the labels `onMark` gave was chosen. |
+| `onLink` | `(address: string) => void` | A link was clicked with Command held: its address, as the document has it. Check it before opening it if the document may hold any. |
 | `fits` | `Prop<boolean>` | Never scroll: show all of it, and say by `onTall` how tall to make it. For words in an object on a canvas, which a double click or Enter opens to type in and Escape closes. |
 | `onTall` | `(h: number) => void` | With `fits`: how tall it has to be for its words, in px. |
 | `readOnly` | `Prop<boolean>` | It can be read, selected and copied but not typed in. |

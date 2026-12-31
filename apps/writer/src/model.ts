@@ -5,6 +5,7 @@
 // Places are counted in characters (code points) of the whole text, with one for the
 // break between two paragraphs, as the text area counts them.
 
+import { address } from "./links.ts";
 import { type Page, readPage } from "./paper.ts";
 import { full, type Look, own, STYLES, type StyleId } from "./styles.ts";
 
@@ -420,6 +421,7 @@ function readLook(v: unknown): Look {
     size: within(v.size, 6, 75),
     bold: flag(v.bold), italic: flag(v.italic), underline: flag(v.underline), strike: flag(v.strike),
     color: ink(v.color), highlight: ink(v.highlight),
+    link: address(v.link) ?? undefined,
   }) as Look;
 }
 function readPara(id: string, v: unknown): Para | null {

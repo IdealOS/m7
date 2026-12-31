@@ -67,6 +67,8 @@ pub struct Look {
     underline: bool,
     strike: bool,
     highlight: Option<Rgba>,
+    /// The address it goes to.
+    link: Option<Arc<str>>,
 }
 
 impl Look {
@@ -89,6 +91,7 @@ impl Look {
             underline: on("underline"),
             strike: on("strike"),
             highlight: ink("highlight"),
+            link: m.get("link").and_then(Value::as_str).filter(|l| !l.is_empty()).map(Arc::from),
             said,
         }
     }
@@ -1487,6 +1490,7 @@ impl Flow {
             }
         }
         let (mut under, mut over, mut pictures) = (Vec::new(), Vec::new(), Vec::new());
+        let mut links = Vec::new();
         let mut chars: Option<(usize, usize)> = None;
         let mut i = start;
         while i < end {
@@ -1543,7 +1547,7 @@ impl Flow {
                 for (len, look) in &para.runs {
                     let (a, b) = (at, at + len);
                     at = b;
-                    if !(look.underline || look.strike || look.highlight.is_some()) {
+                    if !(look.underline || look.strike || look.highlight.is_some() || look.link.is_some()) {
                         continue;
                     }
                     let size = look.size.unwrap_or(self.font.size) * z;
@@ -1551,6 +1555,9 @@ impl Flow {
                     for r in self.rects(fonts, a, b, i..i + n) {
                         if let Some(c) = look.highlight {
                             under.push(json!([r.x, r.y, r.w, r.h, hex(c)]));
+                        }
+                        if let Some(address) = &look.link {
+                            links.push(json!([r.x, r.y, r.w, r.h, &**address]));
                         }
                         let thick = (size / 16.0).max(1.0);
                         // From the baseline, about a third of an em under the middle.
@@ -1573,7 +1580,7 @@ impl Flow {
             .map(|r| json!([r.x, r.y, r.w, r.h]))
             .collect();
         Frame(json!({
-            "papers": papers, "under": under, "sel": sel, "texts": texts, "over": over, "pictures": pictures,
+            "papers": papers, "under": under, "sel": sel, "texts": texts, "over": over, "pictures": pictures, "links": links,
         }))
     }
 

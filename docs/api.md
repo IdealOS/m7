@@ -1321,7 +1321,8 @@ opening an older one grants it again. The app hears of each document on its
 its scheme in `schemes` (the Web app: `"schemes": ["https", "http"]`), in the
 same way, with no grant. Feeds opens items' pages in Web with it. It also
 takes a Settings section, `settings:` and its name (`settings:bluetooth`),
-which opens in Settings (`"schemes": ["settings"]`): help pages link to them.
+which opens in Settings (`"schemes": ["settings"]`): help pages link to them. A `mailto:`
+address starts a message in Mail, which isn't sent until the user sends it.
 
 `osctl app install DIR`, `list`, `launch ID`, `stop ID` and `open DOC` use these.
 
@@ -1462,6 +1463,8 @@ the changes it had made by then. Both sides must make an edit the same way:
 compositor's tests and Writer's both run. The other events are `select`, `paragraph`
 (`{key, at}`: a list's or an indent's key, for the app to act on), `pages`
 (`{page, pages}`) and `lost` (the change's `rev` is too old: send the whole document).
+A run's `link` is the address it goes to: a PDF's reader can click it, and a click with
+Command held sends `link` with it, for the app to open. How it looks is up to the app.
 Other props are `typing` (the look of what's typed next), `zoom`, `highlight`, `marks`
 (mistakes, underlined; the user's edits move them along until the app sets them again) and
 `readOnly`. With a `mark_menu` prop (`true` at first), a secondary click on a mark selects it,

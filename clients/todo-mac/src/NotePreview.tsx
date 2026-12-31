@@ -4,6 +4,8 @@ import type { SyntaxNode } from "@lezer/common";
 import { Fragment, useMemo, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-aria-components";
+import { WebLink } from "./WebLink.tsx";
+import { webAddress } from "./webAddress.ts";
 import { codeClasses, languageNamed } from "./noteStyle.ts";
 import type { NoteText } from "./noteText.ts";
 
@@ -342,13 +344,6 @@ function Marked({ of, from, follow }: PartProps): ReactNode {
   }
 }
 
-/** The web or email address that `to` is, if it's one. */
-function webAddress(to: string): string | null {
-  if (/^(https?|mailto):/i.test(to)) return to;
-  if (/^www\./i.test(to)) return `https://${to}`;
-  return /^[^\s:/@]+@[^\s:/@]+\.[^\s:/@]+$/.test(to) ? `mailto:${to}` : null;
-}
-
 interface AddressProps {
   to: string;
   follow: Follow;
@@ -359,13 +354,15 @@ interface AddressProps {
 function Address({ to, follow, children }: AddressProps) {
   const doc = /^doc:([0-9a-f-]{36})(#|$)/.exec(to)?.[1];
   const web = webAddress(to);
+  if (web) {
+    return (
+      <WebLink to={web} onOpen={follow.onOpenLink}>
+        {children}
+      </WebLink>
+    );
+  }
   // What it goes to can't be opened from here, as a file beside the note.
-  if (!doc && !web) return children;
-  return (
-    <span title={web ?? undefined}>
-      <Link onPress={() => (web ? follow.onOpenLink(web) : doc && follow.onOpenDoc(doc))}>{children}</Link>
-    </span>
-  );
+  return doc ? <Link onPress={() => follow.onOpenDoc(doc)}>{children}</Link> : children;
 }
 
 /** A picture kept with the note. One on the web is only linked to: loading it would tell

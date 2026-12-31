@@ -51,6 +51,12 @@ database at once.
   recently used going first (`src-tauri/src/cache.rs`). Pictures reach the window through
   the `library:` scheme, which serves only pictures, by hash. A file opens in its Mac app
   as a read-only copy, and only if its bytes are a kind the app knows (`media.rs`).
+- **Feeds** are the device's, once Sync feeds is on in its Settings (`src-tauri/src/feeds.rs`).
+  Its feedd fetches them, and this app only reads what's in the database: a `Feed` made here
+  subscribes, and one deleted unsubscribes. Items are marked read and starred, and nothing
+  else of them is changed. An article is the simple HTML tree feedd kept (`src/article.ts`),
+  drawn as elements of the app's own. Its web pictures are only linked to: the device's copies
+  of them don't sync, and loading them here would tell their site who's reading.
 - **Columns** sort the library's lists. The order a list starts in comes from the database, a
   page at a time. Any other is by the words the window shows, so the window loads the whole
   list and sorts it (`src/library.ts`).

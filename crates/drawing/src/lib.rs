@@ -37,6 +37,11 @@ pub enum Item {
     Text(Text),
     Picture(Picture),
     Group(Group),
+    /// It draws nothing: in a PDF, a click there opens `address`. An SVG leaves it out.
+    Link {
+        rect: Rect,
+        address: String,
+    },
 }
 
 /// What a shape or its line is drawn in.
@@ -237,6 +242,7 @@ impl Item {
                 Rect::new(t.at.0, t.at.1 - t.size, t.at.0 + w, t.at.1 + t.size * 0.3)
             }
             Item::Picture(p) => p.rect,
+            Item::Link { rect, .. } => *rect,
             Item::Group(g) => {
                 let all = bounds(&g.items)?;
                 let shown = g.clip.as_ref().map_or(all, |(c, _)| c.bounding_box().intersect(all));

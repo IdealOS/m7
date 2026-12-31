@@ -19,6 +19,7 @@
 //!   --smaps           list the mappings with the most resident memory, the page open
 //!   --profile         Servo's time profiler: where its threads spent the time, every 4 s
 //!   --report          Servo's own memory report after scrolling (what about:memory shows)
+//!   --pictures        each picture on the page after scrolling: its size, and the size it's shown at
 //!   --experimental    Servo's experimental web features on (Google Docs needs some)
 //!   --proxy URL       fetch through this proxy, trusting any certificate: for
 //!                     recorded pages (tools/page-replay.ts)
@@ -78,6 +79,7 @@ struct Options {
     smaps: bool,
     profile: bool,
     report: bool,
+    pictures: bool,
     proxy: bool,
     shot: Option<String>,
     keep_open: bool,
@@ -118,6 +120,7 @@ fn options(args: impl Iterator<Item = String>) -> Result<Options, String> {
         smaps: false,
         profile: false,
         report: false,
+        pictures: false,
         proxy: false,
         shot: None,
         keep_open: false,
@@ -146,6 +149,7 @@ fn options(args: impl Iterator<Item = String>) -> Result<Options, String> {
             "--smaps" => o.smaps = true,
             "--profile" => o.profile = true,
             "--report" => o.report = true,
+            "--pictures" => o.pictures = true,
             "--experimental" => o.prefs.extend(EXPERIMENTAL.map(|name| (name.to_owned(), true.into()))),
             "--proxy" => {
                 let proxy = value()?;
@@ -337,6 +341,32 @@ impl Sums {
             .collect::<Vec<_>>()
             .join("\n")
     }
+}
+
+/// The page's `img` elements that have loaded, a JSON line each: the address, the
+/// picture's own size, the size it's shown at in the page's pixels, how far down
+/// the page it is and its `object-fit`.
+fn pictures(servo: &servo::Servo, waker: &Waker, view: &WebView) -> String {
+    const LIST: &str = r#"Array.from(document.images).filter((i) => i.complete && i.naturalWidth > 0).map((i) => {
+  const at = i.getBoundingClientRect();
+  return JSON.stringify({ url: i.currentSrc || i.src, own: [i.naturalWidth, i.naturalHeight],
+    shown: [Math.round(at.width), Math.round(at.height)], down: Math.round(at.top + scrollY),
+    fit: getComputedStyle(i).objectFit });
+}).join("\n")"#;
+    let answer = Rc::new(RefCell::new(None));
+    let to = answer.clone();
+    view.evaluate_javascript(LIST, move |r| {
+        *to.borrow_mut() = Some(match r {
+            Ok(servo::JSValue::String(lines)) => lines,
+            other => format!("no answer: {other:?}"),
+        });
+    });
+    let deadline = Instant::now() + REPORT_WAIT;
+    while answer.borrow().is_none() && Instant::now() < deadline {
+        waker.wait(Duration::from_millis(20));
+        servo.spin_event_loop();
+    }
+    answer.take().unwrap_or_else(|| format!("no answer in {REPORT_WAIT:?}"))
 }
 
 /// Resident memory by what's mapped, most first.
@@ -587,6 +617,9 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
         println!("- trimmed while open in {trim_ms:.1} ms: {}", trimmed.line());
         if o.report {
             println!("- Servo's memory report:\n```\n{}\n```", memory_report(&servo, &waker));
+        }
+        if o.pictures {
+            println!("- pictures:\n```\n{}\n```", pictures(&servo, &waker, &view));
         }
         if o.smaps {
             println!("- where the memory is:\n```\n{}\n```", smaps_top(15));

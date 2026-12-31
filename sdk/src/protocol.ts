@@ -121,7 +121,7 @@ export const MAX_COPIES = 99;
 export const MAX_DOCUMENTS = 8;
 
 /** Most file descriptors one message may carry. */
-export const MAX_FDS_PER_MESSAGE = 16;
+export const MAX_FDS_PER_MESSAGE = 24;
 
 /** Largest frame the broker accepts, not counting the 4-byte length prefix. */
 export const MAX_FRAME_BYTES = 4194304;
@@ -1620,8 +1620,8 @@ export type DmabufLayout = {
    */
   fourcc: number;
   /**
-   * A DRM format modifier: `DRM_FORMAT_MOD_LINEAR` (rows one after another) is
-   * the one compositors take.
+   * A DRM format modifier: `DRM_FORMAT_MOD_LINEAR` (rows one after another), or for
+   * video `columns_modifier` or `DRM_FORMAT_MOD_Y_TILED`.
    */
   modifier: number;
   /**

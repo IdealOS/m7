@@ -336,7 +336,9 @@ impl Maker<'_> {
             for t in &l.texts {
                 items.extend(self.text(t).into_iter().map(|i| (t.clip, i)));
             }
-            let items = clipped(items);
+            let mut items = clipped(items);
+            let links = l.links.iter().flat_map(|l| l.iter());
+            items.extend(links.map(|(r, a)| Item::Link { rect: kurbo_rect(*r), address: a.clone() }));
             match l.transform {
                 Some(_) if items.is_empty() => {}
                 Some(t) => {

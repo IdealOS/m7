@@ -7,7 +7,7 @@
 import type { RichParagraph, RichSheet, TextLook } from "moxonkit";
 import { type Page, room as roomOn, sheet } from "./paper.ts";
 import { type Flowing, intern, type ListKind, type Para, type Paras, type Run, type Shift, shiftOf, startOf, textOf } from "./model.ts";
-import { full, type Look, POINT, type StyleId, STYLES } from "./styles.ts";
+import { full, type Look, LINK_INK, POINT, type StyleId, STYLES } from "./styles.ts";
 
 export interface Drawn extends Flowing<TextLook> {
   readonly shape: Omit<RichParagraph, "runs" | "end" | "break" | "section" | "picture">;
@@ -26,7 +26,8 @@ export function drawnLook(style: StyleId, look: Look): TextLook {
   let made = of.get(look);
   if (!made) {
     const { size, bold, ...rest } = full(style, look);
-    made = intern<TextLook>({ ...rest, size: Math.round(size * POINT * 100) / 100, weight: bold ? "bold" : "normal", own: look });
+    const link = look.link === undefined ? {} : { underline: true, color: look.color ?? LINK_INK };
+    made = intern<TextLook>({ ...rest, ...link, size: Math.round(size * POINT * 100) / 100, weight: bold ? "bold" : "normal", own: look });
     of.set(look, made);
   }
   return made;

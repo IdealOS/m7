@@ -3,6 +3,7 @@
 // paragraphs too, and what's changed in them here is told back.
 
 import { richControl, type RichControl, type RichEdit, type RichParagraph } from "moxonkit";
+import { typedLook } from "./links.ts";
 import { changeTo, type Drawn, heardLook, ownOf, told } from "./mirror.ts";
 import { chars, crossed, edit, listTyped, type Paras, place, type Shift, splice, startOf } from "./model.ts";
 
@@ -64,7 +65,7 @@ export function words(o: WordsOptions): Words {
     mirror = splice(mirror, e, look);
     const was = o.paras();
     const caret = e.at + chars(e.insert);
-    const now = edit(was, e, ownOf(look));
+    const now = edit(was, e, typedLook(was, e.at, e.remove, ownOf(look)));
     if (now === was) wanted = [caret, caret];
     o.onEdit(now, [caret, caret], e.insert === "\n" ? undefined : e.insert ? "type" : "delete");
     sync();

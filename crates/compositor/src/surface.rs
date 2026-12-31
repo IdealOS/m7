@@ -27,8 +27,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use protocol::surface::{
-    COLUMN, Colour, DRM_FORMAT_ABGR8888, DRM_FORMAT_MOD_LINEAR, DRM_FORMAT_NV12, DRM_FORMAT_P030,
-    DmabufLayout, MAX_BUFFERS, MAX_SIDE, SurfacePart, column_rows,
+    COLUMN, Colour, DRM_FORMAT_ABGR8888, DRM_FORMAT_MOD_LINEAR, DRM_FORMAT_MOD_Y_TILED, DRM_FORMAT_NV12,
+    DRM_FORMAT_P030, DmabufLayout, MAX_BUFFERS, MAX_SIDE, SurfacePart, Y_TILE, column_rows,
 };
 use serde_json::{Value, json};
 
@@ -104,8 +104,9 @@ pub enum SharedFormat {
     /// 8-bit RGBA, rows bottom first (a frame OpenGL drew).
     Rgba,
     /// Video: an 8-bit luma plane at `offset`, then interleaved Cb and Cr at half
-    /// size each way at `chroma_offset`, both `stride` bytes a row, top row first.
-    Nv12 { chroma_offset: u32, colour: Colour },
+    /// size each way at `chroma_offset`, both `stride` bytes a row, top row first. If
+    /// `tiled`, in Intel's Y tiles ([`DRM_FORMAT_MOD_Y_TILED`]) rather than rows.
+    Nv12 { chroma_offset: u32, colour: Colour, tiled: bool },
     /// Video in columns, as the Pi 4's H.265 decoder writes it.
     Columns(Columns),
 }
@@ -323,7 +324,9 @@ fn shared_format(layout: &DmabufLayout) -> Result<SharedFormat, String> {
     let (chroma_offset, colour) = (layout.chroma_offset, layout.colour);
     match (layout.fourcc, layout.modifier, column_rows(layout.modifier)) {
         (DRM_FORMAT_ABGR8888, DRM_FORMAT_MOD_LINEAR, _) => Ok(SharedFormat::Rgba),
-        (DRM_FORMAT_NV12, DRM_FORMAT_MOD_LINEAR, _) => Ok(SharedFormat::Nv12 { chroma_offset, colour }),
+        (DRM_FORMAT_NV12, modifier @ (DRM_FORMAT_MOD_LINEAR | DRM_FORMAT_MOD_Y_TILED), _) => {
+            Ok(SharedFormat::Nv12 { chroma_offset, colour, tiled: modifier != DRM_FORMAT_MOD_LINEAR })
+        }
         (fourcc @ (DRM_FORMAT_NV12 | DRM_FORMAT_P030), _, Some(rows)) => {
             let ten = fourcc == DRM_FORMAT_P030;
             Ok(SharedFormat::Columns(Columns { ten, rows, chroma_offset, colour }))
@@ -368,9 +371,18 @@ fn shared(
 }
 
 /// The bytes from the start of an NV12 buffer to the end of its chroma plane,
-/// checked: the chroma plane after the luma plane rather than over it.
+/// checked: the chroma plane after the luma plane rather than over it. In tiles, each
+/// plane takes whole rows of them.
 fn nv12_bytes(layout: &DmabufLayout, height: u32, stride: u32) -> Result<u64, String> {
-    let luma_end = u64::from(layout.offset) + u64::from(stride) * u64::from(height);
+    let (across, rows) = if layout.modifier == DRM_FORMAT_MOD_Y_TILED { Y_TILE } else { (1, 1) };
+    let tile = across * rows;
+    let at_a_tile = |offset: u32| offset.is_multiple_of(tile);
+    if !stride.is_multiple_of(across) || !at_a_tile(layout.offset) || !at_a_tile(layout.chroma_offset) {
+        let (y, c) = (layout.offset, layout.chroma_offset);
+        return Err(format!("a stride of {stride} and planes at {y} and {c}, which tiles don't fit"));
+    }
+    let plane = |height: u32| u64::from(stride) * u64::from(height.next_multiple_of(rows));
+    let luma_end = u64::from(layout.offset) + plane(height);
     if u64::from(layout.chroma_offset) < luma_end {
         return Err(format!(
             "NV12 chroma at {} overlaps the luma plane, which ends at {luma_end}",
@@ -378,7 +390,7 @@ fn nv12_bytes(layout: &DmabufLayout, height: u32, stride: u32) -> Result<u64, St
         ));
     }
     // From the buffer's start, as `shared` measures it after adding `offset`.
-    Ok(u64::from(layout.chroma_offset) - u64::from(layout.offset) + u64::from(stride) * u64::from(height / 2))
+    Ok(u64::from(layout.chroma_offset) - u64::from(layout.offset) + plane(height / 2))
 }
 
 /// A node `w` by `h` (logical pixels) on a screen of `scale` pixels per logical
@@ -555,8 +567,34 @@ mod tests {
         let Ok(Got::Shared { shared: a, .. }) = frame(&mut v, 0) else { panic!() };
         let Ok(Got::Shared { shared: b, .. }) = frame(&mut v, 1) else { panic!() };
         let colour = Colour { matrix: protocol::surface::Matrix::Bt601, full_range: true };
-        assert_eq!(a.format, SharedFormat::Nv12 { chroma_offset: 8, colour });
+        assert_eq!(a.format, SharedFormat::Nv12 { chroma_offset: 8, colour, tiled: false });
         assert_eq!((a.set, b.set), (a.id, a.id), "one surface's buffers are one set");
+    }
+
+    #[test]
+    fn video_frames_in_tiles_are_checked_to_fit() {
+        let mut v = View::new("video".into(), "p1".into(), None);
+        let part = |w: u32, h: u32, stride: u32, offset: u32, chroma: u32| {
+            json!({"part": "buffers", "width": w, "height": h, "stride": stride, "count": 1,
+                   "dmabuf": {"fourcc": DRM_FORMAT_NV12, "modifier": DRM_FORMAT_MOD_Y_TILED,
+                              "offset": offset, "chroma_offset": chroma}})
+        };
+        // 200x40: two tiles across. Two rows of them for the luma, one for the chroma.
+        let row = 256 * 32;
+        let mut take = |p: Value, bytes: usize| v.take(p, vec![buffer(&vec![0; bytes])]).map(|_| v.bytes());
+        let need = 3 * row as usize;
+        assert_eq!(take(part(200, 40, 256, 0, 2 * row), need), Ok(need as u64));
+        assert!(take(part(200, 40, 256, 0, 2 * row), need - 1).is_err(), "too short");
+        assert!(take(part(200, 40, 256, 0, row), need).is_err(), "chroma over the luma's last tiles");
+        assert!(take(part(200, 40, 200, 0, 2 * row), need).is_err(), "part of a tile across");
+        assert!(take(part(200, 40, 256, 0, 2 * row + 256), 2 * need).is_err(), "partway down a tile");
+        assert!(take(part(200, 40, 256, 128, 3 * row), 2 * need).is_err(), "luma partway in too");
+        let mut rgba = part(32, 32, 128, 0, 0);
+        rgba["dmabuf"]["fourcc"] = json!(DRM_FORMAT_ABGR8888);
+        assert!(take(rgba, 4096).is_err(), "RGBA in tiles");
+        let mut other = part(200, 40, 256, 0, 2 * row);
+        other["dmabuf"]["modifier"] = json!(DRM_FORMAT_MOD_Y_TILED + 1);
+        assert!(take(other, need).is_err(), "other tiles");
     }
 
     #[test]

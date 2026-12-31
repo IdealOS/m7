@@ -200,12 +200,13 @@ test("an app's keymap is chords and actions, a key alone only for the app's own"
   }
 });
 
-test("schemes pass through, and may be only https and http", () => {
-  const m = manifest(JSON.stringify({ moxon: { id: "a.b", name: "X", schemes: ["https", "http"] } }));
-  assert.deepEqual(m.schemes, ["https", "http"]);
-  for (const bad of ["https", ["mailto"], ["javascript"], [1]]) {
+test("schemes pass through, and may be only https, http and mailto", () => {
+  const m = manifest(JSON.stringify({ moxon: { id: "a.b", name: "X", schemes: ["https", "http", "mailto"] } }));
+  assert.deepEqual(m.schemes, ["https", "http", "mailto"]);
+  for (const bad of ["https", ["file"], ["javascript"], [1]]) {
     assert.throws(() => manifest(JSON.stringify({ moxon: { id: "a.b", name: "X", schemes: bad } })), /URL schemes/);
-  }  // settings: is Settings' alone.
+  }
+  // settings: is Settings' alone.
   const settings = manifest(JSON.stringify({ moxon: { id: "org.moxon-os.settings", name: "Settings", schemes: ["settings"] } }));
   assert.deepEqual(settings.schemes, ["settings"]);
   assert.throws(() => manifest(JSON.stringify({ moxon: { id: "a.b", name: "X", schemes: ["settings"] } })), /URL schemes/);

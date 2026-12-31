@@ -391,6 +391,10 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
         },
         (e: Error) => setProblem(e.message),
       );
+    }, undefined, (url) => {
+      // A mail address clicked in another app starts a message, to look over and send.
+      const action = linkAction(url);
+      if (action?.kind === "compose") write(action.draft);
     }),
   );
   effect(() => {

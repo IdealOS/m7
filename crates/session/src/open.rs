@@ -135,7 +135,11 @@ impl Opens {
             return refuse(id, code::PERMISSION_DENIED, "open_url needs a sender");
         }
         let Some(scheme) = openable_scheme(&url) else {
-            return refuse(id, code::BAD_REQUEST, "only https:, http: and settings: addresses can be opened");
+            return refuse(
+                id,
+                code::BAD_REQUEST,
+                "only https:, http:, mailto: and settings: addresses can be opened",
+            );
         };
         let job = self.next_job;
         self.next_job += 1;
@@ -300,7 +304,7 @@ fn app_for(apps: &[Doc], doc_type: &str) -> Option<String> {
 }
 
 /// `url`'s scheme if it can be opened: a web address (`https:` or `http:`,
-/// with a host), or a Settings section (`settings:` and its name, as help
+/// with a host), a mail address (`mailto:`), or a Settings section (`settings:` and its name, as help
 /// pages link to them). The app whose manifest lists the scheme hears of it.
 fn openable_scheme(url: &str) -> Option<String> {
     let url = url.trim();
@@ -314,6 +318,9 @@ fn openable_scheme(url: &str) -> Option<String> {
             && rest.len() <= 64
             && rest.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
         return ok.then_some(scheme);
+    }
+    if scheme == "mailto" {
+        return rest.contains('@').then_some(scheme);
     }
     let host = rest.strip_prefix("//")?.split(['/', '?', '#']).next().unwrap_or("");
     (matches!(scheme.as_str(), "https" | "http") && !host.is_empty()).then_some(scheme)
@@ -595,7 +602,8 @@ mod tests {
             "file:///etc/passwd",
             "https://",
             "https://a b",
-            "mailto:x@y",
+            "mailto:",
+            "mailto:nobody",
             "",
             "settings:",
             "settings:Blue tooth",
@@ -608,6 +616,11 @@ mod tests {
                 "{bad}"
             );
         }
+        let start = o.open_url(4, Some(&app("org.x.a")), json!({"url": "MailTo:x@y.example?subject=Hi"}));
+        let apps = json!({"docs": [{"id": "a1", "type": "App", "created": 1, "updated": 1,
+            "data": {"id": "org.moxon-os.mail", "name": "Mail", "schemes": ["mailto"]}}]});
+        let (todo, _) = run(&mut o, start, &[Ok(apps)]);
+        assert!(!matches!(&todo[..], [Do::Respond { result: Err(_), .. }]), "Mail hears of a mail address");
         // No app for the scheme: not_found.
         let start = o.open_url(3, Some(&Sender::Conn(4)), json!({"url": "http://a.example/"}));
         let none = json!({"docs": []});

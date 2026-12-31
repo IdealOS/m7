@@ -6,7 +6,7 @@
 // anything: make new paragraphs, and `edit`.
 
 import {
-  button, canvasEach, type CanvasEditEvent, checkbox, db, dialog, each, effect, hstack, label, memo, menu, onCleanup, type Pin, pinned, type PlaceOn, printing, richText, scroll, select, signal, spelling, type Stored, textControl, textField, untrack, vstack,
+  button, canvasEach, type CanvasEditEvent, checkbox, db, dialog, each, effect, hstack, label, memo, menu, onCleanup, opens, type Pin, pinned, type PlaceOn, printing, richText, scroll, select, signal, spelling, type Stored, textControl, textField, untrack, vstack,
   type AppAction, type ColorPicker, type Doc, type ExportSheet, type ObjectChange, type ParagraphKey, type PasteEvent, setClipboard, type UiNode,
 } from "moxonkit";
 import { canHaveBacks, canMark, cardPage, CARDS, cardText, kindsFor, pagesOf, sheetsOf, sideName, sidesOf } from "./cards.ts";
@@ -22,6 +22,7 @@ import {
 import { picturePicker } from "./pictures.ts";
 import { anchors, boxable, boxesIn, dropped, kept, made, NEW, type NewShape, type Placed, pageAdded, pageRemoved, placedPicture, pagesFor, pinnedTo, roomFor, textBox, type Things, unflowed, type Wrap } from "./placed.ts";
 import { languageFor, languageName, type Range, speller, wordIn } from "./spelling.ts";
+import { address, type Link, linkAt, linked, shownAddress } from "./links.ts";
 import { store } from "./store.ts";
 import { sheetPicture } from "./sheets.ts";
 import { type Card, type CardId, lengthText, margined, MARGINS, onPaper, type Page, PAPERS, readLength, readPage, room, sheet, sized, type Unit } from "./paper.ts";
@@ -331,6 +332,54 @@ export function editor(o: EditorOptions): Editor {
     shape((p) => (p.picture ? { ...p, picture: { ...p.picture, w, h: (p.picture.h * w) / p.picture.w } } : p));
   };
 
+  // --- Links ----------------------------------------------------------------------------
+
+  /** The link the caret is in, or all that's selected is. */
+  const linkHere = memo((): Link | null => {
+    const [from, to] = selection();
+    if (!box() && bare()) return null;
+    const at = linkAt(typed(), from);
+    return at && from >= at.from && to <= at.to ? at : null;
+  }, (a, b) => a === b || (a !== null && b !== null && a.link === b.link && a.from === b.from && a.to === b.to));
+  /** What the Link dialog is about: where it goes, and whether there's one there. */
+  const [linking, setLinking] = signal<{ from: number; to: number; was?: string } | null>(null);
+  const [linkText, setLinkText] = signal("");
+  const [linkTo, setLinkTo] = signal("");
+  const linkField = textControl();
+  const wordsField = textControl();
+  const editLink = () => {
+    if (untrack(bare) && !untrack(box)) return;
+    const [is, [from, to]] = [untrack(linkHere), range()];
+    setLinkText("");
+    setLinkTo(is ? shownAddress(is.link) : "");
+    setLinking(is ? { from: is.from, to: is.to, was: is.link } : { from, to });
+    (is || from < to ? linkField : wordsField).focusAll();
+  };
+  const closeLink = () => {
+    setLinking(null);
+    back();
+  };
+  const makeLink = () => {
+    const [on, link] = [untrack(linking), address(untrack(linkTo))];
+    if (!on || !link) return;
+    const text = untrack(linkText).trim() || shownAddress(link);
+    const [now, end] = linked(untrack(typed), on.from, on.to, link, on.from === on.to ? text : "", lookFor(untrack(typed), on.from));
+    setLinking(null);
+    change(now, [end, end]);
+    back();
+  };
+  const unlink = then(() => {
+    const [is, [from, to]] = [untrack(linkHere), range()];
+    setLinking(null);
+    if (is) change(linked(untrack(typed), is.from, is.to, undefined)[0]);
+    else if (from < to) change(linked(untrack(typed), from, to, undefined)[0]);
+  });
+  /** A document's from anywhere, so only a safe kind of address is opened. */
+  const follow = (to: string) => {
+    const link = address(to);
+    if (link) opens.openUrl(link).catch((e: Error) => fail(new Error(`${shownAddress(link)} couldn’t be opened: ${e.message}`)));
+  };
+
   const copy = () => {
     const [from, to] = range();
     if (from === to) return;
@@ -602,6 +651,7 @@ export function editor(o: EditorOptions): Editor {
     return richText({
       ...on.props, x: 0, y: 0, w: () => t().w, h: () => shown(t()).h, fits: true, class: "boxed", onParagraph,
       highlight: () => places().flatMap((p) => (p.box === id ? [p.at] : [])),
+      onLink: follow,
       marks: () => misspelled(t().paras ?? [], id),
       ...spelled(id),
       onTall: (h) => setTall((all) => new Map(all).set(id, h)),
@@ -869,6 +919,9 @@ export function editor(o: EditorOptions): Editor {
     { id: "writer.section", label: "Insert Section…", enabled: !bare() && !box() && !card(), run: newSection },
     { id: "writer.remove-page", label: "Remove Page", enabled: (s.now().sheets ?? 1) > 1, run: removePage },
     { id: "writer.page-setup", label: "Page Setup…", run: () => setSetup(true) },
+    { id: "writer.link", label: linkHere() ? "Edit Link…" : "Add Link…", enabled: !bare() || box() !== undefined, run: editLink },
+    { id: "writer.open-link", label: "Open Link", enabled: linkHere() !== null, run: () => follow(untrack(linkHere)?.link ?? "") },
+    { id: "writer.remove-link", label: "Remove Link", enabled: linkHere() !== null, run: unlink },
     { id: "writer.spelling", label: "Spelling…", run: openSpelling },
     { id: "writer.next-misspelling", label: "Next Misspelled Word", run: nextMisspelling },
     { id: "writer.export-pdf", label: "Export as PDF", enabled: !busy(), run: exportPdf },
@@ -922,6 +975,7 @@ export function editor(o: EditorOptions): Editor {
     tool("strikethrough", () => look().strike === true, toggle("strike")),
     tool("baseline", () => false, colour),
     tool("highlighter", () => look().highlight !== undefined, highlight),
+    tool("link", () => linkHere() !== null, editLink),
     flat("remove-formatting", clear),
     ...ALIGNS.map((a) => tool(a.icon, () => (here().align ?? "left") === a.align, align(a.align))),
     tool("list", () => here().list === "bullet", list("bullet")),
@@ -1009,6 +1063,7 @@ export function editor(o: EditorOptions): Editor {
     },
     things: { behind: thingsOn(layersOf[0]!, 0), front: thingsOn(layersOf[1]!, 1) },
     highlight: () => places().flatMap((p) => (p.box === undefined ? [p.at] : [])),
+    onLink: follow,
     marks: () => misspelled(flowing()),
     ...spelled(),
     grow: 1,
@@ -1026,7 +1081,7 @@ export function editor(o: EditorOptions): Editor {
     label({ text: () => `Page ${at().page} of ${at().pages}`, class: "hint" }),
     label({ text: () => (card() ? sideName(card()!, at().page, at().pages) : ""), class: "hint", hidden: () => !card() }),
     label({ text: counted, class: "hint" }),
-    label({ text: () => problem() || (busy() ? "Making the PDF…" : message()), class: () => (problem() ? "err" : "hint"), truncate: true, grow: 1 }),
+    label({ text: () => problem() || (busy() ? "Making the PDF…" : message() || (linkHere() ? shownAddress(linkHere()!.link) : "")), class: () => (problem() ? "err" : "hint"), truncate: true, grow: 1 }),
     button({ label: "Dismiss", hidden: () => problem() === "", onClick: () => setProblem("") }),
     button({ icon: "spell-check", class: "flat", onClick: openSpelling }),
     flat("zoom-out", () => zoomBy(-1)),
@@ -1109,6 +1164,21 @@ export function editor(o: EditorOptions): Editor {
     ),
   );
 
+  const linkDialog = dialog(
+    { hidden: () => linking() === null, onCancel: closeLink, gap: 12, padding: 20, w: 440 },
+    label({ text: () => (linking()?.was ? "Edit Link" : "Add Link"), size: 18, weight: "bold" }),
+    vstack({ hidden: () => linking()?.from !== linking()?.to }, line("Text", textField({ grow: 1, value: linkText, onChange: setLinkText, onSubmit: makeLink, control: wordsField, placeholder: "The address, if you leave this empty" }))),
+    line("Address", textField({ grow: 1, value: linkTo, onChange: setLinkTo, onSubmit: makeLink, control: linkField, placeholder: "www.example.com or name@example.com" })),
+    label({ text: () => (linkTo().trim() !== "" && !address(linkTo()) ? "That isn’t a web or email address." : "Command-click a link to open it."), class: () => (linkTo().trim() !== "" && !address(linkTo()) ? "err" : "hint") }),
+    hstack(
+      { gap: 8 },
+      button({ label: "Remove Link", hidden: () => !linking()?.was, onClick: unlink }),
+      label({ text: "", grow: 1 }),
+      button({ label: "Cancel", onClick: closeLink }),
+      button({ label: () => (linking()?.was ? "Save" : "Add"), class: "primary", onClick: makeLink }),
+    ),
+  );
+
   const NOT_CHECKED = "Not checked";
   const calledIn = (tag: string | null) => (tag === null ? NOT_CHECKED : languageName(tag));
   /** A row for each word, with a way to take it out. */
@@ -1136,6 +1206,6 @@ export function editor(o: EditorOptions): Editor {
     ),
   );
 
-  const node = vstack({ grow: 1, h: "fill" }, top, bar, thingBar, pageBar, findBar, printing.status(), text, status, setupDialog, spellingDialog, pictures.node);
+  const node = vstack({ grow: 1, h: "fill" }, top, bar, thingBar, pageBar, findBar, printing.status(), text, status, setupDialog, linkDialog, spellingDialog, pictures.node);
   return { node, actions, unsaved: s.unsaved, flush: s.flush, focus: back };
 }

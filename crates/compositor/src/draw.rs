@@ -948,6 +948,12 @@ fn document(
         Rect { x: origin.0 + n(0), y: origin.1 + n(1), w: n(2), h: n(3) }
     };
     let ink = |v: Option<&Value>| v.and_then(Value::as_str).and_then(Rgba::parse);
+    for l in list("links") {
+        let shown = rect(l).intersect(&clip);
+        if let Some(address) = l.get(4).and_then(Value::as_str).filter(|_| !shown.is_empty()) {
+            o.layer.links.get_or_insert_default().push((shown, address.to_owned()));
+        }
+    }
     for r in list("under") {
         o.quad_clipped(
             rect(r),
