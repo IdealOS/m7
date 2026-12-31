@@ -1,5 +1,5 @@
 // How a note's text is styled as it's typed: Markdown and code, coloured as they are
-// in the device's Editor (crates/compositor/src/syntax.rs), and all monospaced.
+// in the device's Editor (crates/ui/src/syntax.rs), and all monospaced.
 // Markdown's markup stays, muted; the colours are styles.css's `--syntax-*`.
 
 import { cpp } from "@codemirror/lang-cpp";

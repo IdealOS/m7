@@ -1416,7 +1416,7 @@ const COLOURS: &str = "#rgb, #rrggbb (with alpha: #rgba, #rrggbbaa), rgb(), hsl(
 
 /// A colour as CSS writes it ([`crate::css_color`]), `var(--name)` or
 /// `var(--name, fallback)`, or (where `current` allows it) `currentcolor`.
-pub(crate) fn parse_color_ref(text: &str, current: bool) -> Option<ColorRef> {
+pub fn parse_color_ref(text: &str, current: bool) -> Option<ColorRef> {
     parse_color_ref_at(text, current, 0)
 }
 

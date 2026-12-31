@@ -20,7 +20,7 @@ const runs = (x: Para) => x.runs.map((r) => [r.text, r.look.bold ?? false]);
 test("the text area and the app make the same edit the same way", () => {
   // The compositor's flow.rs runs these too.
   type Side = { runs: [string, string][]; end?: string; align?: string; break?: boolean };
-  const cases = JSON.parse(readFileSync(new URL("../../../crates/compositor/src/splices.json", import.meta.url), "utf8")) as { says: string; at: number; remove: number; insert: string; look: string; was: Side[]; now: Side[] }[];
+  const cases = JSON.parse(readFileSync(new URL("../../../crates/ui/src/splices.json", import.meta.url), "utf8")) as { says: string; at: number; remove: number; insert: string; look: string; was: Side[]; now: Side[] }[];
   assert.ok(cases.length >= 10);
   for (const c of cases) {
     const read = (s: Side): Flowing<string> & { align?: string } => {
@@ -35,7 +35,7 @@ test("the text area and the app make the same edit the same way", () => {
 test("what was typed while a change was on its way goes where it was meant", () => {
   // flow.rs makes these too, the change having come after what was typed.
   type Case = { says: string; was: string[]; typed: [number, number, string][]; at: number; remove: number; insert: string[]; now: string };
-  const cases = JSON.parse(readFileSync(new URL("../../../crates/compositor/src/crossings.json", import.meta.url), "utf8")) as Case[];
+  const cases = JSON.parse(readFileSync(new URL("../../../crates/ui/src/crossings.json", import.meta.url), "utf8")) as Case[];
   for (const c of cases) {
     const was = c.was.map((t) => p(t));
     let now: Paras = was.toSpliced(c.at, c.remove, ...c.insert.map((t) => p(t)));

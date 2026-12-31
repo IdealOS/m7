@@ -16,11 +16,9 @@ hosted = ["dep:winit"]
 kms = ["dep:drm", "dep:input", "dep:xkbcommon", "dep:v4l2"]
 
 [dependencies]
-# Emoji by GitHub's names, for typing them (`:tada:`).
-emojis = "0.9"
+# The toolkit: scene, styles, layout, text and the draw list.
+ui = { path = "../ui" }
 simplehtml.workspace = true
-# Writes a canvas as SVG and PDF.
-drawing = { path = "../drawing" }
 protocol.workspace = true
 serde_json.workspace = true
 serde.workspace = true
@@ -33,11 +31,9 @@ glyphon.workspace = true
 osfonts.workspace = true
 swash.workspace = true
 kurbo.workspace = true
-taffy.workspace = true
 pollster.workspace = true
 bytemuck.workspace = true
 png.workspace = true
-jpeg-decoder.workspace = true
 log.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
@@ -55,6 +51,9 @@ v4l2 = { workspace = true, optional = true }
 
 
 [dev-dependencies]
+# With the toolkit checking itself as its own tests have it (kept layout
+# trees against fresh ones), and the from-scratch passes tests compare with.
+ui = { path = "../ui", features = ["checks"] }
 # Drawing the files a canvas is exported as (src/desktop/tests/exports.rs).
 pdf = { path = "../pdf" }
 resvg = { version = "0.51", default-features = false, features = ["raster-images"] }

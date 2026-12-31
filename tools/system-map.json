@@ -63,6 +63,7 @@
     "spelld": "program",
     "synthd": "program",
     "sysmond": "program",
+    "ui": "library",
     "v4l2": "library",
     "va": "library",
     "videod": "program",

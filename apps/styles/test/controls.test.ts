@@ -14,7 +14,7 @@ import { rules } from "../src/rules.ts";
 import { mistakeRanges } from "../src/sheet.ts";
 import { printTransitions } from "../src/values.ts";
 
-const SYSTEM = readFileSync(new URL("../../../crates/compositor/src/system.css", import.meta.url), "utf8");
+const SYSTEM = readFileSync(new URL("../../../crates/ui/src/system.css", import.meta.url), "utf8");
 const vars: Record<string, string> = { "--accent": "#d9480f", "--radius": "6px", "--pad": "var(--radius)", "--loop": "var(--loop)" };
 const lookup = (n: string) => vars[n];
 const kind = (name: string, value: string) => controlFor(name, value, lookup).kind;

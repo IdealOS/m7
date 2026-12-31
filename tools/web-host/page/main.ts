@@ -95,7 +95,7 @@ async function list() {
 
 /** The system's style sheet, under every app's. */
 async function systemSheet() {
-  const css = await (await fetch("/crates/compositor/src/system.css?raw")).text();
+  const css = await (await fetch("/crates/ui/src/system.css?raw")).text();
   const style = document.createElement("style");
   style.textContent = `@layer system {\n${toCss(css, undefined, theme)}\n}`;
   document.head.append(style);

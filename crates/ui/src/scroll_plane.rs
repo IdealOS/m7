@@ -57,7 +57,7 @@ pub struct ScrollPart {
 }
 
 impl ScrollPart {
-    pub(crate) fn shift(&mut self, dx: f32, dy: f32) {
+    pub fn shift(&mut self, dx: f32, dy: f32) {
         self.inner = Rect { x: self.inner.x + dx, y: self.inner.y + dy, ..self.inner };
         self.corner = (self.corner.0 + dx, self.corner.1 + dy);
     }
@@ -67,7 +67,7 @@ impl Scene {
     /// Scroll view or list `id`, drawn at `rect` within `clip` over `before`, as a
     /// plane can show it, or why it can't. And what's in it as the frame draws it
     /// (all but what a list draws of its rows itself), so it needn't be drawn twice.
-    pub(crate) fn scroll_part<'a>(
+    pub fn scroll_part<'a>(
         &self,
         id: NodeId,
         node: &Node,
@@ -196,7 +196,7 @@ fn open_clips(l: &mut Layer, wide: Rect) {
 
 /// Whether `l` draws anything within `inner`. A quad with its edges on whole
 /// pixels ends at them, so one beside `inner` (a bar under a list) isn't over it.
-pub(crate) fn paints_over(l: &Layer, inner: Rect) -> bool {
+pub fn paints_over(l: &Layer, inner: Rect) -> bool {
     let over = |r: Rect| {
         let r = r.intersect(&inner);
         r.w > 0.0 && r.h > 0.0

@@ -1,6 +1,6 @@
 // The Mouse section's scroll and pointer speeds and the Keyboard section's key repeat, apart from the widgets so it can be tested:
 // the `input.scroll_speed` setting the compositor follows, a multiple of the
-// wheel's usual step (crates/compositor/src/input.rs keeps it within the same
+// wheel's usual step (crates/ui/src/input.rs keeps it within the same
 // bounds).
 
 /** The least and the most the scroll wheel's speed may be. */
@@ -20,7 +20,7 @@ export function speedLabel(speed: number): string {
 
 // How a mouse moves the pointer: the `input.pointer_speed` (-1 to 1, 0 being
 // usual) and `input.pointer_acceleration` ("adaptive" or "flat") settings, which
-// the compositor sets on each device (crates/compositor/src/input.rs reads them
+// the compositor sets on each device (crates/ui/src/input.rs reads them
 // the same way). Unset, a device keeps its own, which for nearly all is a speed
 // of 0 and adaptive: that's what's shown.
 

@@ -13,7 +13,7 @@
   --hover: #ececf1;
   --danger: #c4312b;
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
-  /* Notes' Markdown and code, as on the device (crates/compositor/src/system.css). */
+  /* Notes' Markdown and code, as on the device (crates/ui/src/system.css). */
   --syntax-code: #be185d;
   --syntax-keyword: #7c3aed;
   --syntax-string: #15803d;

@@ -537,7 +537,7 @@ No picture: It runs one of the compositor's effects over a picture from a blob.
 
 | prop | type | what it does |
 | --- | --- | --- |
-| `effect` (required) | `Prop<string>` | Which of the compositor's built-in effects: Shader Lab's library (github.com/joshmarinacci/shader-lab), by file name, as `"frosted"`, `"shadow"`, `"liquid_glass"` or `"crt"` (crates/compositor/src/effects). One it doesn't have draws nothing. |
+| `effect` (required) | `Prop<string>` | Which of the compositor's built-in effects: Shader Lab's library (github.com/joshmarinacci/shader-lab), by file name, as `"frosted"`, `"shadow"`, `"liquid_glass"` or `"crt"` (crates/ui/src/effects). One it doesn't have draws nothing. |
 | `blob` (required) | `Prop<string>` | The source picture (a PNG or JPEG blob, by its SHA-256), stretched over the node. |
 | `backdrop` | `Prop<string>` | What's beneath, for `bg()` and the glass effects: the source when left out. |
 | `params` | `Prop<Readonly<Record<string, ShaderValue>>>` | The effect's parameters (its `// |

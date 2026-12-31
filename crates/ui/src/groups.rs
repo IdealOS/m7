@@ -149,7 +149,7 @@ pub struct Lens {
 
 impl Group {
     /// Its texture would hold the same pixels as `o`'s.
-    pub(crate) fn same_pixels(&self, o: &Group) -> bool {
+    pub fn same_pixels(&self, o: &Group) -> bool {
         self.clip == o.clip
             && same_layers(&self.layers, &o.layers)
             && match (&self.mask, &o.mask) {

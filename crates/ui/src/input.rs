@@ -332,7 +332,7 @@ pub fn key_from_keysym(keysym: u32, utf32: u32) -> Option<Key> {
 }
 
 /// The nearest point to `(x, y)` on a screen of size `bounds`.
-pub(crate) fn clamp(bounds: (f32, f32), x: f32, y: f32) -> (f32, f32) {
+pub fn clamp(bounds: (f32, f32), x: f32, y: f32) -> (f32, f32) {
     (x.clamp(0.0, (bounds.0 - 1.0).max(0.0)), y.clamp(0.0, (bounds.1 - 1.0).max(0.0)))
 }
 

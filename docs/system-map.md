@@ -46,6 +46,7 @@ Exceptions today:
 | [`pdf`](https://github.com/moxonhq/moxon-os/tree/main/crates/pdf) | Reading PDFs with hayro: what a PDF says about itself, its outline, each page's text, and a page as pixels. |  |
 | [`print`](https://github.com/moxonhq/moxon-os/tree/main/crates/print) | Printing to AirPrint and IPP Everywhere printers: what a printer takes (IPP), how pages go on its paper, and PWG raster. | `mdns`, `pdf` |
 | [`sandbox`](https://github.com/moxonhq/moxon-os/tree/main/crates/sandbox) | Sandboxes set up between fork and exec: a network namespace, Landlock, seccomp, another user and resource limits. |  |
+| [`ui`](https://github.com/moxonhq/moxon-os/tree/main/crates/ui) | The UI toolkit: the scene apps send, its styles, layout and text, and the draw list it becomes. | `drawing`, `osfonts`, `protocol` |
 | [`v4l2`](https://github.com/moxonhq/moxon-os/tree/main/crates/v4l2) | Just enough of V4L2 for the Pi 4's codecs: the device wrapper the compositor's screen sharing and videod share, the H.264 and HEVC decoders, and Annex B splitting. | `hevc` |
 | [`va`](https://github.com/moxonhq/moxon-os/tree/main/crates/va) | Video decoded by a PC's graphics, through libva when the system has it: H.264 and H.265, frames as dma-bufs in the graphics' own tiles. | `h264`, `hevc`, `v4l2` |
 | [`webfilter`](https://github.com/moxonhq/moxon-os/tree/main/crates/webfilter) | Which requests of a web page are for adverts or trackers: for Web and Web Lite, which don't make them. |  |
@@ -64,7 +65,7 @@ Exceptions today:
 | [`chatd-dummy`](https://github.com/moxonhq/moxon-os/tree/main/crates/chatd-dummy) | A pretend chat service: made-up friends who answer, for the Chat app and its tests. | `bus-client`, `protocol` |
 | [`chatd-imessage`](https://github.com/moxonhq/moxon-os/tree/main/crates/chatd-imessage) | The chat service that shows a Mac's messages, which the Companion app passes on. For reading only. | `bus-client`, `computer-link`, `protocol` |
 | [`chatd-matrix`](https://github.com/moxonhq/moxon-os/tree/main/crates/chatd-matrix) | The Matrix chat service: an account's rooms and messages as documents, through matrix-rust-sdk. | `bus-client`, `protocol`, `sandbox` |
-| [`compositor`](https://github.com/moxonhq/moxon-os/tree/main/crates/compositor) | Scene-graph compositor: wgpu renderer, hosted (winit) and KMS backends. | `bus-client`, `drawing`, `osfonts`, `protocol`, `v4l2` |
+| [`compositor`](https://github.com/moxonhq/moxon-os/tree/main/crates/compositor) | Scene-graph compositor: wgpu renderer, hosted (winit) and KMS backends. | `bus-client`, `osfonts`, `protocol`, `ui`, `v4l2` |
 | [`computersd`](https://github.com/moxonhq/moxon-os/tree/main/crates/computersd) | Lets the user's other computers control this one with their mouse and keyboard, over the home network. | `bus-client`, `computer-link`, `mdns`, `protocol` |
 | [`dbd`](https://github.com/moxonhq/moxon-os/tree/main/crates/dbd) | The db service: the document store on the bus. | `bus-client`, `db`, `protocol` |
 | [`devd`](https://github.com/moxonhq/moxon-os/tree/main/crates/devd) | The dev service: saves the Inspector's edits to an app's source, on the Mac that develops it. | `bus-client`, `protocol` |

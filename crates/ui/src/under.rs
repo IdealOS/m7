@@ -11,7 +11,7 @@ use crate::scene::{Layer, Rect, Rgba};
 /// the biggest part of `shown` clear of its corners, not only what's as far in from
 /// every side; and what's inside a quad that's only a border (a focused list's), if
 /// one is over it.
-pub(crate) fn under<'a>(
+pub fn under<'a>(
     layers: impl DoubleEndedIterator<Item = &'a Layer>,
     shown: Rect,
     scale: f32,

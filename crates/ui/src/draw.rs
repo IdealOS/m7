@@ -1904,7 +1904,7 @@ fn edge(style: &Style) -> f32 {
 ///
 /// No more than its `_max_radius`, if it has one: a window's frame's, so its
 /// corners don't reach past its title bar.
-pub(crate) fn radius(p: &Props, style: &Style, default: f32) -> f32 {
+pub fn radius(p: &Props, style: &Style, default: f32) -> f32 {
     num(p, "radius", style.radius.unwrap_or(default)).min(num(p, "_max_radius", f32::INFINITY))
 }
 
@@ -1942,7 +1942,7 @@ fn past(from: &Rect, to: &Rect) -> [f32; 4] {
 
 /// The rounded inside of a window's border, which what its app fills keeps to.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct Inside {
+pub struct Inside {
     rect: Rect,
     radius: f32,
 }
@@ -1950,7 +1950,7 @@ pub(crate) struct Inside {
 impl Inside {
     /// Inside the border of a window whose frame is `frame`, drawn with corners of
     /// `radius`. `None` if they're too little round to matter.
-    pub(crate) fn of(frame: Rect, radius: f32) -> Option<Inside> {
+    pub fn of(frame: Rect, radius: f32) -> Option<Inside> {
         let rect = frame.expand(-FRAME_BORDER);
         let radius = (radius - FRAME_BORDER).min(rect.w / 2.0).min(rect.h / 2.0);
         (radius >= LEAST_CUT).then_some(Inside { rect, radius })
@@ -1995,7 +1995,7 @@ impl Inside {
     /// gradient: it's drawn as a rounded box with the window's corner, clipped to
     /// where the quad was. The box reaches only as far past that as the shader needs
     /// to draw the corner, so it stays the same as the window's other sides move.
-    pub(crate) fn round(&self, quad: &mut QuadItem) {
+    pub fn round(&self, quad: &mut QuadItem) {
         let plain = quad.radius <= 0.0
             && quad.corners.is_none()
             && quad.border_width <= 0.0
@@ -2024,7 +2024,7 @@ impl Inside {
     /// corners are as round, so its box has the others out of sight, and shows a
     /// part of the picture as much bigger. Not a group's or a shader's, which are
     /// drawn the size of their box.
-    pub(crate) fn round_image(&self, image: &mut ImageItem) {
+    pub fn round_image(&self, image: &mut ImageItem) {
         let ImageItem { rect, uv, .. } = *image;
         if image.radius > 0.0 || image.shader.is_some() || image.group.is_some() || rect.is_empty() {
             return;
@@ -2042,7 +2042,7 @@ impl Inside {
 
     /// `area`, which a display plane is to show, clear of the corners: a plane is
     /// square, so what's level with them stays in the frame.
-    pub(crate) fn clear(&self, area: Rect) -> Rect {
+    pub fn clear(&self, area: Rect) -> Rect {
         let [top, bottom, left, right] = self.reaches(&area);
         if !(left || right) {
             return area;
@@ -2063,7 +2063,7 @@ impl Inside {
 /// lowest, each the shape offset and spread, its edge fading over the blur
 /// (half either side, as CSS's). A window's and a menu's are cast this way too
 /// (`Scene::cast_shadow`).
-pub(crate) fn outer_shadows(rect: Rect, style: &Style, radius: f32, clip: Rect) -> Vec<QuadItem> {
+pub fn outer_shadows(rect: Rect, style: &Style, radius: f32, clip: Rect) -> Vec<QuadItem> {
     let shadows = style.shadow.as_ref().map_or(&[][..], |l| l.as_slice());
     let mut out = Vec::new();
     for sh in shadows.iter().rev().filter(|sh| !sh.inset && sh.color.0[3] > 0) {
@@ -2095,7 +2095,7 @@ pub(crate) fn outer_shadows(rect: Rect, style: &Style, radius: f32, clip: Rect) 
 
 /// How an image fills its node's box when their shapes differ (the `fit` prop).
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) enum Fit {
+pub enum Fit {
     /// Stretched to the box (the default).
     Fill,
     /// Fills the box, cropping what's over: square cells of a photo grid.
@@ -2105,7 +2105,7 @@ pub(crate) enum Fit {
 }
 
 impl Fit {
-    pub(crate) fn of(p: &Props) -> Fit {
+    pub fn of(p: &Props) -> Fit {
         match p.get("fit").and_then(Value::as_str) {
             Some("cover") => Fit::Cover,
             Some("contain") => Fit::Contain,
@@ -2116,20 +2116,20 @@ impl Fit {
 
 /// An image node's `turn`: how many quarter turns clockwise it's drawn turned
 /// by, 0 to 3 (a negative turn is that many anticlockwise).
-pub(crate) fn turn(p: &Props) -> u8 {
+pub fn turn(p: &Props) -> u8 {
     (num(p, "turn", 0.0).round() as i64).rem_euclid(4) as u8
 }
 
 /// An image node's own size as drawn, turned: `_iw` by `_ih` (`or` when not
 /// known), the other way round when it's turned a quarter.
-pub(crate) fn turned_size(p: &Props, or: f32) -> (f32, f32) {
+pub fn turned_size(p: &Props, or: f32) -> (f32, f32) {
     let (w, h) = (num(p, "_iw", or), num(p, "_ih", or));
     if turn(p) % 2 == 1 { (h, w) } else { (w, h) }
 }
 
 /// Where a picture of size `natural` draws in box `rect` with `fit`, and the
 /// part of it that shows there (in fractions of its size).
-pub(crate) fn fitted(rect: Rect, natural: (f32, f32), fit: Fit) -> (Rect, Rect) {
+pub fn fitted(rect: Rect, natural: (f32, f32), fit: Fit) -> (Rect, Rect) {
     let (iw, ih) = natural;
     if fit == Fit::Fill || iw <= 0.0 || ih <= 0.0 || rect.w <= 0.0 || rect.h <= 0.0 {
         return (rect, Rect::UNIT);
@@ -2160,7 +2160,7 @@ pub(crate) fn fitted(rect: Rect, natural: (f32, f32), fit: Fit) -> (Rect, Rect) 
 /// The pixels (upright) a picture of size `natural` needs to look sharp shown in
 /// a box `w` by `h` screen pixels with `fit`: the size it's drawn at whole,
 /// cropped parts included.
-pub(crate) fn shown_size(w: f32, h: f32, natural: (f32, f32), fit: Fit) -> (u32, u32) {
+pub fn shown_size(w: f32, h: f32, natural: (f32, f32), fit: Fit) -> (u32, u32) {
     let (iw, ih) = natural;
     let (w, h) = if iw <= 0.0 || ih <= 0.0 {
         (w, h)

@@ -35,7 +35,7 @@ import { type Blob, NOW, seed } from "./seed.ts";
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
 /** The folders the browser may load files from, from the repository's root. */
-const SERVED = ["sdk/src/", "apps/", "tools/web-host/page/", "crates/osfonts/fonts/", "crates/compositor/src/"];
+const SERVED = ["sdk/src/", "apps/", "tools/web-host/page/", "crates/osfonts/fonts/", "crates/ui/src/"];
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",

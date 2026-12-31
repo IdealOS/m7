@@ -1,6 +1,6 @@
 // A Markdown note's tasks (`- [ ] milk`) as checkboxes: a click checks one, and
 // Mod-Shift-U the selected lines', as in the device's text areas
-// (crates/compositor/src/textedit.rs, `toggle_tasks`).
+// (crates/ui/src/textedit.rs, `toggle_tasks`).
 
 import { syntaxTree } from "@codemirror/language";
 import { EditorSelection, Prec } from "@codemirror/state";

@@ -16,7 +16,7 @@ import {
 } from "../src/rules.ts";
 import { applySplice } from "../src/sheet.ts";
 
-const SYSTEM = readFileSync(new URL("../../../crates/compositor/src/system.css", import.meta.url), "utf8");
+const SYSTEM = readFileSync(new URL("../../../crates/ui/src/system.css", import.meta.url), "utf8");
 
 const sel = (text: string): Selector => {
   const s = parseSelector(text);

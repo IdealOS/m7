@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { blurRadius, CATEGORIES, formatValue, isEdited, isHeavy, isHex, matches, typedNumber, normalHex, notes, parseMeta, shaderParams, splitUnit, usesProgress, usesTime } from "../src/effects.ts";
 
-const DIR = join(import.meta.dirname, "..", "..", "..", "crates", "compositor", "src", "effects");
+const DIR = join(import.meta.dirname, "..", "..", "..", "crates", "ui", "src", "effects");
 const library = readdirSync(DIR)
   .filter((f) => f.endsWith(".wgsl"))
   .map((f) => ({ file: f, source: readFileSync(join(DIR, f), "utf8") }));
