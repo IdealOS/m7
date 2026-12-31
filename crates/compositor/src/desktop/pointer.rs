@@ -417,6 +417,10 @@ impl Desktop {
                         self.drag = Some(Drag::Scrub(Scrub { node, from: (x, y), text, active: false }));
                         return Effect::default();
                     }
+                    if self.on_show_button(node, rect, x, y) {
+                        self.press_show_button(node);
+                        return Effect::default();
+                    }
                     if let Some(edge) = self.table_edge(node, rect, x, y) {
                         self.drag = Some(Drag::TableEdge { node, edge, from: x, moved: false });
                         return Effect::default();
@@ -952,6 +956,9 @@ impl Desktop {
                 }
                 Some(NodeKind::TextArea) if self.table_edge(id, rect, x, y).is_some() => {
                     return Over::Column(id);
+                }
+                Some(NodeKind::TextField) if self.on_show_button(id, rect, x, y) => {
+                    return Over::Control(id);
                 }
                 Some(NodeKind::TextArea) if self.task_at(id, rect, x, y).is_some() => {
                     return Over::Control(id);

@@ -1106,14 +1106,17 @@ export interface ScrubRange {
 }
 
 /**
- * One line of text. `secret` shows bullets instead (a password) and keeps it off
- * the clipboard; `onChange` still hears the text.
+ * One line of text. `secret` shows bullets instead (a password), with a button in
+ * the field that shows what was typed, and keeps it off the clipboard; `onChange` still hears the text.
  */
 export function textField(
   props: TextProps & {
     /** Return was pressed, with the text. */
     onSubmit?: (value: string) => void;
-    /** Show bullets instead of the text (a password), and keep it off the clipboard. */
+    /**
+     * Show bullets instead of the text (a password), and keep it off the clipboard.
+     * A button in the field shows the text, and hides it again.
+     */
     secret?: boolean;
     /**
      * It searches or filters: Escape clears it (`onChange` hears `""`), before it

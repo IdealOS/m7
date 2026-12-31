@@ -445,6 +445,8 @@ pub(super) struct Passphrase {
     /// The passphrase (and again, to set up), or the recovery code, the new passphrase
     /// and that again, to reset.
     pub fields: [Secret; prompt::MAX_FIELDS],
+    /// Which fields' buttons were pressed to show what's typed.
+    pub shown: [bool; prompt::MAX_FIELDS],
     /// The field typing goes to, or one past them for "Forgot It…".
     pub focus: usize,
     /// What happened last: an error (true), or what's going on (false).

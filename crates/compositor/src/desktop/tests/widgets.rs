@@ -384,7 +384,8 @@ fn secret_fields_show_bullets_and_keep_off_the_clipboard() {
         .filter(|t| t.node == field)
         .map(|t| t.text.clone())
         .collect();
-    assert_eq!(shown, ["•••••••"]);
+    let eye = crate::fonts::icon("eye").unwrap().to_string();
+    assert_eq!(shown, [eye.as_str(), "•••••••"], "and the button that shows it");
     d.clipboard.text = "before".into();
     let cmd = Mods { logo: true, ..Mods::default() };
     d.input(Input::Key { key: Key::Char('a'), mods: cmd });
@@ -614,6 +615,79 @@ fn a_double_click_in_a_secret_field_selects_all_of_it() {
     click(&mut d, at);
     click(&mut d, at);
     assert_eq!(selected(&d, field), "two words", "it doesn't show where the words are");
+}
+
+/// The middle of the button that shows what's in password field `node`.
+fn show_button(d: &mut Desktop, node: NodeId) -> (f32, f32) {
+    d.relayout();
+    let (r, _) = d.scene.screen_rects()[&node];
+    let b = crate::draw::show_button(r, &d.scene.node(node).unwrap().props).expect("a password's");
+    (b.x + b.w / 2.0, b.y + b.h / 2.0)
+}
+
+/// The texts on screen, icons too.
+fn drawn(d: &mut Desktop) -> Vec<String> {
+    d.draw_list().layers.iter().flat_map(|l| &l.texts).map(|t| t.text.clone()).collect()
+}
+
+#[test]
+fn a_secret_fields_button_shows_what_was_typed_and_hides_it() {
+    let mut d = desk();
+    let field = text_widget(&mut d, "text_field", json!({"value": "two words", "secret": true}));
+    let icon = |name| crate::fonts::icon(name).unwrap().to_string();
+    let (eye, eye_off) = (icon("eye"), icon("eye-off"));
+    let bullets = "•".repeat(9);
+    let has = |d: &mut Desktop, s: &str| drawn(d).iter().any(|t| t == s);
+    assert!(has(&mut d, &bullets) && has(&mut d, &eye) && !has(&mut d, "two words"));
+
+    let button = show_button(&mut d, field);
+    move_to(&mut d, button);
+    assert_eq!(d.cursor_shape(), crate::cursor::Shape::Arrow, "a button, not text");
+    click(&mut d, button);
+    assert!(has(&mut d, "two words") && has(&mut d, &eye_off) && !has(&mut d, &bullets));
+    assert_eq!(d.focus, Some(field), "typing goes on in it");
+    // Its caret and clicks go by the text it shows, and so does a double click.
+    let at = on_char(&mut d, field, 5, 0.5);
+    click(&mut d, at);
+    click(&mut d, at);
+    assert_eq!(selected(&d, field), "words");
+    // It's still kept off the clipboard.
+    d.text_edit(field, EditCmd::Copy);
+    assert!(d.clipboard.text.is_empty());
+    // What's typed next shows too, until it's hidden.
+    key(&mut d, Key::Char('s'));
+    assert!(has(&mut d, "two s"));
+    click(&mut d, button);
+    assert!(has(&mut d, &"•".repeat(5)) && !has(&mut d, "two s"));
+}
+
+#[test]
+fn a_secret_the_app_puts_in_a_field_isnt_shown() {
+    let mut d = desk();
+    let field = text_widget(&mut d, "text_field", json!({"value": "", "secret": true}));
+    let button = show_button(&mut d, field);
+    click(&mut d, button);
+    key(&mut d, Key::Char('a'));
+    assert!(drawn(&mut d).iter().any(|t| t == "a"));
+    let (node, window) = (field, d.apps.window_of(d.top_window().unwrap()).unwrap());
+    let set = |d: &mut Desktop, v: &str| {
+        commit(d, 9, window, json!([{"op": "set", "id": 3, "props": {"value": v}}]))
+    };
+    // The app says back what was typed: still shown.
+    set(&mut d, "a");
+    assert_eq!(d.prop(node, "_shown"), Some(&json!(true)));
+    // Another login's password: hidden.
+    set(&mut d, "hunter2");
+    assert!(!drawn(&mut d).iter().any(|t| t == "hunter2"));
+}
+
+#[test]
+fn an_ordinary_fields_right_edge_is_text() {
+    let mut d = desk();
+    let field = text_widget(&mut d, "text_field", json!({"value": "words"}));
+    d.relayout();
+    let (r, _) = d.scene.screen_rects()[&field];
+    assert!(!d.on_show_button(field, r, r.x + r.w - 10.0, r.y + r.h / 2.0));
 }
 
 #[test]

@@ -131,16 +131,15 @@ impl Desktop {
 
     /// The `unit` of text widget `node`'s text at (`x`, `y`), as a character
     /// range: the place between two characters nearest there (an empty range),
-    /// the word there, or its paragraph. A field is one paragraph, and a secret
-    /// one is one word too, so as not to show where its words are.
+    /// the word there, or its paragraph. A field is one paragraph, and one of
+    /// bullets is one word too, so as not to show where its words are.
     fn text_unit_at(&mut self, node: NodeId, rect: Rect, x: f32, y: f32, unit: Unit) -> (usize, usize) {
         let at = self.index_at(node, rect, x, y);
         if unit == Unit::Char {
             return (at, at);
         }
         let text: Vec<char> = self.text_value(node).chars().collect();
-        let secret = self.prop(node, "secret").and_then(Value::as_bool) == Some(true);
-        if secret || (unit == Unit::Paragraph && self.kind(node) == Some(NodeKind::TextField)) {
+        if self.bulleted(node) || (unit == Unit::Paragraph && self.kind(node) == Some(NodeKind::TextField)) {
             return (0, text.len());
         }
         // The character under the pointer, which is the one before the nearest
@@ -517,11 +516,32 @@ impl Desktop {
     /// A text widget's text as it's drawn and measured: one bullet per character
     /// in a `secret` field, so carets and clicks line up with what's shown.
     pub(super) fn shown_text(&self, node: NodeId, text: &str) -> String {
-        if self.prop(node, "secret").and_then(Value::as_bool) == Some(true) {
-            "•".repeat(text.chars().count())
-        } else {
-            text.to_owned()
-        }
+        if self.bulleted(node) { "•".repeat(text.chars().count()) } else { text.to_owned() }
+    }
+
+    /// Whether text widget `node` draws bullets for its text.
+    fn bulleted(&self, node: NodeId) -> bool {
+        self.scene.node(node).is_some_and(|n| crate::draw::bulleted(&n.props))
+    }
+
+    /// Whether (`x`, `y`) in text widget `node`, at `rect`, is on the button that shows
+    /// a password.
+    pub(super) fn on_show_button(&self, node: NodeId, rect: Rect, x: f32, y: f32) -> bool {
+        self.kind(node) == Some(NodeKind::TextField)
+            && self
+                .scene
+                .node(node)
+                .and_then(|n| crate::draw::show_button(rect, &n.props))
+                .is_some_and(|b| b.contains(x, y))
+    }
+
+    /// Show what's typed in password field `node`, or hide it again. The caret stays by
+    /// the character it was at. Its text is still kept off the clipboard.
+    pub(super) fn press_show_button(&mut self, node: NodeId) {
+        let show = self.bulleted(node);
+        self.set(node, json!({"_shown": show}));
+        self.set_focus(Some(node));
+        self.show_caret(node);
     }
 
     /// The character under (`x`, `y`) in text widget `node`, which is at `rect`.
