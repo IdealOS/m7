@@ -184,6 +184,13 @@ function services(ctx: Context): { requests: Record<string, Request>; streams: R
     "perm.grants": () => ({ grants: [], version: 1 }),
     "perm.request": () => ({ granted: true }),
 
+    // Spelling (spelld): every word is right.
+    "spell.languages": () => ({ languages: ["en-US"] }),
+    "spell.check": (p) => ({ misspellings: (p as { texts: string[] }).texts.map(() => []) }),
+    "spell.suggest": () => ({ suggestions: [] }),
+    "spell.words": () => ({ words: [] }),
+    "spell.learn": () => null,
+    "spell.forget": () => null,
     // Wakeups (schedd): none set.
     "sched.list": () => ({ wakeups: [] }),
     "sched.set": () => null,

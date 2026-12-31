@@ -15,6 +15,7 @@ export * as smartLists from "./smart-lists.ts";
 export * as sound from "./sound.ts";
 export * as video from "./video.ts";
 export * as remote from "./remote.ts";
+export * as spelling from "./spelling.ts";
 export * as wakeups from "./wakeups.ts";
 export * as web from "./web.ts";
 export type { Live } from "./db.ts";
