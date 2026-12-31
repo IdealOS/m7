@@ -30,6 +30,7 @@ use url::Url;
 use crate::dropped::{self, Answer, Trail};
 use crate::filter::Filter;
 use crate::gl::GpuContext;
+use crate::stop;
 use crate::surface::{GPU_BUFFERS, Surface, checked};
 use crate::{Out, Waker, error};
 
@@ -120,6 +121,8 @@ struct Page {
     ask_after: Option<Instant>,
     /// Dropped, and wanted again, but there's no room: given up at this time.
     wanted: Option<Instant>,
+    /// Stopped for the memory it took: it's loaded again only when asked for.
+    stopped: bool,
     /// Its window has the keyboard.
     focused: bool,
     surface: Option<Surface>,
@@ -135,10 +138,23 @@ impl Page {
         self.live.as_ref().and_then(|l| l.view.url()).or_else(|| self.url.clone())
     }
 
+    /// Let Servo's side of it go, keeping where it was and `saved`. Whether there
+    /// was any.
+    fn let_go(&mut self, saved: Option<String>) -> bool {
+        let Some(live) = self.live.take() else { return false };
+        self.url = live.view.url();
+        self.saved = saved;
+        self.saving = None;
+        let (entries, current) = &*live.delegate.history.borrow();
+        self.trail.keep(entries, *current);
+        true
+    }
+
     /// For the log.
     fn described(&self, pid: &str) -> String {
         let url = self.url().map(|u| u.to_string()).unwrap_or_default();
         let how = match (&self.live, self.hidden) {
+            (None, _) if self.stopped => " (stopped)",
             (None, _) => " (dropped)",
             (_, Some(_)) => " (hidden)",
             _ => "",
@@ -179,6 +195,24 @@ const LOOK_AFTER_DROP: Duration = Duration::from_secs(4);
 
 /// How long after a page closes, or another takes over from it, its memory is given back.
 const TRIM_AFTER: Duration = Duration::from_secs(2);
+
+/// How long Servo gets to report what pages hold, once over the limit; it took up to
+/// half a second.
+const REPORT_WAIT: Duration = Duration::from_secs(4);
+
+/// How long after a page is stopped its memory should be back; it took up to 3 seconds.
+const STOP_WAIT: Duration = Duration::from_secs(6);
+
+/// How long after a page has loaded what it holds is noted.
+const NOTE_AFTER: Duration = Duration::from_secs(5);
+
+/// Over the memory limit ([`crate::budget`]).
+enum Stopping {
+    /// Asked Servo which page holds what.
+    Asked { until: Instant, report: stop::Report },
+    /// A page was stopped, and its memory should be back by then.
+    Stopped { until: Instant },
+}
 
 /// How often a page's frame costs are logged, while it draws.
 const STATS_EVERY: Duration = Duration::from_secs(5);
@@ -258,6 +292,14 @@ pub struct Host {
     /// its own threads, shortly after it's closed).
     trim_at: Option<Instant>,
     budget: crate::budget::Budget,
+    waker: Waker,
+    /// What pages held as they went over the budget, a report on its way for that,
+    /// and when to ask for one.
+    before: stop::Held,
+    before_report: Option<stop::Report>,
+    before_at: Option<Instant>,
+    /// Over the limit, and what's being done about it.
+    stopping: Option<Stopping>,
     runaway: crate::runaway::Watch,
     waiting: Vec<Waiting>,
     /// When to look whether to drop a page, and to try `waiting` again.
@@ -285,7 +327,8 @@ impl Host {
             servo::Preferences::default()
         });
         let past_pages = prefs.session_history_max_length;
-        let servo = ServoBuilder::default().preferences(prefs).event_loop_waker(Box::new(waker)).build();
+        let servo =
+            ServoBuilder::default().preferences(prefs).event_loop_waker(Box::new(waker.clone())).build();
         let filter = Filter::default();
         servo.set_delegate(Rc::new(filter.clone()));
         let budget = crate::budget::Budget::from_env();
@@ -306,6 +349,11 @@ impl Host {
             out,
             trim_at: None,
             budget,
+            waker,
+            before: Default::default(),
+            before_report: None,
+            before_at: None,
+            stopping: None,
             runaway: Default::default(),
             waiting: Vec::new(),
             look_at: Instant::now(),
@@ -362,6 +410,7 @@ impl Host {
                     }
                     match &page.live {
                         Some(live) => live.view.show(),
+                        None if page.stopped => {}
                         None => self.want(&p.id),
                     }
                 } else if let Some(live) = &page.live {
@@ -598,6 +647,7 @@ impl Host {
         // Someone wants it: not the time to drop it.
         page.saving = None;
         page.wanted = None;
+        page.stopped = false;
         if page.live.is_none() {
             log::info!("browser-host: page {id} loaded again");
             // If its app shows it only once it loads, it hasn't been hidden for long.
@@ -615,6 +665,7 @@ impl Host {
     fn want(&mut self, id: &str) {
         let Some(page) = self.pages.get_mut(id) else { return };
         page.wanted = Some(Instant::now() + OPEN_WAIT);
+        page.stopped = false;
         self.open_at = Instant::now();
     }
 
@@ -732,11 +783,9 @@ impl Host {
                     continue;
                 }
             };
-            let Some(live) = page.live.take() else { continue };
-            page.url = live.view.url();
-            page.saved = Some(saved);
-            let (entries, current) = &*live.delegate.history.borrow();
-            page.trail.keep(entries, *current);
+            if !page.let_go(Some(saved)) {
+                continue;
+            }
             log::info!("browser-host: page {pid} dropped: hidden, and memory is short");
             dropped = true;
         }
@@ -852,6 +901,7 @@ impl Host {
                 saving: None,
                 ask_after: None,
                 wanted: None,
+                stopped: false,
                 focused: false,
                 surface: None,
                 stats: FrameStats::new(),
@@ -921,15 +971,109 @@ impl Host {
         }
     }
 
-    /// Whether browser-host holds more memory than its limit ([`crate::budget`]):
-    /// a line for the log, with how much and which pages were open.
+    /// Whether browser-host holds more memory than its limit ([`crate::budget`]), and
+    /// stopping a page doesn't help: a line for the log, with how much and which
+    /// pages were open.
     pub fn over_limit(&mut self) -> Option<String> {
-        let over = self.budget.over_limit()?;
+        let over = match &self.stopping {
+            Some(_) => self.stop_page()?,
+            None => {
+                let over = self.budget.over_limit()?;
+                if !over.gpu && self.start_stopping() {
+                    return None;
+                }
+                over
+            }
+        };
         let pages: Vec<String> = self.pages.iter().map(|(pid, p)| p.described(pid)).collect();
         Some(format!(
             "{over} limit. Open: {}",
             if pages.is_empty() { "no pages".to_owned() } else { pages.join(", ") }
         ))
+    }
+
+    /// The open pages Servo has, with their addresses.
+    fn addresses(&self) -> impl Iterator<Item = (String, String)> {
+        self.pages.iter().filter_map(|(pid, p)| {
+            let url = p.live.as_ref()?.view.url()?;
+            Some((pid.clone(), url.to_string()))
+        })
+    }
+
+    /// Over the limit: find the page to stop. False if there's none.
+    fn start_stopping(&mut self) -> bool {
+        let live: Vec<String> =
+            self.pages.iter().filter(|(_, p)| p.live.is_some()).map(|(pid, _)| pid.clone()).collect();
+        match &live[..] {
+            [] => false,
+            [only] => {
+                self.stop(only);
+                true
+            }
+            _ => {
+                let Some(report) = stop::Report::ask(&self.servo, self.waker.clone()) else { return false };
+                self.stopping = Some(Stopping::Asked { until: Instant::now() + REPORT_WAIT, report });
+                true
+            }
+        }
+    }
+
+    /// Get on with stopping a page. How much is held, if that didn't help or won't in
+    /// time.
+    fn stop_page(&mut self) -> Option<crate::budget::Over> {
+        if let Some(over) = self.budget.desperate() {
+            return Some(over);
+        }
+        let now = Instant::now();
+        match self.stopping.as_ref()? {
+            Stopping::Asked { until, report } => {
+                if let Some(held) = report.held(self.addresses()) {
+                    match stop::grew_most(&self.before, &held) {
+                        Some(pid) => self.stop(&pid),
+                        None => return self.budget.over_now(),
+                    }
+                } else if now >= *until {
+                    return self.budget.over_now();
+                }
+                None
+            }
+            Stopping::Stopped { until } => {
+                if now < *until {
+                    return None;
+                }
+                self.stopping = None;
+                self.budget.over_now()
+            }
+        }
+    }
+
+    /// Stop page `pid`: Servo's side of it goes, and its app is told.
+    fn stop(&mut self, pid: &str) {
+        let Some(page) = self.pages.get_mut(pid) else { return };
+        log::warn!("browser-host: over the memory limit: stopping page {}", page.described(pid));
+        page.let_go(None);
+        page.wanted = None;
+        page.stopped = true;
+        let open = page.open;
+        self.send(open, PageEvent::Stopped);
+        self.trim_at = Some(Instant::now() + TRIM_AFTER);
+        self.budget.page_closed();
+        self.stopping = Some(Stopping::Stopped { until: Instant::now() + STOP_WAIT });
+    }
+
+    /// Note what each page holds, when it's time: [`stop::grew_most`] goes by it.
+    fn note_held(&mut self) {
+        if let Some(held) = self.before_report.as_ref().and_then(|r| r.held(self.addresses())) {
+            self.before = held;
+            self.before_report = None;
+        }
+        if self.before_at.is_some_and(|t| Instant::now() >= t) {
+            self.before_at = None;
+            // One page alone is the one to stop.
+            if self.budget.memory.is_over() && self.addresses().nth(1).is_some() {
+                self.before_report = stop::Report::ask(&self.servo, self.waker.clone());
+            }
+        }
     }
 
     /// Whether closed pages are still running, with no page open ([`crate::runaway`]).
@@ -961,7 +1105,9 @@ impl Host {
                 "browser-host: {over} budget; no new pages until it's back under. Open: {}",
                 pages.join(", ")
             );
+            self.before_at = Some(Instant::now());
         }
+        self.note_held();
         let mut crashed = Vec::new();
         let mut parts = Vec::new();
         for (pid, page) in &mut self.pages {
@@ -980,6 +1126,7 @@ impl Host {
                     }
                     PageEvent::Load { load: Load::Complete } => {
                         self.trim_at = Some(Instant::now() + TRIM_AFTER);
+                        self.before_at = Some(Instant::now() + NOTE_AFTER);
                         if let Some(saved) = page.saved.take() {
                             live.view.evaluate_javascript(dropped::restore_script(&saved), |r| {
                                 if let Err(e) = r {

@@ -1090,7 +1090,7 @@ fetches pages itself, so they need no network grant.
 
 | method | params | result |
 | --- | --- | --- |
-| `open` | `{url?}`, streamed | `{event: "opened", id}`, then `url`, `title`, `load` (`started`, `parsed`, `complete`), `history` (`{back, forward}`), `no_room` (it was let go while hidden, and there isn't memory to load it again: `reload` tries) and `crashed` events |
+| `open` | `{url?}`, streamed | `{event: "opened", id}`, then `url`, `title`, `load` (`started`, `parsed`, `complete`), `history` (`{back, forward}`), `no_room` (it was let go while hidden, and there isn't memory to load it again: `reload` tries), `stopped` (it took too much memory: `reload` loads it again) and `crashed` events |
 | `navigate` | `{id, url}` | null (an address without a scheme gets `https://`) |
 | `back`, `forward`, `reload` | `{id}` | null |
 | `logins` | `{id, unlock?}` | `{origin?, form, locked, logins: [{id, title, username, site?}]}`: the vault's logins for the page's origin, then those for other addresses of its site (`site` says which), and whether it has a field to fill; `unlock` asks for the passphrase first |

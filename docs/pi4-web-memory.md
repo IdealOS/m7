@@ -292,6 +292,30 @@ a dropped page loads again only if there's room. If there isn't within 8 seconds
 once if nothing could make any, the window says so, with Try Again. On the Pi, all four
 windows stayed, at 655 MB, two of them saying so; with two closed, Try Again loaded one.
 
+## One page that keeps growing
+
+Over the limit, browser-host used to exit, and every page went with it. Now it stops the
+page that grew, and exits only if that doesn't help (`crates/browser-host/src/stop.rs`).
+Servo's memory report says which page that is. In the build VM, with two small pages open
+and one grown to about 660 MB:
+
+| What it grew by | Report took (s) | It shows of the page (MB) | Held once stopped (MB) |
+| --- | --: | --: | --: |
+| script objects | 0.2 | 603 | 92 |
+| large buffers | 0.1 | 49 | 91 |
+| elements | 0.5 | 288 | 126, after 3 s |
+| pictures and canvases | 0.1 | 169 | 113 |
+| a script that never ends | no answer | | |
+
+As the report can show so little of it, the page stopped is the one that grew most since
+a report made when pages went over the budget, not the largest. Next to recorded copies of
+theverge and arstechnica, with the limit at 900 MB, a page leaking buffers was stopped at
+910 MB, and 689 MB was held afterwards, with both sites still open. A page in a script that
+never ends keeps Servo from answering, so browser-host still exits then, as it does if
+memory grows a fifth past the limit, or the system has under 120 MB left, before a page can
+be stopped. What pages hold on the GPU isn't told apart, so over that limit it exits too.
+None of this has been tried on the Pi yet.
+
 ## Pictures, decoded at the size they're shown
 
 An `html` node (Web Lite's pages, Mail's and Feeds') used to have each

@@ -114,6 +114,9 @@ pub enum PageEvent {
     /// loaded again yet: `reload` tries again. `load` events say when it's back.
     #[serde(rename = "no_room")]
     NoRoom,
+    /// The page took too much memory, so it was stopped, for the others' sake:
+    /// `reload` loads it again.
+    Stopped,
     /// The page's content process failed; the stream ends after this.
     Crashed {
         reason: String,

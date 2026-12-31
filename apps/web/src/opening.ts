@@ -21,13 +21,14 @@ export interface Refusal {
 export interface PageNews {
   ready(): void;
   noRoom(): void;
+  stopped(): void;
   loading(): void;
 }
 
 export interface OpeningOptions<P extends Navigable> {
   /** Open a page at `url`; it calls `on.ready` once the page says anything,
-   * `on.noRoom` if it was let go while hidden and can't be loaded again yet, and
-   * `on.loading` when it loads. */
+   * `on.noRoom` if it was let go while hidden and can't be loaded again yet,
+   * `on.stopped` if it was stopped, and `on.loading` when it loads. */
   open(url: string, on: PageNews): Promise<P>;
   /** The page opened. */
   onPage(page: P): void;
@@ -55,6 +56,11 @@ const NO_ROOM: Refusal = {
   text: "Close another web page or app, then try again.",
 };
 
+const STOPPED: Refusal = {
+  title: "This page used too much memory",
+  text: "It was stopped before it could slow everything else down.",
+};
+
 const isRefusal = (e: unknown) => (e as Partial<RequestError> | null)?.code === "limit_exceeded";
 
 export function refusal(e: unknown): Refusal {
@@ -73,9 +79,9 @@ export function opening<P extends Navigable>(o: OpeningOptions<P>): Opening {
     letGo = false;
     o.onRefused(null);
   };
-  const noRoom = () => {
+  const gone = (why: Refusal) => () => {
     letGo = true;
-    o.onRefused(NO_ROOM);
+    o.onRefused(why);
   };
 
   const attempt = async () => {
@@ -83,7 +89,7 @@ export function opening<P extends Navigable>(o: OpeningOptions<P>): Opening {
     busy = true;
     try {
       const g = gate((to) => void page?.navigate(to).catch((e: unknown) => o.onFailed(to, e)), o.fallbackMs, o.timer);
-      page = await o.open(url, { ready: g.ready, noRoom, loading });
+      page = await o.open(url, { ready: g.ready, noRoom: gone(NO_ROOM), stopped: gone(STOPPED), loading });
       addresses = g;
       o.onRefused(null);
       o.onPage(page);

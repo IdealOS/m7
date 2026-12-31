@@ -1317,6 +1317,7 @@ test("web.open streams a page: its id, where it goes, and steering it", async ()
   assert.deepEqual(urls, ["https://example.com/"]);
   assert.deepEqual(history, [[true, false]]);
   s.part({ event: "no_room" });
+  s.part({ event: "stopped" });
   assert.equal(noRoom, 1);
   await page.navigate("servo.org");
   await page.back();
