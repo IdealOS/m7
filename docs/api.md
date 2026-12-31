@@ -251,13 +251,15 @@ Shorthands: `osctl backup status`, `setup DRIVE`, `now DRIVE`, `list DRIVE`,
 ## import: files into the database
 
 `importd` copies files in as typed documents, their bytes as blobs. Apps need
-`service:import` (Files, Music, Passwords, Sheets and Writer have it); importd writes with its own rights.
+`service:import` (Files, Mail, Music, Passwords, Sheets and Writer have it); importd writes with its own rights.
+Mail may ask only for `drives`, `computers`, `logins`, `shares`, `browse` and `copy_file`.
 
 | method | params | result |
 | --- | --- | --- |
 | `drives` | none | `{drives}`: `{serial, label?, bytes}` for each USB drive plugged in |
 | `login` | `{host, user, password}` | null: the password is kept in secretsd |
 | `browse` | `{source, path?}` | `{entries}`: `{name, kind, size}`, folders first |
+| `copy_file` | `{source, path}` | `{name, mime, size, blob}`: a file of at most 25 MB, its bytes put in db and nothing imported, to paste or attach |
 | `import` | `{source, paths}` | the status: the import has started |
 | `read_text` | `{source, path}` | `{text}`: a text file of at most 2 MB, kept nowhere (the Passwords app only, for other managers' exports) |
 | `save_text` | `{serial, name, text}` | null: a new file at the top of that USB drive (the Passwords app only) |

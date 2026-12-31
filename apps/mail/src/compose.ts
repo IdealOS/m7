@@ -1,8 +1,9 @@
 // The composer: a window for a new message, a reply or a forward. It edits a
 // draft; Send puts it in the outbox (an `Email` document maild sends), and the
 // window closes. The thread shows it as sending until Gmail has it. Closing a
-// window with something written in it asks first. A picture or files pasted
-// anywhere in it (Command-V or Edit ▸ Paste) are sent with it, as attachments.
+// window with something written in it asks first. Files picked with Attach (see
+// attachdialog.ts), and a picture or files pasted anywhere in it (Command-V or
+// Edit ▸ Paste), are sent with it.
 
 import style from "./style.css";
 import {
@@ -23,7 +24,8 @@ import {
   type PasteEvent,
   type UiNode,
 } from "moxonkit";
-import { edited, pastedFiles, sizeText, type Draft } from "./mail.ts";
+import { attachDialog } from "./attachdialog.ts";
+import { edited, pastedFiles, sizeText, tooMuch, withFiles, type Draft } from "./mail.ts";
 
 export interface ComposeProps {
   /** The message to start from. */
@@ -37,6 +39,8 @@ export interface ComposeProps {
 export async function openComposer(props: ComposeProps): Promise<void> {
   const [draft, setDraft] = signal(props.draft);
   const [asking, setAsking] = signal(false);
+  const files = () => draft().attachments ?? [];
+  const attaching = attachDialog({ have: files, add: (added) => setDraft((d) => ({ ...d, attachments: withFiles(d.attachments ?? [], added) })) });
   let win: AppWindow | undefined;
   const close = () => win?.close();
   /** Close it, or ask first if that would lose something. Whether it may close now. */
@@ -48,10 +52,11 @@ export async function openComposer(props: ComposeProps): Promise<void> {
   const cancel = () => {
     if (mayClose()) close();
   };
-  win = await openWindow({ title: props.draft.title, width: 660, height: 520, style, onClose: mayClose, actions: [{ id: "new-document", label: "New Mail", run: props.another }] }, () =>
+  win = await openWindow({ title: props.draft.title, width: 660, height: 520, style, onClose: mayClose, menu: [{ action: "mail.attach" }], actions: [{ id: "new-document", label: "New Mail", run: props.another }, { id: "mail.attach", label: "Attach Files", run: attaching.show }] }, () =>
     vstack(
       { grow: 1 },
       form(),
+      attaching.node(),
       dialog(
         { hidden: () => !asking(), gap: 14, padding: 20, w: 340, onCancel: () => setAsking(false) },
         label({ text: "Discard this message?", size: 17, weight: "bold" }),
@@ -90,10 +95,10 @@ export async function openComposer(props: ComposeProps): Promise<void> {
 
     // Text a field pastes itself; a picture or files come here, wherever the focus is.
     const paste = (e: PasteEvent) => {
-      const added = pastedFiles(e, draft().attachments ?? []);
-      if (added.length > 0) edit({ attachments: [...(draft().attachments ?? []), ...added] });
+      const added = pastedFiles(e, files());
+      if (added.length > 0) edit({ attachments: [...files(), ...added] });
     };
-    const unattach = (index: number) => edit({ attachments: (draft().attachments ?? []).filter((_, i) => i !== index) });
+    const unattach = (index: number) => edit({ attachments: files().filter((_, i) => i !== index) });
     const row = (text: string, field: UiNode) => hstack({ gap: 10, align: "center" }, label({ text, w: 60, color: "$muted" }), field);
     return vstack(
       { gap: 10, grow: 1, padding: 16, onPaste: paste },
@@ -102,7 +107,7 @@ export async function openComposer(props: ComposeProps): Promise<void> {
       row("Subject", textField({ value: () => draft().subject, onChange: (v) => edit({ subject: v }), grow: 1 })),
       textArea({ control: body, value: () => draft().text, onChange: (v) => edit({ text: v }), grow: 1 }),
       each(
-        () => (draft().attachments ?? []).map((f, index) => ({ ...f, index })),
+        () => files().map((f, index) => ({ ...f, index })),
         (f) => `${f.index} ${f.blob}`,
         (f) =>
           hstack(
@@ -113,9 +118,12 @@ export async function openComposer(props: ComposeProps): Promise<void> {
           ),
         { gap: 4 },
       ),
-      label({ text: problem, class: "err", hidden: () => problem() === "" }),
+      label({ text: () => tooMuch(files()), class: "err", hidden: () => tooMuch(files()) === "" }),
+      label({ text: problem, class: "err", hidden: () => problem() === "" || problem() === tooMuch(files()) }),
       hstack(
-        { gap: 8, justify: "end" },
+        { gap: 8, align: "center" },
+        button({ icon: "paperclip", label: "Attach", onClick: attaching.show }),
+        vstack({ grow: 1 }),
         button({ label: "Cancel", onClick: cancel }),
         button({ icon: "send", label: () => (sending() ? "Sending…" : "Send"), class: "primary", onClick: send }),
       ),
