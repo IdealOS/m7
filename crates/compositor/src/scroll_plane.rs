@@ -25,11 +25,12 @@ use rustc_hash::FxHashMap as HashMap;
 
 use protocol::NodeId;
 
-use crate::canvas_plane::{Lift, under};
+use crate::canvas_plane::Lift;
 use crate::damage::layer_bounds;
 use crate::scene::{DrawList, Layer, Node, Rect, Rgba, Scene, num};
 use crate::style::Style;
 use crate::transform::Affine;
+use crate::under::under;
 
 /// The smallest view worth a plane, logical px of area: about 2 ms of a Pi 4's GPU
 /// time to draw at 3440x1440. Smaller ones are quick enough drawn whole.
