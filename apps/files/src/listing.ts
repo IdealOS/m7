@@ -233,7 +233,7 @@ export function listing(props: ListingProps): Listing {
       setMessage((e as Error).message);
     }
   };
-  // Open a PDF or a Word file: importd imports it (unless it's in already) and has
+  // Open a PDF, Word or CSV file: importd imports it (unless it's in already) and has
   // session open it in its app, which may read only that document.
   const [opening, setOpening] = signal(false);
   const open = async (item: Item) => {
@@ -298,7 +298,7 @@ export function listing(props: ListingProps): Listing {
   const said = () => message() || (undone() || !status() ? "" : failedText(status()!));
 
   const now = Date.now();
-  const muted = (i: () => Item | undefined) => (i() && !importable(i()!.entry) ? "$muted" : "$text");
+  const muted = (i: () => Item | undefined) => (i() && !importable(i()!.entry) && !openable(i()!.entry) ? "$muted" : "$text");
   const canOpen = () => {
     const s = selected();
     return s !== undefined && openable(s.entry) && !opening() && status()?.running !== true;

@@ -247,7 +247,7 @@ Shorthands: `osctl backup status`, `setup DRIVE`, `now DRIVE`, `list DRIVE`,
 ## import: files into the database
 
 `importd` copies files in as typed documents, their bytes as blobs. Apps need
-`service:import` (Files, Music and Passwords have it); importd writes with its own rights.
+`service:import` (Files, Music, Passwords and Sheets have it); importd writes with its own rights.
 
 | method | params | result |
 | --- | --- | --- |
@@ -259,6 +259,7 @@ Shorthands: `osctl backup status`, `setup DRIVE`, `now DRIVE`, `list DRIVE`,
 | `save_text` | `{serial, name, text}` | null: a new file at the top of that USB drive (the Passwords app only) |
 | `delete_text` | `{serial, path}` | null: a `.csv` or `.json` file on that USB drive is deleted (the Passwords app only) |
 | `save_pdf` | `{title, from}` and the PDF as a descriptor | `{doc}`: a PDF printd made, stored as an imported one is (printd only) |
+| `save_csv` | `{doc, text}`, a `Spreadsheet` and its file's text | `{doc}`: a `SheetFile` of it, which saving it again replaces (Sheets only, and all Sheets may ask for) |
 | `import_file` | `{name, from}` and a file as a descriptor | `{doc}`: a file of at most 1 GB sent from another computer, imported (backupd only) |
 | `status` | none | `{running, source?, total, done, imported, skipped, failed, ignored, change_set?, current?, errors?}` |
 | `find_covers` | `{text, track}`, streamed | parts: `{title, artist, blob}`, an album found and its cover; ends with `{missing?}` |

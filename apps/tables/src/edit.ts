@@ -19,7 +19,7 @@ const LOOKED_AFTER: Record<string, string> = {
 for (const t of ["MailAccount", "Email", "Thread", "Label", "Calendar", "ChatAccount", "Conversation", "Message", "JellyfinServer", "JellyfinItem"]) {
   LOOKED_AFTER[t] = "This is a copy of what's on a server, which a change here wouldn't reach.";
 }
-for (const t of ["DocumentText", "DocumentOcr", "PageVisit", "SentFile"]) LOOKED_AFTER[t] = "The system writes these itself.";
+for (const t of ["DocumentText", "DocumentOcr", "PageVisit", "SentFile", "SheetFile"]) LOOKED_AFTER[t] = "The system writes these itself.";
 
 /** Types synced with Google: the fields that are only text of their own, and the
  * marks that have maild send a change there. The rest are worked out from each

@@ -6043,6 +6043,11 @@
           "type": "string"
         },
         {
+          "const": "table",
+          "description": "`.csv` and `.tsv`: a `Spreadsheet`, when one is opened.",
+          "type": "string"
+        },
+        {
           "const": "image",
           "description": "An `Image`.",
           "type": "string"
@@ -10834,6 +10839,22 @@
       },
       "type": "object"
     },
+    "SaveCsvParams": {
+      "description": "Params of `save_csv`: the `Spreadsheet`, and what its file is to say.",
+      "properties": {
+        "doc": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "doc",
+        "text"
+      ],
+      "type": "object"
+    },
     "SavePdfParams": {
       "description": "Params of `save_pdf`: the PDF sent with it is `title`'s (its document's name, unless\nthe PDF gives one), and app `from` showed it (\"Mail\"), as its document's `Origin` says.",
       "properties": {
@@ -10867,6 +10888,18 @@
         "serial",
         "name",
         "text"
+      ],
+      "type": "object"
+    },
+    "SavedCsv": {
+      "description": "Result of `save_csv`: the `SheetFile`.",
+      "properties": {
+        "doc": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "doc"
       ],
       "type": "object"
     },

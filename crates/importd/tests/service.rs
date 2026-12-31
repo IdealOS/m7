@@ -923,6 +923,58 @@ async fn a_word_file_opened_is_a_writing() {
     assert_eq!(docs(&c, "Writing").await.len(), 1);
 }
 
+/// A CSV file opened is a `Spreadsheet` with its text; importing the folder it's in leaves it.
+#[tokio::test]
+async fn a_csv_file_opened_is_a_spreadsheet_and_no_import_takes_one() {
+    let dir = TempDir(std::env::temp_dir().join(format!("importd-csv-{}", std::process::id())));
+    let files = dir.0.join("files");
+    std::fs::create_dir_all(&files).unwrap();
+    std::fs::write(files.join("Budget.csv"), b"Item,Cost\r\nCaf\xe9,\xa34.50\r\n").unwrap();
+    std::fs::write(files.join("photo.csv"), b"\x89PNG\r\n\x1a\n").unwrap();
+    std::fs::write(files.join("long.csv"), vec![b'a'; protocol::import::MAX_TEXT_BYTES as usize + 1])
+        .unwrap();
+    std::fs::write(files.join("note.txt"), "hello").unwrap();
+    let c = start(&dir.0, &files).await;
+    let opened = session_stand_in(&dir.0).await;
+    let source = json!({"dir": {"path": files.to_str().unwrap()}});
+
+    // Named or in a folder, an import passes it by.
+    for paths in [json!([""]), json!(["Budget.csv", "note.txt"])] {
+        call(&c, "import", json!({"source": source, "paths": paths})).await.unwrap();
+        let s = finished(&c).await;
+        assert_eq!((s.failed, s.ignored), (0, if paths[0] == "" { 3 } else { 1 }), "{:?}", s.errors);
+    }
+    assert!(docs(&c, "Spreadsheet").await.is_empty());
+
+    let open = async |path: &str| call(&c, "open", json!({"source": source, "path": path})).await;
+    let doc = open("Budget.csv").await.unwrap()["doc"].clone();
+    let made = docs(&c, "Spreadsheet").await.pop().unwrap();
+    assert_eq!(doc, made.id.as_str());
+    assert_eq!(
+        (&made.data["title"], &made.data["csv"]),
+        (&json!("Budget"), &json!("Item,Cost\r\nCafé,£4.50\r\n"))
+    );
+    assert_eq!(made.data["source"]["path"], "Budget.csv");
+    assert_eq!(open("Budget.csv").await.unwrap()["doc"], doc, "once");
+    assert_eq!(opened.lock().unwrap().len(), 2);
+
+    // Saved, it's a file in the database, which saving again replaces.
+    let save = async |doc: &Value, text: &str| call(&c, "save_csv", json!({"doc": doc, "text": text})).await;
+    let file = save(&doc, "Item,Cost\r\n").await.unwrap()["doc"].clone();
+    assert_eq!(save(&doc, "Item\r\n").await.unwrap()["doc"], file);
+    let kept = docs(&c, "SheetFile").await;
+    assert_eq!((kept.len(), json!(kept[0].id)), (1, file.clone()));
+    assert_eq!((&kept[0].data["title"], &kept[0].data["size"]), (&json!("Budget"), &json!(6)));
+    assert_eq!(kept[0].data["spreadsheet"]["$link"], doc);
+    assert_eq!(blob(&c, kept[0].data["blob"]["$blob"].as_str().unwrap()).await, b"Item\r\n");
+    assert!(save(&file, "x").await.unwrap_err().to_string().contains("isn't a spreadsheet"));
+
+    for (path, why) in [("photo.csv", "isn't a text file"), ("long.csv", "too long")] {
+        let e = open(path).await.unwrap_err();
+        assert!(e.to_string().contains(why), "{path}: {e}");
+    }
+}
+
 /// `import_file` imports a file backupd sends, and opens nothing.
 #[tokio::test]
 async fn a_file_sent_from_another_computer_is_imported_and_not_opened() {

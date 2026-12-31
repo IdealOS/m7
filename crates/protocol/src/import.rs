@@ -10,6 +10,7 @@
 //! with `login`.
 //!
 //! Each file becomes one document: `.txt` and `.md` files a `TextDocument`,
+//! a `.csv` or `.tsv` file a `Spreadsheet` (only when it's opened),
 //! images (PNG, JPEG, GIF, HEIC, WebP) an `Image`, music (MP3, FLAC, AAC/M4A,
 //! Ogg, Opus, WAV, AIFF) a `Track` with what its tags say and its cover art, and
 //! a PDF a `Document` with what it says about itself, its outline and a thumbnail,
@@ -40,6 +41,9 @@ use serde::{Deserialize, Serialize};
 /// The name importd claims.
 pub const SERVICE: &str = "import";
 
+/// Sheets, the one app that may have a CSV file saved, and all it may ask for.
+pub const SHEETS_APP: &str = "org.moxon-os.sheets";
+
 /// The document field holding where an imported document came from: `{from,
 /// path, hash, imported}` (see [`Origin`]).
 pub const SOURCE_FIELD: &str = "source";
@@ -69,10 +73,15 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 /// | `open_file` | [`OpenFileParams`] and one descriptor | [`OpenResult`]: the same, for a file another service sends (maild: an email's attachment) |
 /// | `import_file` | [`OpenFileParams`] and one descriptor | [`OpenResult`]: the same, but it isn't opened; for backupd only (a file sent from another computer) |
 /// | `save_pdf` | [`SavePdfParams`] and one descriptor | [`SavedPdf`]: the PDF is a document; for printd only |
+/// | `save_csv` | [`SaveCsvParams`] | [`SavedCsv`]: a `Spreadsheet` as a CSV file; for Sheets only |
 /// | `copy_file` | [`OpenPathParams`] | [`CopiedFile`]: the file, read in as a blob, for the clipboard |
 /// | `read_text` | [`OpenPathParams`] | [`TextFile`]: what a text file says, kept nowhere |
 /// | `save_text` | [`SaveTextParams`] | null: the file is on the drive |
 /// | `delete_text` | [`DeleteTextParams`] | null: the file is gone |
+///
+/// A `.csv` or `.tsv` file becomes a `Spreadsheet` holding its text in `csv`, which Sheets
+/// makes cells of. Only `open`, `open_file` and `import_file` make one: an `import` passes
+/// them by, as one in a folder may be a password manager's export.
 ///
 /// `read_text` is for the Passwords app only: it reads another password manager's
 /// export, which mustn't end up in the database (or its backups) as a blob would.
@@ -95,6 +104,9 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 /// Save as PDF in the print dialog. Its document is as an imported file's is, unless one of
 /// the same contents is there already. It isn't opened, isn't an import `status` tells
 /// of, and works while one runs. One that fails leaves nothing behind.
+///
+/// `save_csv` keeps the text Sheets made of a `Spreadsheet` as a `SheetFile`, which saving
+/// the same one again replaces. Nothing is written to a drive. It works while an import runs.
 ///
 /// One import (or refresh) runs at a time; `status` tells where it is and `watch` follows it. Everything one
 /// import makes is one change set ([`ImportStatus::change_set`]), which `undo`
@@ -123,6 +135,7 @@ pub mod method {
     pub const OPEN_FILE: &str = "open_file";
     pub const IMPORT_FILE: &str = "import_file";
     pub const SAVE_PDF: &str = "save_pdf";
+    pub const SAVE_CSV: &str = "save_csv";
     pub const COPY_FILE: &str = "copy_file";
     pub const READ_TEXT: &str = "read_text";
     pub const SAVE_TEXT: &str = "save_text";
@@ -202,6 +215,7 @@ pub fn mime_of(name: &str) -> &'static str {
         "txt" | "text" | "log" => "text/plain",
         "md" | "markdown" => "text/markdown",
         "csv" => "text/csv",
+        "tsv" => "text/tab-separated-values",
         "html" | "htm" => "text/html",
         "json" => "application/json",
         "zip" => "application/zip",
@@ -222,6 +236,7 @@ pub fn mime_of(name: &str) -> &'static str {
 /// The kinds of file importd imports, by the endings of their names.
 pub const EXTENSIONS: &[(Kind, &[&str])] = &[
     (Kind::Text, &["txt", "text", "md", "markdown", "opml"]),
+    (Kind::Table, &["csv", "tsv"]),
     (Kind::Image, &["png", "jpg", "jpeg", "gif", "heic", "heif", "webp"]),
     (Kind::Audio, &["mp3", "flac", "m4a", "aac", "ogg", "oga", "opus", "wav", "aiff", "aif", "alac"]),
     (Kind::Pdf, &["pdf"]),
@@ -273,6 +288,21 @@ pub struct SavePdfParams {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SavedPdf {
+    pub doc: String,
+}
+
+/// Params of `save_csv`: the `Spreadsheet`, and what its file is to say.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SaveCsvParams {
+    pub doc: String,
+    pub text: String,
+}
+
+/// Result of `save_csv`: the `SheetFile`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SavedCsv {
     pub doc: String,
 }
 
@@ -538,6 +568,8 @@ pub enum Kind {
     Folder,
     /// `.txt`, `.md` and `.opml`: a `TextDocument`.
     Text,
+    /// `.csv` and `.tsv`: a `Spreadsheet`, when one is opened.
+    Table,
     /// An `Image`.
     Image,
     /// Music: a `Track`.

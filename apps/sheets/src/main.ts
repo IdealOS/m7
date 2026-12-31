@@ -9,9 +9,10 @@
 
 import style from "./style.css";
 import {
-  agoText, button, colorPicker, db, dialog, each, effect, hstack, installedPalettes, label, listStatus, memo, menu, onCleanup, opens, openWindow, select, signal, split, textField, untrack, virtualList, vstack, windowsKept,
+  agoText, button, colorPicker, db, dialog, each, effect, hstack, installedPalettes, label, listStatus, memo, menu, onCleanup, opens, openWindow, request, select, signal, split, textField, untrack, virtualList, vstack, windowsKept,
   type AppAction, type Doc,
 } from "moxonkit";
+import { toCsv } from "./csv.ts";
 import { type Grid, grid } from "./grid.ts";
 import { asData, empty } from "./sheet.ts";
 import { SPREADSHEET, type Store, store } from "./store.ts";
@@ -63,7 +64,7 @@ const main = await openWindow(
     height: HEIGHT,
     style,
     keep: () => openId() ?? undefined,
-    menu: [{ action: "new-document" }, { action: "sheets.total" }, { action: "sheets.fill-down" }, { action: "sheets.fill-right" }, { action: "sheets.row-above" }, { action: "sheets.row-below" }, { action: "sheets.column-left" }, { action: "sheets.column-right" }, { action: "sheets.delete-rows" }, { action: "sheets.delete-columns" }, { action: "sheets.plain" }, { action: "sheets.delete" }],
+    menu: [{ action: "new-document" }, { action: "sheets.total" }, { action: "sheets.fill-down" }, { action: "sheets.fill-right" }, { action: "sheets.row-above" }, { action: "sheets.row-below" }, { action: "sheets.column-left" }, { action: "sheets.column-right" }, { action: "sheets.delete-rows" }, { action: "sheets.delete-columns" }, { action: "sheets.plain" }, { action: "sheets.save-csv" }, { action: "sheets.delete" }],
     actions: () => [...actions(), ...editing()],
     onClose: () => {
       const e = now();
@@ -96,8 +97,26 @@ const main = await openWindow(
       open(all().find((d) => d.id !== id)?.id ?? null);
       await db.remove(id);
     };
+    /** What was just done, for a while. */
+    const [said, setSaid] = signal("");
+    let quiet: ReturnType<typeof setTimeout> | undefined;
+    onCleanup(() => quiet !== undefined && clearTimeout(quiet));
+    const saveCsv = async () => {
+      const { store: s, grid: g } = untrack(now)!;
+      g.commit();
+      const title = titleOf(untrack(current)?.data ?? {});
+      try {
+        await request("import", "save_csv", { doc: s.id, text: untrack(() => toCsv(s.sheet(), s.value)) }, { timeoutMs: 60_000 });
+        setSaid(`“${title}” is a CSV file in the database now.`);
+        if (quiet !== undefined) clearTimeout(quiet);
+        quiet = setTimeout(() => setSaid(""), 10_000);
+      } catch (e) {
+        setProblem(`Couldn't save it as CSV: ${(e as Error).message}`);
+      }
+    };
     actions = () => [
       { id: "new-document", label: "New Spreadsheet", run: () => void create().catch(fail) },
+      { id: "sheets.save-csv", label: "Save as CSV", enabled: now() !== null, run: () => void saveCsv() },
       { id: "sheets.delete", label: "Delete Spreadsheet…", enabled: current() !== undefined, run: () => setConfirming(true) },
     ];
 
@@ -194,7 +213,7 @@ const main = await openWindow(
         g.node,
         hstack(
           { padding: [4, 12], gap: 12, align: "center", class: "bar status" },
-          label({ text: () => problem() || g.hint(), class: () => (problem() ? "err" : "hint"), truncate: true, grow: 1 }),
+          label({ text: () => problem() || said() || g.hint(), class: () => (problem() ? "err" : "hint"), truncate: true, grow: 1 }),
           label({ text: g.totals, class: "hint" }),
           button({ label: "Dismiss", hidden: () => problem() === "", onClick: () => setProblem("") }),
         ),

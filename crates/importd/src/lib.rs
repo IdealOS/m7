@@ -60,8 +60,8 @@ use protocol::import::{
     FindCoversParams, FindCoversResult, FoundCover, ImportParams, ImportStatus, Kind, Login, LoginParams,
     LoginsResult, LogoutParams, MAX_COPY_FILE_BYTES, MAX_COVER_SEARCH, MAX_ERRORS, MAX_IMPORT_FILE_BYTES,
     MAX_OPEN_FILE_BYTES, MAX_READ_TEXT_BYTES, MAX_TEXT_BYTES, OpenFileParams, OpenPathParams, OpenResult,
-    Origin, RemoteShare, SOURCE_FIELD, SavePdfParams, SaveTextParams, SavedPdf, SharesParams, SharesResult,
-    Source, TextFile, UsbDrive, code, method,
+    Origin, RemoteShare, SOURCE_FIELD, SaveCsvParams, SavePdfParams, SaveTextParams, SavedCsv, SavedPdf,
+    SharesParams, SharesResult, Source, TextFile, UsbDrive, code, method,
 };
 use protocol::progress::{CountingReader, Progress, Reporter};
 use protocol::secrets;
@@ -72,7 +72,7 @@ use serde_json::Map;
 use serde_json::{Value, json};
 
 use bus_client::service::{error, parse, to_value};
-use kinds::{image_type, is_pdf, stem, text_format, video_type};
+use kinds::{any_text, image_type, is_pdf, stem, text_format, video_type};
 use reader::{Ask, PhotoFound, Reader};
 use source::{File, Opened, Share};
 
@@ -121,6 +121,8 @@ struct Service {
     watchers: Mutex<std::collections::HashMap<u64, tokio::task::AbortHandle>>,
     /// Numbers mount points, so a browse and an import can mount at once.
     mounts: AtomicU64,
+    /// Held while a CSV file's document is made or replaced.
+    saving_csv: tokio::sync::Mutex<()>,
     /// Reads music and pictures; started per import (one runs at a time).
     reader: Arc<Mutex<Reader>>,
 }
@@ -135,6 +137,17 @@ fn may_use_text_files(from: Option<&Sender>) -> bool {
         Some(Sender::App { app, .. }) => app == protocol::passwords::APP,
         Some(Sender::Conn(_)) => true,
         _ => false,
+    }
+}
+
+/// Whether `from` may call `method` as far as CSV files go: Sheets may have one saved, and
+/// nothing else; and only it (and tools) may.
+fn may_with_csv_files(from: Option<&Sender>, method: &str) -> bool {
+    let saving = method == method::SAVE_CSV;
+    match from {
+        Some(Sender::App { app, .. }) => (app == protocol::import::SHEETS_APP) == saving,
+        Some(Sender::Conn(_)) => true,
+        _ => !saving,
     }
 }
 
@@ -321,6 +334,9 @@ impl Service {
                 Ok(v)
             }
             method::STATUS => Ok(to_value(self.status.borrow().clone())),
+            method::SAVE_CSV => {
+                self.save_csv(parse(params)?).await.map(to_value).map_err(|e| error(code::UNREACHABLE, e))
+            }
             method::REFRESH => self.refresh().await.map(to_value),
             other => Err(error(bus_code::BAD_REQUEST, format!("import has no method {other:?}"))),
         }
@@ -453,13 +469,15 @@ impl Service {
                 .map_err(|e| error(code::NOT_FOUND, e))
         }
         .await;
-        let (opened, files) = match found {
+        let (opened, mut files) = match found {
             Ok(f) => f,
             Err(e) => {
                 self.update(|s| s.running = false);
                 return Err(e);
             }
         };
+        // A table is only opened: one in a folder may be a file of passwords.
+        files.iter_mut().filter(|f| f.kind == Kind::Table).for_each(|f| f.kind = Kind::Other);
         // Not onto a disk it would fill.
         if let Some(why) = room::refusal_here(files.iter().map(|f| f.size).sum()) {
             self.update(|s| s.running = false);
@@ -1090,7 +1108,7 @@ impl Service {
             if doc_type(file.kind).is_none() {
                 return Ok(WholeFile::default());
             }
-            if file.kind == Kind::Text && file.size > MAX_TEXT_BYTES {
+            if matches!(file.kind, Kind::Text | Kind::Table) && file.size > MAX_TEXT_BYTES {
                 return Err(format!(
                     "too long for a document ({} KB, at most {} KB)",
                     file.size / 1024,
@@ -1156,6 +1174,8 @@ impl Service {
                 let body = String::from_utf8(head).map_err(|_| "not UTF-8 text".to_owned())?;
                 json!({"title": stem(name), "body": body, "format": text_format(name), SOURCE_FIELD: origin})
             }
+            // Sheets makes the cells, as it knows what typed text means.
+            Kind::Table => json!({"title": stem(name), "csv": any_text(&head)?, SOURCE_FIELD: origin}),
             Kind::Audio => {
                 let found = self.read(opened, file, Ask::Audio).await?;
                 if let Some(e) = &found.problem {
@@ -1335,6 +1355,32 @@ impl Service {
             return Err(e);
         }
         Ok(SavedPdf { doc: doc.id })
+    }
+
+    /// `save_csv`: keep `p.text` as the CSV file of the `Spreadsheet` `p.doc`, in place of the
+    /// one made of it before.
+    async fn save_csv(&self, p: SaveCsvParams) -> Result<SavedCsv, String> {
+        let sheet: Doc = self.db(db::method::GET, json!({"id": p.doc})).await?;
+        if sheet.doc_type != "Spreadsheet" {
+            return Err("it isn't a spreadsheet".to_owned());
+        }
+        let title = sheet.data.get("title").and_then(Value::as_str).map(str::trim).unwrap_or_default();
+        let title = if title.is_empty() { "Untitled" } else { title };
+        let blob = self.store_bytes(p.text.as_bytes()).await?;
+        let link = json!({"$link": p.doc});
+        let data = json!({
+            "title": title, "blob": {"$blob": blob}, "type": "text/csv", "size": p.text.len(), "spreadsheet": link,
+        });
+        // One at a time, or two made at once would each be a file of its own.
+        let _one = self.saving_csv.lock().await;
+        let before =
+            json!({"type": "SheetFile", "where": {"type": "text/csv", "$linksTo": p.doc}, "limit": 1});
+        let before: DocsResult = self.db(db::method::QUERY, before).await?;
+        let saved: Doc = match before.docs.into_iter().next() {
+            Some(d) => self.db(db::method::UPDATE, json!({"id": d.id, "patch": data})).await?,
+            None => self.db(db::method::CREATE, json!({"type": "SheetFile", "data": data})).await?,
+        };
+        Ok(SavedCsv { doc: saved.id })
     }
 
     /// Store `bytes` (a cover picture) as a blob, unless dbd has it already: its hash.
@@ -1601,6 +1647,7 @@ const PHOTO_FIELDS: [&str; 5] = ["taken", "thumb", "camera", "location", "orient
 fn doc_type(kind: Kind) -> Option<&'static str> {
     match kind {
         Kind::Text => Some("TextDocument"),
+        Kind::Table => Some("Spreadsheet"),
         Kind::Image => Some("Image"),
         Kind::Audio => Some("Track"),
         Kind::Pdf => Some("Document"),
@@ -1730,6 +1777,7 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
         status: tokio::sync::watch::Sender::new(ImportStatus::default()),
         watchers: Mutex::default(),
         mounts: AtomicU64::new(0),
+        saving_csv: tokio::sync::Mutex::new(()),
         reader,
     });
     // The Activity Monitor hears of each import and refresh.
@@ -1750,6 +1798,14 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
     );
     while let Some(incoming) = requests.next().await {
         match incoming {
+            Incoming::Request { id, method, from, .. } if !may_with_csv_files(from.as_ref(), &method) => {
+                let refused = if method == method::SAVE_CSV {
+                    "only Sheets may save CSV files"
+                } else {
+                    "Sheets may only save CSV files"
+                };
+                let _ = bus.respond(id, Err(error(bus_code::PERMISSION_DENIED, refused))).await;
+            }
             Incoming::Request { id, method, stream, .. } if method == method::WATCH => {
                 if !stream {
                     let e = error(bus_code::BAD_REQUEST, "watch must be sent as a streamed request");
@@ -1877,6 +1933,26 @@ mod source_tests {
             source_path(&map(json!({SOURCE_FIELD: {"path": "DCIM/IMG_1.HEIC"}}))),
             Some("DCIM/IMG_1.HEIC")
         );
+    }
+}
+
+#[cfg(test)]
+mod sheets_tests {
+    use super::*;
+
+    #[test]
+    fn sheets_may_save_csv_files_and_nothing_else() {
+        let app = |id: &str| Some(Sender::App { app: id.to_owned(), conn: 1 });
+        let (sheets, files) = (app(protocol::import::SHEETS_APP), app("org.moxon-os.files"));
+        for m in
+            [method::IMPORT, method::OPEN, method::BROWSE, method::DRIVES, method::SAVE_TEXT, method::UNDO]
+        {
+            assert!(!may_with_csv_files(sheets.as_ref(), m), "{m}");
+            assert!(may_with_csv_files(files.as_ref(), m), "{m}");
+        }
+        assert!(may_with_csv_files(sheets.as_ref(), method::SAVE_CSV));
+        assert!(!may_with_csv_files(files.as_ref(), method::SAVE_CSV));
+        assert!(!may_with_csv_files(None, method::SAVE_CSV));
     }
 }
 

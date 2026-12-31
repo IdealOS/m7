@@ -24,6 +24,9 @@
       },
       {
         "capability": "service:session"
+      },
+      {
+        "capability": "service:import"
       }
     ],
     "opens": [
