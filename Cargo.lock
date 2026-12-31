@@ -11110,6 +11110,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "va"
+version = "0.1.0"
+dependencies = [
+ "h264",
+ "hevc",
+ "libc",
+ "log",
+ "v4l2",
+]
+
+[[package]]
 name = "valuable"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -11191,6 +11202,7 @@ dependencies = [
  "busd",
  "db",
  "dbd",
+ "h264",
  "hevc",
  "httpfile",
  "jpeg-encoder",
@@ -11203,6 +11215,7 @@ dependencies = [
  "symphonia 0.6.1",
  "tokio",
  "v4l2",
+ "va",
 ]
 
 [[package]]

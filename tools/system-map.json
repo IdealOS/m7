@@ -64,6 +64,7 @@
     "synthd": "program",
     "sysmond": "program",
     "v4l2": "library",
+    "va": "library",
     "videod": "program",
     "weatherd": "program",
     "webfilter": "library",
