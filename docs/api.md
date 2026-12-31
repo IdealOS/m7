@@ -1481,6 +1481,8 @@ taller than a page. An edit never joins two cells: one over several is an `edit`
 the last cell's first, with `more` on all but the last of them, and leaves the cells there,
 empty. A table goes only if all of it is selected and more on both sides of it. A selection
 over more than one cell takes in whole rows. `Tab` in a cell is a `paragraph` event.
+Dragging the line between two columns sends `table`, `{table, columns}`, with their new
+widths in px as `w`. They stay so until the app sets the table's columns.
 
 A `graph` draws a history: one bar per number in `values` (0 to 1, oldest first,
 at most 600), right-aligned in `count` slots, in `color` (the accent by default)

@@ -23,7 +23,7 @@ import { picturePicker } from "./pictures.ts";
 import { anchors, boxable, boxesIn, dropped, kept, made, NEW, type NewShape, type Placed, pageAdded, pageRemoved, placedPicture, pagesFor, pinnedTo, roomFor, textBox, type Things, unflowed, type Wrap } from "./placed.ts";
 import { languageFor, languageName, type Range, speller, wordIn } from "./spelling.ts";
 import { address, type Link, linkAt, linked, shownAddress } from "./links.ts";
-import { type Changed, columnAdded, columnsRemoved, type Held, held, MOST, MOST_COLUMNS, rowAdded, rowsRemoved, shownTables, tabbed, type Tabled, tableAdded, tableRemoved } from "./tables.ts";
+import { type Changed, columnAdded, columnsRemoved, type Held, held, MOST, MOST_COLUMNS, resized, restyled, rowAdded, rowsRemoved, shownTables, tabbed, type Tabled, tableAdded, tableRemoved } from "./tables.ts";
 import { store } from "./store.ts";
 import { sheetPicture } from "./sheets.ts";
 import { type Card, type CardId, lengthText, margined, MARGINS, onPaper, type Page, PAPERS, readLength, readPage, room, sheet, sized, type Unit } from "./paper.ts";
@@ -368,6 +368,22 @@ export function editor(o: EditorOptions): Editor {
   };
   type TableCommand = keyof typeof TABLE;
   const COMMANDS = Object.keys(TABLE) as TableCommand[];
+  /** The table the caret is in. */
+  const tableHere = () => s.now().tables[inTable()?.table ?? ""];
+  /** How it looks can change: what each thing does, by what it's called now. */
+  const tableLooks = (): Record<string, { id: string; to: Parameters<typeof restyled>[2] }> => {
+    const t = tableHere();
+    return {
+      [t?.head ? "Remove Heading" : "First Row as Heading"]: { id: "table-heading", to: { head: !t?.head } },
+      [t?.bare ? "Show Lines" : "Hide Lines"]: { id: "table-lines", to: { bare: !t?.bare } },
+      "Even Columns": { id: "table-even", to: { even: true } },
+    };
+  };
+  const dressTable = (to: Parameters<typeof restyled>[2]) => {
+    const on = untrack(inTable);
+    if (on) s.edit({ tables: restyled(untrack(s.now).tables, on.table, to) });
+    back();
+  };
   /** Selecting over cells takes whole rows, so then no one column is meant. */
   const canTable = (what: TableCommand) => {
     const on = inTable();
@@ -982,6 +998,7 @@ export function editor(o: EditorOptions): Editor {
     { id: "writer.placed-picture", label: "Insert Picture on Page…", run: () => pick(true) },
     { id: "writer.table", label: "Insert Table…", enabled: canInsertTable(), run: askTable },
     ...COMMANDS.map((what) => ({ id: `writer.${what.toLowerCase().replace(" ", "-")}`, label: what.startsWith("Delete") ? what : `Add ${what}`, enabled: canTable(what), run: () => doTable(what) })),
+    ...Object.entries(tableLooks()).map(([label, x]) => ({ id: `writer.${x.id}`, label, enabled: inTable() !== null, run: () => dressTable(x.to) })),
     { id: "writer.text-box", label: "Insert Text Box", run: insertBox },
     ...NEW.map((what) => ({ id: `writer.${what.toLowerCase()}`, label: `Insert ${what}`, run: () => insertShape(what) })),
     { id: "writer.next-object", label: "Select Next Object", enabled: placed().length > 0, run: nextThing },
@@ -1009,7 +1026,13 @@ export function editor(o: EditorOptions): Editor {
     { padding: [6, 10, 0, 10], gap: 2, align: "center", class: "bar" },
     textField({ bind: { doc: id, path: "title" }, placeholder: "Untitled", class: "title", grow: 1 }),
     // Here it takes no room from the tools, which would move the page under a click in a table.
-    menu({ label: "Table", options: () => COMMANDS.filter(canTable), hidden: () => inTable() === null, onChoose: (what) => doTable(what as TableCommand) }),
+    menu({ label: "Table", options: () => [...COMMANDS.filter(canTable), ...Object.keys(tableLooks())], hidden: () => inTable() === null,
+      onChoose: (what) => {
+        const look = untrack(tableLooks)[what];
+        if (look) dressTable(look.to);
+        else doTable(what as TableCommand);
+      },
+    }),
     flat("undo-2", () => step(s.undo)),
     flat("redo-2", () => step(s.redo)),
     flat("search", () => (setFinding(true), field.focusAll())),
@@ -1135,6 +1158,7 @@ export function editor(o: EditorOptions): Editor {
     onPages: setAt,
     pages: () => ({ ...sheet(page()), least: Math.max(s.now().sheets ?? 1, pagesFor(placed())), bare: bare() }),
     tables: () => shownTables(s.now().tables),
+    onTable: ({ table, columns }) => s.edit({ tables: resized(untrack(s.now).tables, table, columns) }),
     avoid: () => (bare() ? [] : placed().filter((t) => t.wrap).map((t) => roomFor(shown(t)))),
     onParas: (at) => {
       parasAt = at;

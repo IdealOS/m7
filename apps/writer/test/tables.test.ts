@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { edited, joined, start, undo } from "../src/history.ts";
 import { drawn, markers } from "../src/mirror.ts";
 import { asData, edit, lookFor, para, type Para, type Paras, pasted, patchFor, place, PLAIN, readWriting, startOf, textOf, wholeText } from "../src/model.ts";
-import { type Changed, columnAdded, columnsRemoved, held, mergedTables, readTables, rowAdded, rowsRemoved, tabbed, type Tabled, tableAdded, tableRemoved, tablesPatch, used, whole } from "../src/tables.ts";
+import { type Changed, columnAdded, columnsRemoved, held, mergedTables, readTables, resized, restyled, rowAdded, rowsRemoved, tabbed, type Tabled, tableAdded, tableRemoved, tablesPatch, used, whole } from "../src/tables.ts";
 
 const p = (text: string, more: Partial<Para> = {}): Para => para({ runs: text ? [{ text, look: PLAIN }] : [], ...more });
 const c = (row: string, column: string, text: string, more: Partial<Para> = {}): Para => p(text, { cell: { table: "t", row, column }, ...more });
@@ -60,6 +60,16 @@ test("rows and columns are added beside the caret's and taken out", () => {
   for (const gone of [rowsRemoved(s, all), columnsRemoved(s, all), tableRemoved(s, all)]) {
     assert.deepEqual([texts(gone.paras), gone.tables, caret(gone)], [["before", "after"], {}, 1]);
   }
+});
+
+test("a table's columns and looks change, all but its cells", () => {
+  const wide = resized(tables, "t", [{ id: "a", w: 200 }, { id: "b", w: 424 }]);
+  assert.deepEqual(wide.t!.columns.map((x) => x.w), [200, 424]);
+  assert.equal(resized(tables, "t", [{ id: "a", w: 1 }]), tables, "it has other columns now");
+  const plain = restyled(restyled(wide, "t", { head: true }), "t", { bare: true, even: true });
+  assert.deepEqual(plain.t, { columns: [{ id: "a", w: 1 }, { id: "b", w: 1 }], head: true, bare: true });
+  assert.deepEqual(restyled(plain, "t", { head: false, bare: false }).t, { columns: plain.t!.columns });
+  assert.deepEqual(tablesPatch(plain, restyled(plain, "t", { bare: false })), { tables: { t: { bare: null, columns: plain.t!.columns, head: true } } });
 });
 
 test("tab goes to the next cell and selects it, and makes a row after the last", () => {

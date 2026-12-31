@@ -169,6 +169,19 @@ function tableWith({ paras, tables }: Tabled, table: string, to: Table): Tabled 
   const known = new Set(to.columns.map((c) => c.id));
   return { paras: whole(paras.filter((p) => !inTable(p, table) || known.has(p.cell!.column)), now), tables: now };
 }
+/** The columns as wide as `widths` says, for those that are still there. */
+export function resized(tables: Tables, table: string, widths: readonly Column[]): Tables {
+  const t = tables[table];
+  if (!t || t.columns.length !== widths.length || t.columns.some((c, i) => c.id !== widths[i]!.id)) return tables;
+  return { ...tables, [table]: { ...t, columns: widths.map(({ id, w }) => ({ id, w })) } };
+}
+/** How it looks, with `to`. */
+export function restyled(tables: Tables, table: string, to: { head?: boolean; bare?: boolean; even?: boolean }): Tables {
+  const t = tables[table]!;
+  const [head, bare] = [to.head ?? t.head, to.bare ?? t.bare];
+  const columns = to.even ? t.columns.map((c) => ({ ...c, w: 1 })) : t.columns;
+  return { ...tables, [table]: { columns, ...(head ? { head: true } : {}), ...(bare ? { bare: true } : {}) } };
+}
 export function rowsRemoved({ paras, tables }: Tabled, on: Held): Changed {
   const all = rowsOf(paras.filter((p) => inTable(p, on.table)));
   const left = all.filter((r) => !on.rows.includes(r));
