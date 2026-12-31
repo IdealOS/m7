@@ -115,10 +115,12 @@ test("the globe needs its maps, and keeps a place it's seen from", () => {
 
 test("the preview shows a photo or the globe as a picture, and the rest as gradients", () => {
   const still = "e".repeat(64);
-  assert.deepEqual(previewPicture({ kind: "globe", day: HASH, night: HASH }, still), { blob: still, fit: "cover" });
-  assert.deepEqual(previewPicture({ kind: "photo", blob: HASH, fit: "contain", fill: "#000000" }, still), { blob: HASH, fit: "contain" });
-  assert.equal(previewPicture({ kind: "theme" }, still), null);
-  assert.equal(previewPicture({ kind: "color", color: "#123456" }, still), null);
+  assert.deepEqual(previewPicture({ kind: "globe", day: HASH, night: HASH }, () => still), { blob: still, fit: "cover" });
+  // Not asked for with another background: there may be no such file.
+  const none = () => assert.fail("asked for the globe's picture");
+  assert.deepEqual(previewPicture({ kind: "photo", blob: HASH, fit: "contain", fill: "#000000" }, none), { blob: HASH, fit: "contain" });
+  assert.equal(previewPicture({ kind: "theme" }, none), null);
+  assert.equal(previewPicture({ kind: "color", color: "#123456" }, none), null);
   // At twice the preview's size, for a sharp one on any screen.
   const jpeg = readFileSync(new URL(`../assets/${GLOBE_PREVIEW}`, import.meta.url));
   assert.deepEqual(jpegSize(jpeg), { width: 640, height: 320 });

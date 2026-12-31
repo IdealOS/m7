@@ -373,14 +373,15 @@ export function previewOf(b: Background): Preview {
 
 /**
  * The picture that shows `b` as a small preview, if a gradient can't: the photo, or
- * `globe`, a still picture's blob.
+ * `globe`, which gives a still picture's blob. It's asked only for the globe, as
+ * looking a file up fails where the app isn't installed, such as in a test.
  */
-export function previewPicture(b: Background, globe: string): { blob: string; fit: Fit } | null {
+export function previewPicture(b: Background, globe: () => string): { blob: string; fit: Fit } | null {
   switch (b.kind) {
     case "photo":
       return { blob: b.blob, fit: b.fit };
     case "globe":
-      return { blob: globe, fit: "cover" };
+      return { blob: globe(), fit: "cover" };
     default:
       return null;
   }

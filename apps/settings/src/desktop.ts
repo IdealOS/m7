@@ -254,7 +254,7 @@ export function desktopSection(shown: () => boolean): UiNode {
     if (p) pick(p.blob);
   };
 
-  const picture = () => previewPicture(bg(), asset(GLOBE_PREVIEW));
+  const picture = () => previewPicture(bg(), () => asset(GLOBE_PREVIEW));
 
   return vstack(
     { gap: 12, hidden: () => !shown() },
