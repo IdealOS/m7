@@ -192,6 +192,8 @@ export interface Mailbox {
   label?: string;
   /** Its count of unread threads is shown. */
   counted: boolean;
+  /** A saved search: what it finds, in all mail but spam and trash. */
+  query?: string;
 }
 
 export const MAILBOXES: Mailbox[] = [
@@ -237,7 +239,8 @@ export function inMailbox(t: Thread, m: Mailbox): boolean {
  * elsewhere: `current` if it's there, or else the first of `boxes` it's in
  * (the Inbox, Sent, All Mail, Spam, Trash). */
 export function boxFor(t: Thread, current: Mailbox, boxes: readonly Mailbox[]): Mailbox {
-  return inMailbox(t, current) ? current : (boxes.find((b) => inMailbox(t, b)) ?? current);
+  // A saved search may not find it.
+  return current.query === undefined && inMailbox(t, current) ? current : (boxes.find((b) => inMailbox(t, b)) ?? current);
 }
 
 /** How many threads each of `boxes` has with unread mail, by its key,

@@ -59,6 +59,8 @@ import {
 import { openComposer } from "./compose.ts";
 import { inviteCard } from "./invitecard.ts";
 import { labelPicker, type Picking } from "./labels.ts";
+import { queryEditor, type Editing } from "./queryeditor.ts";
+import { choosesMailbox, lookups, matcher, parseQuery, QUERIES_KEY, queriesFrom, queryText, sentTo, withQuery } from "./query.ts";
 import { shortcutList } from "./shortcutlist.ts";
 import { shortcutReader, SHORTCUTS_KEY, shortcutsOn, type Command } from "./shortcuts.ts";
 import { alwaysShows, linkApp, LINKS_KEY, PICTURE_SENDERS_KEY, sendersFrom, withSender } from "./options.ts";
@@ -84,7 +86,6 @@ import {
   linkAction,
   loadProblem,
   MAILBOXES,
-  matches,
   moveToLabel,
   newDraft,
   nextTextScale,
@@ -101,7 +102,6 @@ import {
   toggleLabel,
   unreadCounts,
   who,
-  words,
   type Draft,
   type Email,
   type Mailbox,
@@ -139,6 +139,10 @@ const NOTICE_WIDTH = 330;
 const SLIDE = 180;
 /** A message's own text, before the text size the user chose. */
 const TEXT = 14;
+/** How long typing in the search field pauses before the database is asked. */
+const LOOKUP_PAUSE = 300;
+/** Most emails a search of whole messages, or of who they're to, finds: the best matches. */
+const MOST_FOUND = 2000;
 /** Mail shorter than this (in characters) is quicker to read than to summarize. */
 const SUMMARIZE_FROM_CHARS = 600;
 
@@ -148,7 +152,7 @@ const SMALLER = "Smaller Text";
 const NORMAL = "Normal Text Size";
 const HELP = "Help";
 const TEXT_MENU = [BIGGER, SMALLER, NORMAL];
-const MENU: MenuItem[] = ["new-document", "find", "print", "mail.reply", "mail.archive", "delete", "zoom-in", "zoom-out", "zoom-reset", "app-settings", "mail.help"].map((action) => ({ action }));
+const MENU: MenuItem[] = ["new-document", "find", "mail.edit-search", "print", "mail.reply", "mail.archive", "delete", "zoom-in", "zoom-out", "zoom-reset", "app-settings", "mail.help"].map((action) => ({ action }));
 /** What Mail does, by name: set once the window is built. */
 let actions: () => AppAction[] = () => [];
 
@@ -163,7 +167,15 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
   });
 
   const [boxKey, setBoxKey] = signal("INBOX");
-  const [search, setSearch] = signal("");
+  const [search, setSearchText] = signal("");
+  // The conversation opened from a search stays in its list though it's read
+  // now ("is:unread"), until there's another search.
+  const [kept, setKept] = signal<string | null>(null);
+  const setSearch = (text: string) =>
+    batch(() => {
+      setKept(null);
+      setSearchText(text);
+    });
   const [openId, setOpenId] = signal<string | null>(null);
   // What Settings > Mail says: the app links open in, and whose pictures show.
   const linksIn = stored(LINKS_KEY, linkApp);
@@ -226,11 +238,53 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
     untrack(settle);
   });
   const userBoxes = memo(() => labelBoxes(labelDocs()));
-  const boxes = memo((): Mailbox[] => [...MAILBOXES, ...userBoxes()]);
+  const queryStore = stored(QUERIES_KEY, queriesFrom);
+  const queryBoxes = memo((): Mailbox[] => queryStore.value().map((q) => ({ key: `query:${q.name}`, name: q.name, icon: "search", counted: false, query: q.query })));
+  const boxes = memo((): Mailbox[] => [...MAILBOXES, ...queryBoxes(), ...userBoxes()]);
   const box = () => boxes().find((b) => b.key === boxKey()) ?? MAILBOXES[0];
+  /** What's searched for: the saved search shown, narrowed by the search field. */
+  const clauses = memo(() => [...parseQuery(box().query ?? ""), ...parseQuery(search())]);
+  // What only the database can find (see query.ts), kept while it's searched for.
+  const [found, setFound] = signal<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
+  const wantedLookups = memo(() => JSON.stringify(lookups(clauses())));
+  const newestMail = memo(() => saved()[0]?.date ?? 0);
+  let lookupTimer = -1;
+  onCleanup(() => clearTimeout(lookupTimer));
+  effect(() => {
+    const keys = JSON.parse(wantedLookups()) as string[];
+    newestMail(); // Again when mail comes in.
+    clearTimeout(lookupTimer);
+    const have = untrack(found);
+    if ([...have.keys()].some((k) => !keys.includes(k))) setFound(new Map([...have].filter(([k]) => keys.includes(k))));
+    if (keys.length > 0) lookupTimer = setTimeout(() => keys.forEach(lookUp), LOOKUP_PAUSE);
+  });
+  const lookUp = (key: string) => {
+    const [field, value] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
+    const text = value === "me" && field === "to" ? me().toLowerCase() : value;
+    const answer = (threadIds: string[]) => {
+      if ((JSON.parse(wantedLookups()) as string[]).includes(key)) setFound(new Map([...found(), [key, new Set(threadIds)]]));
+    };
+    db.search(text, { type: "Email", limit: MOST_FOUND, fields: field === "to" ? ["threadId", "to", "cc"] : ["threadId"] }).then(
+      (hits) => answer(hits.filter((h) => field === "body" || sentTo(h.data ?? {}, text)).map((h) => String(h.data?.threadId))),
+      (e: Error) => {
+        setProblem(`Couldn’t search: ${e.message}`);
+        answer([]);
+      },
+    );
+  };
+  const lookingUp = () => lookups(clauses()).some((k) => !found().has(k));
   const shown = memo(() => {
-    const ws = words(search());
-    return threads().filter((t) => inMailbox(t, box()) && matches(t, ws));
+    const cs = clauses();
+    const relative = cs.some((c) => c.field === "newer_than" || c.field === "older_than");
+    const is = matcher(cs, {
+      labelIds: (name) => boxes().filter((b) => b.label !== undefined && b.name.toLowerCase() === name).map((b) => b.label!),
+      found: (key) => found().get(key),
+      me: me(),
+      now: relative ? now() : 0,
+    });
+    const keep = cs.some((c) => c.field === "is") ? kept() : null;
+    const inBox = choosesMailbox(cs) ? () => true : (t: Thread) => inMailbox(t, box());
+    return threads().filter((t) => inBox(t) && (t.id === keep || is(t)));
   });
   // Memos, as many labels and buttons read these: there can be 10,000 threads.
   const opened = memo(() => {
@@ -354,6 +408,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
   const open = (t: Thread | undefined) =>
     batch(() => {
       setOpenId(t?.id ?? null);
+      setKept(t?.id ?? null);
       if (t && t.unread > 0) change(t, [], ["UNREAD"]);
     });
   /** After a thread leaves the list (archived, trashed), open the one after it. */
@@ -459,6 +514,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
             if (b && b.key !== boxKey()) {
               setBoxKey(b.key);
               setOpenId(null);
+              setKept(null);
             }
           },
         },
@@ -508,8 +564,9 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
   };
   const emptiness = () => {
     if (!threadDocs.ready()) return "";
+    if (lookingUp()) return "Searching…";
     if (threads().length === 0) return account() ? "No mail yet." : "No mail account is connected.";
-    if (shown().length === 0) return search().trim() ? "No threads match." : `Nothing in ${box().name}.`;
+    if (shown().length === 0) return search().trim() ? "No threads match." : box().query !== undefined ? "Nothing matches this search." : `Nothing in ${box().name}.`;
     return "";
   };
   /** What was just archived or trashed, with Undo: it slides up under the
@@ -542,6 +599,8 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
       ),
     );
   }
+  const [editing, setEditing] = signal<Editing | null>(null);
+  const editSearch = () => setEditing({ query: queryText(parseQuery(search())), name: null });
   const searchField = textControl();
   const threadList = listControl();
   const THREAD_MENU: MenuItem[] = ["mail.archive", "mail.mark-read", "mail.mark-unread", "mail.star", "mail.unstar", "delete"].map((action) => ({ action }));
@@ -549,9 +608,10 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
     { grow: 1 },
     hstack(
       { gap: 8, padding: 10, align: "center" },
-      label({ text: () => box().name, size: 20, weight: "bold", grow: 1 }),
+      label({ text: () => box().name, size: 20, weight: "bold", grow: 1, truncate: true }),
+      button({ label: "Edit search", hidden: () => box().query === undefined, onClick: () => setEditing({ query: box().query ?? "", name: box().name }) }),
     ),
-    hstack({ padding: [0, 10, 6, 10] }, textField({ search: true, placeholder: "Search", control: searchField, value: search, onChange: setSearch, onSubmit: () => threadList.focus(), grow: 1 })),
+    hstack({ padding: [0, 10, 6, 10], gap: 6, align: "center" }, textField({ search: true, placeholder: "Search", control: searchField, value: search, onChange: setSearch, onSubmit: () => threadList.focus(), grow: 1 }), button({ icon: "sliders-horizontal", onClick: editSearch })),
     label({ text: () => problem() || loaded() || refused(), class: "err", hidden: () => problem() === "" && loaded() === "" && refused() === "" }),
     listStatus({ loading: threadDocs.loading, empty: emptiness, padding: [4, 12] }),
     virtualList(
@@ -940,6 +1000,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
     return [
       { id: "new-document", label: NEW_MAIL, run: () => write(newDraft()) },
       findAction(searchField, "Find Mail"),
+      { id: "mail.edit-search", label: "Search with Options…", run: editSearch },
       onThread("print", "Print…", true, () => printers.get(newest()?.id ?? "")?.()),
       onThread("mail.reply", "Reply", true, answer((e) => replyDraft(e, me(), false))),
       onThread("mail.reply-all", "Reply All", true, answer((e) => replyDraft(e, me(), true))),
@@ -1030,6 +1091,28 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
       current: (id) => threads().find((t) => t.id === id),
       toggle: labelAs,
       move: moveTo,
+    }),
+    queryEditor({
+      editing,
+      close: () => setEditing(null),
+      saved: queryStore.value,
+      labels: userBoxes,
+      search: setSearch,
+      save: (q, was) => {
+        queryStore.save(withQuery(queryStore.value(), q, was));
+        batch(() => {
+          setSearch("");
+          setOpenId(null);
+          setBoxKey(`query:${q.name}`);
+        });
+      },
+      remove: (name) => {
+        queryStore.save(queryStore.value().filter((q) => q.name !== name));
+        batch(() => {
+          setOpenId(null);
+          setBoxKey("INBOX");
+        });
+      },
     }),
     shortcutList({ shown: listing, close: () => setListing(false) }),
   );
