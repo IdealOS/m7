@@ -1,0 +1,7 @@
+{
+  "mail": true,
+  "docs": [
+    { "type": "Setting", "data": { "key": "mail.queries", "value": [{"name":"Unread from people","query":"is:unread -from:tram"},{"name":"With files","query":"has:attachment newer_than:2w"},{"name":"Spam check","query":"in:spam"}] } }
+  ],
+  "steps": ["With files", "Edit search"]
+}
