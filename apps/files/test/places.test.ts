@@ -17,6 +17,7 @@ import {
   iconOf,
   loginFor,
   modifiedText,
+  importable,
   openable,
   sidebarRows,
   sizeText,
@@ -164,9 +165,11 @@ test("the sidebar lists drives, then computers with their shares under the ones 
   assert.deepEqual(sidebarRows([], [], [], new Map()).map((r) => r.kind), ["heading", "note"], "still looking");
 });
 
-test("only a PDF opens from here, in the Reader", () => {
+test("PDFs and CSV files open from here", () => {
   const entry = (name: string, kind: Entry["kind"]): Entry => ({ name, kind, size: 1 });
   assert.equal(openable(entry("Plan.pdf", "pdf")), true);
+  assert.equal(openable(entry("Budget.csv", "table")), true);
+  assert.equal(importable(entry("Budget.csv", "table")), false, "it may be a file of passwords");
   assert.equal(openable(entry("Notes.md", "text")), false);
   assert.equal(openable(entry("Trip", "folder")), false);
 });

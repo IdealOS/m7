@@ -19,6 +19,36 @@ pub fn text_format(name: &str) -> &'static str {
     }
 }
 
+/// What the text file `bytes` says, however it was saved: as UTF-8, as UTF-16 (Excel's
+/// "Unicode text"), or as Windows' Western European text, which older programs still write.
+pub fn any_text(bytes: &[u8]) -> Result<String, String> {
+    let wide = |of: fn([u8; 2]) -> u16| {
+        let units: Vec<u16> = bytes[2..].as_chunks::<2>().0.iter().map(|b| of(*b)).collect();
+        String::from_utf16_lossy(&units)
+    };
+    let text = match bytes {
+        [0xff, 0xfe, ..] => wide(u16::from_le_bytes),
+        [0xfe, 0xff, ..] => wide(u16::from_be_bytes),
+        _ => match std::str::from_utf8(bytes) {
+            Ok(t) => t.strip_prefix('\u{feff}').unwrap_or(t).to_owned(),
+            Err(_) => bytes.iter().map(|&b| western(b)).collect(),
+        },
+    };
+    if text.chars().any(|c| c.is_control() && !matches!(c, '\t' | '\n' | '\r')) {
+        return Err("it isn't a text file".to_owned());
+    }
+    Ok(text)
+}
+
+/// The character `b` is in Windows-1252. (The five it has none for stay controls.)
+fn western(b: u8) -> char {
+    const FROM_80: [char; 32] = [
+        '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž', '\u{8f}',
+        '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}', 'ž', 'Ÿ',
+    ];
+    if (0x80..0xa0).contains(&b) { FROM_80[b as usize - 0x80] } else { b as char }
+}
+
 /// An image's MIME type, by its extension.
 pub fn image_type(name: &str) -> Option<&'static str> {
     Some(match extension(name).as_str() {
@@ -118,6 +148,7 @@ mod tests {
         assert_eq!(kind_of("song.m4a"), Kind::Audio, "not a video");
         assert_eq!(video_type("a.mkv"), "video/x-matroska");
         assert_eq!(video_type("a.m4v"), "video/mp4");
+        assert_eq!(kind_of("Budget.CSV"), Kind::Table);
         assert_eq!(kind_of("archive.zip"), Kind::Other);
         assert_eq!(kind_of("README"), Kind::Other);
         assert_eq!(text_format("x.markdown"), "markdown");
@@ -153,5 +184,21 @@ mod tests {
         assert_eq!(image_size(&webp), Some((800, 600)));
         assert_eq!(image_size(b"not an image"), None);
         assert_eq!(image_size(&[0xff, 0xd8, 0xff]), None, "cut short");
+    }
+
+    #[test]
+    fn text_is_read_however_it_was_saved() {
+        let read = |b: &[u8]| any_text(b).unwrap();
+        assert_eq!(read("Café,£4".as_bytes()), "Café,£4");
+        assert_eq!(read(b"\xef\xbb\xbfa,b"), "a,b");
+        assert_eq!(read(b"Caf\xe9,\x804,\x93hi\x94"), "Café,€4,“hi”");
+        let wide =
+            |of: fn(u16) -> [u8; 2]| "\u{feff}é\t1\r\n".encode_utf16().flat_map(of).collect::<Vec<_>>();
+        assert_eq!(read(&wide(u16::to_le_bytes)), "é\t1\r\n");
+        assert_eq!(read(&wide(u16::to_be_bytes)), "é\t1\r\n");
+        assert_eq!(read(b""), "");
+        for not in [&b"PK\x03\x04"[..], b"a\0b", b"\x89PNG\r\n\x1a\n", b"\x81"] {
+            assert!(any_text(not).is_err(), "{not:?}");
+        }
     }
 }
