@@ -98,7 +98,7 @@ pub fn run(o: &Options) -> Result<Vec<String>, String> {
         .collect::<Result<Vec<_>, _>>()?;
     let exported = display.export_buffers()?;
     let pitch = exported[0].1;
-    let stream = o.stream.unwrap_or_else(|| pipeline::fit_stream((w, h), pipeline::ENCODER_MAX));
+    let stream = o.stream.unwrap_or_else(|| compositor::film::fit((w, h), pipeline::ENCODER_MAX));
     let config = Config {
         source: (w, h),
         pitch,
