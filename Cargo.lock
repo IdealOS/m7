@@ -11294,6 +11294,7 @@ dependencies = [
  "db",
  "dbd",
  "h264",
+ "h264-encoder",
  "hevc",
  "httpfile",
  "jpeg-encoder",

@@ -45,6 +45,7 @@ async fn start_full(dir: &Path, files: &Path, reader: PathBuf, covers: Option<St
     video_bus.claim(protocol::video::SERVICE).await.unwrap();
     let video = videod::Config {
         make_source: videod::source::fake::make(4),
+        make_encoder: videod::recode::fake::make(),
         scratch: dir.join("video"),
         ..videod::Config::device()
     };

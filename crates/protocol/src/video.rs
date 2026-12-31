@@ -256,6 +256,9 @@ pub struct CutPoints {
     pub frames: u32,
     /// The keyframes, in order: the first is 0.
     pub points: Vec<u32>,
+    /// It can be cut at any other frame as well, as this machine can code the pictures
+    /// from there to the next keyframe again.
+    pub exact: bool,
 }
 
 /// The most parts in one `cut`.
@@ -271,7 +274,8 @@ pub struct CutParams {
     pub parts: Vec<CutPart>,
 }
 
-/// Frames `from` up to, not including, `to`: each a cut point, or `to` the end.
+/// Frames `from` up to, not including, `to`: each a cut point, or `to` the end; or any
+/// frame, if the cut points say `exact`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CutPart {

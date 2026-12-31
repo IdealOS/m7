@@ -2,7 +2,7 @@
 
 import { type AppAction, button, each, effect, hstack, image, label, onCleanup, surface, toolbar, vstack, type UiNode } from "moxonkit";
 import { fitted } from "../../videos/src/videos.ts";
-import { clock, endHere, type Film, indexAt, length, nearest, type Pieces, split, startHere, step, toggled, untouched } from "./pieces.ts";
+import { clock, endHere, type Film, indexAt, last, length, nearest, second, type Pieces, split, startHere, step, toggled, untouched } from "./pieces.ts";
 import { player } from "./player.ts";
 import { saving } from "./save.ts";
 import type { Store } from "./store.ts";
@@ -29,7 +29,7 @@ export interface Editor {
 
 export function editor({ doc, film, store, title, poster, size }: EditorProps): Editor {
   const { pieces } = store;
-  const p = player(doc, pieces);
+  const p = player(doc, film, pieces);
   onCleanup(() => {
     p.close();
     store.close();
@@ -40,7 +40,6 @@ export function editor({ doc, film, store, title, poster, size }: EditorProps): 
   });
   const save = saving(doc, film, title, pieces);
 
-  const last = film.points.at(-1) ?? 0;
   const here = () => pieces()[indexAt(pieces(), p.frame())];
   /** The place nearest the playhead that it can be cut at. */
   const at = () => nearest(film, p.frame());
@@ -51,7 +50,7 @@ export function editor({ doc, film, store, title, poster, size }: EditorProps): 
   const piece = (by: 1 | -1) => {
     const starts = pieces().map((q) => q.from);
     const to = by > 0 ? starts.find((f) => f > p.frame()) : starts.findLast((f) => f < p.frame());
-    p.seek(to ?? (by > 0 ? last : 0));
+    p.seek(to ?? (by > 0 ? last(film) : 0));
   };
   const remove = () => edit(toggled(pieces(), indexAt(pieces(), p.frame())));
 
@@ -91,7 +90,7 @@ export function editor({ doc, film, store, title, poster, size }: EditorProps): 
     flat("undo-2", store.undo, store.canUndo),
     flat("redo-2", store.redo, store.canRedo),
     label({
-      text: () => (untouched(pieces()) ? "" : `${clock(length(pieces()) / film.frameRate)} of ${clock(film.frames / film.frameRate)} kept`),
+      text: () => (untouched(pieces()) ? (film.exact ? "" : "Cuts go at the marks") : `${clock(length(pieces()) / film.frameRate)} of ${clock(film.frames / film.frameRate)} kept`),
       color: "$muted",
       grow: 1,
       align: "right",
@@ -112,10 +111,12 @@ export function editor({ doc, film, store, title, poster, size }: EditorProps): 
       { id: "videos-editor.play-pause", label: "Play or Pause", enabled: p.session() !== null, run: p.toggle },
       { id: "videos-editor.back", label: "Back", run: () => p.seek(step(film, p.frame(), -1)) },
       { id: "videos-editor.forward", label: "Forward", run: () => p.seek(step(film, p.frame(), 1)) },
+      { id: "videos-editor.back-second", label: "Back a Second", run: () => p.seek(second(film, p.frame(), -1)) },
+      { id: "videos-editor.forward-second", label: "Forward a Second", run: () => p.seek(second(film, p.frame(), 1)) },
       { id: "videos-editor.previous-piece", label: "Previous Piece", run: () => piece(-1) },
       { id: "videos-editor.next-piece", label: "Next Piece", run: () => piece(1) },
       { id: "videos-editor.to-start", label: "Go to Start", run: () => p.seek(0) },
-      { id: "videos-editor.to-end", label: "Go to End", run: () => p.seek(last) },
+      { id: "videos-editor.to-end", label: "Go to End", run: () => p.seek(last(film)) },
       { id: "videos-editor.split", label: "Split", enabled: splits(), run: () => edit(split(pieces(), at())) },
       { id: "videos-editor.start-here", label: "Start Here", enabled: inside(), run: () => edit(startHere(pieces(), at())) },
       { id: "videos-editor.end-here", label: "End Here", enabled: inside(), run: () => edit(endHere(pieces(), at())) },

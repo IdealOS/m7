@@ -589,7 +589,7 @@ fn nal_units(sample: &[u8], length_size: usize) -> impl Iterator<Item = Result<&
 }
 
 /// Append `sample` to `out` as Annex B.
-fn to_annex_b(sample: &[u8], length_size: usize, out: &mut Vec<u8>) -> Result<(), String> {
+pub(crate) fn to_annex_b(sample: &[u8], length_size: usize, out: &mut Vec<u8>) -> Result<(), String> {
     for nal in nal_units(sample, length_size) {
         let nal = nal?;
         if !nal.is_empty() {

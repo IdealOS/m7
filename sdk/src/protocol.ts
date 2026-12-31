@@ -1468,7 +1468,10 @@ export type CreateParams = {
  */
 export type CutParams = { doc: string; title: string; parts: CutPart[] };
 
-/** Frames `from` up to, not including, `to`: each a cut point, or `to` the end. */
+/**
+ * Frames `from` up to, not including, `to`: each a cut point, or `to` the end; or any
+ * frame, if the cut points say `exact`.
+ */
 export type CutPart = { from: number; to: number };
 
 /** Where a `Video` can be cut. Frames are numbered as `seek` has them. */
@@ -1478,6 +1481,11 @@ export type CutPoints = {
   frames: number;
   /** The keyframes, in order: the first is 0. */
   points: number[];
+  /**
+   * It can be cut at any other frame as well, as this machine can code the pictures
+   * from there to the next keyframe again.
+   */
+  exact: boolean;
 };
 
 /** The new `Video`. */
@@ -4721,10 +4729,11 @@ export type SearchResult = { docs: Hit[] };
 export type SeekParams = { position: number };
 
 /**
- * Params of `seek`: go to the keyframe at or before `frame` (from 0), and show it.
- * Playing or paused, it stays so.
+ * Params of `seek`: go to the keyframe at or before `frame` (from 0), and show it; or if
+ * `exact`, to `frame` itself, which takes longer, as those from the keyframe on are
+ * decoded first. Playing or paused, it stays so.
  */
-export type SeekParams2 = { id: string; frame: number };
+export type SeekParams2 = { id: string; frame: number; exact?: boolean };
 
 /** Who sent a message, as stamped by the broker. */
 export type Sender =

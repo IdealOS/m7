@@ -1,0 +1,307 @@
+//! Coding pictures of a film again, for a part that starts between keyframes: the group
+//! from the keyframe before is decoded, and the pictures wanted of it are coded with a
+//! keyframe first ([`Encoder`], the `h264-encoder` crate's on the device).
+
+use std::fs::File;
+use std::io::Write;
+use std::ops::Range;
+use std::os::fd::{AsFd, OwnedFd};
+use std::os::unix::fs::FileExt;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use h264_encoder::{Config, Frame, Packet, Profile};
+use mp4::{Movie, Sample, Track, h264};
+
+use crate::container::to_annex_b;
+use crate::source::{Layout, MakeSource, Polled};
+use crate::stop::{InUse, stopping};
+use crate::stream::Demux;
+
+/// How long the decoder may give nothing before it's given up on.
+const PATIENCE: Duration = Duration::from_secs(10);
+/// Bits a pixel at least, and the most a second: it's a second or so of the film each time,
+/// so they're there to look as good as what's round it, not to save room.
+const BITS: f64 = 0.15;
+const MOST: f64 = 25_000_000.0;
+/// The bytes of a sample's length: all [`h264::sets`] takes.
+const LENGTH: usize = 4;
+
+/// Codes pictures: [`h264_encoder::Encoder`], or in tests a stand-in.
+pub trait Encoder {
+    fn encode(&mut self, frame: Frame, at: u64, keyframe: bool) -> Result<Vec<Packet>, String>;
+    fn finish(self: Box<Self>) -> Result<Vec<Packet>, String>;
+}
+
+impl Encoder for h264_encoder::Encoder {
+    fn encode(&mut self, frame: Frame, at: u64, keyframe: bool) -> Result<Vec<Packet>, String> {
+        h264_encoder::Encoder::encode(self, frame, at, keyframe)
+    }
+    fn finish(self: Box<Self>) -> Result<Vec<Packet>, String> {
+        h264_encoder::Encoder::finish(*self)
+    }
+}
+
+/// Makes an encoder. An error means there's none to use, or none for such pictures.
+pub type MakeEncoder = Arc<dyn Fn(&Config) -> Result<Box<dyn Encoder>, String> + Send + Sync>;
+
+/// The device's encoder.
+pub fn hardware(config: &Config) -> Result<Box<dyn Encoder>, String> {
+    Ok(Box::new(h264_encoder::Encoder::open(config)?))
+}
+
+/// Pictures to code again.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Group {
+    /// The film's samples from a keyframe up to the next.
+    pub samples: Range<usize>,
+    /// Which of them are wanted, counted in the order they're shown.
+    pub keep: Range<usize>,
+}
+
+/// What an encoder is to make for `t`'s pictures, `width` x `height`.
+fn config(t: &Track, frame_rate: f64, width: u32, height: u32) -> Config {
+    let bytes: u64 = t.samples.iter().map(|s| u64::from(s.size)).sum();
+    let ticks: u64 = t.samples.iter().map(|s| u64::from(s.ticks)).sum();
+    let now = bytes as f64 * 8.0 * f64::from(t.format.timescale) / ticks.max(1) as f64;
+    let least = f64::from(width) * f64::from(height) * frame_rate * BITS;
+    let fps = (frame_rate.round() as u32).max(1);
+    Config {
+        width,
+        height,
+        fps,
+        bitrate: (now * 2.0).max(least).min(MOST) as u32,
+        keyframe_every: fps * 2,
+        profile: Profile::High,
+    }
+}
+
+/// Whether pictures of `movie` can be coded again here.
+pub fn can(make: &MakeEncoder, movie: &Movie, frame_rate: f64) -> bool {
+    let Some(t) = movie.picture() else { return false };
+    let (width, height) = (t.format.width & !1, t.format.height & !1);
+    let ready = h264::sets(&t.format.entry).is_some();
+    ready
+        && make(&config(t, frame_rate, width, height))
+            .map_err(|e| log::info!("videod: cuts fall on keyframes: {e}"))
+            .is_ok()
+}
+
+/// The samples of `t` in `group`, in the order they're shown.
+fn shown(t: &Track, group: &Range<usize>) -> Vec<usize> {
+    let mut order: Vec<usize> = group.clone().collect();
+    order.sort_by_key(|&i| t.when(&t.samples[i]));
+    order
+}
+
+/// The wanted pictures of each of `groups`, coded again and written to `out`: where each
+/// is in it, and how long it's shown.
+pub fn recode(
+    make: &MakeSource,
+    encoder: &MakeEncoder,
+    film: &File,
+    movie: &Movie,
+    frame_rate: f64,
+    groups: &[Group],
+    out: &mut File,
+) -> Result<Vec<Vec<Sample>>, String> {
+    let t = movie.picture().ok_or("it has no picture")?;
+    // As they'll come from the encoder: how long each lasts, and which group's first.
+    let mut made: Vec<Vec<Sample>> = Vec::new();
+    // What the decoder's pictures are, in turn: for one that's wanted, whether it's to be
+    // a keyframe.
+    let mut wanted: Vec<Option<bool>> = Vec::new();
+    for g in groups {
+        let order = shown(t, &g.samples);
+        let time = |rank: usize| {
+            let s = |i: usize| t.samples[i].time as i64 + i64::from(t.samples[i].after);
+            order.get(rank).map_or_else(
+                || {
+                    let last = order[order.len() - 1];
+                    s(last) + i64::from(t.samples[last].ticks)
+                },
+                |&i| s(i),
+            )
+        };
+        let after = t.samples[g.samples.start].after;
+        wanted.extend((0..order.len()).map(|r| g.keep.contains(&r).then_some(r == g.keep.start)));
+        made.push(
+            g.keep
+                .clone()
+                .map(|r| Sample {
+                    at: 0,
+                    size: 0,
+                    time: 0,
+                    ticks: u32::try_from(time(r + 1) - time(r)).unwrap_or(1),
+                    after,
+                    sync: false,
+                })
+                .collect(),
+        );
+    }
+
+    let sets = h264::sets(&t.format.entry).ok_or("its parameter sets can't be told")?;
+    let units: Vec<Sample> = groups.iter().flat_map(|g| t.samples[g.samples.clone()].to_vec()).collect();
+    let file = film.try_clone().map_err(|e| e.to_string())?;
+    let demux = Groups { file, units, next: 0, sets, frame_rate };
+    let _in_use = InUse::new();
+    let mut source = make(Box::new(demux))?;
+    let mut ready: Option<(Layout, Vec<OwnedFd>, Box<dyn Encoder>)> = None;
+    let mut packets = Packets { out, at: 0, made: made.iter_mut().flatten().collect(), next: 0 };
+    let (mut pictures, mut coded) = (0, 0u64);
+    let mut heard = Instant::now();
+    loop {
+        if stopping() {
+            return Err("videod is stopping".into());
+        }
+        match source.poll(Duration::from_millis(20))? {
+            Polled::Ready { layout, buffers } => {
+                if layout.tiled || layout.ten || layout.columns.is_some() {
+                    return Err("the encoder can't read this decoder's pictures".into());
+                }
+                let c = config(t, frame_rate, layout.width, layout.height);
+                ready = Some((layout, buffers, encoder(&c)?));
+            }
+            Polled::Frame { index } => {
+                let (layout, buffers, encoder) =
+                    ready.as_mut().ok_or("a picture before the decoder was ready")?;
+                let wants = *wanted.get(pictures).ok_or("the decoder gave more pictures than there are")?;
+                pictures += 1;
+                if let Some(keyframe) = wants {
+                    let fd = buffers.get(index as usize).ok_or("a picture in no buffer")?.as_fd();
+                    let rows = layout.chroma_offset / layout.stride.max(1);
+                    let frame = Frame::DmaBuf { fd, stride: layout.stride, rows };
+                    packets.take(encoder.encode(frame, coded, keyframe)?)?;
+                    coded += 1;
+                }
+                source.requeue(index)?;
+            }
+            Polled::Ended => break,
+            Polled::Idle if heard.elapsed() > PATIENCE => return Err("the decoder has stalled".into()),
+            Polled::Idle => continue,
+        }
+        heard = Instant::now();
+    }
+    if pictures != wanted.len() {
+        return Err(format!("the decoder gave {pictures} pictures of {}", wanted.len()));
+    }
+    let (_, _, encoder) = ready.ok_or("the decoder gave nothing")?;
+    packets.take(encoder.finish()?)?;
+    if packets.next != packets.made.len() {
+        return Err(format!("the encoder gave {} pictures of {}", packets.next, packets.made.len()));
+    }
+    if made.iter().any(|m| m.first().is_some_and(|s| !s.sync)) {
+        return Err("the encoder didn't start a part with a keyframe".into());
+    }
+    Ok(made)
+}
+
+/// Where the encoder's packets go.
+struct Packets<'a> {
+    out: &'a mut File,
+    at: u64,
+    made: Vec<&'a mut Sample>,
+    /// The picture the next packet is.
+    next: usize,
+}
+
+impl Packets<'_> {
+    fn take(&mut self, packets: Vec<Packet>) -> Result<(), String> {
+        for p in packets {
+            if p.at != self.next as u64 {
+                return Err("the encoder left out a picture".into());
+            }
+            let s = self.made.get_mut(self.next).ok_or("the encoder gave a picture too many")?;
+            let data = h264::with_sets(&p.data);
+            self.out.write_all(&data).map_err(|e| format!("writing the new pictures: {e}"))?;
+            s.at = self.at;
+            s.size = u32::try_from(data.len()).map_err(|_| "a picture over 4 GB")?;
+            s.sync = p.keyframe;
+            self.at += data.len() as u64;
+            self.next += 1;
+        }
+        Ok(())
+    }
+}
+
+/// Some of a film's pictures, for a decoder: whole groups, one after another. Each starts
+/// with a keyframe and its parameter sets, so they needn't follow each other in the film.
+struct Groups {
+    file: File,
+    units: Vec<Sample>,
+    next: usize,
+    /// As a sample has them.
+    sets: Vec<u8>,
+    frame_rate: f64,
+}
+
+impl Demux for Groups {
+    fn frames(&self) -> u32 {
+        self.units.len() as u32
+    }
+
+    fn frame_rate(&self) -> f64 {
+        self.frame_rate
+    }
+
+    fn next_unit(&mut self) -> Result<Option<Vec<u8>>, String> {
+        let Some(s) = self.units.get(self.next) else { return Ok(None) };
+        self.next += 1;
+        let mut sample = if s.sync { self.sets.clone() } else { Vec::new() };
+        let head = sample.len();
+        // No more than the file has, whatever its tables say.
+        let len = self.file.metadata().map_err(|e| e.to_string())?.len();
+        if s.at.checked_add(u64::from(s.size)).is_none_or(|end| end > len) {
+            return Err("it's cut short".into());
+        }
+        sample.resize(head + s.size as usize, 0);
+        self.file.read_exact_at(&mut sample[head..], s.at).map_err(|e| format!("reading it: {e}"))?;
+        let mut unit = Vec::with_capacity(sample.len() + 16);
+        to_annex_b(&sample, LENGTH, &mut unit)?;
+        Ok(Some(unit))
+    }
+
+    fn seek(&mut self, _: u32) -> Result<u32, String> {
+        Err("these pictures are only decoded in turn".into())
+    }
+}
+
+/// An encoder for tests: each picture's data is the first byte of its luma.
+pub mod fake {
+    use std::os::fd::BorrowedFd;
+
+    use super::*;
+
+    struct Fake {
+        /// The last picture is kept back, as an encoder may.
+        held: Option<Packet>,
+    }
+
+    pub fn make() -> MakeEncoder {
+        Arc::new(|_: &Config| Ok(Box::new(Fake { held: None }) as Box<dyn Encoder>))
+    }
+
+    fn first(fd: BorrowedFd) -> Result<u8, String> {
+        let mut b = [0];
+        let file = File::from(fd.try_clone_to_owned().map_err(|e| e.to_string())?);
+        file.read_exact_at(&mut b, 0).map_err(|e| e.to_string())?;
+        Ok(b[0])
+    }
+
+    impl Encoder for Fake {
+        fn encode(&mut self, frame: Frame, at: u64, keyframe: bool) -> Result<Vec<Packet>, String> {
+            let Frame::DmaBuf { fd, .. } = frame else { return Err("not a dma-buf".into()) };
+            let n = first(fd)?;
+            let mut data = Vec::new();
+            if keyframe {
+                data.extend_from_slice(&[0, 0, 0, 1, 0x67, 100, 0, 30, 1, 0, 0, 0, 1, 0x68, 1]);
+            }
+            // Its number is never the unit's last byte, which can't be zero.
+            data.extend_from_slice(&[0, 0, 0, 1, if keyframe { 0x65 } else { 0x41 }, n, 0x80]);
+            Ok(self.held.replace(Packet { data, at, keyframe }).into_iter().collect())
+        }
+        fn finish(self: Box<Self>) -> Result<Vec<Packet>, String> {
+            Ok(self.held.into_iter().collect())
+        }
+    }
+}
