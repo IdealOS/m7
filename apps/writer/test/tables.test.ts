@@ -168,7 +168,7 @@ test("a web page's table is a table, and one that lays out a page isn't", () => 
     <tbody><tr><td>Nails</td><td><b>12</b></td></tr><tr><td><p>Screws</p><p>long</p></td><td></td></tr></tbody></table><p>After</p>`);
   assert.deepEqual(shape(got), ["Before", "Stock", "[Name]", "[Count]", "[Nails]", "[12]", "[Screws]", "[long]", "[]", "After"]);
   assert.equal(Object.values(got.tables)[0]!.head, true);
-  assert.equal(got.paras[5]!.runs[0]!.look.bold, true);
+  assert.deepEqual([2, 3, 4, 5, 9].map((i) => got.paras[i]!.runs[0]!.look.bold), [true, true, undefined, true, undefined]);
   // Unclosed cells, and ones over several.
   const spans = fromHtml("<table><tr><td colspan=2>wide<td>c<tr><td rowspan=2>tall<td>x<td>y<tr><td>z<td>w</table>");
   assert.deepEqual(grid(spans.paras.length ? { ...spans, paras: [...spans.paras, p("")] } : spans), [["wide", "", "c"], ["tall", "x", "y"], ["", "z", "w"]]);
@@ -185,6 +185,7 @@ test("a table copied as HTML or text comes back", () => {
   const html = toHtml(s.paras, s.tables);
   const back = fromHtml(html);
   assert.deepEqual(grid(back), grid(s));
+  assert.equal(back.paras[1]!.runs[0]!.look.bold ?? false, false, "nothing's bold that wasn't");
   const [t] = Object.values(back.tables);
   assert.deepEqual([t!.head, Math.round(t!.columns[1]!.w / t!.columns[0]!.w)], [true, 2]);
   const text = toText(s.paras, []);

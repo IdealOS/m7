@@ -39,8 +39,8 @@ export function toHtml(paras: Paras, tables: Tables = {}): string {
       const all = table.columns.reduce((n, c) => n + c.w, 0);
       const cols = table.columns.map((c) => `<col style="width:${Math.round((c.w / all) * 1000) / 10}%">`).join("");
       const rows = s.rows.map((row, i) => {
-        const tag = table.head && i === 0 ? "th" : "td";
-        return `<tr>${row.map((cell) => `<${tag}>${cellHtml(cell)}</${tag}>`).join("")}</tr>`;
+        const tag = table.head && i === 0 ? 'th style="font-weight:normal"' : "td";
+        return `<tr>${row.map((cell) => `<${tag}>${cellHtml(cell)}</${tag.slice(0, 2)}>`).join("")}</tr>`;
       });
       return `<table${table.bare ? "" : ' border="1" style="border-collapse:collapse"'}><colgroup>${cols}</colgroup>${rows.join("")}</table>`;
     })
@@ -231,6 +231,8 @@ export function fromHtml(html: string): Tabled {
     leaveCell();
     const { is, cells } = table!;
     table = null;
+    const heading = open.findIndex((o) => o.tag === "th");
+    if (heading >= 0) open.splice(heading, 1);
     const id = newId();
     const columns = is.widths.map((w) => ({ id: newId(), w }));
     if (!cells.flat(2).some((p) => p.runs.length > 0)) return;
@@ -272,6 +274,10 @@ export function fromHtml(html: string): Tabled {
       leaveCell();
       const at = !closing && name !== "tr" ? table.is.cells[table.nth++] : undefined;
       if (at) out = table.cells[at[0]]![at[1]]!;
+      // Headings are bold in other programs without saying so.
+      const was = open.findIndex((o) => o.tag === "th");
+      if (was >= 0) open.splice(was, 1);
+      if (name === "th" && at) open.unshift({ tag: "th", look: { bold: true, ...styled(m[2] ?? "") } });
       continue;
     }
     if (name === "br") {
