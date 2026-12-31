@@ -32,6 +32,8 @@ pub struct WindowManager {
     /// The workspace shown (0 before the desktop says, which counts as 1): the
     /// switcher visits only its minimized windows.
     pub workspace: u32,
+    /// How far up a window can be dragged: the top menu's bottom edge.
+    top: f32,
 }
 
 #[derive(Debug)]
@@ -42,6 +44,11 @@ struct Drag {
 }
 
 impl WindowManager {
+    /// One whose windows stay under a top menu that ends at `top`.
+    pub fn under(top: f32) -> WindowManager {
+        WindowManager { top, ..WindowManager::default() }
+    }
+
     /// Topmost window under the point, if any.
     pub fn window_at(&self, scene: &Scene, x: f32, y: f32) -> Option<NodeId> {
         scene
@@ -66,7 +73,7 @@ impl WindowManager {
 
     pub fn pointer_move(&mut self, scene: &mut Scene, x: f32, y: f32) {
         if let Some(d) = &self.drag {
-            let props = json!({"x": (x - d.grab_dx).round(), "y": (y - d.grab_dy).round()});
+            let props = json!({"x": (x - d.grab_dx).round(), "y": (y - d.grab_dy).round().max(self.top)});
             scene.apply(SceneOp::Set {
                 id: d.window,
                 props: props.as_object().expect("object literal").clone(),

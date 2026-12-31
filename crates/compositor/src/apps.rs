@@ -586,6 +586,14 @@ impl Apps {
     /// Resize window `window`'s content area to `w` by `h` (kept to sensible
     /// limits). Returns the event telling the app, if the size changed.
     pub fn resize(&mut self, scene: &mut Scene, window: u64, w: u32, h: u32) -> Option<Reply> {
+        let win = self.windows.get(&window)?;
+        // One that fills the screen goes over the top menu's place too.
+        let h = if win.unfilled.is_some() { h } else { h.min(content_size(win.bar, (0.0, self.work.3)).1) };
+        self.resize_past_screen(scene, window, w, h)
+    }
+
+    /// `resize`, to any height, for a picture of all a window holds.
+    pub fn resize_past_screen(&mut self, scene: &mut Scene, window: u64, w: u32, h: u32) -> Option<Reply> {
         let win = self.windows.get_mut(&window)?;
         let (w, h) = (w.clamp(120, 4096), h.clamp(60, 4096));
         if (w, h) == win.size {
@@ -595,6 +603,20 @@ impl Apps {
         win.untiled = None;
         scene.apply_all(frame_ops(win));
         Some(Reply { request: win.request, event: WindowEvent::Resized { width: w, height: h } })
+    }
+
+    /// Make the windows that are taller than the work area as tall as it: the screen
+    /// is smaller now, or title bars are taller. Returns the events telling their apps.
+    pub fn fit_heights(&mut self, scene: &mut Scene) -> Vec<Reply> {
+        let sizes: Vec<_> = self.windows.iter().map(|(&id, w)| (id, w.size)).collect();
+        let mut replies = Vec::new();
+        for (id, (w, h)) in sizes {
+            // A tiled one stays tiled.
+            let untiled = self.windows[&id].untiled;
+            replies.extend(self.resize(scene, id, w, h));
+            self.windows.get_mut(&id).expect("listed").untiled = untiled;
+        }
+        replies
     }
 
     /// Maximize window `window` to the work area, or put it back.
@@ -752,6 +774,7 @@ impl Apps {
             let win = &self.windows[&id];
             scene.apply_all(frame_ops(win));
         }
+        replies.extend(self.fit_heights(scene));
         replies
     }
 
@@ -861,6 +884,8 @@ impl Apps {
     /// placement policy comes with the window manager in M5.
     fn place(&mut self, w: f32, h: f32, screen: (f32, f32)) -> (f32, f32) {
         let (mut x, mut y) = self.next_spot;
+        // As far up as the top menu, if it would reach past the bottom.
+        let highest = self.work.1;
         if x + w > screen.0 - MARGIN && x > MARGIN {
             (x, y) = (MARGIN, self.row_bottom + GAP);
         }
@@ -871,12 +896,12 @@ impl Apps {
             self.next_spot = (MARGIN, MARGIN);
             return (
                 (MARGIN + step).min((screen.0 - w).max(0.0)),
-                (MARGIN + step).min((screen.1 - h).max(0.0)),
+                (MARGIN + step).min((screen.1 - h).max(highest)),
             );
         }
         self.next_spot = (x + w + GAP, y);
         self.row_bottom = self.row_bottom.max(y + h);
-        (x, y)
+        (x, y.min((screen.1 - h).max(highest)))
     }
 
     pub fn len(&self) -> usize {
@@ -911,6 +936,8 @@ impl Apps {
         let floating = params.floating || widget;
         let (bar, title_line) =
             if floating { (0.0, self.title_line) } else { (self.title_bar, self.title_line) };
+        // No taller than the screen under the top menu.
+        let h = h.min(content_size(bar, (0.0, self.work.3)).1);
         // Where it goes is for its whole frame.
         let size = frame_size(bar, (w as f32, h as f32));
         let (x, y) = if widget {
@@ -2125,6 +2152,26 @@ mod tests {
             x >= 0.0 && y >= 0.0 && x + 302.0 <= 1000.0 && y + 237.0 <= 700.0,
             "full: cascaded on screen ({x}, {y})"
         );
+    }
+
+    #[test]
+    fn a_window_opens_no_taller_than_the_screen_and_under_the_top_menu() {
+        let mut scene = Scene::new();
+        let mut apps = Apps::new();
+        apps.set_work_area(0.0, 30.0, 1000.0, 670.0);
+        let mut opened = |n: u64, height: u32| {
+            let p: OpenWindowParams =
+                serde_json::from_value(json!({"title": "w", "width": 300, "height": height})).unwrap();
+            apps.open(&mut scene, app(n), n, &p, (1000.0, 700.0));
+            let w = apps.windows.values().max_by_key(|w| w.frame).unwrap();
+            let r = scene.local_rect(w.frame).unwrap();
+            (r.y, r.h)
+        };
+        for n in 1..5 {
+            assert_eq!(opened(n, 2000), (30.0, 670.0), "window {n}");
+        }
+        let (y, h) = opened(5, 620);
+        assert!(y >= 30.0 && y + h <= 700.0, "on screen: {y}, {h}");
     }
 
     #[test]

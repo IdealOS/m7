@@ -23,6 +23,7 @@ import type { LucideIcon } from "lucide-react";
 import { Button } from "react-aria-components";
 import { LISTS, byOrder, counts, sameView, viewTitle } from "../../../apps/todo/src/todo.ts";
 import type { Area, Day, ListKind, Project, Todo, View } from "../../../apps/todo/src/todo.ts";
+import { PanelToggle } from "./PanelToggle.tsx";
 import { SECTIONS } from "./library.ts";
 import type { Section } from "./library.ts";
 
@@ -67,6 +68,8 @@ interface Props {
   projects: Project[];
   areas: Area[];
   today: Day;
+  /** Collapses the sidebar, or brings it back. A phone's has the whole screen. */
+  collapse?: { collapsed: boolean; onCollapse(on: boolean): void };
   onNewProject(): void;
   /** Asks about leaving the vault, where the app can. */
   onLeave?: () => void;
@@ -75,7 +78,7 @@ interface Props {
 /** The built-in lists, the notes and the library, then the open projects, by area, and the devices. */
 export function Sidebar(props: Props) {
   const { view, onView, notes, onNotes, section, onSection, devices, onDevices, messages, onMessages, sending } = props;
-  const { todos, projects, areas, today, onNewProject, onLeave } = props;
+  const { todos, projects, areas, today, collapse, onNewProject, onLeave } = props;
   const n = counts(todos, today);
   const count = (k: ListKind) => (k === "inbox" ? n.inbox : k === "today" ? n.today : 0);
   const open = byOrder(projects.filter((p) => p.completed === null));
@@ -95,7 +98,8 @@ export function Sidebar(props: Props) {
   const item = (v: View, label: string, Icon: LucideIcon, badge = 0) =>
     entry(label + JSON.stringify(v), label, Icon, view !== null && sameView(v, view), () => onView(v), badge);
   return (
-    <nav className="sidebar" aria-label="Lists">
+    <nav className={collapse?.collapsed ? "sidebar collapsed" : "sidebar"} aria-label="Lists">
+      {collapse && <PanelToggle name="the sidebar" side="left" {...collapse} />}
       <ul>{LISTS.map((l) => item({ kind: l.kind }, l.name, ICONS[l.kind], count(l.kind)))}</ul>
       {onNotes && <ul>{entry("notes", "Notes", NotebookPen, notes, onNotes)}</ul>}
       {onSection && (

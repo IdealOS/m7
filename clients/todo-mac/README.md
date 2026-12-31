@@ -36,6 +36,11 @@ database at once.
   monospaced, and styled as they're typed, as the Editor styles them
   (`src/noteStyle.ts`). A change that syncs in isn't part of its undo history, so undo
   takes back only what was typed here.
+- **Preview**, the eye beside a Markdown note's format, shows it as it reads
+  (`src/NotePreview.tsx`), from the same parser the editor's colours come from. It makes
+  elements, never HTML from the note's text. Links open in the browser or Mail, and only web
+  and email ones (`src-tauri/src/link.rs`); one to another note shows that note. Pictures
+  kept with the note are shown, and those on the web only linked to.
 - **Tags** are changed from what the note has in the database at that moment
   (`src/noteStore.ts`), and the database merges tags changed on two devices. A tag added
   on both is there twice, so it's shown once (`apps/editor/src/tags.ts`).
@@ -46,6 +51,13 @@ database at once.
   recently used going first (`src-tauri/src/cache.rs`). Pictures reach the window through
   the `library:` scheme, which serves only pictures, by hash. A file opens in its Mac app
   as a read-only copy, and only if its bytes are a kind the app knows (`media.rs`).
+- **Columns** sort the library's lists. The order a list starts in comes from the database, a
+  page at a time. Any other is by the words the window shows, so the window loads the whole
+  list and sorts it (`src/library.ts`).
+- **The window** remembers which side panels are collapsed, and the size of its text:
+  Command-Plus, Command-Minus and Command-0 (`src/stored.ts`). They're this Mac's own, and
+  don't sync. Sizes in `styles.css` that should follow the text are multiplied by
+  `--text-scale`; an iPhone's keep to its own.
 - **Queries** are SQL over views of the documents (`crates/db/src/sql.rs`), and can read
   nothing else. They stop after five seconds.
 - **Devices** lends this Mac's mouse and keyboard to a device of the same vault, straight

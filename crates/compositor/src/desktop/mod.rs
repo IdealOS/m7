@@ -1444,7 +1444,7 @@ impl Desktop {
         scene.pin_builtin(prompt::PROMPT_LIST);
         Desktop {
             scene,
-            wm: WindowManager::default(),
+            wm: WindowManager::under(BAR_HEIGHT),
             seat: Seat::new(w, h),
             apps,
             layout: Layout::new(fonts),
@@ -1897,6 +1897,9 @@ impl Desktop {
         for reply in self.apps.refill_screen(&mut self.scene, (w, h)) {
             self.send(Some(reply));
         }
+        for reply in self.apps.fit_heights(&mut self.scene) {
+            self.send(Some(reply));
+        }
         shell::install(&mut self.scene, w, self.workspace);
         let clock = shell::clock_text(self.wall_clock(), self.time_zone.as_ref());
         shell::set_clock(&mut self.scene, &clock);
@@ -2176,8 +2179,9 @@ impl Desktop {
     /// Make window `window` tall enough that its scroll views show all their
     /// content, so one picture shows the whole window (`app-shot` does this).
     /// Only the outermost scroll views count; one whose height doesn't follow the
-    /// window's stays as it is. Returns the event telling the app its new size,
-    /// if it changed.
+    /// window's stays as it is. It can end up taller than the screen, which the
+    /// picture's then is too. Returns the event telling the app its new size, if
+    /// it changed.
     pub fn fit_window_to_content(&mut self, window: u64) -> Vec<Out> {
         let mut reply = None;
         let mut before = f32::INFINITY;
@@ -2195,7 +2199,7 @@ impl Desktop {
             }
             before = extra;
             let Some((w, h)) = self.apps.size_of(window) else { break };
-            match self.apps.resize(&mut self.scene, window, w, h + extra as u32) {
+            match self.apps.resize_past_screen(&mut self.scene, window, w, h + extra as u32) {
                 Some(r) => reply = Some(r),
                 None => break,
             }

@@ -2,9 +2,11 @@ import { ChevronLeft, Play } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Button, TextArea, TextField } from "react-aria-components";
+import { PanelToggle } from "./PanelToggle.tsx";
 import type { Backend, QueryResult, View } from "./backend.ts";
 import { EXAMPLES } from "./query.ts";
 import type { QueryState } from "./query.ts";
+import { useCollapsed } from "./stored.ts";
 
 interface Props {
   backend: Backend;
@@ -23,6 +25,8 @@ interface Props {
 export function Query({ backend, query, problem, onOpen, onLists, children }: Props) {
   const { sql, setSql, run, busy, result, error } = query;
   const [views, setViews] = useState<View[]>([]);
+  const [narrow, setNarrow] = useCollapsed("query");
+  const collapsed = narrow && !onLists;
   useEffect(() => {
     let live = true;
     backend.views().then(
@@ -72,7 +76,8 @@ export function Query({ backend, query, problem, onOpen, onLists, children }: Pr
           )}
           {result && <Results result={result} onOpen={onOpen} />}
         </div>
-        <aside className="query-side">
+        <aside className={collapsed ? "query-side collapsed" : "query-side"}>
+          {!onLists && <PanelToggle name="the examples" side="right" collapsed={collapsed} onCollapse={setNarrow} />}
           <section aria-label="Examples">
             <h2>Examples</h2>
             <ul>

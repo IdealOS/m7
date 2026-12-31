@@ -272,6 +272,8 @@ export interface Backend {
   fetchPicture(id: string): Promise<void>;
   /** Open a document's file in its Mac app, or show it in the Finder. */
   openFile(id: string, inFinder: boolean): Promise<void>;
+  /** Open a web or email address in its own app. */
+  openLink(url: string): Promise<void>;
   onFileProgress(f: (p: FileProgress) => void): () => void;
   sending(): Promise<Outbox>;
   /** Ask which files to send, and send them. Done once there's nothing left to fetch: on an iPhone,
@@ -347,6 +349,9 @@ export async function tauriBackend(): Promise<Backend> {
     },
     openFile: async (id, inFinder) => {
       await invoke("open_file", { id, inFinder });
+    },
+    openLink: async (url) => {
+      await invoke("open_link", { url });
     },
     onFileProgress: (f) => subscribe<FileProgress>("file-progress", f),
     sending: () => invoke<Outbox>("sending"),
@@ -598,6 +603,7 @@ export function memoryBackend(
     openFile: async () => {
       throw new Error("These are samples, with no files to open.");
     },
+    openLink: async (url) => void window.open(url, "_blank", "noopener"),
     onFileProgress: () => () => {},
     status: async () => status,
     join: async (p) => {
