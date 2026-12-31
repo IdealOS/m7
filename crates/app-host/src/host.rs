@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 
+use crate::sound::{self, Samples};
 use crate::surface::{self, Frame, Next};
 use crate::workers::Answer;
 
@@ -43,6 +44,8 @@ struct State {
     tasks: HashMap<u64, JoinHandle<()>>,
     /// The surfaces among those: each one's next frame.
     surfaces: HashMap<u64, Next>,
+    /// The sounds among them: what each has yet to play.
+    sounds: HashMap<u64, Samples>,
     /// What the jobs that have just finished came to.
     outputs: HashMap<u64, Vec<u8>>,
     exit: Option<i32>,
@@ -60,6 +63,7 @@ impl Host {
             timer_due: HashMap::new(),
             tasks: HashMap::new(),
             surfaces: HashMap::new(),
+            sounds: HashMap::new(),
             outputs: HashMap::new(),
             exit: None,
         };
@@ -189,6 +193,32 @@ impl Host {
         }
     }
 
+    /// Play sound the app makes, handed over with [`Host::play`]: a stream whose parts
+    /// are `{"kind": "more", "rate", "frames"}`, when it's time for some.
+    pub fn sound(&self, id: u64) {
+        let samples = Samples::default();
+        self.0.borrow_mut().sounds.insert(id, samples.clone());
+        self.spawn(id, |bus, events| async move {
+            let tell = |data| {
+                let _ = events.send(Event { id, kind: "part", data });
+            };
+            let event = match sound::play(bus, samples, tell).await {
+                Some(e) => Event { id, kind: "err", data: error_json(&e) },
+                None => Event { id, kind: "end", data: String::new() },
+            };
+            let _ = events.send(event);
+        });
+    }
+
+    /// Play `samples`, stereo, on sound `id`. A mistake is logged.
+    pub fn play(&self, id: u64, samples: &[f32]) {
+        match self.0.borrow().sounds.get(&id).map(|s| s.put(samples)) {
+            Some(Ok(())) => {}
+            Some(Err(e)) => log::error!("play: {e}"),
+            None => log::warn!("play: {id} isn't a sound"),
+        }
+    }
+
     /// Tell the app when job `id`, which a worker has, is `done`.
     pub fn job(&self, id: u64, done: oneshot::Receiver<Answer>) {
         let host = self.clone();
@@ -213,6 +243,7 @@ impl Host {
         // Aborting drops the request or stream, which tells the broker.
         let mut h = self.0.borrow_mut();
         h.surfaces.remove(&id);
+        h.sounds.remove(&id);
         h.outputs.remove(&id);
         if let Some(task) = h.tasks.remove(&id) {
             task.abort();
@@ -284,6 +315,7 @@ impl Host {
             if matches!(event.kind, "ok" | "err" | "end") {
                 h.tasks.remove(&event.id);
                 h.surfaces.remove(&event.id);
+                h.sounds.remove(&event.id);
             }
         }
     }

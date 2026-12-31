@@ -384,8 +384,10 @@ impl Guest {
 
 /// `host` for an app, in the bindings at `$host`.
 macro_rules! host_for_guest {
-    ($($host:ident)::+) => {
+    ($($host:ident)::+, { $($newer:tt)* }) => {
         impl $($host)::+::Host for Guest {
+            $($newer)*
+
             fn log(&mut self, level: $($host)::+::Level, message: String) -> Done {
                 use $($host)::+::Level;
                 let level = match level {
@@ -455,8 +457,18 @@ macro_rules! host_for_guest {
     };
 }
 
-host_for_guest!(app::moxon::app::host);
-host_for_guest!(old::idealos::app::host);
+host_for_guest!(app::moxon::app::host, {
+    fn sound(&mut self, id: u64) -> Done {
+        self.host()?.sound(id);
+        Ok(())
+    }
+
+    fn play(&mut self, id: u64, samples: Vec<f32>) -> Done {
+        self.host()?.play(id, &samples);
+        Ok(())
+    }
+});
+host_for_guest!(old::idealos::app::host, {});
 
 /// A resource no app ever gets one of.
 pub enum Never {}

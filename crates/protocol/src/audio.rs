@@ -77,6 +77,7 @@ pub const ALARM_FLOOR: f32 = 0.5;
 /// | `sound`    | none, and the video's file as a descriptor; [`SoundFileParams`] and a socket; or [`SoundParams`] | streamed [`SoundEvent`]s; services only, not apps |
 /// | `sound_set`| [`SoundSetParams`]| null |
 /// | `synth`    | none, and the reading end of a pipe as a descriptor | streamed: one [`SynthOpened`], then nothing until it ends; services only, not apps (synthd) |
+/// | `samples`  | none, and the reading end of a pipe as a descriptor | streamed: one [`SamplesOpened`], then nothing until it ends |
 pub mod method {
     pub const STATUS: &str = "status";
     pub const WATCH: &str = "watch";
@@ -100,6 +101,7 @@ pub mod method {
     pub const CHIME: &str = "chime";
     pub const SOUND_SET: &str = "sound_set";
     pub const SYNTH: &str = "synth";
+    pub const SAMPLES: &str = "samples";
 }
 
 /// Error codes audiod sends, besides the broker's.
@@ -109,14 +111,14 @@ pub mod code {
     pub const NOT_FOUND: &str = "not_found";
     /// Nothing is queued.
     pub const EMPTY: &str = "empty";
-    /// More than [`super::MAX_QUEUE`] tracks.
+    /// More than [`super::MAX_QUEUE`] tracks, or [`super::MAX_SAMPLES`] `samples` streams.
     pub const TOO_MANY: &str = "too_many";
     /// The file given to `sound` has no audio audiod can play.
     pub const NO_SOUND: &str = "no_sound";
     /// A newer `sound` took over: this one's stream ends with it.
     pub const REPLACED: &str = "replaced";
-    /// The sound output changed (and maybe its rate): `synth`'s stream ends,
-    /// to be opened again.
+    /// The sound output changed (and maybe its rate): a `synth` or `samples`
+    /// stream ends, to be opened again.
     pub const OUTPUT_CHANGED: &str = "output_changed";
 }
 
@@ -131,6 +133,20 @@ pub mod code {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SynthOpened {
+    pub rate: u32,
+}
+
+/// Most `samples` streams open at once, between all apps.
+pub const MAX_SAMPLES: usize = 4;
+
+/// The first part of `samples`' stream: sound an app makes as it goes, such as
+/// a game's. The pipe given to `samples` carries stereo frames of two `f32`s,
+/// little-endian, at `rate` Hz. audiod mixes them over the rest at the volume,
+/// ducked under alarms as music is. It reads as `synth` does ([`SynthOpened`]),
+/// and what doesn't come in time is silence. Up to [`MAX_SAMPLES`] play at once.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SamplesOpened {
     pub rate: u32,
 }
 

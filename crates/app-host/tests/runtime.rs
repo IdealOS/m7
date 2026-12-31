@@ -305,6 +305,43 @@ async fn a_webassembly_app_has_timers_requests_and_streams() {
     assert_eq!(run_wasm(&bus, "idle").await, Exit::Idle);
 }
 
+/// Its sound goes down a pipe, a little at a time as it's asked for, and goes on when
+/// the output changes.
+#[tokio::test]
+async fn a_webassembly_app_plays_its_own_sound() {
+    let bus = Bus::start("wasm-sound");
+    let audio = bus.client().await;
+    audio.claim("audio").await.unwrap();
+    let mut requests = audio.take_requests().unwrap();
+    let audiod = async move {
+        let mut opened = async |rate: u32| {
+            let Some(Incoming::Request { id, method, stream, mut fds, .. }) = requests.next().await else {
+                panic!("no request")
+            };
+            assert_eq!((method.as_str(), stream, fds.len()), ("samples", true, 1));
+            audio.stream(id, json!({"rate": rate})).await.unwrap();
+            (id, std::fs::File::from(fds.remove(0)))
+        };
+        let (id, mut pipe) = opened(1000).await;
+        let read = tokio::task::spawn_blocking(move || {
+            // More than it's asked for at once: it was asked again.
+            let mut got = [0; 60 * 4];
+            std::io::Read::read_exact(&mut pipe, &mut got).unwrap();
+            got
+        });
+        let got: Vec<f32> =
+            read.await.unwrap().as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
+        let want: Vec<f32> = (0..40).chain(0..20).map(|n| n as f32).collect();
+        assert_eq!(got, want);
+        let e = protocol::BusError { code: "output_changed".into(), message: "another".into() };
+        audio.respond(id, Err(e)).await.unwrap();
+        let (id, _pipe) = opened(2000).await;
+        audio.respond(id, Ok(Value::Null)).await.unwrap();
+    };
+    let ((), exit) = tokio::join!(audiod, run_wasm(&bus, "sound"));
+    assert_eq!(exit, Exit::Code(0));
+}
+
 /// guest-idealos.wasm is the same guest built before SDK 0.2, against `idealos:app`.
 #[tokio::test]
 async fn a_webassembly_app_built_with_the_old_name_still_runs() {

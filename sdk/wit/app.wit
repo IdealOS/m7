@@ -46,6 +46,20 @@ interface host {
     /// quicker. One the compositor hasn't taken yet is replaced.
     draw: func(id: u64, width: u32, height: u32, pixels: list<u8>);
 
+    /// Plays sound the app makes, over whatever else is playing. It needs the
+    /// `service:audio` grant. Dispatches `part` when it's time for more, by its `kind`:
+    ///
+    /// - `more`, `{rate, frames}`: `play` about `frames` more now, `rate` of which make
+    ///   a second. It's sent once, until there's an answer; the rate can change from
+    ///   one to the next, when the sound output does. What comes late leaves a gap, so
+    ///   an app that's quiet for a while can keep the answer until it isn't.
+    ///
+    /// It lasts until it's cancelled.
+    sound: func(id: u64);
+
+    /// Plays more on sound `id`: stereo frames, left then right, each sample -1 to 1.
+    play: func(id: u64, samples: list<f32>);
+
     /// How many jobs can run at once: one for each core.
     cores: func() -> u32;
 

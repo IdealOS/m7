@@ -496,3 +496,52 @@ async fn chimes_over_whatever_plays_without_touching_the_queue() {
     // Twice at once: the second waits its turn in the ring, as far as it has room.
     call(&c, "chime", Value::Null).await.unwrap();
 }
+
+/// Apps' own sound: read as it's heard, so many at once, and ended when the output is.
+#[tokio::test]
+async fn apps_play_their_own_sound() {
+    let dir = TempDir::new("samples");
+    let (c, unplug) = start_unpluggable(&dir.0, 1.0).await;
+    let open = async || {
+        let (read, write) = std::io::pipe().unwrap();
+        let mut s = c
+            .request_stream_with(protocol::audio::SERVICE, "samples", Value::Null, vec![read.into()])
+            .await
+            .unwrap();
+        let first = tokio::time::timeout(Duration::from_secs(5), s.next()).await.unwrap().unwrap();
+        (s, write, first)
+    };
+    let mut playing = Vec::new();
+    for _ in 0..protocol::audio::MAX_SAMPLES {
+        let (s, write, first) = open().await;
+        let rate = first.unwrap()["rate"].as_u64().unwrap() as usize;
+        playing.push((s, write, rate));
+    }
+    assert_eq!(code_of(open().await.2.unwrap_err()), code::TOO_MANY);
+
+    // Half a second takes about that long to be taken, less what waits on the way.
+    let (_, write, rate) = &playing[0];
+    let (mut write, bytes) = (write.try_clone().unwrap(), vec![0; rate * 8 / 2]);
+    let began = std::time::Instant::now();
+    tokio::task::spawn_blocking(move || write.write_all(&bytes).unwrap()).await.unwrap();
+    let took = began.elapsed();
+    assert!(took > Duration::from_millis(150) && took < Duration::from_secs(3), "{took:?}");
+
+    // One ending makes room for another.
+    drop(playing.pop());
+    let mut room = open().await;
+    for _ in 0..100 {
+        if room.2.is_ok() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        room = open().await;
+    }
+    assert!(room.2.is_ok(), "{:?}", room.2);
+
+    // The output goes: the streams end, to be opened again.
+    unplug.store(true, Ordering::Relaxed);
+    let (s, ..) = &mut playing[0];
+    let e = tokio::time::timeout(Duration::from_secs(10), s.next()).await.unwrap().unwrap().unwrap_err();
+    assert_eq!(code_of(e), code::OUTPUT_CHANGED);
+}

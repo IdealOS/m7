@@ -48,7 +48,7 @@ request themselves. Any other service needs `service:NAME`:
 | service | what it does |
 | --- | --- |
 | `session` | open documents and web addresses in other apps, hear documents opened in this one, system info |
-| `audio` | play music, and follow what's playing |
+| `audio` | play music, and follow what's playing; play sound the app makes itself |
 | `video` | play videos in a `surface` |
 | `pdf` | show PDF pages in a `surface` |
 | `print` | [print](ui.md#printing) a PDF, a picture or a page of HTML or text, through the system's print dialog |
