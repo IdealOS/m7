@@ -24,6 +24,7 @@
     "drives": "library",
     "feedd": "program",
     "fetch": "library",
+    "h264": "library",
     "hevc": "library",
     "httpfile": "library",
     "importd": "program",

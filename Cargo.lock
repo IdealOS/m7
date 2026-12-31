@@ -3465,6 +3465,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "h264"
+version = "0.1.0"
+dependencies = [
+ "hevc",
+]
+
+[[package]]
 name = "half"
 version = "2.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
