@@ -17,11 +17,11 @@ const win = (owner?: string): InspectWindow => ({
 const rec = (seq: number, level: LogRecord["level"], text = `r${seq}`): LogRecord => ({ seq, at_ms: 0, level, text });
 
 test("a window's logs are its app's; a tool's or a service's have none", () => {
-  assert.equal(appOf(win("org.idealos.notes")), "org.idealos.notes");
+  assert.equal(appOf(win("org.moxon-os.notes")), "org.moxon-os.notes");
   assert.equal(appOf(win("conn:4")), undefined);
   assert.equal(appOf(win()), undefined);
   assert.equal(appOf(undefined), undefined);
-  assert.equal(noLogsReason(win("org.idealos.notes")), "");
+  assert.equal(noLogsReason(win("org.moxon-os.notes")), "");
   assert.match(noLogsReason(win("conn:4")), /run by hand/);
   assert.match(noLogsReason(win()), /system service/);
   assert.match(noLogsReason(undefined), /No other windows/);

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "moxon": {
-    "id": "org.idealos.passwords",
+    "id": "org.moxon-os.passwords",
     "name": "Passwords",
     "category": "Utilities",
     "autostart": false,

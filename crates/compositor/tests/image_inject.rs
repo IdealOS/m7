@@ -6,7 +6,7 @@
 fn the_image_starts_the_compositor_without_inject() {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../image/board/common/rootfs-overlay/etc/idealos/session.conf"
+        "/../../image/board/common/rootfs-overlay/etc/moxon/session.conf"
     );
     let conf = std::fs::read_to_string(path).expect("the image's session.conf");
     let lines: Vec<&str> = conf

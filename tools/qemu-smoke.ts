@@ -192,8 +192,8 @@ async function runInput(): Promise<void> {
   // desktop. Wait for its whole line: serial output comes in chunks, which can
   // end partway through one.
   // Notes' too, so Alt+Tab has another window to bring up.
-  await waitAtMost(/apps: opened a window for App \{ app: "org\.idealos\.counter".* as window .*x[\d.]+\n/, 30_000);
-  await waitAtMost(/apps: opened a window for App \{ app: "org\.idealos\.notes".* as window .*x[\d.]+\n/, 30_000);
+  await waitAtMost(/apps: opened a window for App \{ app: "org\.moxon-os\.counter".* as window .*x[\d.]+\n/, 30_000);
+  await waitAtMost(/apps: opened a window for App \{ app: "org\.moxon-os\.notes".* as window .*x[\d.]+\n/, 30_000);
   // The screenshot shows the desktop with those apps open, before the drag,
   // once the second window has had time to draw and rise into place.
   if (screenshot) {
@@ -283,7 +283,7 @@ async function run(): Promise<void> {
   if (FIRST_FRAME.test(log)) await runInput();
   // Type the script into a file, then run it. Typed straight into the shell, its
   // lines arrive while earlier ones run, and the console echoes the typed-ahead text
-  // in the middle of their output ("ecrets string:802-SMOKE hostname idealos"), so
+  // in the middle of their output ("ecrets string:802-SMOKE hostname moxon"), so
   // results stop starting their lines. Nothing runs while a here-document is typed.
   serial.write(`cat > /tmp/smoke.sh <<'SMOKE_EOF'\n${GUEST_SCRIPT.join("\n")}\nSMOKE_EOF\nsh /tmp/smoke.sh\n`);
   await waitFor(/^SMOKE end$/m);

@@ -258,7 +258,7 @@
     {
       "type": "App",
       "data": {
-        "id": "org.idealos.reader",
+        "id": "org.moxon-os.reader",
         "name": "Reader",
         "opens": [
           "Document"
@@ -268,7 +268,7 @@
     {
       "type": "App",
       "data": {
-        "id": "org.idealos.mail",
+        "id": "org.moxon-os.mail",
         "name": "Mail",
         "opens": [
           "Email"
@@ -278,7 +278,7 @@
     {
       "type": "App",
       "data": {
-        "id": "org.idealos.editor",
+        "id": "org.moxon-os.editor",
         "name": "Editor",
         "opens": [
           "TextDocument"

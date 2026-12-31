@@ -40,11 +40,11 @@ const MEM = `MemTotal:        3884272 kB
 MemFree:         1000000 kB
 MemAvailable:    1642104 kB
 ---
-session 4100 /opt/idealos/bin/session
-compositor 81234 /opt/idealos/bin/compositor --kms
-dbd 20000 /opt/idealos/bin/dbd
-app-host 30000 app-host --app org.idealos.music
-app-host 25000 app-host --app org.idealos.mail
+session 4100 /opt/moxon/bin/session
+compositor 81234 /opt/moxon/bin/compositor --kms
+dbd 20000 /opt/moxon/bin/dbd
+app-host 30000 app-host --app org.moxon-os.music
+app-host 25000 app-host --app org.moxon-os.mail
 NetworkManager 9000 /usr/sbin/NetworkManager
 `;
 
@@ -104,9 +104,9 @@ test("memory: used memory, and our processes' resident sets", () => {
 });
 
 test("processName: apps by their id", () => {
-  assert.equal(processName("app-host", "app-host --app org.idealos.notes"), "app.notes");
+  assert.equal(processName("app-host", "app-host --app org.moxon-os.notes"), "app.notes");
   assert.equal(processName("app-host", "app-host notes"), "app-host");
-  assert.equal(processName("dbd", "/opt/idealos/bin/dbd"), "dbd");
+  assert.equal(processName("dbd", "/opt/moxon/bin/dbd"), "dbd");
 });
 
 // Trimmed from a real report on the Pi 4: the article, then a live site.
@@ -221,7 +221,7 @@ test("latency: each part's numbers, in ms", () => {
     "pi.input.move_ms": 32,
     "pi.input.move_p99_ms": 55,
   });
-  assert.deepEqual(latency("FAILED input: org.idealos.gallery is in use\n"), {});
+  assert.deepEqual(latency("FAILED input: org.moxon-os.gallery is in use\n"), {});
 });
 
 test("latency: the stress part gives each load's missed refreshes and worst pointer delay", () => {

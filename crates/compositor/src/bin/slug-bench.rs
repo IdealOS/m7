@@ -229,7 +229,7 @@ fn canvas_desktop(a: &Args, mix: CanvasMix, zoom: f32) -> (Desktop, (f32, f32)) 
     let mut d = Desktop::with_fonts(w, h, compositor::fonts::ui_only());
     d.scene.apply_all(compositor::demo::build(w, h, 0));
     d.set_screen(w, h);
-    let app = Some(Sender::App { app: "org.idealos.slugbench".into(), conn: 1 });
+    let app = Some(Sender::App { app: "org.moxon-os.slugbench".into(), conn: 1 });
     let out = d.call(Call::Request {
         id: 10,
         from: app.clone(),

@@ -802,8 +802,8 @@ fn the_switcher_shows_briefly_and_the_launcher_lists_and_launches_apps() {
     let [Out::Request { token, to, method, .. }] = &out[..] else { panic!("{out:?}") };
     assert_eq!((to.as_str(), method.as_str()), ("db", "query"));
     let docs = json!({"docs": [
-        {"id": "a", "type": "App", "created": 1, "updated": 1, "data": {"id": "org.idealos.notes", "name": "Notes"}},
-        {"id": "b", "type": "App", "created": 1, "updated": 1, "data": {"id": "org.idealos.counter", "name": "Counter"}}
+        {"id": "a", "type": "App", "created": 1, "updated": 1, "data": {"id": "org.moxon-os.notes", "name": "Notes"}},
+        {"id": "b", "type": "App", "created": 1, "updated": 1, "data": {"id": "org.moxon-os.counter", "name": "Counter"}}
     ]});
     d.call(Call::Reply { token: *token, result: Ok(docs) });
     assert!(d.scene.node(MENU).is_some());
@@ -816,7 +816,7 @@ fn the_switcher_shows_briefly_and_the_launcher_lists_and_launches_apps() {
             token: 0,
             to: "session".into(),
             method: "launch".into(),
-            params: json!({"app": "org.idealos.notes"})
+            params: json!({"app": "org.moxon-os.notes"})
         }],
         "sorted by name: Counter, Notes"
     );

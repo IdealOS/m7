@@ -533,11 +533,11 @@ pub struct LeftOut {
 
 /// The assistant: its floating window is the one the launch key (Command-Space)
 /// shows, and only it may `activate` other apps.
-pub const ASSISTANT_APP: &str = "org.idealos.assistant";
+pub const ASSISTANT_APP: &str = "org.moxon-os.assistant";
 
 /// The built-in desktop widgets' app. It has no window of its own, so the Apps
 /// menu lists only its widgets (in the Widgets submenu), not the app.
-pub const WIDGETS_APP: &str = "org.idealos.widgets";
+pub const WIDGETS_APP: &str = "org.moxon-os.widgets";
 
 /// The type of the document each desktop widget placed is: `{app, kind, x, y,
 /// settings?}`. Choosing a widget from the Apps menu's Widgets submenu makes
@@ -594,7 +594,7 @@ pub struct RunActionParams {
 
 /// Settings: the one app that may ask for `describe_keymap`, `capture_chord` and
 /// `watch_devices`.
-pub const SETTINGS_APP: &str = "org.idealos.settings";
+pub const SETTINGS_APP: &str = "org.moxon-os.settings";
 
 /// Params of `describe_keymap`: what every action's keys are with a keymap
 /// profile, in use or not. Only Settings and tools may ask.

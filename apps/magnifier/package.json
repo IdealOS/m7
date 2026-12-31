@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "moxon": {
-    "id": "org.idealos.magnifier",
+    "id": "org.moxon-os.magnifier",
     "name": "Magnifier",
     "category": "Utilities",
     "autostart": false,

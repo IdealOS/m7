@@ -10,7 +10,7 @@ import type { Doc } from "moxonkit";
 import { TYPE } from "./library.ts";
 
 /** The Setting that keeps the notes still to convert, none once it's done. */
-export const TO_CONVERT = "org.idealos.editor.markdown-notes";
+export const TO_CONVERT = "org.moxon-os.editor.markdown-notes";
 
 /** What it needs of the SDK's `db`. */
 export interface NotesDb {

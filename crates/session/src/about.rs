@@ -15,7 +15,7 @@ use protocol::session::{AboutResult, BINARIES, BinaryInfo, BuildStamp, DisplayIn
 const CARGO_LOCK: &str = include_str!("../../../Cargo.lock");
 
 /// Where a deployed binary goes, over the image's (see dev-exec).
-const DEPLOYED: &str = "/opt/idealos/bin";
+const DEPLOYED: &str = "/opt/moxon/bin";
 
 pub fn about() -> AboutResult {
     AboutResult {
@@ -29,7 +29,7 @@ pub fn about() -> AboutResult {
 /// Where to look for the binaries, first first: on a device, a deployed copy
 /// over the image's, as dev-exec runs them; elsewhere, beside session.
 fn dirs() -> Vec<PathBuf> {
-    if Path::new("/usr/libexec/idealos/dev-exec").exists() {
+    if Path::new("/usr/libexec/moxon/dev-exec").exists() {
         return vec![DEPLOYED.into(), "/usr/bin".into()];
     }
     std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)).into_iter().collect()

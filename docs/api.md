@@ -11,7 +11,7 @@ has the full detail. For how the pieces fit together, see the
 ## The bus
 
 `busd` is the broker. Every process connects to its Unix socket
-(`/run/idealos/bus.sock` on the device). A frame is a 4-byte big-endian length
+(`/run/moxon/bus.sock` on the device). A frame is a 4-byte big-endian length
 and one JSON message. The broker stamps each message's sender on it (a system
 service, a tool, or an app by its id), so no one can pretend to be someone else.
 
@@ -658,7 +658,7 @@ sandboxed (its own Unix user, no network, read-only access to the models, a
 `libllama`, opened through `libidealos-llm`, `crates/modeld/llm/llm.c`). It's
 loaded when first asked (about 0.7 GB) and let go after 5 minutes unused. It's
 the first `.gguf` file in `/data/models/llm` on a device, or
-`~/.local/share/idealos/models/llm` for `make mac` (which builds
+`~/.local/share/moxon/models/llm` for `make mac` (which builds
 `libidealos-llm` over Homebrew's `llama.cpp` if it's installed). On a Pi 4 it
 reads about 20 tokens a second and writes about 3.5.
 
@@ -759,7 +759,7 @@ spoken on a Pi 4; `kitten-nano` is Kitten TTS 0.8 nano (fp32) at 24 kHz, a
 little faster than it's spoken there (int8 models are slower still on a Pi 4).
 These two, the runtime and the recognizers aren't in the image (about 340 MB): `install` fetches them (Voice Lab's
 Install button asks for it), as `tools/install-voices HOST` does from a Mac, into
-`/data/voices` on a device, or `~/.local/share/idealos/voices` for `make mac`
+`/data/voices` on a device, or `~/.local/share/moxon/voices` for `make mac`
 (`tools/install-voices --local` too). It streams the same archives from the
 sherpa-onnx releases on GitHub (about 300 MB) through bzip2 and tar, keeps only the files it needs, checks each
 archive's SHA-256 and size, and swaps the new directory in only once all are in:
@@ -814,7 +814,7 @@ The `ssh_*` methods turn signing in to the device over SSH on and off, and need 
 `remote_login` capability too, which only Settings has: whoever signs in is root.
 It's off until it's turned on, then stays on across restarts, before the desktop
 starts. The password is random, made anew by each `ssh_on`, and only its hash is
-kept (`usr/libexec/idealos/ssh-login` in the image).
+kept (`usr/libexec/moxon/ssh-login` in the image).
 
 ## weather
 
@@ -1002,7 +1002,7 @@ and held in memory only while the vault is unlocked. It starts locked, and
 try waits twice as long as the last (`try_later`), up to five minutes.
 
 Who may do what is decided by passwordsd itself: the Passwords app
-(`org.idealos.passwords`, with `service:passwords`) manages logins; Web
+(`org.moxon-os.passwords`, with `service:passwords`) manages logins; Web
 (browser-host) reads and saves only the logins of an origin it names; the
 compositor's prompt and tools give the passphrase; anyone may ask for the
 `status` and `lock` it. Other apps are refused even if granted the service, and
@@ -1340,7 +1340,7 @@ itself, so typing, scrolling and dragging never wait on an app.
 | `answer_close` | `{window, answer}`: `holding` or `refuse` | null: what the app does about a `close` event, other than closing the window |
 | `get_clipboard` | none | `{text, doc?, html?, image?, files?}` (needs `clipboard`) |
 | `set_clipboard` | `{text, doc?, html?, image?, files?}` (`files`: `{name, mime, size, blob}` each, at most 100) | null |
-| `activate` | `{app}` | null: raises the app's window (or launches it) and hides the assistant's floating window. Only the assistant (`org.idealos.assistant`) may ask |
+| `activate` | `{app}` | null: raises the app's window (or launches it) and hides the assistant's floating window. Only the assistant (`org.moxon-os.assistant`) may ask |
 | `keep_window` | `{window, state}` | null; keeps a string (at most 8 KB; null for none) of what one of the app's own windows is showing, for `session`'s `kept` to hand back after a restart. The SDK's `openWindow({keep})` and `windowsKept()` |
 | `full_screen` | `{window, on}` | `{full_screen}`: whether the asking app's own window now fills the screen, below. The SDK's `setFullScreen` |
 | `raise_app` | `{app, asker}` | `{raised}`: brings a running app's window forward for app `asker`, if `asker`'s window is on top. Never launches it. Only `session` may ask, when an app `launch`es one that's running |
@@ -1969,7 +1969,7 @@ look. Three ways to edit:
   standard input; it lists what each mistake leaves out), `check FILE` (fails
   with every mistake) and `reset TARGET`.
 - From the Mac: `make style-watch HOST=localhost:2222 FILE=my.css
-  [TARGET=app:org.idealos.notes]` sends the file each time it's saved.
+  [TARGET=app:org.moxon-os.notes]` sends the file each time it's saved.
 
 ### Transitions
 

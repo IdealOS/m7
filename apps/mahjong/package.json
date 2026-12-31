@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "moxon": {
-    "id": "org.idealos.mahjong",
+    "id": "org.moxon-os.mahjong",
     "name": "Mahjong",
     "category": "Games",
     "autostart": false,

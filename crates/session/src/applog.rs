@@ -508,7 +508,7 @@ mod tests {
     }
 
     const NOBODY: &dyn Fn(&str) -> bool = &|_| false;
-    const INSPECTOR: &dyn Fn(&str) -> bool = &|a| a == "org.idealos.inspector";
+    const INSPECTOR: &dyn Fn(&str) -> bool = &|a| a == "org.moxon-os.inspector";
 
     fn denied(a: &Answer) -> bool {
         matches!(a, Answer::Respond(Err(e)) if e.code == code::PERMISSION_DENIED)
@@ -526,7 +526,7 @@ mod tests {
         assert!(denied(&ask(&mut f, Some(&app("org.x.mail")), NOBODY)), "another app");
         assert!(denied(&ask(&mut f, None, NOBODY)));
         assert!(!denied(&ask(&mut f, Some(&app("org.x.notes")), NOBODY)), "its own");
-        assert!(!denied(&ask(&mut f, Some(&app("org.idealos.inspector")), INSPECTOR)));
+        assert!(!denied(&ask(&mut f, Some(&app("org.moxon-os.inspector")), INSPECTOR)));
         assert!(!denied(&ask(&mut f, Some(&Sender::Conn(3)), NOBODY)), "a tool");
         let Answer::Respond(Ok(v)) = ask(&mut f, Some(&Sender::Service("x".into())), NOBODY) else {
             panic!()
@@ -573,7 +573,7 @@ mod tests {
     fn a_stream_ends_when_its_grant_goes() {
         let s = Store::default();
         let mut f = Followers::default();
-        let inspector = app("org.idealos.inspector");
+        let inspector = app("org.moxon-os.inspector");
         let a = f.request(&s, 2, Some(&inspector), json!({"app": "a.b"}), true, INSPECTOR);
         assert!(matches!(a, Answer::Part(_)));
         let out = f.poll(&s, NOBODY);

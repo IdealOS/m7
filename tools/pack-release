@@ -35,10 +35,10 @@ has() { # has PARTITION PATH
 
 for part in 2 3; do
 	# Files a working image has, so a check that can't read the image fails too.
-	for path in /usr/bin/session /usr/bin/compositor /usr/bin/browser-host /etc/idealos/session.conf /usr/share/idealos/apps; do
+	for path in /usr/bin/session /usr/bin/compositor /usr/bin/browser-host /etc/moxon/session.conf /usr/share/moxon/apps; do
 		has $part "$path" || problem "partition $part has no $path"
 	done
-	for path in /root/.ssh /etc/idealos/dev-image /opt/idealos /etc/init.d/S50dropbear /usr/share/idealos/demo; do
+	for path in /root/.ssh /etc/moxon/dev-image /opt/moxon /etc/init.d/S50dropbear /usr/share/moxon/demo; do
 		if has $part "$path"; then problem "partition $part has $path, which is only for dev images"; fi
 	done
 	got=$(fs $part "cat /usr/lib/os-release" | sed -n 's/^VERSION_ID=//p')

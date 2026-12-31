@@ -4,14 +4,14 @@
   "private": true,
   "type": "module",
   "moxon": {
-    "id": "org.idealos.tables",
+    "id": "org.moxon-os.tables",
     "name": "Tables",
     "category": "Utilities",
     "autostart": false,
     "permissions": [
       { "capability": "service:session" },
       { "type": "*", "access": ["read"] },
-      { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["org.idealos.browser.queries"] } } }
+      { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["org.moxon-os.browser.queries"] } } }
     ]
   },
   "scripts": {

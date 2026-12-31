@@ -351,7 +351,7 @@
       "description": "Params of `launch`, `stop` and `uninstall`.",
       "properties": {
         "app": {
-          "description": "The app id, such as `org.idealos.notes`.",
+          "description": "The app id, such as `org.moxon-os.notes`.",
           "type": "string"
         }
       },
@@ -1253,7 +1253,7 @@
         },
         "deployed": {
           "default": false,
-          "description": "A copy deployed over the image's (`/opt/idealos/bin`).",
+          "description": "A copy deployed over the image's (`/opt/moxon/bin`).",
           "type": "boolean"
         },
         "modified": {
@@ -6774,7 +6774,7 @@
       "description": "Params of `logs`.",
       "properties": {
         "app": {
-          "description": "The app id, such as `org.idealos.notes`.",
+          "description": "The app id, such as `org.moxon-os.notes`.",
           "type": "string"
         }
       },
@@ -15984,7 +15984,7 @@
     },
     "PASSWORDS_APP": {
       "description": "The one app that may manage the password vault.",
-      "value": "org.idealos.passwords"
+      "value": "org.moxon-os.passwords"
     },
     "PASSWORDS_SERVICE": {
       "description": "The name passwordsd claims.",

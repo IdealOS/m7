@@ -21,7 +21,7 @@
 # other people's pages: keep it out of the repository.
 #
 # It builds this checkout's browser-host with tools/build-browser-host and pushes
-# it to /data/<branch>/bin, not /opt/idealos/bin, so the running web service is
+# it to /data/<branch>/bin, not /opt/moxon/bin, so the running web service is
 # left alone (the bench shares the GPU and CPUs with the desktop). The pages are a
 # long article it writes there itself, which is the same every run, and three
 # live sites, which aren't. It times a benchmark, so on a real device it needs

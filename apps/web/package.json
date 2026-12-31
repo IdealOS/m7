@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "moxon": {
-    "id": "org.idealos.web",
+    "id": "org.moxon-os.web",
     "name": "Web",
     "category": "Internet",
     "autostart": false,

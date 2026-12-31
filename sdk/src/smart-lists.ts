@@ -192,7 +192,7 @@ export interface SavedQuery {
 }
 
 /** The Setting the smart lists are kept in. */
-export const QUERIES_KEY = "org.idealos.browser.queries";
+export const QUERIES_KEY = "org.moxon-os.browser.queries";
 
 function filterFrom(v: unknown, first: boolean): Filter | null {
   if (typeof v !== "object" || v === null) return null;
