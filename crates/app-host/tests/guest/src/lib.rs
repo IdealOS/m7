@@ -64,6 +64,7 @@ impl Guest for App {
                 host::cancel(23);
             }
             "jobs-idle" => {}
+            "sound" => host::sound(1),
             "paint" => {
                 host::surface(2, "mine");
                 host::stream(1, "compositor", "open_window", r#"{"title":"Paint","width":300,"height":160}"#);
@@ -112,6 +113,7 @@ impl Guest for App {
                 _ => panic!("{id} {kind} {data}"),
             },
             "paint" => paint(id, &kind, &data),
+            "sound" => sound(id, &kind, &data),
             "jobs" => jobs(id, &kind, &data),
             "panic-later" => explode(),
             "loop" => loop {
@@ -145,6 +147,24 @@ fn jobs(id: u64, kind: &str, data: &str) {
     });
     if done {
         host::exit(0);
+    }
+}
+
+/// Sound of its own, 20 ms at a time: each sample is its place in the answer.
+fn sound(id: u64, kind: &str, data: &str) {
+    assert_eq!(id, 1);
+    match (kind, data) {
+        ("part", r#"{"frames":20,"kind":"more","rate":1000}"#) => {
+            // Half a frame: said in the log, and otherwise nothing.
+            host::play(1, &[9.0]);
+            let all: Vec<f32> = (0..40).map(|n| n as f32).collect();
+            host::play(1, &all[..10]);
+            host::play(1, &all[10..]);
+        }
+        // Another output, and quiet from here on.
+        ("part", r#"{"frames":40,"kind":"more","rate":2000}"#) => {}
+        ("end", "") => host::exit(0),
+        _ => panic!("{kind} {data}"),
     }
 }
 

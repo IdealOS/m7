@@ -224,6 +224,27 @@ impl SynthVoice {
     }
 }
 
+/// The sound an app makes: stereo frames, with a gain ramp.
+struct AppVoice {
+    ring: rtrb::Consumer<f32>,
+    gain: f32,
+}
+
+impl AppVoice {
+    /// Add what's queued, up to `out.len() / 2` frames, into `out` at `gain`.
+    fn add(&mut self, out: &mut [f32], gain: f32, step: f32) {
+        for frame in out.as_chunks_mut::<2>().0 {
+            let Ok(chunk) = self.ring.read_chunk(2) else { break };
+            self.gain = towards(self.gain, gain, step);
+            for (out, s) in frame.iter_mut().zip(chunk) {
+                // An app's numbers can be anything: one that isn't a number would
+                // spoil the rest of the mix.
+                *out += if s.is_finite() { s.clamp(-1.0, 1.0) * self.gain } else { 0.0 };
+            }
+        }
+    }
+}
+
 /// `gain` a `step` nearer `target`.
 fn towards(gain: f32, target: f32, step: f32) -> f32 {
     if gain < target { (gain + step).min(target) } else { (gain - step).max(target) }
@@ -234,8 +255,10 @@ pub struct Mixer {
     sound: Voice,
     /// Short sounds of audiod's own, such as the chime (see [`crate::chime`]).
     chime: Voice,
-    /// What synthd plays (see [`crate::synth`]).
+    /// What synthd plays (see [`crate::pipe`]).
     synth: SynthVoice,
+    /// The sound apps make, a ring for each (see [`crate::pipe`]).
+    apps: Vec<AppVoice>,
     step: f32,
     /// Frames until the music comes back up: [`DUCK_HOLD`] from when an
     /// alarm was last heard.
@@ -247,12 +270,13 @@ pub struct Mixer {
 }
 
 /// The writing ends of the mixer's rings: the music decoder's, the video sound
-/// decoder's, the chime's and synthd's.
+/// decoder's, the chime's, synthd's and the apps'.
 pub struct Producers {
     pub music: rtrb::Producer<f32>,
     pub sound: rtrb::Producer<f32>,
     pub chime: rtrb::Producer<f32>,
     pub synth: rtrb::Producer<f32>,
+    pub apps: Vec<rtrb::Producer<f32>>,
 }
 
 /// The rings for `rate` Hz output, and the mixer that plays them all.
@@ -262,11 +286,17 @@ pub fn rings(rate: u32, music: Arc<Shared>, sound: Arc<Shared>) -> (Producers, M
     let (chime_in, chime) = Voice::new(rate, Shared::new(0.0));
     let (synth_in, ring) = rtrb::RingBuffer::new(4 * (rate as f64 * RING_SECONDS) as usize);
     let synth = SynthVoice { ring, effects: 0.0, alarms: 0.0 };
+    let (apps_in, apps) = (0..protocol::audio::MAX_SAMPLES)
+        .map(|_| {
+            let (p, ring) = rtrb::RingBuffer::new(2 * (rate as f64 * RING_SECONDS) as usize);
+            (p, AppVoice { ring, gain: 0.0 })
+        })
+        .unzip();
     let step = 1.0 / (rate as f64 * RAMP) as f32;
     let hold = (rate as f64 * DUCK_HOLD) as u64;
     let stereo = Vec::with_capacity(2 * 32_768);
-    let mixer = Mixer { music, sound, chime, synth, step, ducking: 0, hold, stereo };
-    (Producers { music: music_in, sound: sound_in, chime: chime_in, synth: synth_in }, mixer)
+    let mixer = Mixer { music, sound, chime, synth, apps, step, ducking: 0, hold, stereo };
+    (Producers { music: music_in, sound: sound_in, chime: chime_in, synth: synth_in, apps: apps_in }, mixer)
 }
 
 /// A ring for `rate` Hz output with only music: the decoder's end, and the mixer.
@@ -313,6 +343,9 @@ impl Mixer {
         let under = if self.ducking > 0 { volume * DUCKED } else { volume };
         self.music.add(&mut self.stereo, under, self.step);
         self.sound.add(&mut self.stereo, under, self.step);
+        for app in &mut self.apps {
+            app.add(&mut self.stereo, under, self.step);
+        }
         // The chime only plays now and then: its ring is empty, not starved, between.
         if self.chime.ring.slots() > 0 {
             self.chime.add(&mut self.stereo, volume, self.step);
@@ -1104,6 +1137,34 @@ mod tests {
         m.fill(&mut out, 2);
         m.fill(&mut out, 2);
         assert_eq!(out[2 * 99], 1.0, "back up");
+    }
+
+    #[test]
+    fn apps_sounds_mix_over_the_music_and_duck_with_it() {
+        let shared = Shared::new(1.0);
+        let (mut p, mut m) = rings(1000, shared, Shared::new(0.0));
+        let mut out = vec![0.0; 2 * 100];
+        let mut play = |app: usize, left: f32, right: f32| {
+            for _ in 0..100 {
+                p.apps[app].push(left).unwrap();
+                p.apps[app].push(right).unwrap();
+            }
+        };
+        play(0, 0.25, -0.25);
+        play(3, 0.5, 0.0);
+        m.fill(&mut out, 2);
+        assert_eq!(out[2 * 99..], [0.75, -0.25]);
+        // Too loud, and not a number.
+        play(0, 9.0, f32::NAN);
+        m.fill(&mut out, 2);
+        assert_eq!(out[2 * 99..], [1.0, 0.0]);
+        play(0, 0.5, 0.5);
+        synth_frames(&mut p.synth, 100, 0.0, 0.25);
+        m.fill(&mut out, 2);
+        assert!((out[2 * 99] - (0.5 * DUCKED + 0.25)).abs() < 1e-6, "{}", out[2 * 99]);
+        // None in time is silence.
+        m.fill(&mut out, 2);
+        assert_eq!(out[2 * 99], 0.0);
     }
 
     #[test]

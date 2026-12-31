@@ -382,6 +382,13 @@ it at the rate the stream's first part, `{rate}`, says. audiod reads only as fas
 as it plays (keeping about 60 ms queued), and the stream ends with
 `output_changed` when the output changes, for synthd to open another.
 
+An app that makes its own sound as it goes, such as a game, opens a `samples` stream
+the same way: its pipe carries stereo `f32` frames (left then right, each -1 to 1) at
+the stream's `rate`. It's mixed over the music at the volume, and ducks under alarms.
+What doesn't come in time is silence. Up to 4 play at once (`too_many`), and one ends
+with `output_changed` as `synth` does. A WebAssembly app has this from its host, as
+`sound` and `play` in [app.wit](../sdk/wit/app.wit), with no pipe to see to.
+
 Shorthands: `osctl audio status`, `watch`, `play ID... | --album NAME [--artist
 NAME] [--start N]`, `enqueue ID... [--next yes]`, `pause`, `resume`, `toggle`,
 `stop`, `next`, `previous`, `clear`, `jump N`, `remove N`, `seek SECS`, `volume V`,
