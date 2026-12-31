@@ -1,12 +1,12 @@
-//! synthd's sound: a pipe of stereo `f32` frames (see
-//! `protocol::audio::SynthOpened`), read by a thread of its own into the
-//! mixer's synth ring.
+//! Sound made elsewhere as it plays, synthd's and apps': a pipe of `f32` frames
+//! (see `protocol::audio::SynthOpened` and `SamplesOpened`), read by a thread
+//! of its own into one of the mixer's rings.
 //!
 //! The thread reads only while the ring holds less than [`QUEUED`] of sound,
-//! so little waits between synthd and the speaker: when audiod is behind, the
-//! pipe fills and synthd's writer waits. It checks every [`POLL`] whether it
+//! so little waits between the writer and the speaker: when audiod is behind,
+//! the pipe fills and the writer waits. It checks every [`POLL`] whether it
 //! has been asked to stop, and gives the ring back when it ends (the pipe
-//! closed, or it was stopped), for the next `synth` to use.
+//! closed, or it was stopped), for the next stream to use.
 
 use std::io::Read;
 use std::os::fd::{AsRawFd, OwnedFd};
@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-/// The most sound the ring holds from synthd before the thread stops reading,
+/// The most sound the ring holds before the thread stops reading,
 /// in seconds.
 pub const QUEUED: f64 = 0.06;
 /// How long the thread waits for the pipe before looking at `stop` again.
@@ -23,7 +23,7 @@ const POLL: Duration = Duration::from_millis(50);
 /// How long it waits for the ring to drain when it holds [`QUEUED`].
 const DRAIN: Duration = Duration::from_millis(2);
 
-/// The thread reading synthd's pipe, and the `synth` stream it answers.
+/// The thread reading a pipe, and the stream it answers.
 pub struct Link {
     pub stream: u64,
     stop: Arc<AtomicBool>,
@@ -31,14 +31,14 @@ pub struct Link {
 }
 
 impl Link {
-    /// Read `pipe` into `ring`, at `rate` Hz, on a thread of its own.
-    pub fn spawn(stream: u64, pipe: OwnedFd, ring: rtrb::Producer<f32>, rate: u32) -> Link {
+    /// Read `pipe` into `ring`, `samples` a second in all, on a thread of its own.
+    pub fn spawn(stream: u64, pipe: OwnedFd, ring: rtrb::Producer<f32>, samples: u32) -> Link {
         let stop = Arc::new(AtomicBool::new(false));
         let flag = stop.clone();
         let thread = std::thread::Builder::new()
-            .name("synth-pipe".into())
-            .spawn(move || read(pipe, ring, rate, &flag))
-            .expect("start the synth pipe thread");
+            .name("sound-pipe".into())
+            .spawn(move || read(pipe, ring, samples, &flag))
+            .expect("start a sound pipe's thread");
         Link { stream, stop, thread }
     }
 
@@ -50,7 +50,7 @@ impl Link {
     /// Stop the thread and have its ring back.
     pub fn stop(self) -> rtrb::Producer<f32> {
         self.stop.store(true, Ordering::Relaxed);
-        self.thread.join().expect("the synth pipe thread doesn't panic")
+        self.thread.join().expect("a sound pipe's thread doesn't panic")
     }
 }
 
@@ -62,11 +62,15 @@ fn readable(fd: &OwnedFd, timeout: Duration) -> bool {
     n > 0
 }
 
-fn read(pipe: OwnedFd, mut ring: rtrb::Producer<f32>, rate: u32, stop: &AtomicBool) -> rtrb::Producer<f32> {
-    // Frames of four: the effects' stereo and the alarms'.
-    let most = 4 * (rate as f64 * QUEUED) as usize;
+fn read(
+    pipe: OwnedFd,
+    mut ring: rtrb::Producer<f32>,
+    samples: u32,
+    stop: &AtomicBool,
+) -> rtrb::Producer<f32> {
+    let most = (samples as f64 * QUEUED) as usize;
     let capacity = ring.buffer().capacity();
-    let mut file = std::fs::File::from(pipe.try_clone().expect("dup the synth pipe"));
+    let mut file = std::fs::File::from(pipe.try_clone().expect("dup a sound pipe"));
     let mut buf = [0u8; 4096];
     // Bytes of a sample split across two reads.
     let mut have = 0usize;
@@ -83,14 +87,14 @@ fn read(pipe: OwnedFd, mut ring: rtrb::Producer<f32>, rate: u32, stop: &AtomicBo
             Ok(n) => n,
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
             Err(e) => {
-                log::warn!("audiod: synthd's pipe: {e}");
+                log::warn!("audiod: a sound pipe: {e}");
                 break;
             }
         };
         let end = have + n;
         let whole = end / 4 * 4;
         for b in buf[..whole].as_chunks::<4>().0 {
-            // Room is kept above, so this only drops when synthd sends far
+            // Room is kept above, so this only drops when the writer sends far
             // more than it said.
             let _ = ring.push(f32::from_le_bytes(*b));
         }
@@ -118,7 +122,7 @@ mod tests {
     fn reads_frames_split_anywhere_until_the_pipe_closes() {
         let (r, mut w) = pipe();
         let (producer, mut consumer) = rtrb::RingBuffer::new(48_000);
-        let link = Link::spawn(7, r, producer, 48_000);
+        let link = Link::spawn(7, r, producer, 4 * 48_000);
         let samples: Vec<f32> = (0..200).map(|i| i as f32 / 200.0).collect();
         let bytes: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
         // Split mid-sample, as a pipe may.
@@ -141,7 +145,7 @@ mod tests {
     fn keeps_little_queued_and_stops_when_asked() {
         let (r, mut w) = pipe();
         let (producer, consumer) = rtrb::RingBuffer::new(48_000);
-        let link = Link::spawn(1, r, producer, 48_000);
+        let link = Link::spawn(1, r, producer, 4 * 48_000);
         // A second of sound: far more than it keeps queued. Written from
         // another thread, as the pipe fills and the write waits.
         let writer = std::thread::spawn(move || {
