@@ -32,6 +32,7 @@ import {
   windowsKept,
   type WebLitePage,
   type WebLitePicture,
+  type AppWindow,
 } from "moxonkit";
 import { BOOKMARK, bookmarkOf, comparable } from "../../web/src/bookmarks.ts";
 import { forgetOld, keepVisit, savedPages } from "../../web/src/saved.ts";
@@ -61,7 +62,10 @@ let showing = (): string | undefined => undefined;
 
 void forgetOld();
 
-await openWindow(
+/** The window, once it's open. */
+let win: AppWindow | undefined;
+
+win = await openWindow(
   {
     title: "Web Lite",
     width: 1000,
@@ -263,11 +267,13 @@ await openWindow(
     });
 
     // A bookmark or a web address opened in the app, from another app or `osctl
-    // app open` (the one it was started for first): its page.
+    // app open` (the one it was started for first): its page, in a window brought
+    // forward, as it may be behind the one the address was in.
     onCleanup(
       opens.onOpen(
         (doc, type) => {
           if (type !== BOOKMARK) return;
+          void win?.raise();
           db.get(doc).then(
             (d) => {
               const b = bookmarkOf(d);
@@ -280,7 +286,10 @@ await openWindow(
         (error) => {
           if (error) console.error("Web Lite stopped hearing of pages to open:", error.message);
         },
-        go,
+        (url) => {
+          go(url);
+          void win?.raise();
+        },
       ),
     );
 

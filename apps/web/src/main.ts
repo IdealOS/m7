@@ -285,7 +285,11 @@ const win = await openWindow({
 const stopOpens = opens.onOpen(
   () => {},
   () => {},
-  go,
+  (url) => {
+    go(url);
+    // It may be behind the window the address was in.
+    void win.raise();
+  },
 );
 
 // Whichever ends first ends both: closing the window closes the page, and a page

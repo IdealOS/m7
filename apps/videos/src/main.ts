@@ -326,7 +326,10 @@ effect(() => {
 // A video opened from Files (or osctl) plays here, closing the one before.
 const stop = opens.onOpen(
   (doc, type) => {
-    if (type === "Video") player.open(doc);
+    if (type !== "Video") return;
+    player.open(doc);
+    // It may be behind Files.
+    void win.raise();
   },
   (error) => {
     if (error) console.error("Videos stopped hearing of videos:", error.message);
