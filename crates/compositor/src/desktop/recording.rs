@@ -1,11 +1,12 @@
 //! Recording the screen: the desktop's part. It says whether to, marks the top bar while
 //! it's going on, and has importd keep what was made. The backend reads
 //! [`Desktop::recording`] each pass, starts or stops to match, and says what came of it:
-//! [`Desktop::recording_failed`], [`Desktop::recorded`]. Only the KMS backend can, on
-//! hardware that codes video (`backend::kms::share`).
+//! [`Desktop::recording_failed`], [`Desktop::recorded`]. They can where the
+//! machine codes video: `backend::kms::share::record` on the Pi, `crate::recorder` in a
+//! window.
 //!
-//! The pointer is drawn in the frames meanwhile, as the display's own cursor isn't in what
-//! the video hardware reads.
+//! The pointer is drawn in the frames meanwhile, as the display's or the window's own
+//! cursor isn't in what's recorded.
 
 use super::*;
 use crate::cursor::Shape;

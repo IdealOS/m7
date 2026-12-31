@@ -16,11 +16,49 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
+use std::time::Duration;
 
+/// High enough to keep text sharp at 1080p, as sharing's is.
+pub const BITRATE: u32 = 8_000_000;
+/// Pictures, and so ticks, a second.
+pub const FPS: u32 = 30;
 /// What has to stay free on the disk, besides room for the copy that's kept.
 const SPARE: u64 = 500 << 20;
 /// The longest a file gets: `db` keeps none longer than [`protocol::db::MAX_BLOB_BYTES`].
 const LONGEST: u64 = protocol::db::MAX_BLOB_BYTES - (64 << 20);
+
+/// The tick at `since` the start.
+pub fn tick(since: Duration) -> u64 {
+    (since.as_nanos() * u128::from(FPS) / 1_000_000_000) as u64
+}
+
+/// When tick `n` starts, from the start.
+pub fn starts(n: u64) -> Duration {
+    // Rounded up, so that it's that tick by then.
+    Duration::from_nanos((n * 1_000_000_000).div_ceil(u64::from(FPS)))
+}
+
+/// The size to code a `screen` at: its own if it fits within `limit` (the encoder
+/// pads to macroblocks itself and crops in the stream header), otherwise the largest
+/// size within `limit` with the screen's shape, in whole 16-pixel macroblocks (width
+/// a multiple of 32, which the codec pads rows to).
+pub fn fit(screen: (u32, u32), limit: (u32, u32)) -> (u32, u32) {
+    if screen.0 <= limit.0 && screen.1 <= limit.1 {
+        return screen;
+    }
+    let (w, h) = (screen.0 as f64, screen.1 as f64);
+    let s = (limit.0 as f64 / w).min(limit.1 as f64 / h);
+    let w = ((w * s) as u32 / 32 * 32).max(32);
+    let h = ((h * s) as u32 / 16 * 16).max(16);
+    (w, h)
+}
+
+/// Where a recording is written until it's kept: beside the documents, as memory hasn't
+/// the room.
+pub fn dir() -> PathBuf {
+    let data = Path::new("/data");
+    if data.is_dir() { data.to_owned() } else { std::env::temp_dir() }
+}
 
 /// A coded picture: H.264, Annex B.
 struct Picture {
@@ -81,6 +119,11 @@ impl Film {
 pub struct Finishing(JoinHandle<Result<File, String>>);
 
 impl Finishing {
+    /// One that `writer` is finishing.
+    pub(crate) fn of(writer: JoinHandle<Result<File, String>>) -> Finishing {
+        Finishing(writer)
+    }
+
     /// The whole file, read from its start.
     pub fn wait(self) -> Result<File, String> {
         self.0.join().map_err(|_| "writing it failed".to_owned())?
@@ -185,6 +228,26 @@ mod tests {
         film.finish().wait().unwrap_err();
         assert!(Film::start(Path::new("/no/such/dir"), (640, 480), 30).is_err());
         assert!(Film::start(&std::env::temp_dir(), (70_000, 480), 30).is_err());
+    }
+
+    #[test]
+    fn a_tick_has_started_when_its_time_comes() {
+        for n in [0, 1, 2, 29, 30, 31, 107_999, 1_000_003] {
+            assert_eq!(tick(starts(n)), n);
+            assert_eq!(tick(starts(n + 1) - Duration::from_nanos(1)), n);
+        }
+    }
+
+    #[test]
+    fn streams_fit_the_encoder_in_whole_macroblocks() {
+        assert_eq!(fit((3440, 1440), (1920, 1080)), (1920, 800));
+        assert_eq!(fit((3840, 2160), (1920, 1080)), (1920, 1072));
+        assert_eq!(fit((2560, 1440), (1920, 1080)), (1920, 1072));
+        assert_eq!(fit((1920, 1200), (1920, 1080)), (1728, 1072));
+        // Already small enough: coded at its own size, no ISP needed.
+        assert_eq!(fit((1280, 800), (1920, 1080)), (1280, 800));
+        assert_eq!(fit((1920, 1080), (1920, 1080)), (1920, 1080));
+        assert_eq!(fit((1366, 768), (1920, 1080)), (1366, 768));
     }
 
     #[test]

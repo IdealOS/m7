@@ -115,7 +115,7 @@ impl Share {
         let (w, h) = display.size();
         let exported = display.export_buffers()?;
         let pitch = exported.first().ok_or("no scanout buffers")?.1;
-        let stream = pipeline::fit_stream((w, h), pipeline::ENCODER_MAX);
+        let stream = crate::film::fit((w, h), pipeline::ENCODER_MAX);
         let fps = opts.fps.unwrap_or_else(|| default_fps((w, h), stream));
         let config = Config {
             source: (w, h),
@@ -273,7 +273,7 @@ mod tests {
 
     #[test]
     fn shares_faster_when_the_encoder_reads_the_screen_itself() {
-        let fit = |s| pipeline::fit_stream(s, pipeline::ENCODER_MAX);
+        let fit = |s| crate::film::fit(s, pipeline::ENCODER_MAX);
         assert_eq!(default_fps((1920, 1080), fit((1920, 1080))), 30);
         assert_eq!(default_fps((1280, 800), fit((1280, 800))), 30);
         assert_eq!(default_fps((3440, 1440), fit((3440, 1440))), 15);

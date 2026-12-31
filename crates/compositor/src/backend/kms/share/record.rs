@@ -12,11 +12,8 @@ use std::time::{Duration, Instant};
 use super::pipeline::{self, Config, Pipeline};
 use super::v4l2;
 use crate::backend::kms::display::Display;
-use crate::film::{Film, Finishing};
+use crate::film::{self, BITRATE, FPS, Film, Finishing, starts, tick};
 
-/// High enough to keep text sharp at 1080p, as sharing's is.
-const BITRATE: u32 = 8_000_000;
-const FPS: u32 = 30;
 /// How long to wait at the end for pictures the hardware still has.
 const LAST: Duration = Duration::from_millis(300);
 
@@ -37,24 +34,13 @@ pub fn available() -> bool {
     v4l2::find("bcm2835-codec-encode").is_ok()
 }
 
-/// The tick at `since` the start.
-fn tick(since: Duration) -> u64 {
-    (since.as_nanos() * u128::from(FPS) / 1_000_000_000) as u64
-}
-
-/// When tick `n` starts, from the start.
-fn starts(n: u64) -> Duration {
-    // Rounded up, so that it's that tick by then.
-    Duration::from_nanos((n * 1_000_000_000).div_ceil(u64::from(FPS)))
-}
-
 impl Recorder {
     /// Set up the video hardware for `display`'s scanout buffers, and a file in `dir`.
     pub fn start(display: &Display, dir: &Path) -> Result<Recorder, String> {
         let source = display.size();
         let exported = display.export_buffers()?;
         let pitch = exported.first().ok_or("no scanout buffers")?.1;
-        let stream = pipeline::fit_stream(source, pipeline::ENCODER_MAX);
+        let stream = film::fit(source, pipeline::ENCODER_MAX);
         let config = Config {
             source,
             pitch,
@@ -132,19 +118,6 @@ impl Recorder {
     fn keep(&self, packets: Vec<pipeline::Packet>) {
         for p in packets {
             self.film.add(p.data, p.seq);
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_tick_has_started_when_its_time_comes() {
-        for n in [0, 1, 2, 29, 30, 31, 107_999, 1_000_003] {
-            assert_eq!(tick(starts(n)), n);
-            assert_eq!(tick(starts(n + 1) - Duration::from_nanos(1)), n);
         }
     }
 }

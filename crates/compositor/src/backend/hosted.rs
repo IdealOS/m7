@@ -17,6 +17,7 @@ use crate::bus::{self, Bridge};
 use crate::demo;
 use crate::desktop::Desktop;
 use crate::input::{self, Input, Mods};
+use crate::recorder::Recorder;
 use crate::render::Renderer;
 use crate::scene::Rgba;
 use crate::stats::FrameTimer;
@@ -46,6 +47,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         cursor: crate::cursor::Shape::Arrow,
         control_click: false,
         keys: input::KeysDown::default(),
+        recorder: None,
     };
     event_loop.run_app(&mut app)?;
     Ok(())
@@ -58,6 +60,10 @@ struct Gpu {
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
     renderer: Renderer,
+    /// The window's frames can be copied, for a recording.
+    copied: bool,
+    /// The copy, while recording: a window's own frames can't always be sampled.
+    copy: Option<wgpu::Texture>,
     // Dropped last: the surface must not outlive its window.
     window: Arc<Window>,
 }
@@ -77,9 +83,44 @@ struct App {
     control_click: bool,
     /// The keys down in this window, and what each was when pressed.
     keys: input::KeysDown<winit::keyboard::PhysicalKey>,
+    recorder: Option<Recorder>,
 }
 
 impl App {
+    /// Start or stop recording to match what the user wants, or because it can't go on.
+    fn sync_recorder(&mut self) {
+        let Some(gpu) = &mut self.gpu else { return };
+        let over = self.recorder.as_ref().is_some_and(Recorder::is_over);
+        let wanted = self.desktop.recording();
+        if (over || !wanted)
+            && let Some(r) = self.recorder.take()
+        {
+            self.desktop.recorded(r.finish(), over);
+        } else if wanted && self.recorder.is_none() {
+            let size = (gpu.config.width, gpu.config.height);
+            match Recorder::start(&gpu.device, &gpu.queue, size, &crate::film::dir()) {
+                Ok(r) => self.recorder = Some(r),
+                Err(e) => self.desktop.recording_failed(&e),
+            }
+        } else {
+            return;
+        }
+        // The frames are copied only meanwhile, and the pointer is in them: not twice.
+        gpu.config.usage.set(wgpu::TextureUsages::COPY_SRC, self.recorder.is_some());
+        gpu.copy = None;
+        gpu.surface.configure(&gpu.device, &gpu.config);
+        self.show_cursor();
+        self.desktop.scene.mark_dirty();
+    }
+
+    /// Show the window's own cursor, unless it's drawn in the frames or there's none.
+    fn show_cursor(&self) {
+        if let Some(gpu) = &self.gpu {
+            let shown = self.recorder.is_none() && self.cursor != crate::cursor::Shape::Away;
+            gpu.window.set_cursor_visible(shown);
+        }
+    }
+
     fn logical_size(gpu: &Gpu) -> (f32, f32) {
         let scale = gpu.window.scale_factor() as f32;
         (gpu.config.width as f32 / scale, gpu.config.height as f32 / scale)
@@ -100,7 +141,6 @@ impl App {
         {
             use crate::cursor::Shape;
             use winit::window::CursorIcon;
-            gpu.window.set_cursor_visible(shape != Shape::Away);
             gpu.window.set_cursor(match shape {
                 Shape::Arrow | Shape::Away => CursorIcon::Default,
                 Shape::ResizeEw => CursorIcon::EwResize,
@@ -113,7 +153,9 @@ impl App {
                 Shape::Cross => CursorIcon::Crosshair,
             });
             self.cursor = shape;
+            self.show_cursor();
         }
+        self.desktop.follow_pointer();
         if self.desktop.scene.is_dirty()
             && let Some(gpu) = &self.gpu
         {
@@ -181,6 +223,10 @@ impl App {
         if !asleep {
             self.desktop.set_buffer_bytes(gpu.renderer.buffer_bytes_by_root());
         }
+        if let Some(r) = &mut self.recorder {
+            let copy = copy_of(&mut gpu.copy, &gpu.device, &mut encoder, &frame.texture);
+            r.drew(&mut encoder, copy);
+        }
         gpu.queue.submit(Some(encoder.finish()));
         gpu.window.pre_present_notify();
         gpu.queue.present(frame);
@@ -231,6 +277,9 @@ impl ApplicationHandler<Wake> for App {
         self.desktop.set_screen(w, h);
         self.desktop.set_pixel_scale(gpu.window.scale_factor() as f32);
         gpu.window.request_redraw();
+        if gpu.copied && h264_encoder::available() {
+            self.desktop.record_available();
+        }
         self.gpu = Some(gpu);
     }
 
@@ -365,6 +414,10 @@ impl ApplicationHandler<Wake> for App {
         }
         // Coasting scroll views, the window switcher's timeout, the clock.
         let animating = self.desktop.tick(now);
+        self.sync_recorder();
+        if let Some(r) = &mut self.recorder {
+            r.service(now);
+        }
         if let Some(b) = &self.bridge {
             b.send(self.desktop.take_outs());
         }
@@ -374,8 +427,13 @@ impl ApplicationHandler<Wake> for App {
             gpu.window.request_redraw();
         }
         if !self.opts.continuous {
-            event_loop
-                .set_control_flow(ControlFlow::WaitUntil(self.next_hud.min(self.desktop.next_wake(now))));
+            event_loop.set_control_flow(ControlFlow::WaitUntil(
+                self.recorder
+                    .as_ref()
+                    .and_then(Recorder::next_wake)
+                    .into_iter()
+                    .fold(self.next_hud.min(self.desktop.next_wake(now)), Instant::min),
+            ));
         }
     }
 }
@@ -421,6 +479,32 @@ fn winit_media(key: &Key) -> Option<input::MediaKey> {
     })
 }
 
+/// `frame` copied to `copy`, made anew if it's not the frame's size.
+fn copy_of<'a>(
+    copy: &'a mut Option<wgpu::Texture>,
+    device: &wgpu::Device,
+    encoder: &mut wgpu::CommandEncoder,
+    frame: &wgpu::Texture,
+) -> &'a wgpu::Texture {
+    if copy.as_ref().is_some_and(|c| c.size() != frame.size()) {
+        *copy = None;
+    }
+    let copy = copy.get_or_insert_with(|| {
+        device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("recorded frame"),
+            size: frame.size(),
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: frame.format(),
+            usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        })
+    });
+    encoder.copy_texture_to_texture(frame.as_image_copy(), copy.as_image_copy(), frame.size());
+    copy
+}
+
 async fn init_gpu(window: Arc<Window>, event_loop: &ActiveEventLoop) -> Gpu {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_with_display_handle_from_env(Box::new(
         event_loop.owned_display_handle(),
@@ -453,5 +537,6 @@ async fn init_gpu(window: Arc<Window>, event_loop: &ActiveEventLoop) -> Gpu {
     };
     surface.configure(&device, &config);
     let renderer = Renderer::new(&device, &queue, format);
-    Gpu { instance, device, queue, surface, config, renderer, window }
+    let copied = caps.usages.contains(wgpu::TextureUsages::COPY_SRC);
+    Gpu { instance, device, queue, surface, config, renderer, copied, copy: None, window }
 }

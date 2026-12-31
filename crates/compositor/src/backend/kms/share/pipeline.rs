@@ -50,21 +50,6 @@ pub struct Config {
     pub force_isp: bool,
 }
 
-/// The size to code a `screen` at: its own if it fits within `limit` (the encoder
-/// pads to macroblocks itself and crops in the stream header), otherwise the largest
-/// size within `limit` with the screen's shape, in whole 16-pixel macroblocks (width
-/// a multiple of 32, which the codec pads rows to).
-pub fn fit_stream(screen: (u32, u32), limit: (u32, u32)) -> (u32, u32) {
-    if screen.0 <= limit.0 && screen.1 <= limit.1 {
-        return screen;
-    }
-    let (w, h) = (screen.0 as f64, screen.1 as f64);
-    let s = (limit.0 as f64 / w).min(limit.1 as f64 / h);
-    let w = ((w * s) as u32 / 32 * 32).max(32);
-    let h = ((h * s) as u32 / 16 * 16).max(16);
-    (w, h)
-}
-
 /// One coded frame.
 pub struct Packet {
     pub data: Vec<u8>,
@@ -441,18 +426,6 @@ fn check_source(got: &PixFormat, pitch: u32, length: u32, dev: &Device) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn streams_fit_the_encoder_in_whole_macroblocks() {
-        assert_eq!(fit_stream((3440, 1440), ENCODER_MAX), (1920, 800));
-        assert_eq!(fit_stream((3840, 2160), ENCODER_MAX), (1920, 1072));
-        assert_eq!(fit_stream((2560, 1440), ENCODER_MAX), (1920, 1072));
-        assert_eq!(fit_stream((1920, 1200), ENCODER_MAX), (1728, 1072));
-        // Already small enough: coded at its own size, no ISP needed.
-        assert_eq!(fit_stream((1280, 800), ENCODER_MAX), (1280, 800));
-        assert_eq!(fit_stream((1920, 1080), ENCODER_MAX), (1920, 1080));
-        assert_eq!(fit_stream((1366, 768), ENCODER_MAX), (1366, 768));
-    }
 
     #[test]
     fn picks_the_first_wanted_format_offered() {
