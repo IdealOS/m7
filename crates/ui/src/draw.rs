@@ -1752,8 +1752,9 @@ pub fn draw(
         // Drawn from its laid-out page: see `crate::html::draw`.
         NodeKind::Html => {}
         NodeKind::Progress => {
-            // The track, then the part filled: `.progress-fill`'s background
-            // (the accent without one) and radius (the track's without one).
+            // The track, then the part filled: `.progress-fill`'s background,
+            // a gradient going across the part filled (the accent without one),
+            // and radius (the track's without one).
             let r = radius(p, style, rect.h / 2.0);
             let fill_part = match parts {
                 Some(Parts::Fill(f)) => Some(&**f),
@@ -1766,12 +1767,22 @@ pub fn draw(
             match p.get("value").and_then(Value::as_f64) {
                 Some(v) => {
                     let w = rect.w * (v as f32).clamp(0.0, 1.0);
-                    if w > 0.0 {
-                        o.quad_clipped(Rect { w, ..rect }, ink, Rgba::TRANSPARENT, 0.0, fill_r, clip);
+                    let done = Rect { w, ..rect };
+                    match fill_part {
+                        _ if w <= 0.0 => {}
+                        Some(f) => {
+                            o.background(done, f, ink, Rgba::TRANSPARENT, 0.0, fill_r);
+                        }
+                        None => o.quad_clipped(done, ink, Rgba::TRANSPARENT, 0.0, fill_r, clip),
                     }
                 }
-                // Indeterminate: the fill fading in and out across the track.
+                // Indeterminate: the fill fading in and out across the track,
+                // in a gradient's middle colour if it has one.
                 None => {
+                    let ink = fill_part
+                        .and_then(|f| f.background_image.as_deref())
+                        .and_then(|g| g.colors().nth(g.color_stops().len() / 2))
+                        .unwrap_or(ink);
                     o.quad_clipped(rect, ink, Rgba::TRANSPARENT, 0.0, fill_r, clip);
                     if let Some(q) = o.layer.quads.last_mut() {
                         q.gradient = crate::scene::Gradient::new(&[track, ink, track], None, 90.0);
@@ -2662,6 +2673,43 @@ mod tests {
         let q = run(serde_json::Value::Null, Some(Parts::Fill(Box::new(fill))));
         assert_eq!(q[1].rect.w, 200.0, "no value: a stripe across it all");
         assert!(q[1].gradient.is_some());
+    }
+
+    #[test]
+    fn a_progress_bars_filled_part_takes_a_gradient() {
+        use crate::style::{NodeInfo, Scope, Sheet};
+        let run = |css: &str, value: serde_json::Value| {
+            let css = format!(":root {{ --track: #dddddd; --accent: #ff8800 }} {css}");
+            let scope = Scope::system(std::sync::Arc::new(Sheet::parse(&css).strict().unwrap()), false);
+            let p = props(json!({"class": "progress-fill"}));
+            let fill = scope.compute(&scope.root(None), &NodeInfo::of(NodeKind::Rect, &p));
+            let p = props(json!({ "value": value }));
+            let style = scope.compute(&scope.root(None), &NodeInfo::of(NodeKind::Progress, &p));
+            let node = Node { kind: NodeKind::Progress, props: p, children: Vec::new(), parent: None };
+            let mut layer = Layer::default();
+            let rect = Rect { x: 0.0, y: 0.0, w: 200.0, h: 6.0 };
+            draw(1, &node, rect, Rect::INFINITE, &style, Some(&Parts::Fill(Box::new(fill))), &mut layer);
+            layer.quads
+        };
+        let [red, green, blue] = [[0xff, 0, 0, 255], [0, 0xff, 0, 255], [0, 0, 0xff, 255]].map(Rgba);
+        let colours = |q: &QuadItem| q.gradient.as_ref().map(|g| g.colors().collect::<Vec<_>>());
+        for name in ["background", "background-image"] {
+            let css =
+                format!(".progress-fill {{ {name}: linear-gradient(to right, #ff0000, #00ff00, #0000ff) }}");
+            let q = run(&css, json!(0.25));
+            assert_eq!(q.len(), 2, "{name}");
+            assert!(q[0].gradient.is_none(), "{name}: the track is as it was");
+            assert_eq!(q[1].rect.w, 50.0, "{name}: across the part done");
+            assert_eq!(colours(&q[1]), Some(vec![red, green, blue]), "{name}");
+            assert_eq!(run(&css, json!(0)).len(), 1, "{name}: nothing done, the track alone");
+            // No value: a stripe of its middle colour, fading into the track.
+            let stripe = colours(&run(&css, serde_json::Value::Null)[1]).unwrap();
+            assert_eq!(stripe[1], green, "{name}");
+        }
+        // A gradient on the track goes across all of it, under the part done.
+        let q = run("progress { background: linear-gradient(to right, #ff0000, #0000ff) }", json!(0.25));
+        assert_eq!((q[0].rect.w, colours(&q[0])), (200.0, Some(vec![red, blue])));
+        assert!(q[1].gradient.is_none());
     }
 
     #[test]
