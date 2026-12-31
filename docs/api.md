@@ -215,7 +215,9 @@ each backup is read back before it counts, and a damaged blob on a drive copied 
 Restoring a backup of this device puts its documents back as they were, and leaves
 ones made since. A backup of another device replaces every document but mail with
 its own, so a new SD card gets its data back; the device keeps its own name for
-backups. Either way it's one change, which `undo_go_back` undoes. Saved passwords come
+backups. It also keeps its own settings for its screen, pointer, sleep and sound output
+(`of_one_device` in `crates/protocol/src/backup.rs` has the list), as another's would be
+wrong here. A new card counts as another device, so those start afresh on it. Either way it's one change, which `undo_go_back` undoes. Saved passwords come
 back too (`passwords: {brought_back, problem?}` in the result; see passwordsd's
 `restore`), and undoing leaves them.
 Error codes: `not_found`, `busy`, `not_set_up`, `failed`.

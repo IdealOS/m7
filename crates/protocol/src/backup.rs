@@ -27,7 +27,8 @@
 //! restore, without their mail.
 //!
 //! Restoring a backup of this device puts its documents back as they were, leaving
-//! ones made since. A backup of another device replaces every document but mail.
+//! ones made since. A backup of another device replaces every document but mail and the
+//! settings that belong to one device's hardware ([`of_one_device`]), which stay as they are.
 //! Either way it's one change, which `undo_go_back` undoes.
 //!
 //! **Offsite** (`offsite_*`, #144): backupd also backs up to a backup server
@@ -39,6 +40,27 @@
 //! still holds it. Uploads are held to a rate (`limit`).
 
 use serde::{Deserialize, Serialize};
+
+/// Whether the setting with this key belongs to one device's hardware: its screen, its
+/// pointer, its battery or where its sound comes out. Such a setting would be wrong on
+/// another device, so restoring another's backup leaves it out.
+///
+/// Everything under `display.` is, so that one added later is too, but for Night Shift,
+/// which is about the person. How heavy text is drawn makes up for a screen.
+pub fn of_one_device(key: &str) -> bool {
+    match key {
+        "display.night_shift" => false,
+        "appearance.text_weight"
+        | "appearance.font_weight"
+        | "audio.output"
+        | "input.pointer_speed"
+        | "input.pointer_acceleration"
+        | "input.scroll_speed"
+        | "input.reverse_scroll"
+        | "input.tap_to_click" => true,
+        _ => ["display.", "power.", "input.devices/"].iter().any(|p| key.starts_with(p)),
+    }
+}
 
 /// The name backupd claims.
 pub const SERVICE: &str = "backup";
