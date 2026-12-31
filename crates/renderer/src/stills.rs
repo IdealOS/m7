@@ -133,7 +133,7 @@ struct Cell {
 /// An outline drawn from its cell.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Pod, Zeroable, PartialEq)]
-pub(crate) struct Still {
+pub struct Still {
     rect: [f32; 4],
     at: [f32; 4],
     color: [f32; 4],
@@ -142,7 +142,7 @@ pub(crate) struct Still {
 /// An outline drawn from its cell at another size.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Pod, Zeroable, PartialEq)]
-pub(crate) struct Scaled {
+pub struct Scaled {
     rect: [f32; 4],
     part: [f32; 4],
     cell: [f32; 4],
@@ -151,7 +151,7 @@ pub(crate) struct Scaled {
 }
 
 /// How to draw one outline.
-pub(crate) enum How {
+pub enum How {
     /// By the curve shader.
     Curves,
     /// From its cell.
@@ -165,7 +165,7 @@ pub(crate) enum How {
 }
 
 /// A cell to draw this frame.
-pub(crate) struct Record {
+pub struct Record {
     /// What draws it: its outline, unclipped.
     pub instance: CurveInstance,
     /// The cell: x, y, w, h.
@@ -236,7 +236,7 @@ struct Old {
 
 /// What a run of copies is drawn from.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) enum From {
+pub enum From {
     /// As they were kept.
     Exact,
     /// Scaled.
@@ -245,7 +245,7 @@ pub(crate) enum From {
     Old,
 }
 
-pub(crate) struct Stills {
+pub struct Stills {
     on: bool,
     pipeline: wgpu::RenderPipeline,
     scaled: wgpu::RenderPipeline,
@@ -290,7 +290,7 @@ pub(crate) struct Stills {
 }
 
 impl Stills {
-    pub(crate) fn new(
+    pub fn new(
         device: &wgpu::Device,
         globals: &wgpu::BindGroupLayout,
         format: wgpu::TextureFormat,
@@ -422,7 +422,7 @@ impl Stills {
     }
 
     /// Keep still curves, or draw them all every frame.
-    pub(crate) fn set_on(&mut self, on: bool) {
+    pub fn set_on(&mut self, on: bool) {
         self.on = on;
         self.old = None;
         self.forget();
@@ -432,7 +432,7 @@ impl Stills {
     }
 
     /// Let go of every cell, keeping the texture.
-    pub(crate) fn forget(&mut self) {
+    pub fn forget(&mut self) {
         self.cells.clear();
         self.latest.clear();
         self.seen.clear();
@@ -443,7 +443,7 @@ impl Stills {
         }
     }
 
-    pub(crate) fn begin_frame(&mut self) {
+    pub fn begin_frame(&mut self) {
         self.frame += 1;
         self.settled = None;
         self.recorded = 0;
@@ -495,7 +495,7 @@ impl Stills {
         self.full = false;
     }
 
-    pub(crate) fn end_frame(&mut self) {
+    pub fn end_frame(&mut self) {
         let frame = self.frame;
         self.used = self.using;
         self.seen.retain(|_, at| frame - *at < SEEN_FOR);
@@ -507,12 +507,12 @@ impl Stills {
     }
 
     /// The atlas's side, in texels.
-    pub(crate) fn side(&self) -> u32 {
+    pub fn side(&self) -> u32 {
         self.rows.side
     }
 
     /// Bytes the atlas takes, and the cells in it.
-    pub(crate) fn kept(&self) -> (u64, usize) {
+    pub fn kept(&self) -> (u64, usize) {
         let bytes = |side: u32| u64::from(side) * u64::from(side) * 4;
         let old = self.old.as_ref().map_or(0, |o| bytes(o.side));
         (old + self.atlas.as_ref().map_or(0, |_| bytes(self.rows.side)), self.cells.len())
@@ -525,7 +525,7 @@ impl Stills {
 
     /// How many of this frame's were drawn scaled, that another frame of the same
     /// could draw sharp.
-    pub(crate) fn soft(&self) -> usize {
+    pub fn soft(&self) -> usize {
         self.soft
     }
 
@@ -548,7 +548,7 @@ impl Stills {
     /// How to draw outline `outline`, which `i` would draw on a frame of `size`
     /// through `xf` (physical). `paint` is its gradient's hash, 0 for none, and
     /// `zooming` its layer's.
-    pub(crate) fn how(
+    pub fn how(
         &mut self,
         outline: CurveKey,
         i: &CurveInstance,
@@ -747,7 +747,7 @@ impl Stills {
     }
 
     /// The atlas, made if it isn't there, and whether to clear it first.
-    pub(crate) fn atlas(&mut self, device: &wgpu::Device) -> (&wgpu::TextureView, bool) {
+    pub fn atlas(&mut self, device: &wgpu::Device) -> (&wgpu::TextureView, bool) {
         let side = self.rows.side;
         let atlas = self.atlas.get_or_insert_with(|| {
             let texture = gpu_work::texture(
@@ -781,13 +781,7 @@ impl Stills {
         (&atlas.view, fresh)
     }
 
-    pub(crate) fn write(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        stills: &[Still],
-        scaled: &[Scaled],
-    ) {
+    pub fn write(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, stills: &[Still], scaled: &[Scaled]) {
         if stills.len() > self.capacity {
             self.capacity = stills.len().next_power_of_two();
             let each = std::mem::size_of::<Still>();
@@ -809,7 +803,7 @@ impl Stills {
 
     /// Draw `range` of the stills last written, or the `scaled` ones. `globals` are
     /// the frame's, never a transform's.
-    pub(crate) fn draw(
+    pub fn draw(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
         globals: &wgpu::BindGroup,
@@ -833,7 +827,7 @@ impl Stills {
     }
 }
 
-pub(crate) fn hash(v: &impl Hash) -> u64 {
+pub fn hash(v: &impl Hash) -> u64 {
     let mut h = DefaultHasher::new();
     v.hash(&mut h);
     h.finish().max(1)

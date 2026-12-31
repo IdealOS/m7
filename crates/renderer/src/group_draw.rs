@@ -119,14 +119,14 @@ struct Kept {
 }
 
 /// What draws a group's texture, as the renderer needs it.
-pub(crate) struct Shown {
+pub struct Shown {
     pub rect: [f32; 4],
     pub uv: [f32; 4],
 }
 
 /// The groups' textures and what's needed to draw them.
 #[derive(Default)]
-pub(crate) struct Groups {
+pub struct Groups {
     kept: HashMap<String, Kept>,
     pipelines: Option<Pipelines>,
     /// A mask, or a copy of what's under a blended group, while a group is drawn.
@@ -142,12 +142,12 @@ struct Pipelines {
 }
 
 impl Groups {
-    pub(crate) fn begin_frame(&mut self) {
+    pub fn begin_frame(&mut self) {
         self.drawn = 0;
         self.kept.values_mut().for_each(|k| k.used = false);
     }
 
-    pub(crate) fn end_frame(&mut self) {
+    pub fn end_frame(&mut self) {
         self.kept.retain(|_, k| k.used);
         if self.kept.is_empty() {
             self.scratch = None;
@@ -155,35 +155,35 @@ impl Groups {
     }
 
     /// Keep `blob`'s texture through this frame.
-    pub(crate) fn keep(&mut self, blob: &str) {
+    pub fn keep(&mut self, blob: &str) {
         if let Some(k) = self.kept.get_mut(blob) {
             k.used = true;
         }
     }
 
     /// Bytes its textures take.
-    pub(crate) fn bytes(&self) -> u64 {
+    pub fn bytes(&self) -> u64 {
         let size = |c: &Canvas| u64::from(c.size.0) * u64::from(c.size.1) * 4;
         self.kept.values().map(|k| size(&k.canvas)).chain(self.scratch.iter().map(size)).sum()
     }
 
     /// Textures drawn this frame rather than kept.
-    pub(crate) fn drawn(&self) -> usize {
+    pub fn drawn(&self) -> usize {
         self.drawn
     }
 
-    pub(crate) fn shown(&self, blob: &str) -> Option<Shown> {
+    pub fn shown(&self, blob: &str) -> Option<Shown> {
         let k = self.kept.get(blob)?;
         let (w, h) = (k.canvas.size.0 as f32, k.canvas.size.1 as f32);
         let uv = [0.0, 0.0, k.place.size.0 as f32 / w, k.place.size.1 as f32 / h];
         Some(Shown { rect: k.place.rect, uv })
     }
 
-    pub(crate) fn pipeline(&self) -> Option<&wgpu::RenderPipeline> {
+    pub fn pipeline(&self) -> Option<&wgpu::RenderPipeline> {
         self.pipelines.as_ref().map(|p| &p.group)
     }
 
-    pub(crate) fn bind_group(&self, blob: &str) -> Option<&wgpu::BindGroup> {
+    pub fn bind_group(&self, blob: &str) -> Option<&wgpu::BindGroup> {
         self.kept.get(blob).map(|k| &k.canvas.bind_group)
     }
 }
@@ -270,7 +270,7 @@ impl Renderer {
     /// Draw the textures of the groups in `layers` that show in any of `areas`
     /// (logical px on the target; `None` for all of it), unless they're kept from
     /// before. Submits to `queue`: called before anything else of a draw is written.
-    pub(crate) fn prepare_groups(
+    pub fn prepare_groups(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,

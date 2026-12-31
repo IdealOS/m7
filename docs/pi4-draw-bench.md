@@ -178,7 +178,7 @@ for one screen. Worth knowing for shm client surfaces.
 
 Step 1 above, done on branch `kms-alias-damage` (2026-12-04). With direct scanout the
 KMS backend now draws a partial frame through aliases of the back buffer
-(`crates/compositor/src/alias.rs`, `backend/kms/aliases.rs`): each damage rectangle's
+(`crates/renderer/src/alias.rs`, `backend/kms/aliases.rs`): each damage rectangle's
 x rounded down to a multiple of 16, rectangles that then overlap merged, each alias
 cleared and drawn whole, the viewport moved to its corner, and `Globals.origin`
 telling the shaders that shade from a pixel's position (corners, gradients, dither)

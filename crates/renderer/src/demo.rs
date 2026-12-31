@@ -4,8 +4,8 @@
 use protocol::{NodeId, NodeKind, SceneOp};
 use serde_json::{Value, json};
 
+use crate::draw::TITLE_BAR_HEIGHT;
 use crate::scene::{ROOT, Scene};
-use crate::wm::TITLE_BAR_HEIGHT;
 
 pub const DESKTOP: NodeId = 1;
 pub const TOP_BAR: NodeId = 2;

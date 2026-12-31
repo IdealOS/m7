@@ -1924,6 +1924,10 @@ fn round_top(quad: &mut QuadItem) {
     quad.rect.h = taller;
 }
 
+/// A title bar's height until the style sheet says otherwise. Each window's
+/// frame has its own in its `title_height` prop.
+pub const TITLE_BAR_HEIGHT: f32 = 36.0;
+
 /// How wide the border round a window is (`.window`'s `border-width`): the title
 /// bar and the content area are this far inside the frame.
 pub const FRAME_BORDER: f32 = 1.0;

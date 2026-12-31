@@ -54,6 +54,7 @@
     "protocol-schema": "tool",
     "ptyd": "program",
     "remoted": "program",
+    "renderer": "library",
     "sandbox": "library",
     "schedd": "program",
     "secretsd": "program",

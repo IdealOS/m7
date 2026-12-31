@@ -5,7 +5,7 @@ import { countLines, countTests, language, makeRecord, parsePairs, sourceMetrics
 test("language: by extension, shebang for extensionless scripts, and nothing excluded", () => {
   assert.equal(language("crates/db/src/lib.rs", ""), "rust");
   assert.equal(language("apps/music/src/main.ts", ""), "typescript");
-  assert.equal(language("crates/compositor/src/x.wgsl", ""), "wgsl");
+  assert.equal(language("crates/renderer/src/x.wgsl", ""), "wgsl");
   assert.equal(language("tools/pi-who", "#!/bin/sh\nset -eu"), "shell");
   assert.equal(language("tools/README", "Some words"), undefined);
   assert.equal(language("third_party/x/lib.rs", ""), undefined);

@@ -290,15 +290,15 @@ impl Offscreen {
 
     /// Tests: a texture like this target's, standing in for a scanout buffer, its
     /// view, and a readback buffer for it with its padded row.
-    #[cfg(test)]
-    pub(crate) fn stand_in(&self) -> (wgpu::Texture, wgpu::TextureView, wgpu::Buffer, u32) {
+    #[cfg(any(test, feature = "checks"))]
+    pub fn stand_in(&self) -> (wgpu::Texture, wgpu::TextureView, wgpu::Buffer, u32) {
         let format = self.texture.format();
         Self::target(&self.device, self.width, self.height, format)
     }
 
     /// Tests: read back a [`Offscreen::stand_in`], tightly packed rows.
-    #[cfg(test)]
-    pub(crate) fn read_stand_in(
+    #[cfg(any(test, feature = "checks"))]
+    pub fn read_stand_in(
         &self,
         texture: &wgpu::Texture,
         readback: &wgpu::Buffer,
@@ -912,7 +912,7 @@ impl Offscreen {
 
     /// Tests: as with a driver that can't export fences.
     #[cfg(all(test, target_os = "linux"))]
-    pub(crate) fn stop_fencing(&mut self) {
+    pub fn stop_fencing(&mut self) {
         self.fence = None;
         self.aside_fence = None;
     }

@@ -1,7 +1,7 @@
 // Type Lab: see how the compositor draws large text. Text from 256 physical
 // pixels up is drawn straight from its glyphs' outlines (curves) on the GPU
 // rather than from a glyph atlas, so it stays sharp at any size without being
-// rasterized again (see crates/compositor/src/curves.rs). The overlay switch
+// rasterized again (see crates/renderer/src/curves.rs). The overlay switch
 // tints atlas text blue and curve text orange, to check which drew what; the
 // menu beside it draws all text one way or the other, to compare (both are
 // settings the compositor follows). The toolbar shows the compositor's frame

@@ -1,5 +1,5 @@
 // The Desktop section's model: reading the background setting as the compositor
-// does (crates/compositor/src/background.rs), and editing a gradient.
+// does (crates/renderer/src/background.rs), and editing a gradient.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
