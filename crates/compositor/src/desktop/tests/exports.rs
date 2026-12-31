@@ -1,4 +1,4 @@
-//! Canvases exported as SVG and PDF: asked for, with their pictures, and drawn by
+//! Canvases exported as SVG, PDF and JPEG: asked for, with their pictures, and drawn by
 //! others' code to look as they do on screen.
 
 use super::*;
@@ -177,6 +177,34 @@ fn a_slide_looks_the_same_on_screen_and_in_both_files() {
         assert!(near(at(345, 235), [195, 161, 127]), "{name}: {:?}", at(345, 235));
         assert!(near(at(420, 260), [195, 161, 127]), "{name}: {:?}", at(420, 260));
     }
+}
+
+#[test]
+fn a_jpeg_is_the_page_a_pixel_to_a_unit() {
+    use resvg::{tiny_skia, usvg};
+    let mut d = desk();
+    let blob = "ab".repeat(32);
+    let w = slide(&mut d, &blob);
+    let mut files = Vec::new();
+    for format in ["svg", "jpeg"] {
+        assert!(job(ask(&mut d, w, &[2], format)).is_none(), "its picture first");
+        let me = Some("org.example.test".to_owned());
+        let out = d.call(Call::Blob { hash: blob.clone(), app: me, result: Ok(picture()) });
+        files.push(job(out).unwrap().run().unwrap().bytes);
+    }
+    keep("slide.jpg", &files[1]);
+    let mut decoder = jpeg_decoder::Decoder::new(&files[1][..]);
+    let rgb = decoder.decode().unwrap();
+    let info = decoder.info().unwrap();
+    assert_eq!((u32::from(info.width), u32::from(info.height)), (W, H));
+    let rgba: Vec<u8> = rgb.chunks(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect();
+    let tree =
+        usvg::Tree::from_data(&files[0], &usvg::Options::default(), &usvg::Resolvers::default()).unwrap();
+    let mut map = tiny_skia::Pixmap::new(W, H).unwrap();
+    map.fill(tiny_skia::Color::WHITE);
+    resvg::render(&tree, tiny_skia::Transform::identity(), &mut map.as_mut());
+    let part = off(&rgba, map.data());
+    assert!(part < 0.01, "{:.2}% of it differs from the SVG", part * 100.0);
 }
 
 #[test]
@@ -365,6 +393,8 @@ fn pages_go_where_a_sheet_has_them() {
         out => panic!("expected a refusal: {out:?}"),
     };
     assert!(refused(ask(json!([sheet]), "svg")).contains("only a PDF"));
+    assert!(refused(ask(json!([sheet]), "jpeg")).contains("only a PDF"));
+    assert!(refused(ask(json!([]), "jpeg")).contains("one canvas"));
     assert!(refused(ask(json!([{"w": 0, "h": 50, "places": []}]), "pdf")).contains("a sheet is 0"));
     let many = vec![json!({"page": 0, "x": 0, "y": 0}); 5001];
     assert!(refused(ask(json!([{"w": 100, "h": 50, "places": many}]), "pdf")).contains("5000 places"));

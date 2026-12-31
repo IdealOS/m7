@@ -2076,7 +2076,8 @@ rect({ x: () => (moved() ? 220 : 0), color: () => (moved() ? "#10b981" : "$accen
   A canvas with something selected doesn't get a display plane of its own.
 - **Exporting a canvas**: `export_canvas` with `{window, canvases, format, title?}`
   writes canvases as they're drawn: `format` is `svg` (one canvas, letters as
-  outlines) or `pdf` (a page for each, a px 1/96 inch, with real text to select and
+  outlines), `jpeg` (one canvas, a pixel to each of its own, at most 4096 each way, on
+  white) or `pdf` (a page for each, a px 1/96 inch, with real text to select and
   search, in subsets of its fonts). A canvas with a `page` is exported as that, any
   other as all that's on it. The answer, `{blob, bytes, left_out}`, comes when the
   file is stored in db; `left_out` lists what isn't in it, or only roughly, as
