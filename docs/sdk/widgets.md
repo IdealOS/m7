@@ -885,10 +885,13 @@ export default () => {
 | `view` | `Prop<CanvasView>` | Where it looks. Setting it moves the view there; the pointer moves it on from there without asking, and `onView` hears where to. |
 | `zoom_min` | `Prop<number>` | How far it zooms out and in: 0.1 and 32 unless set. |
 | `zoom_max` | `Prop<number>` | How far it zooms in (32 unless set). |
+| `bounds` | `Prop<readonly [number, number]>` | How large what's on it is, `[w, h]` from its origin: it scrolls as far as the edges of that and no further. |
+| `link_x` | `Prop<string>` | Canvases in a window with the same `link_x` scroll sideways as one, whichever the pointer's over: a spreadsheet's column letters over its cells. Each hears its own `onView`. A `view` the app sets moves only the canvas it's set on. |
+| `link_y` | `Prop<string>` | As `link_x`, up and down: row numbers beside cells. |
 | `pan` | `Prop<boolean>` | The hand tool: a drag anywhere on it moves the view, and nothing on it hears the press, or is selected by it with `edit`. Turned off mid-drag, the drag ends. For a key that pans while it's held, turn it on and off from an action's `hold`. |
 | `page` | `Prop<readonly [number, number] \| null>` | A page `[w, h]` in document units, shown scaled to fit and centred (a slide), clipped to it. A canvas with a page doesn't pan or zoom; `null` takes the page away. |
 | `onView` | `(view: CanvasView) => void` | The view moved: scrolled, pinched or Ctrl+scrolled. |
-| `control` | `Pick<TextControl, "focus">` | Focuses it from code: a {@link textControl}, of which it has only `focus`. |
+| `control` | `Pick<CanvasControl, "focus">` | Focuses and scrolls it from code: a {@link canvasControl}. |
 
 ### dialog
 
@@ -1258,10 +1261,11 @@ Every node takes these, as well as its own.
 | `onCopy` | `(e: CopyEvent) => void` | Command-C (Ctrl+C off a Mac) where the focus isn't text: heard by the nearest node with `onCopy` that is the focused node or holds it, or with nothing focused, the window's first, as for `onKey`. Put the selection on the clipboard with `setClipboard`. Text fields, text areas and terminals copy their own text. |
 | `onCut` | `(e: CopyEvent) => void` | Command-X (Ctrl+X), heard as `onCopy` is: copy the selection, then remove it. |
 | `onPaste` | `(e: PasteEvent) => void` | Command-V (Ctrl+V), heard as `onCopy` is, with what's on the clipboard. The app needs no `clipboard` capability for this: the user pasted. |
-| `onTrack` | `(e: TrackEvent) => void` | The pointer pressed the node and, until it's let go, where it goes: to make a control of your own that's dragged, such as a dial. The node holds the pointer meanwhile, off its edges too. A node over it that takes clicks keeps its own presses; other widgets in it don't get theirs. Dragging needs a pointer, so take the arrow keys too (`onKey` with `focusable`: pressing the node focuses it), or offer a field for the same value. |
+| `onTrack` | `(e: TrackEvent) => void` | The pointer pressed the node and, until it's let go, where it goes: to make a control of your own that's dragged, such as a dial. The node holds the pointer meanwhile, off its edges too. A node over it that takes clicks keeps its own presses, as does a field to type in; other widgets in it don't get theirs. Dragging needs a pointer, so take the arrow keys too (`onKey` with `focusable`: pressing the node focuses it), or offer a field for the same value. |
 | `onSecondaryClick` | `(e: ClickPlace) => void` | A secondary click on the node (the right button, a two-finger click, Control-click on a Mac), and where: for a quick second thing a click can do, such as putting a flag on a game's board. A node with a `contextMenu` opens that instead, and most apps want one: it says what it offers. Offer the same from the keyboard. |
 | `onHover` | `(over: boolean) => void` | The pointer came onto the node (true) or left it (false). Of nodes over each other that listen, only the topmost hears. For a widget's own look, a style sheet's `:hover` does, without asking the app. |
 | `focusable` | `Prop<boolean>` | With `onKey`: whether Tab stops at the node, so the keyboard can get back to it. |
+| `tabKey` | `Prop<boolean>` | With `onKey`: Tab and Shift-Tab come to it as keys (`"Tab"`) while it, or a text field in it, has the focus, for a grid whose cells they go between. The keymap's other keys for the next control (Ctrl-Tab at first) still leave it. |
 | `drag` | `Prop<DragKey \| null>` | Lets a node that hears clicks (`onClick`) be dragged: pressed and moved, it takes the nodes of its `group` of the same `rank` or higher with it (a card and the cards on it). The compositor moves them under the pointer; Escape puts them back. Null, or left out, for a node that can't be dragged now. |
 | `object` | `Prop<string \| null>` | On a canvas with `edit`: this node, with what's in it, is an object the user can select and change, known to `selected` and `onEdit` by this name, its own on the canvas. A `group` with a `w` and `h` moves, scales and turns; any other node moves and is resized. |
 | `dropTarget` | `Prop<string>` | What dropping dragged nodes on this node (or inside it) drops them on. |
