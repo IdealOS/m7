@@ -1,0 +1,16 @@
+[package]
+name = "h264-encoder"
+description = "Frames to H.264 with whatever encoder the machine has: the Pi 4's video hardware for now."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+log.workspace = true
+v4l2.workspace = true
+
+[dev-dependencies]
+h264.workspace = true

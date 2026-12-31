@@ -47,11 +47,15 @@ pub const SRC_CH_RESOLUTION: u32 = 1;
 /// The selection target for the part of a decoded frame that holds the picture
 /// (the rest is padding to whole macroblocks).
 pub const SEL_TGT_COMPOSE: u32 = 0x0100;
+/// The selection target for the part of an encoder's input frame to code
+/// (`V4L2_SEL_TGT_CROP`).
+pub const SEL_TGT_CROP: u32 = 0;
 
 pub const DEC_CMD_START: u32 = 0;
 pub const DEC_CMD_STOP: u32 = 1;
 
 pub const FIELD_NONE: u32 = 1;
+pub const COLORSPACE_REC709: u32 = 3;
 pub const COLORSPACE_JPEG: u32 = 7;
 pub const COLORSPACE_SRGB: u32 = 8;
 
@@ -89,6 +93,7 @@ pub const CID_H264_PROFILE: u32 = CID_CODEC_BASE + 363;
 pub const CID_MIN_BUFFERS_FOR_CAPTURE: u32 = 0x0098_0900 + 39;
 
 pub const BITRATE_MODE_VBR: i32 = 0;
+pub const H264_PROFILE_MAIN: i32 = 2;
 pub const H264_PROFILE_HIGH: i32 = 4;
 pub const H264_LEVEL_4_2: i32 = 13;
 
@@ -485,6 +490,7 @@ pub const VIDIOC_S_EXT_CTRLS: u64 = iowr::<ExtControls>(72);
 pub const VIDIOC_DQEVENT: u64 = ior::<Event>(89);
 pub const VIDIOC_SUBSCRIBE_EVENT: u64 = iow::<EventSubscription>(90);
 pub const VIDIOC_G_SELECTION: u64 = iowr::<Selection>(94);
+pub const VIDIOC_S_SELECTION: u64 = iowr::<Selection>(95);
 pub const VIDIOC_DECODER_CMD: u64 = iowr::<DecoderCmd>(96);
 pub const MEDIA_IOC_DEVICE_INFO: u64 = media_ioc(IOC_READ | IOC_WRITE, 0, size_of::<MediaDeviceInfo>());
 pub const MEDIA_IOC_REQUEST_ALLOC: u64 = media_ioc(IOC_READ, 5, size_of::<i32>());
@@ -804,6 +810,14 @@ impl Device {
         Ok(s.r)
     }
 
+    /// Set a selection rectangle, e.g. [`SEL_TGT_CROP`] on an encoder's OUTPUT queue for
+    /// the picture inside padded frames. Returns the one the driver took.
+    pub fn set_selection(&self, type_: u32, target: u32, r: Rect) -> Result<Rect, String> {
+        let mut s = Selection { type_, target, r, ..Default::default() };
+        self.ioctl(VIDIOC_S_SELECTION, &mut s, "VIDIOC_S_SELECTION")?;
+        Ok(s.r)
+    }
+
     pub fn get_ctrl(&self, id: u32) -> Result<i32, String> {
         let mut c = Control { id, value: 0 };
         self.ioctl(VIDIOC_G_CTRL, &mut c, &format!("VIDIOC_G_CTRL {id:#x}"))?;
@@ -1067,6 +1081,7 @@ mod tests {
         assert_eq!(VIDIOC_DQEVENT, 0x8088_5659);
         assert_eq!(VIDIOC_SUBSCRIBE_EVENT, 0x4020_565a);
         assert_eq!(VIDIOC_G_SELECTION, 0xc040_565e);
+        assert_eq!(VIDIOC_S_SELECTION, 0xc040_565f);
         assert_eq!(VIDIOC_DECODER_CMD, 0xc048_5660);
         assert_eq!(VIDIOC_S_EXT_CTRLS, 0xc020_5648);
         assert_eq!(MEDIA_IOC_DEVICE_INFO, 0xc100_7c00);
