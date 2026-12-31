@@ -701,7 +701,7 @@ const N = [
   { id: "b-pubsub", parent: "busd", group: "Messages", name: "Pub/sub", sub: "prefix.* topics", status: "built", ms: ["M2"],
     summary: "Topics with prefix wildcards. Apps may publish and subscribe only under app.<their id>." },
   { id: "b-fds", parent: "busd", group: "Messages", name: "Descriptor passing", sub: "SCM_RIGHTS", status: "built", ms: ["M2"],
-    summary: "Requests, responses, publishes and the parts of a streamed answer carry up to 16 descriptors; each subscriber gets its own copies. A surface's frame buffers go out on its attach stream this way." },
+    summary: "Requests, responses, publishes and the parts of a streamed answer carry up to 24 descriptors; each subscriber gets its own copies. A surface's frame buffers go out on its attach stream this way." },
   { id: "b-tap", parent: "busd", group: "Messages", name: "Tap", sub: "osctl bus tap", status: "built", ms: ["M2"],
     summary: "A live trace of every message, for trusted connections. A slow tap misses trace messages instead of being dropped." },
   { id: "b-identity", parent: "busd", group: "Trust", name: "Identity by construction", sub: "adopt", status: "built", ms: ["M2"],

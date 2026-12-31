@@ -13,7 +13,7 @@ use std::io;
 use std::os::fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd, RawFd};
 
 /// Most descriptors one message may carry.
-pub const MAX_FDS_PER_MESSAGE: usize = 16;
+pub const MAX_FDS_PER_MESSAGE: usize = 24;
 /// Most descriptors one `sendmsg` carries; senders split batches to stay under it,
 /// and receivers make room for this many per `recvmsg`.
 pub const MAX_FDS_PER_SEND: usize = 64;

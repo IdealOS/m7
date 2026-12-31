@@ -3660,19 +3660,23 @@ pub(crate) fn shared_planes(
     buffer: &crate::surface::SharedBuffer,
 ) -> Result<Planes, String> {
     use crate::surface::SharedFormat;
-    use protocol::surface::COLUMN;
+    use protocol::surface::{COLUMN, DRM_FORMAT_MOD_LINEAR, DRM_FORMAT_MOD_Y_TILED};
     use wgpu::TextureFormat as F;
+    let rows = DRM_FORMAT_MOD_LINEAR;
     let (w, h) = (buffer.width, buffer.height);
     Ok(match buffer.format {
         // The same format image uploads use, so a frame looks the same either way.
         SharedFormat::Rgba => {
-            Planes::Rgba(import_plane(device, buffer, F::Rgba8UnormSrgb, w, h, buffer.offset)?)
+            Planes::Rgba(import_plane(device, buffer, F::Rgba8UnormSrgb, rows, w, h, buffer.offset)?)
         }
-        SharedFormat::Nv12 { chroma_offset, colour } => Planes::Nv12 {
-            luma: import_plane(device, buffer, F::R8Unorm, w, h, buffer.offset)?,
-            chroma: import_plane(device, buffer, F::Rg8Unorm, w / 2, h / 2, chroma_offset)?,
-            colour,
-        },
+        SharedFormat::Nv12 { chroma_offset, colour, tiled } => {
+            let modifier = if tiled { DRM_FORMAT_MOD_Y_TILED } else { rows };
+            Planes::Nv12 {
+                luma: import_plane(device, buffer, F::R8Unorm, modifier, w, h, buffer.offset)?,
+                chroma: import_plane(device, buffer, F::Rg8Unorm, modifier, w / 2, h / 2, chroma_offset)?,
+                colour,
+            }
+        }
         SharedFormat::Columns(c) => {
             // Three 10-bit samples to a texel, or an 8-bit one (and a Cb and Cr).
             let (luma, chroma) =
@@ -3680,8 +3684,16 @@ pub(crate) fn shared_planes(
             let (lw, cw) = if c.ten { (COLUMN / 4, COLUMN / 4) } else { (COLUMN, COLUMN / 2) };
             let column = |n| {
                 Ok(crate::yuv::Column {
-                    luma: import_plane(device, buffer, luma, lw, h, c.start(n))?,
-                    chroma: import_plane(device, buffer, chroma, cw, h / 2, c.start(n) + c.chroma_offset)?,
+                    luma: import_plane(device, buffer, luma, rows, lw, h, c.start(n))?,
+                    chroma: import_plane(
+                        device,
+                        buffer,
+                        chroma,
+                        rows,
+                        cw,
+                        h / 2,
+                        c.start(n) + c.chroma_offset,
+                    )?,
                 })
             };
             Planes::Columns((0..c.count(w)).map(column).collect::<Result<_, String>>()?, c)
@@ -3690,16 +3702,18 @@ pub(crate) fn shared_planes(
 }
 
 /// One plane of dma-buf `buffer`: `width` x `height` texels of `format` from
-/// `offset`, `buffer.stride` bytes a row.
+/// `offset`, `buffer.stride` bytes a row, laid out as the DRM `modifier` says.
 ///
-/// It's linear whatever the buffer's modifier: that says how a frame's columns are
-/// arranged, and within a column rows simply follow each other. Mesa's driver for the Pi
-/// takes any modifier but linear for its own tiling.
+/// For a frame in columns that's linear, not the buffer's own modifier: that says how the
+/// columns are arranged, and within one rows simply follow each other. Mesa's driver for
+/// the Pi takes any modifier but linear for its own tiling, so others are only given to a
+/// driver that says it knows them.
 #[cfg(target_os = "linux")]
 fn import_plane(
     device: &wgpu::Device,
     buffer: &crate::surface::SharedBuffer,
     format: wgpu::TextureFormat,
+    modifier: u64,
     width: u32,
     height: u32,
     offset: u32,
@@ -3726,13 +3740,10 @@ fn import_plane(
     // of a column), big enough for every plane at its offset.
     let hal_texture = unsafe {
         let device = device.as_hal::<hal::api::Vulkan>().ok_or("not a Vulkan device")?;
-        device.texture_from_dmabuf_fd(
-            fd,
-            &hal_desc,
-            protocol::surface::DRM_FORMAT_MOD_LINEAR,
-            u64::from(buffer.stride),
-            u64::from(offset),
-        )
+        if modifier != protocol::surface::DRM_FORMAT_MOD_LINEAR && !samples(&device, format, modifier) {
+            return Err(format!("the GPU can't read {format:?} with modifier {modifier:#x}"));
+        }
+        device.texture_from_dmabuf_fd(fd, &hal_desc, modifier, u64::from(buffer.stride), u64::from(offset))
     }
     .map_err(|e| format!("import a {width}x{height} {format:?} dma-buf plane: {e}"))?;
     let desc = wgpu::TextureDescriptor {
@@ -3757,11 +3768,45 @@ fn import_plane(
     Ok(texture.create_view(&wgpu::TextureViewDescriptor::default()))
 }
 
+/// Whether `device` samples images of `format` laid out as the DRM `modifier` says, in
+/// one plane of memory. Only the formats of a video's planes are known here.
+#[cfg(target_os = "linux")]
+fn samples(device: &wgpu::hal::vulkan::Device, format: wgpu::TextureFormat, modifier: u64) -> bool {
+    use ash::vk;
+    let format = match format {
+        wgpu::TextureFormat::R8Unorm => vk::Format::R8_UNORM,
+        wgpu::TextureFormat::Rg8Unorm => vk::Format::R8G8_UNORM,
+        _ => return false,
+    };
+    let instance = device.shared_instance().raw_instance();
+    let ask = |list: &mut vk::DrmFormatModifierPropertiesListEXT| {
+        let mut out = vk::FormatProperties2::default().push_next(list);
+        // SAFETY: the device's own physical device, and structures alive for the call.
+        // The list has room for as many as it says.
+        unsafe {
+            instance.get_physical_device_format_properties2(device.raw_physical_device(), format, &mut out);
+        }
+    };
+    let mut list = vk::DrmFormatModifierPropertiesListEXT::default();
+    ask(&mut list);
+    let mut known =
+        vec![vk::DrmFormatModifierPropertiesEXT::default(); list.drm_format_modifier_count as usize];
+    let mut list =
+        vk::DrmFormatModifierPropertiesListEXT::default().drm_format_modifier_properties(&mut known);
+    ask(&mut list);
+    known.iter().any(|m| {
+        m.drm_format_modifier == modifier
+            && m.drm_format_modifier_plane_count == 1
+            && m.drm_format_modifier_tiling_features.contains(vk::FormatFeatureFlags::SAMPLED_IMAGE)
+    })
+}
+
 #[cfg(not(target_os = "linux"))]
 fn import_plane(
     _device: &wgpu::Device,
     _buffer: &crate::surface::SharedBuffer,
     _format: wgpu::TextureFormat,
+    _modifier: u64,
     _width: u32,
     _height: u32,
     _offset: u32,
