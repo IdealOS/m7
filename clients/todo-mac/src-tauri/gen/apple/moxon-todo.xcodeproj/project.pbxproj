@@ -36,12 +36,12 @@
 		2B5C7C0E6A6866EE50497963 /* photo.rs */ = {isa = PBXFileReference; path = photo.rs; sourceTree = "<group>"; };
 		316A4BE83622CA69B63D3565 /* assets */ = {isa = PBXFileReference; lastKnownFileType = folder; path = assets; sourceTree = SOURCE_ROOT; };
 		321FC0E56DD4C4880D4B8691 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
-		34FB3D24F60BF375FBE3C205 /* idealos-todo_iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "idealos-todo_iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		34FB3D24F60BF375FBE3C205 /* moxon-todo_iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "moxon-todo_iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		44851AC6509D86C1C300062F /* preview.rs */ = {isa = PBXFileReference; path = preview.rs; sourceTree = "<group>"; };
 		50AA9908105E63704262DB7C /* text.rs */ = {isa = PBXFileReference; path = text.rs; sourceTree = "<group>"; };
 		50EE2078640F0538EA0E6716 /* main.rs */ = {isa = PBXFileReference; path = main.rs; sourceTree = "<group>"; };
 		553B1658D0B9FD49814E4F15 /* pick.rs */ = {isa = PBXFileReference; path = pick.rs; sourceTree = "<group>"; };
-		5837682BA9AE97008FFC4681 /* idealos-todo_iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "idealos-todo_iOS.entitlements"; sourceTree = "<group>"; };
+		5837682BA9AE97008FFC4681 /* moxon-todo_iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "moxon-todo_iOS.entitlements"; sourceTree = "<group>"; };
 		61FC27208EC8DE8F0B4D700E /* hand.rs */ = {isa = PBXFileReference; path = hand.rs; sourceTree = "<group>"; };
 		665AFD315E1EB13602B195A5 /* MetalKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = System/Library/Frameworks/MetalKit.framework; sourceTree = SDKROOT; };
 		699875A7D21D2AD158F0D701 /* strip.rs */ = {isa = PBXFileReference; path = strip.rs; sourceTree = "<group>"; };
@@ -133,7 +133,7 @@
 				1FFDE3196D433BE31093CDC9 /* Assets.xcassets */,
 				321FC0E56DD4C4880D4B8691 /* LaunchScreen.storyboard */,
 				AD683BA4032475F416A6E25B /* Externals */,
-				9D2ED82BF80C349AA3ED5DB0 /* idealos-todo_iOS */,
+				9D2ED82BF80C349AA3ED5DB0 /* moxon-todo_iOS */,
 				75B5E80B4F29F7A8F7630BE4 /* Sources */,
 				3831C230A62671D432E0A24D /* src */,
 				16BBBF7DD08A22F0B1E8CEF6 /* Frameworks */,
@@ -144,7 +144,7 @@
 		3A5D111229A55EFF9D016D32 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				34FB3D24F60BF375FBE3C205 /* idealos-todo_iOS.app */,
+				34FB3D24F60BF375FBE3C205 /* moxon-todo_iOS.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -152,7 +152,7 @@
 		75B5E80B4F29F7A8F7630BE4 /* Sources */ = {
 			isa = PBXGroup;
 			children = (
-				8405E342795EAB4AEE2D4F28 /* idealos-todo */,
+				8405E342795EAB4AEE2D4F28 /* moxon-todo */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -165,13 +165,13 @@
 			path = bindings;
 			sourceTree = "<group>";
 		};
-		8405E342795EAB4AEE2D4F28 /* idealos-todo */ = {
+		8405E342795EAB4AEE2D4F28 /* moxon-todo */ = {
 			isa = PBXGroup;
 			children = (
 				ED25D824672E96B1C5710D0E /* main.mm */,
 				798ECEEF5896D47FAAED2DA7 /* bindings */,
 			);
-			path = "idealos-todo";
+			path = "moxon-todo";
 			sourceTree = "<group>";
 		};
 		88BDAA7318E968EF5B9C1997 /* control */ = {
@@ -204,13 +204,13 @@
 			path = messages;
 			sourceTree = "<group>";
 		};
-		9D2ED82BF80C349AA3ED5DB0 /* idealos-todo_iOS */ = {
+		9D2ED82BF80C349AA3ED5DB0 /* moxon-todo_iOS */ = {
 			isa = PBXGroup;
 			children = (
-				5837682BA9AE97008FFC4681 /* idealos-todo_iOS.entitlements */,
+				5837682BA9AE97008FFC4681 /* moxon-todo_iOS.entitlements */,
 				1A4F31AC1313F54F7D0B8FAD /* Info.plist */,
 			);
-			path = "idealos-todo_iOS";
+			path = "moxon-todo_iOS";
 			sourceTree = "<group>";
 		};
 		AD683BA4032475F416A6E25B /* Externals */ = {
@@ -223,9 +223,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		8BAA98A07C0ACDCD4A863DE7 /* idealos-todo_iOS */ = {
+		8BAA98A07C0ACDCD4A863DE7 /* moxon-todo_iOS */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 22B54C11D4827B143D352093 /* Build configuration list for PBXNativeTarget "idealos-todo_iOS" */;
+			buildConfigurationList = 22B54C11D4827B143D352093 /* Build configuration list for PBXNativeTarget "moxon-todo_iOS" */;
 			buildPhases = (
 				13CE558B1553C61F20F0661F /* Build Rust Code */,
 				CE40A8A137B053EF06D23F78 /* Sources */,
@@ -236,11 +236,11 @@
 			);
 			dependencies = (
 			);
-			name = "idealos-todo_iOS";
+			name = "moxon-todo_iOS";
 			packageProductDependencies = (
 			);
-			productName = "idealos-todo_iOS";
-			productReference = 34FB3D24F60BF375FBE3C205 /* idealos-todo_iOS.app */;
+			productName = "moxon-todo_iOS";
+			productReference = 34FB3D24F60BF375FBE3C205 /* moxon-todo_iOS.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -254,7 +254,7 @@
 				TargetAttributes = {
 				};
 			};
-			buildConfigurationList = 92F10E3FC46F831EDD9BAE35 /* Build configuration list for PBXProject "idealos-todo" */;
+			buildConfigurationList = 92F10E3FC46F831EDD9BAE35 /* Build configuration list for PBXProject "moxon-todo" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -268,7 +268,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				8BAA98A07C0ACDCD4A863DE7 /* idealos-todo_iOS */,
+				8BAA98A07C0ACDCD4A863DE7 /* moxon-todo_iOS */,
 			);
 		};
 /* End PBXProject section */
@@ -393,7 +393,7 @@
 					arm64,
 				);
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_ENTITLEMENTS = "idealos-todo_iOS/idealos-todo_iOS.entitlements";
+				CODE_SIGN_ENTITLEMENTS = "moxon-todo_iOS/moxon-todo_iOS.entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				ENABLE_BITCODE = NO;
 				"EXCLUDED_ARCHS[sdk=iphoneos*]" = x86_64;
@@ -401,7 +401,7 @@
 					"$(inherited)",
 					"\".\"",
 				);
-				INFOPLIST_FILE = "idealos-todo_iOS/Info.plist";
+				INFOPLIST_FILE = "moxon-todo_iOS/Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -424,7 +424,7 @@
 					arm64,
 				);
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_ENTITLEMENTS = "idealos-todo_iOS/idealos-todo_iOS.entitlements";
+				CODE_SIGN_ENTITLEMENTS = "moxon-todo_iOS/moxon-todo_iOS.entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				ENABLE_BITCODE = NO;
 				"EXCLUDED_ARCHS[sdk=iphoneos*]" = x86_64;
@@ -432,7 +432,7 @@
 					"$(inherited)",
 					"\".\"",
 				);
-				INFOPLIST_FILE = "idealos-todo_iOS/Info.plist";
+				INFOPLIST_FILE = "moxon-todo_iOS/Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -506,7 +506,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		22B54C11D4827B143D352093 /* Build configuration list for PBXNativeTarget "idealos-todo_iOS" */ = {
+		22B54C11D4827B143D352093 /* Build configuration list for PBXNativeTarget "moxon-todo_iOS" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				D388333BD2EF8F89D1B2864F /* debug */,
@@ -515,7 +515,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = debug;
 		};
-		92F10E3FC46F831EDD9BAE35 /* Build configuration list for PBXProject "idealos-todo" */ = {
+		92F10E3FC46F831EDD9BAE35 /* Build configuration list for PBXProject "moxon-todo" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				52B823E1044D9275981FBED6 /* debug */,

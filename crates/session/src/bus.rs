@@ -1,9 +1,9 @@
 //! session's link to the bus broker, and the connections it hands out.
 //!
 //! Before starting `busd`, session makes a socket pair and gives one end to the
-//! broker (`IDEALOS_BUS_SESSION_FD`); the broker treats that connection as session.
+//! broker (`MOXON_BUS_SESSION_FD`); the broker treats that connection as session.
 //! For each service marked `bus=system` or `bus=app:ID`, session makes another pair,
-//! gives one end to the service (`IDEALOS_BUS_FD`) and hands the other to the broker
+//! gives one end to the service (`MOXON_BUS_FD`) and hands the other to the broker
 //! with an `adopt` request. The service's identity on the bus then comes from how
 //! its connection was made, not from anything it says or from its pid.
 //!
@@ -32,9 +32,9 @@ use serde_json::Value;
 use std::collections::HashSet;
 
 /// How busd finds session's connection.
-pub const SESSION_FD_ENV: &str = "IDEALOS_BUS_SESSION_FD";
+pub const SESSION_FD_ENV: &str = "MOXON_BUS_SESSION_FD";
 /// How a service finds the connection session made for it.
-pub const BUS_FD_ENV: &str = "IDEALOS_BUS_FD";
+pub const BUS_FD_ENV: &str = "MOXON_BUS_FD";
 
 /// What a service is on the bus, from its `bus=` setting in session.conf.
 #[derive(Debug, Clone, PartialEq)]
@@ -74,6 +74,12 @@ pub struct Inherit {
 }
 
 impl Inherit {
+    /// The variable's name before the rename (#1599), for a program from before it: on a
+    /// dev image, one program can be older than session.
+    pub fn old_env(&self) -> String {
+        self.env.replacen("MOXON_", "IDEALOS_", 1)
+    }
+
     pub fn raw(&self) -> RawFd {
         self.fd.as_raw_fd()
     }

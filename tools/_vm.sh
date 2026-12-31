@@ -9,7 +9,7 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 SSH_CONFIG="$HOME/.lima/$VM/ssh.config"
 LOCAL=
 [ "$(uname -s)" = Linux ] && LOCAL=1
-BUILD_HOME="${IDEALOS_BUILD_HOME:-$HOME/idealos-build}"
+BUILD_HOME="${MOXON_BUILD_HOME:-$HOME/idealos-build}"
 # 2026.08 or newer: the 2026.02 LTS branch ships Rust 1.88, older than the workspace needs.
 BUILDROOT_VERSION="${BUILDROOT_VERSION:-2026.08.2}"
 
@@ -49,7 +49,7 @@ vm_sync() {
 	# The source synced has no .git, so say which branch and commit it is for the
 	# build stamp each binary carries (crates/protocol/build.rs reads these; the
 	# Buildroot package passes them to cargo).
-	printf 'IDEALOS_BUILD_BRANCH=%s IDEALOS_BUILD_COMMIT=%s IDEALOS_BUILD_TIME=%s\n' \
+	printf 'MOXON_BUILD_BRANCH=%s MOXON_BUILD_COMMIT=%s MOXON_BUILD_TIME=%s\n' \
 		"$(git -C "$REPO" rev-parse --abbrev-ref HEAD 2>/dev/null)" \
 		"$(git -C "$REPO" rev-parse --short=10 HEAD 2>/dev/null)" \
 		"$(git -C "$REPO" log -1 --format=%ct 2>/dev/null)" >"$REPO/build-stamp.env"

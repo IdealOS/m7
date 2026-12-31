@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "idealos:schema/Document",
+  "$id": "moxon:schema/Document",
   "title": "Document",
   "description": "A document to read, such as a PDF; its bytes are a blob. What the file says about itself is copied out when it's imported, and each page's text is a DocumentText linking here, so search finds the page without the text making this document big.",
   "type": "object",

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "idealos:schema/MailAccount",
+  "$id": "moxon:schema/MailAccount",
   "title": "MailAccount",
   "description": "A mail account maild syncs: where its sync has got to, and what maild is doing.",
   "type": "object",

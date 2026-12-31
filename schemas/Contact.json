@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "idealos:schema/Contact",
+  "$id": "moxon:schema/Contact",
   "title": "Contact",
   "description": "A person or organization. maild keeps the Google account's contacts as these, both ways (see protocol::mail).",
   "type": "object",

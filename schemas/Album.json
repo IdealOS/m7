@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "idealos:schema/Album",
+  "$id": "moxon:schema/Album",
   "title": "Album",
   "description": "Photos gathered by hand: an ordered list of Images, as a Playlist holds Tracks.",
   "type": "object",

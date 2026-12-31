@@ -227,7 +227,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         Setup {
-            store: Store::open(&dir.join("idealos.db")).unwrap(),
+            store: Store::open(&dir.join("moxon.db")).unwrap(),
             points: Points::open(&dir.join("points")).unwrap(),
             blobs: Blobs::new(dir.join("blobs")).unwrap(),
             dir,
@@ -251,7 +251,7 @@ mod tests {
         }
 
         fn take(&mut self, now: i64) -> i64 {
-            let mut reader = Reader::open(&self.dir.join("idealos.db")).unwrap();
+            let mut reader = Reader::open(&self.dir.join("moxon.db")).unwrap();
             reader.read(|live| self.points.take(live, &[], now)).unwrap().unwrap().taken
         }
 

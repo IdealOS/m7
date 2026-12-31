@@ -361,7 +361,7 @@ impl Ocrs {
                 })
             };
         }
-        if std::env::var_os("IDEALOS_NO_SANDBOX").is_none() {
+        if std::env::var_os("MOXON_NO_SANDBOX").is_none() {
             use sandbox::{Limit, Sandbox, Spec};
             let limits = vec![
                 (Limit::Memory, self.memory),
@@ -376,7 +376,7 @@ impl Ocrs {
             // SAFETY: enter only makes system calls, between fork and exec.
             unsafe { cmd.pre_exec(move || sb.enter()) };
         } else {
-            log::warn!("modeld: starting ocr-worker without a sandbox (IDEALOS_NO_SANDBOX)");
+            log::warn!("modeld: starting ocr-worker without a sandbox (MOXON_NO_SANDBOX)");
         }
         Ok((cmd.spawn()?, ours))
     }

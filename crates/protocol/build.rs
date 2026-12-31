@@ -1,6 +1,6 @@
 //! Writes the build stamp (see `src/build.rs`): the branch and commit built, and
 //! when that commit was made. A device build gets them from
-//! `IDEALOS_BUILD_BRANCH`, `IDEALOS_BUILD_COMMIT` and `IDEALOS_BUILD_TIME`
+//! `MOXON_BUILD_BRANCH`, `MOXON_BUILD_COMMIT` and `MOXON_BUILD_TIME`
 //! (seconds since the epoch), which tools/_vm.sh writes into `build-stamp.env`
 //! for Buildroot, since the source it builds from has no `.git`; elsewhere from
 //! git. The commit's time rather than the time now, so the stamp (and every
@@ -17,12 +17,12 @@ fn git(args: &[&str]) -> Option<String> {
 }
 
 fn main() {
-    for v in ["IDEALOS_BUILD_BRANCH", "IDEALOS_BUILD_COMMIT", "IDEALOS_BUILD_TIME"] {
+    for v in ["MOXON_BUILD_BRANCH", "MOXON_BUILD_COMMIT", "MOXON_BUILD_TIME"] {
         println!("cargo:rerun-if-env-changed={v}");
     }
     let env = |v: &str| std::env::var(v).ok().filter(|s| !s.is_empty());
-    let mut branch = env("IDEALOS_BUILD_BRANCH");
-    let mut commit = env("IDEALOS_BUILD_COMMIT");
+    let mut branch = env("MOXON_BUILD_BRANCH");
+    let mut commit = env("MOXON_BUILD_COMMIT");
     if branch.is_none() || commit.is_none() {
         // Run again when the checkout moves to another commit or branch.
         if let Some(dir) = git(&["rev-parse", "--absolute-git-dir"]) {
@@ -49,7 +49,7 @@ fn main() {
         branch = branch.or_else(|| git(&["rev-parse", "--abbrev-ref", "HEAD"]));
         commit = commit.or_else(|| git(&["rev-parse", "--short=10", "HEAD"]));
     }
-    let time = env("IDEALOS_BUILD_TIME")
+    let time = env("MOXON_BUILD_TIME")
         .or_else(|| git(&["log", "-1", "--format=%ct"]))
         .and_then(|t| t.parse::<i64>().ok())
         .unwrap_or(0);

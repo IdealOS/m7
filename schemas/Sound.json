@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "idealos:schema/Sound",
+  "$id": "moxon:schema/Sound",
   "title": "Sound",
   "description": "A saved synthesized sound that apps play by name through synthd: a sound (oscillator, filters, gains with envelopes) or a melody (a voice and its notes). See the synth section of docs/api.md.",
   "type": "object",

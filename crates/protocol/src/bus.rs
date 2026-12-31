@@ -294,11 +294,11 @@ pub fn valid_topic(topic: &str) -> bool {
     !topic.is_empty() && !topic.contains('*') && topic.split('.').all(|s| !s.is_empty())
 }
 
-/// Where `busd` listens: `$IDEALOS_BUS` if set; otherwise `/run/moxon/bus.sock`
+/// Where `busd` listens: `$MOXON_BUS` if set; otherwise `/run/moxon/bus.sock`
 /// on the device (Linux, running as root) and a per-user directory elsewhere, so
 /// hosted development on a Mac needs no setup.
 pub fn default_socket_path() -> std::path::PathBuf {
-    if let Some(p) = std::env::var_os("IDEALOS_BUS") {
+    if let Some(p) = std::env::var_os("MOXON_BUS") {
         return p.into();
     }
     // init starts session with no USER set; a developer's shell in the build VM has one.
@@ -310,10 +310,10 @@ pub fn default_socket_path() -> std::path::PathBuf {
         return "/run/moxon/bus.sock".into();
     }
     match std::env::var_os("XDG_RUNTIME_DIR") {
-        Some(dir) => std::path::PathBuf::from(dir).join("idealos").join("bus.sock"),
+        Some(dir) => std::path::PathBuf::from(dir).join("moxon").join("bus.sock"),
         None => {
             let user = std::env::var("USER").unwrap_or_else(|_| "user".into());
-            std::env::temp_dir().join(format!("idealos-{user}")).join("bus.sock")
+            std::env::temp_dir().join(format!("moxon-{user}")).join("bus.sock")
         }
     }
 }

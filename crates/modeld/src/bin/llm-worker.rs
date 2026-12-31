@@ -1,7 +1,7 @@
 //! `llm-worker --library LIB --model GGUF [--context N] [--threads N]`: runs the
 //! language model for modeld, sandboxed (see `modeld::llm`).
 //!
-//! It opens LIB (libidealos-llm, over llama.cpp), loads the model into memory, and
+//! It opens LIB (libmoxon-llm, over llama.cpp), loads the model into memory, and
 //! answers prompts read as lines of JSON on its standard input, on its standard
 //! output, until its input closes. Its sandbox lets it read only the models and
 //! the library, as a user that owns nothing, with no network and a cap on its

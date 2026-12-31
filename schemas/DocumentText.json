@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "idealos:schema/DocumentText",
+  "$id": "moxon:schema/DocumentText",
   "title": "DocumentText",
   "description": "The text of one page of a Document, so search finds the page. Pages with no text have none.",
   "type": "object",

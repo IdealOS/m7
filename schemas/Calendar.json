@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "idealos:schema/Calendar",
+  "$id": "moxon:schema/Calendar",
   "title": "Calendar",
   "description": "A calendar of the Google account. maild keeps each one the user shows in Google Calendar, and its Events (see protocol::mail).",
   "type": "object",

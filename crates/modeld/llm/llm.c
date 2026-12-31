@@ -1,10 +1,10 @@
-// libidealos-llm: the few calls modeld's llm-worker makes into llama.cpp, with a
+// libmoxon-llm: the few calls modeld's llm-worker makes into llama.cpp, with a
 // small C interface of plain types.
 //
 // llama.cpp's own interface passes structs by value and changes between releases
 // (v1.2.0 deprecated the batch API this uses), so the worker doesn't call it from
 // Rust. This file is compiled against whichever llama.h is installed (the image's
-// idealos-llama-cpp package, or Homebrew's on a Mac), and the worker opens the
+// moxon-llama-cpp package, or Homebrew's on a Mac), and the worker opens the
 // library with dlopen: modeld builds and runs without llama.cpp, and says the
 // engine is missing.
 //
@@ -29,7 +29,7 @@ typedef struct {
     int32_t n_ctx;
     llama_token *read; // the tokens the context holds, in order
     int32_t n_read;
-} idealos_llm;
+} moxon_llm;
 
 static void say(char *err, size_t len, const char *what) {
     if (err && len) snprintf(err, len, "%s", what);
@@ -44,7 +44,7 @@ static void quiet(enum ggml_log_level level, const char *text, void *data) {
 // Load the GGUF model at `path` into memory (not mapped: it fits or fails now)
 // with a context of `n_ctx` tokens, using `threads` threads. NULL, and why in
 // `err`, if it can't.
-idealos_llm *idealos_llm_open(const char *path, int32_t n_ctx, int32_t threads, uint32_t seed,
+moxon_llm *moxon_llm_open(const char *path, int32_t n_ctx, int32_t threads, uint32_t seed,
                               char *err, size_t err_len) {
     llama_log_set(quiet, NULL);
     llama_backend_init();
@@ -70,7 +70,7 @@ idealos_llm *idealos_llm_open(const char *path, int32_t n_ctx, int32_t threads, 
         say(err, err_len, "can't make a context for the model");
         return NULL;
     }
-    idealos_llm *llm = calloc(1, sizeof *llm);
+    moxon_llm *llm = calloc(1, sizeof *llm);
     llama_token *read = calloc((size_t)n_ctx, sizeof *read);
     if (!llm || !read) {
         free(llm);
@@ -98,7 +98,7 @@ idealos_llm *idealos_llm_open(const char *path, int32_t n_ctx, int32_t threads, 
     return llm;
 }
 
-void idealos_llm_close(idealos_llm *llm) {
+void moxon_llm_close(moxon_llm *llm) {
     if (!llm) return;
     llama_sampler_free(llm->sampler);
     llama_sampler_free(llm->greedy);
@@ -108,18 +108,18 @@ void idealos_llm_close(idealos_llm *llm) {
     free(llm);
 }
 
-void idealos_llm_threads(idealos_llm *llm, int32_t threads) {
+void moxon_llm_threads(moxon_llm *llm, int32_t threads) {
     llama_set_n_threads(llm->ctx, threads, threads);
 }
 
-int32_t idealos_llm_context(const idealos_llm *llm) { return llm->n_ctx; }
+int32_t moxon_llm_context(const moxon_llm *llm) { return llm->n_ctx; }
 
 // Whether the next answers take the likeliest token each time (1) or sample (0,
 // the default): a classification should come out the same every time.
-void idealos_llm_greedy(idealos_llm *llm, int32_t on) { llm->use_greedy = on != 0; }
+void moxon_llm_greedy(moxon_llm *llm, int32_t on) { llm->use_greedy = on != 0; }
 
 // Read `n` tokens into the context, after the ones it holds. 0, or < 0.
-static int32_t feed(idealos_llm *llm, llama_token *tokens, int32_t n) {
+static int32_t feed(moxon_llm *llm, llama_token *tokens, int32_t n) {
     if (llm->n_read + n > llm->n_ctx) return -2;
     for (int32_t at = 0; at < n; at += 512) {
         int32_t part = n - at < 512 ? n - at : 512;
@@ -134,7 +134,7 @@ static int32_t feed(idealos_llm *llm, llama_token *tokens, int32_t n) {
 // many tokens it had to read (fewer than the prompt's when it starts with what
 // the context holds), or < 0: -1 can't tokenize, -2 too long for the context,
 // -3 the model failed.
-int32_t idealos_llm_prompt(idealos_llm *llm, const char *prompt) {
+int32_t moxon_llm_prompt(moxon_llm *llm, const char *prompt) {
     int32_t len = (int32_t)strlen(prompt);
     int32_t n = -llama_tokenize(llm->vocab, prompt, len, NULL, 0, false, true);
     if (n <= 0) return -1;
@@ -169,7 +169,7 @@ int32_t idealos_llm_prompt(idealos_llm *llm, const char *prompt) {
 // NUL-terminated) and the length is returned. 0 means the answer is over (its
 // end-of-turn token is read, so the next prompt can continue from it); < 0: -2
 // the context is full, -3 the model failed, -4 `out` too small.
-int32_t idealos_llm_next(idealos_llm *llm, char *out, int32_t out_len) {
+int32_t moxon_llm_next(moxon_llm *llm, char *out, int32_t out_len) {
     struct llama_sampler *s = llm->use_greedy ? llm->greedy : llm->sampler;
     llama_token t = llama_sampler_sample(s, llm->ctx, -1);
     llama_sampler_accept(s, t);

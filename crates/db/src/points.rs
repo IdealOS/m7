@@ -589,14 +589,14 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("db-points-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let store = Store::open(&dir.join("idealos.db")).unwrap();
+        let store = Store::open(&dir.join("moxon.db")).unwrap();
         let points = Points::open(&dir.join("points")).unwrap();
         Setup { dir, store, points }
     }
 
     impl Setup {
         fn take(&mut self, now: i64) -> Option<PointInfo> {
-            let mut reader = Reader::open(&self.dir.join("idealos.db")).unwrap();
+            let mut reader = Reader::open(&self.dir.join("moxon.db")).unwrap();
             reader.read(|live| self.points.take(live, &["Letter".into()], now)).unwrap()
         }
 
@@ -729,7 +729,7 @@ mod tests {
         let note = old.store.create("Note", &obj(json!({"n": 1})), "t").unwrap().id;
         let file = old.dir.join("backup.docs");
         let left_out = ["Letter".to_string()];
-        let mut reader = Reader::open(&old.dir.join("idealos.db")).unwrap();
+        let mut reader = Reader::open(&old.dir.join("moxon.db")).unwrap();
         reader.read(|live| Points::write_file(&file, live, &left_out, NOW)).unwrap();
 
         let mut new = setup("file-new");
@@ -767,7 +767,7 @@ mod tests {
             set(&mut pi, key, value);
         }
         let file = pi.dir.join("backup.docs");
-        let mut reader = Reader::open(&pi.dir.join("idealos.db")).unwrap();
+        let mut reader = Reader::open(&pi.dir.join("moxon.db")).unwrap();
         reader.read(|live| Points::write_file(&file, live, &[], NOW)).unwrap();
         let docs = Points::open_file(&file).unwrap().0.read(NOW, None).unwrap();
 
@@ -819,7 +819,7 @@ mod tests {
         let unsent = s.store.create("Email", &mail(true), "t").unwrap().id;
         let synced = s.store.create("Email", &mail(false), "t").unwrap().id;
         let file = s.dir.join("backup.docs");
-        let mut reader = Reader::open(&s.dir.join("idealos.db")).unwrap();
+        let mut reader = Reader::open(&s.dir.join("moxon.db")).unwrap();
         reader.read(|live| Points::write_file(&file, live, &left_out, NOW)).unwrap();
         let left = reader.read(|live| live.for_each_doc(&left_out, |_| Ok(()))).unwrap();
         assert_eq!(left.docs, 1, "only Gmail's");

@@ -400,7 +400,7 @@ mod tests {
     }
 
     #[test]
-    fn claims_one_playback_address_named_idealos() {
+    fn claims_one_playback_address_named_moxon() {
         let las = playback();
         assert_eq!(las.num_log_addrs, 1);
         assert_eq!(&las.osd_name[..6], b"Moxon\0");

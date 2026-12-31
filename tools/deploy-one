@@ -6,7 +6,7 @@
 # The binary builds natively in the idealos-build VM (aarch64 like the device, and
 # its glibc, Ubuntu 24.04's 2.39, older than the image's), from this checkout's own
 # copy there (~/src/<checkout>, see vm_sync_src), with the same options Buildroot
-# uses (image/package/idealos-userspace/idealos-userspace.mk; .cargo/config.toml
+# uses (image/package/moxon-userspace/moxon-userspace.mk; .cargo/config.toml
 # carries LIBSQLITE3_FLAGS). The build is incremental, in ~/deploy-target, which
 # every checkout shares: dependencies are built once, and the workspace's own crates
 # again when another checkout built there last (see vm_cargo_shared). The binary is

@@ -26,7 +26,7 @@ fn osctl(socket: &Path, args: &[&str]) -> (bool, String) {
         .arg("--socket")
         .arg(socket)
         .args(args)
-        .env_remove("IDEALOS_BUS_FD")
+        .env_remove("MOXON_BUS_FD")
         .output()
         .unwrap();
     (
@@ -127,7 +127,7 @@ fn open_shows_a_document_in_the_app_for_its_type_and_grants_it_that_one() {
     // (on Linux) would rightly refuse; this test is about what session does.
     let child = Command::new(sibling("session"))
         .arg(&conf)
-        .env("IDEALOS_NO_SANDBOX", "1")
+        .env("MOXON_NO_SANDBOX", "1")
         .env("XDG_DATA_HOME", dir.join("data"))
         .stderr(log)
         .stdout(Stdio::null())

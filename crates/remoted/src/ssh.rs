@@ -93,7 +93,7 @@ pub(crate) fn too_big(path: &str) -> Failure {
 #[derive(Debug, Clone)]
 pub struct Helper {
     pub program: PathBuf,
-    /// Whether to sandbox it (not when `IDEALOS_NO_SANDBOX` is set, as in
+    /// Whether to sandbox it (not when `MOXON_NO_SANDBOX` is set, as in
     /// tests on a Mac).
     pub sandboxed: bool,
 }
@@ -104,13 +104,13 @@ impl Helper {
     }
 
     /// `remote-helper` beside remoted's own program, sandboxed unless
-    /// `IDEALOS_NO_SANDBOX` is set.
+    /// `MOXON_NO_SANDBOX` is set.
     pub fn beside_me() -> Helper {
         let program = std::env::current_exe()
             .ok()
             .and_then(|p| p.parent().map(|d| d.join("remote-helper")))
             .unwrap_or_else(|| PathBuf::from("remote-helper"));
-        Helper::new(program, std::env::var_os("IDEALOS_NO_SANDBOX").is_none())
+        Helper::new(program, std::env::var_os("MOXON_NO_SANDBOX").is_none())
     }
 
     /// Start a helper on `tcp`, answering on a socket of its own.

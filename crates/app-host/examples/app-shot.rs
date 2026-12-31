@@ -1273,8 +1273,8 @@ async fn serve_remote(bus: Client) {
         },
     );
     let key = RemoteKeyResult {
-        public_key:
-            "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKl9mS2pX7wQ4tR8vY1zB5nC3hJ6fG0dE2aU9oL7kM4s idealos".into(),
+        public_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKl9mS2pX7wQ4tR8vY1zB5nC3hJ6fG0dE2aU9oL7kM4s moxon"
+            .into(),
     };
     while let Some(incoming) = requests.next().await {
         let bus_client::Incoming::Request { id, method, params, stream, .. } = incoming else { continue };

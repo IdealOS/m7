@@ -2473,7 +2473,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "idealos-todo"
+name = "moxon-todo"
 version = "0.1.0"
 dependencies = [
  "backup-crypto",

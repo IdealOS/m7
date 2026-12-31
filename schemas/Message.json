@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "idealos:schema/Message",
+  "$id": "moxon:schema/Message",
   "title": "Message",
   "description": "A chat message, kept by the chat service of its conversation. See docs/chat-service.md.",
   "type": "object",

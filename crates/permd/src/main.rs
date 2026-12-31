@@ -2,7 +2,7 @@
 //!
 //! Grants live in `/data/perm/grants.db` on the device, and otherwise in
 //! `$XDG_DATA_HOME/moxon/grants.db` (or `~/.local/share/moxon/grants.db`).
-//! `IDEALOS_PERM_DB` overrides that, and `--db` overrides both.
+//! `MOXON_PERM_DB` overrides that, and `--db` overrides both.
 //!
 //! Started by session as a `bus=system` service, it uses the bus connection session
 //! made for it; otherwise it connects to the default socket (or `--socket`).
@@ -19,7 +19,7 @@ fn main() {
     let args = Args::from_env(&SPEC);
     let db = args
         .path("--db")
-        .or_else(|| std::env::var_os("IDEALOS_PERM_DB").map(PathBuf::from))
+        .or_else(|| std::env::var_os("MOXON_PERM_DB").map(PathBuf::from))
         .unwrap_or_else(|| paths::data("perm/grants.db", "grants.db"));
     service::run("permd", run(db, args.socket()));
 }

@@ -2,7 +2,7 @@
 //!
 //! Secrets live in `secrets.db`, sealed with the key in `key`, both in
 //! `/data/secrets` on the device, and otherwise in `$XDG_DATA_HOME/moxon/secrets`
-//! (or `~/.local/share/moxon/secrets`). `IDEALOS_SECRETS_DIR` overrides that, and
+//! (or `~/.local/share/moxon/secrets`). `MOXON_SECRETS_DIR` overrides that, and
 //! `--dir` overrides both. The directory is made readable by its owner only.
 
 use std::path::PathBuf;
@@ -16,7 +16,7 @@ fn main() {
     service::init_logging();
     let args = Args::from_env(&SPEC);
     let dir =
-        args.path_or_env("--dir", "IDEALOS_SECRETS_DIR").unwrap_or_else(|| paths::data("secrets", "secrets"));
+        args.path_or_env("--dir", "MOXON_SECRETS_DIR").unwrap_or_else(|| paths::data("secrets", "secrets"));
     service::run("secretsd", run(dir, args.socket()));
 }
 

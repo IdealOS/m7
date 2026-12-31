@@ -32,7 +32,7 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 function sh(...args: string[]) {
-  const env = { ...process.env, PATH: `${dir}/bin:${process.env.PATH}`, HOME: dir, IDEALOS_BUILD_HOME: dir };
+  const env = { ...process.env, PATH: `${dir}/bin:${process.env.PATH}`, HOME: dir, MOXON_BUILD_HOME: dir };
   const { status, stderr } = spawnSync("sh", args, { cwd: repo, env, encoding: "utf8" });
   const asked = join(dir, "asked");
   const log = existsSync(asked) ? readFileSync(asked, "utf8") : "";

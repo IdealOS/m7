@@ -44,7 +44,7 @@ pub fn spawn(argv: &[String], dir: &std::path::Path, cols: u16, rows: u16) -> io
         .current_dir(dir)
         .env("TERM", "xterm-256color")
         .env("COLORTERM", "truecolor")
-        .env_remove("IDEALOS_BUS_FD")
+        .env_remove("MOXON_BUS_FD")
         .stdin(stdio()?)
         .stdout(stdio()?)
         .stderr(stdio()?)

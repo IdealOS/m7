@@ -17,9 +17,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "8BAA98A07C0ACDCD4A863DE7"
-               BuildableName = "idealos-todo_iOS.app"
-               BlueprintName = "idealos-todo_iOS"
-               ReferencedContainer = "container:idealos-todo.xcodeproj">
+               BuildableName = "moxon-todo_iOS.app"
+               BlueprintName = "moxon-todo_iOS"
+               ReferencedContainer = "container:moxon-todo.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -34,9 +34,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "8BAA98A07C0ACDCD4A863DE7"
-            BuildableName = "idealos-todo_iOS.app"
-            BlueprintName = "idealos-todo_iOS"
-            ReferencedContainer = "container:idealos-todo.xcodeproj">
+            BuildableName = "moxon-todo_iOS.app"
+            BlueprintName = "moxon-todo_iOS"
+            ReferencedContainer = "container:moxon-todo.xcodeproj">
          </BuildableReference>
       </MacroExpansion>
       <Testables>
@@ -71,9 +71,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "8BAA98A07C0ACDCD4A863DE7"
-            BuildableName = "idealos-todo_iOS.app"
-            BlueprintName = "idealos-todo_iOS"
-            ReferencedContainer = "container:idealos-todo.xcodeproj">
+            BuildableName = "moxon-todo_iOS.app"
+            BlueprintName = "moxon-todo_iOS"
+            ReferencedContainer = "container:moxon-todo.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
       <CommandLineArguments>
@@ -102,9 +102,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "8BAA98A07C0ACDCD4A863DE7"
-            BuildableName = "idealos-todo_iOS.app"
-            BlueprintName = "idealos-todo_iOS"
-            ReferencedContainer = "container:idealos-todo.xcodeproj">
+            BuildableName = "moxon-todo_iOS.app"
+            BlueprintName = "moxon-todo_iOS"
+            ReferencedContainer = "container:moxon-todo.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
       <CommandLineArguments>

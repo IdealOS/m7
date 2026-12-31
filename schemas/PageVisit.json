@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "idealos:schema/PageVisit",
+  "$id": "moxon:schema/PageVisit",
   "title": "PageVisit",
   "description": "A web page opened in Web, for its history: the address and the page's title then. When it was opened is the document's $created.",
   "type": "object",

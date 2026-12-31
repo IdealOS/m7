@@ -2,7 +2,7 @@
 /// tell the time, seed its hash maps and print to the app's log. There are no files,
 /// sockets, arguments or environment; what isn't here fails if it's called
 /// (src/wasm.rs). Any 0.2 release of a guest's libraries matches these.
-package idealos:wasi-subset;
+package moxon:wasi-subset;
 
 world wasi {
     import wasi:io/error@0.2.0;

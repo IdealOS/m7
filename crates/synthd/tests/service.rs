@@ -108,7 +108,7 @@ fn plays_saved_sounds_by_name() {
         std::fs::create_dir_all(&dir).unwrap();
         let socket = dir.join("bus.sock");
         tokio::spawn(busd::serve(UnixListener::bind(&socket).unwrap(), Box::new(busd::AllowAll), None));
-        let path = dir.join("idealos.db");
+        let path = dir.join("moxon.db");
         let db_bus = Client::connect(&socket).await.unwrap();
         db_bus.claim(protocol::db::SERVICE).await.unwrap();
         tokio::spawn(dbd::serve(db_bus, db::Store::open(&path).unwrap(), dbd::Config::beside(&path)));

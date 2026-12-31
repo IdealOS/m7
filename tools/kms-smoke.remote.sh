@@ -40,7 +40,7 @@ seen() {
 	done
 }
 
-IDEALOS_NO_SANDBOX=1 IDEALOS_APP_HOST="$BIN/app-host" XDG_DATA_HOME="$OUT/data" XDG_RUNTIME_DIR="$OUT" \
+MOXON_NO_SANDBOX=1 MOXON_APP_HOST="$BIN/app-host" XDG_DATA_HOME="$OUT/data" XDG_RUNTIME_DIR="$OUT" \
 	RUST_LOG=info "$BIN/session" "$OUT/session.conf" >/dev/null 2>"$log" &
 session=$!
 stop() {

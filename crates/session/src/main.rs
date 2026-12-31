@@ -4,7 +4,7 @@
 //! exit, with exponential backoff. It also makes services' bus connections (see
 //! `bus.rs`), and starts each app in a sandbox (see the `sandbox` crate): its own network
 //! namespace unless it holds the `network` grant, Landlock and seccomp.
-//! `IDEALOS_NO_SANDBOX=1` turns sandboxes off, for debugging only.
+//! `MOXON_NO_SANDBOX=1` turns sandboxes off, for debugging only.
 //!
 //! Config format, one service per line, with optional `console` and `bus=` settings:
 //!
@@ -36,7 +36,7 @@
 //! crashes is restarted like an `always` service; one that quits (its last window
 //! closed, so app-host exits cleanly) stays stopped until it's launched again.
 //! `stop` ends one and `apps` lists them (see
-//! `protocol::session`). `IDEALOS_APP_HOST` overrides the app-host command.
+//! `protocol::session`). `MOXON_APP_HOST` overrides the app-host command.
 //!
 //! The apps with windows open start again after a restart (of session, the
 //! compositor or the device), and the compositor puts their windows back: see
@@ -204,7 +204,7 @@ const UNINSTALL: &str = "uninstall ";
 
 /// The command that runs one app, before `--app ID`.
 fn app_host_command() -> Vec<String> {
-    if let Ok(cmd) = std::env::var("IDEALOS_APP_HOST") {
+    if let Ok(cmd) = std::env::var("MOXON_APP_HOST") {
         return cmd.split_whitespace().map(str::to_owned).collect();
     }
     // On the device, dev-exec prefers a freshly deployed binary in /opt/moxon.
@@ -813,7 +813,7 @@ impl Service {
             }
         }
         let sandbox = match &self.spec.bus {
-            bus::Role::App(app) if std::env::var_os("IDEALOS_NO_SANDBOX").is_none() => {
+            bus::Role::App(app) if std::env::var_os("MOXON_NO_SANDBOX").is_none() => {
                 let network = link.as_ref().is_some_and(|l| l.has_network(app));
                 let dir = sandbox::runtime_dir(app);
                 let spec =
@@ -822,10 +822,10 @@ impl Service {
                 match sandbox::Sandbox::prepare(&spec) {
                     Ok(s) if !s.limits_files() && cfg!(target_os = "linux") => {
                         // Without Landlock an app could read every file on the
-                        // device, so it doesn't start. IDEALOS_NO_SANDBOX is the
+                        // device, so it doesn't start. MOXON_NO_SANDBOX is the
                         // way to run apps on such a kernel, knowingly.
                         say!(
-                            "not starting {}: this kernel has no Landlock, so its sandbox would have no file limits (IDEALOS_NO_SANDBOX=1 runs apps without sandboxes)",
+                            "not starting {}: this kernel has no Landlock, so its sandbox would have no file limits (MOXON_NO_SANDBOX=1 runs apps without sandboxes)",
                             self.spec.name
                         );
                         self.schedule_restart(Duration::ZERO);
@@ -835,7 +835,7 @@ impl Service {
                         cmd.current_dir(&dir)
                             .env("HOME", &dir)
                             .env("TMPDIR", &dir)
-                            .env("IDEALOS_APP_DIR", &dir);
+                            .env("MOXON_APP_DIR", &dir);
                         Some(s)
                     }
                     Err(e) => {
@@ -846,13 +846,14 @@ impl Service {
                 }
             }
             bus::Role::App(_) => {
-                say!("starting {} without a sandbox (IDEALOS_NO_SANDBOX)", self.spec.name);
+                say!("starting {} without a sandbox (MOXON_NO_SANDBOX)", self.spec.name);
                 None
             }
             _ => None,
         };
         let fd = inherit.as_ref().map(|inherit| {
             cmd.env(inherit.env, inherit.raw().to_string());
+            cmd.env(inherit.old_env(), inherit.raw().to_string());
             inherit.raw()
         });
         if fd.is_some() || sandbox.is_some() {

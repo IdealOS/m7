@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "idealos:schema/JellyfinItem",
+  "$id": "moxon:schema/JellyfinItem",
   "title": "JellyfinItem",
   "description": "A library, film, series, season, episode or video on the Jellyfin server jellyfind is signed in to, as the server last said. Written only by jellyfind, which deletes them all when signed out.",
   "type": "object",

@@ -17,7 +17,7 @@
 //!
 //! `DIR` must not exist yet: the server's files and the device's database go there.
 //! The server speaks plain http, so the app must be a debug build started with
-//! `IDEALOS_TODO_ALLOW_HTTP=1`.
+//! `MOXON_TODO_ALLOW_HTTP=1`.
 
 #[cfg(target_os = "macos")]
 #[path = "support/device.rs"]

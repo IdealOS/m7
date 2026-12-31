@@ -2,7 +2,7 @@
 # Write the PC image (tools/build-image x86_64) to a USB drive (macOS).
 # Usage: tools/flash-usb /dev/diskN [IMAGE]
 #   Find N with: diskutil list external
-#   IMAGE defaults to image/output/x86_64/idealos-x86_64.img.
+#   IMAGE defaults to image/output/x86_64/moxon-x86_64.img.
 # Then, on the PC: turn Secure Boot off in its firmware settings, and start from the
 # USB drive with its boot menu. The system runs from the drive and leaves the disk
 # inside the PC alone. Preset Wi-Fi first, if you like: tools/sd-wifi /dev/diskN
@@ -10,7 +10,7 @@ set -eu
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 . "$REPO/tools/_write-image.sh"
 DISK="${1:?usage: tools/flash-usb /dev/diskN [IMAGE] (see: diskutil list external)}"
-IMG="${2:-$REPO/image/output/x86_64/idealos-x86_64.img}"
+IMG="${2:-$REPO/image/output/x86_64/moxon-x86_64.img}"
 [ -f "$IMG" ] || { echo "No image $IMG. Run: tools/build-image x86_64"; exit 1; }
 case "$DISK" in
 /dev/disk*[!0-9]* | /dev/disk) echo "$DISK is not a whole disk (/dev/diskN)."; exit 1 ;;

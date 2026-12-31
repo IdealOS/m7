@@ -6,7 +6,7 @@ and dev-dependencies left out. The workspace uses it in place of the published
 crate (`glyphon = { path = "third_party/glyphon" }` in the root Cargo.toml). It is
 excluded from the workspace, so CI's fmt and clippy runs leave its code as
 upstream wrote it. It's not under `vendor/`, which the image build fills with
-`cargo vendor` (see image/package/idealos-userspace).
+`cargo vendor` (see image/package/moxon-userspace).
 
 ## What changed
 

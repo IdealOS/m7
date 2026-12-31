@@ -1,5 +1,5 @@
 # The cross-toolchain for 64-bit PCs, the counterpart of
-# toolchain_aarch64_idealos_defconfig (see there): GCC 15, glibc and Linux 6.12
+# toolchain_aarch64_moxon_defconfig (see there): GCC 15, glibc and Linux 6.12
 # headers, built once by `tools/build-toolchain x86_64` and installed in the build VM
 # at ~/toolchains/idealos-x86_64.
 BR2_x86_64=y

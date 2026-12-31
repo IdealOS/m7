@@ -32,7 +32,7 @@ struct Config {
 fn config() -> Result<Config> {
     let mut c = Config {
         docs: 10_000,
-        dir: std::env::temp_dir().join(format!("idealos-store-bench-{}", std::process::id())),
+        dir: std::env::temp_dir().join(format!("moxon-store-bench-{}", std::process::id())),
         keep: false,
         autocheckpoint: None,
     };
@@ -461,7 +461,7 @@ mod tests {
 
     #[test]
     fn a_small_run_finds_no_problems() {
-        let dir = std::env::temp_dir().join(format!("idealos-store-bench-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("moxon-store-bench-test-{}", std::process::id()));
         let report = run(&Config { docs: 300, dir: dir.clone(), keep: false, autocheckpoint: None }).unwrap();
         assert!(report.problems.is_empty(), "{:?}", report.problems);
         assert!(report.lines.iter().any(|l| l.starts_with("| Store operation |")));

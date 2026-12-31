@@ -67,7 +67,9 @@ const OUTGOING_BYTES: usize = 2 * bus::MAX_FRAME_BYTES as usize;
 const WRITE_BATCH: usize = 64 * 1024;
 
 /// Set by `session` for a service it gave a bus connection: the descriptor number.
-pub const BUS_FD_ENV: &str = "IDEALOS_BUS_FD";
+pub const BUS_FD_ENV: &str = "MOXON_BUS_FD";
+/// The same, from a session built before the rename (#1599).
+const OLD_BUS_FD_ENV: &str = "IDEALOS_BUS_FD";
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum CallError {
@@ -266,11 +268,11 @@ pub struct Client {
     shared: Arc<Shared>,
 }
 
-/// Whether this process already took the connection in `IDEALOS_BUS_FD`.
+/// Whether this process already took the connection in `MOXON_BUS_FD`.
 static TOOK_BUS_FD: AtomicBool = AtomicBool::new(false);
 
 impl Client {
-    /// The connection `session` handed this process (`IDEALOS_BUS_FD`), the first
+    /// The connection `session` handed this process (`MOXON_BUS_FD`), the first
     /// time it's asked for; otherwise the broker at
     /// `protocol::bus::default_socket_path()`.
     pub async fn connect_default() -> io::Result<Client> {
@@ -580,11 +582,13 @@ impl Client {
     }
 }
 
-/// The connection in `IDEALOS_BUS_FD`, the first time this is called in a process.
+/// The connection in `MOXON_BUS_FD`, the first time this is called in a process.
 /// The descriptor is checked to be a socket, so a stale number inherited by a
 /// grandchild (which `session` never meant to give one) isn't used by mistake.
 fn take_handed_connection() -> io::Result<Option<UnixStream>> {
-    let Some(text) = std::env::var_os(BUS_FD_ENV) else { return Ok(None) };
+    let Some(text) = std::env::var_os(BUS_FD_ENV).or_else(|| std::env::var_os(OLD_BUS_FD_ENV)) else {
+        return Ok(None);
+    };
     if TOOK_BUS_FD.swap(true, Ordering::SeqCst) {
         return Ok(None);
     }

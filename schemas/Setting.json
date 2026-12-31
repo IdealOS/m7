@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "idealos:schema/Setting",
+  "$id": "moxon:schema/Setting",
   "title": "Setting",
   "description": "One setting: a key and any JSON value.",
   "type": "object",

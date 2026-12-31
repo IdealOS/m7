@@ -25,7 +25,7 @@ fn main() {
     if !worker.is_file() {
         log::warn!("zimd: no {} beside zimd, so no article can be shown", worker.display());
     }
-    let sandboxed = std::env::var_os("IDEALOS_NO_SANDBOX").is_none();
+    let sandboxed = std::env::var_os("MOXON_NO_SANDBOX").is_none();
     let tree: zimd::Tree = Arc::new(move |html| zimd::worker::run(&worker, html, sandboxed));
     service::run("zimd", async move {
         let bus = service::connect_and_claim(socket, protocol::zim::SERVICE).await?;

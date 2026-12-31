@@ -669,11 +669,11 @@ Errors: `no_model`, `low_memory` (less than 750 MB free to load it), `too_long`,
 One conversation at a time; another waits. The model runs in `llm-worker`,
 sandboxed (its own Unix user, no network, read-only access to the models, a
 1.5 GB cap on its memory), through llama.cpp (v1.2.0, in the image as
-`libllama`, opened through `libidealos-llm`, `crates/modeld/llm/llm.c`). It's
+`libllama`, opened through `libmoxon-llm`, `crates/modeld/llm/llm.c`). It's
 loaded when first asked (about 0.7 GB) and let go after 5 minutes unused. It's
 the first `.gguf` file in `/data/models/llm` on a device, or
 `~/.local/share/moxon/models/llm` for `make mac` (which builds
-`libidealos-llm` over Homebrew's `llama.cpp` if it's installed). On a Pi 4 it
+`libmoxon-llm` over Homebrew's `llama.cpp` if it's installed). On a Pi 4 it
 reads about 20 tokens a second and writes about 3.5.
 
 
@@ -1318,7 +1318,7 @@ sandboxed `app-host`.
 | `opens` | none, streamed | `{doc, type}` per document opened in the app, `{url}` per address | apps with `service:session` |
 
 Every binary that uses the bus carries a build stamp, `{version, branch, commit,
-committed}`, in an ELF section of its own (`.idealos_build`, see
+committed}`, in an ELF section of its own (`.moxon_build`, see
 `crates/protocol/src/build.rs`), which `about` reads off disk without running
 it. A device build gets the branch and commit from `build-stamp.env`, which
 `tools/_vm.sh` writes beside the source it syncs to the build VM.

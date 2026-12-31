@@ -19,7 +19,7 @@ BR2_TOOLCHAIN_EXTERNAL_CUSTOM_GLIBC=y
 BR2_TOOLCHAIN_EXTERNAL_CXX=y
 # glibc dropped Sun RPC (it lives in libtirpc now); Buildroot checks this claim.
 # BR2_TOOLCHAIN_EXTERNAL_INET_RPC is not set
-BR2_GLOBAL_PATCH_DIR="$(BR2_EXTERNAL_IDEALOS_PATH)/board/common/patches"
+BR2_GLOBAL_PATCH_DIR="$(BR2_EXTERNAL_MOXON_PATH)/board/common/patches"
 
 BR2_TARGET_GENERIC_HOSTNAME="moxon"
 BR2_TARGET_GENERIC_ISSUE="Moxon (Raspberry Pi 3)"
@@ -28,13 +28,13 @@ BR2_TARGET_GENERIC_ISSUE="Moxon (Raspberry Pi 3)"
 BR2_TARGET_TZ_INFO=y
 BR2_TARGET_LOCALTIME="Etc/UTC"
 BR2_INIT_BUSYBOX=y
-BR2_PACKAGE_BUSYBOX_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_IDEALOS_PATH)/board/common/busybox.fragment"
+BR2_PACKAGE_BUSYBOX_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_MOXON_PATH)/board/common/busybox.fragment"
 # Deployed programs (/opt/moxon/bin, tools/deploy-to-pi) before the image's own, in
 # login shells (/etc/profile) and in dropbear's PATH for ssh commands.
 BR2_SYSTEM_DEFAULT_PATH="/opt/moxon/bin:/bin:/sbin:/usr/bin:/usr/sbin"
-BR2_ROOTFS_OVERLAY="$(BR2_EXTERNAL_IDEALOS_PATH)/board/common/rootfs-overlay"
-BR2_ROOTFS_POST_BUILD_SCRIPT="$(BR2_EXTERNAL_IDEALOS_PATH)/board/common/post-build.sh"
-BR2_ROOTFS_POST_IMAGE_SCRIPT="$(BR2_EXTERNAL_IDEALOS_PATH)/board/rpi3/post-image.sh"
+BR2_ROOTFS_OVERLAY="$(BR2_EXTERNAL_MOXON_PATH)/board/common/rootfs-overlay"
+BR2_ROOTFS_POST_BUILD_SCRIPT="$(BR2_EXTERNAL_MOXON_PATH)/board/common/post-build.sh"
+BR2_ROOTFS_POST_IMAGE_SCRIPT="$(BR2_EXTERNAL_MOXON_PATH)/board/rpi3/post-image.sh"
 
 # The Raspberry Pi kernel fork. Its bcm2711 config builds the 64-bit kernel for the
 # Pi 3 too (Raspberry Pi OS uses one kernel8.img for both).
@@ -42,7 +42,7 @@ BR2_LINUX_KERNEL=y
 BR2_LINUX_KERNEL_CUSTOM_TARBALL=y
 BR2_LINUX_KERNEL_CUSTOM_TARBALL_LOCATION="$(call github,raspberrypi,linux,stable_20261127)/linux-stable_20261127.tar.gz"
 BR2_LINUX_KERNEL_DEFCONFIG="bcm2711"
-BR2_LINUX_KERNEL_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_IDEALOS_PATH)/board/common/linux.fragment"
+BR2_LINUX_KERNEL_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_MOXON_PATH)/board/common/linux.fragment"
 BR2_LINUX_KERNEL_DTS_SUPPORT=y
 BR2_LINUX_KERNEL_INTREE_DTS_NAME="broadcom/bcm2710-rpi-3-b broadcom/bcm2710-rpi-3-b-plus"
 BR2_LINUX_KERNEL_NEEDS_HOST_OPENSSL=y
@@ -50,8 +50,8 @@ BR2_LINUX_KERNEL_NEEDS_HOST_OPENSSL=y
 BR2_PACKAGE_RPI_FIRMWARE=y
 BR2_PACKAGE_RPI_FIRMWARE_BOOTCODE_BIN=y
 BR2_PACKAGE_RPI_FIRMWARE_VARIANT_PI=y
-BR2_PACKAGE_RPI_FIRMWARE_CONFIG_FILE="$(BR2_EXTERNAL_IDEALOS_PATH)/board/rpi3/config.txt"
-BR2_PACKAGE_RPI_FIRMWARE_CMDLINE_FILE="$(BR2_EXTERNAL_IDEALOS_PATH)/board/rpi3/cmdline.txt"
+BR2_PACKAGE_RPI_FIRMWARE_CONFIG_FILE="$(BR2_EXTERNAL_MOXON_PATH)/board/rpi3/config.txt"
+BR2_PACKAGE_RPI_FIRMWARE_CMDLINE_FILE="$(BR2_EXTERNAL_MOXON_PATH)/board/rpi3/cmdline.txt"
 
 # Graphics: lavapipe (software Vulkan) for wgpu, as on QEMU. The Pi 3's VideoCore
 # IV has only GLES 2 (vc4), below what wgpu needs.
@@ -88,7 +88,7 @@ BR2_PACKAGE_DROPBEAR=y
 # glibc has no crypt() any more, and without one dropbear leaves out signing in with a
 # password, which Settings' "Allow SSH" uses (usr/libexec/moxon/ssh-login).
 BR2_PACKAGE_LIBXCRYPT=y
-BR2_PACKAGE_DROPBEAR_LOCALOPTIONS_FILE="$(BR2_EXTERNAL_IDEALOS_PATH)/board/common/dropbear-localoptions.h"
+BR2_PACKAGE_DROPBEAR_LOCALOPTIONS_FILE="$(BR2_EXTERNAL_MOXON_PATH)/board/common/dropbear-localoptions.h"
 BR2_PACKAGE_E2FSPROGS=y
 # Growing the data partition to fill the disk on first boot (usr/libexec/moxon/grow-data):
 # resize2fs grows its file system, sfdisk (util-linux's basic set) the partition,
@@ -110,7 +110,7 @@ BR2_PACKAGE_WIRELESS_REGDB=y
 BR2_PACKAGE_BRCMFMAC_SDIO_FIRMWARE_RPI=y
 BR2_PACKAGE_BRCMFMAC_SDIO_FIRMWARE_RPI_WIFI=y
 
-BR2_PACKAGE_IDEALOS_USERSPACE=y
+BR2_PACKAGE_MOXON_USERSPACE=y
 
 BR2_TARGET_ROOTFS_EXT2=y
 BR2_TARGET_ROOTFS_EXT2_4=y

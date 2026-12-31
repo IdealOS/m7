@@ -503,7 +503,7 @@ pub fn spawn(program: &Path, user: u32, memory: u64) -> io::Result<(Child, UnixS
     let (ours, theirs) = UnixStream::pair()?;
     let mut cmd = Command::new(program);
     cmd.stdin(Stdio::from(OwnedFd::from(theirs))).stdout(Stdio::null()).current_dir("/");
-    if std::env::var_os("IDEALOS_NO_SANDBOX").is_none() {
+    if std::env::var_os("MOXON_NO_SANDBOX").is_none() {
         use sandbox::{Limit, Sandbox, Spec};
         let limits =
             vec![(Limit::Memory, memory), (Limit::FileSize, 0), (Limit::OpenFiles, 16), (Limit::CoreSize, 0)];
@@ -515,7 +515,7 @@ pub fn spawn(program: &Path, user: u32, memory: u64) -> io::Result<(Child, UnixS
         // SAFETY: enter only makes system calls, between fork and exec.
         unsafe { cmd.pre_exec(move || sb.enter()) };
     } else {
-        log::warn!("starting {} without a sandbox (IDEALOS_NO_SANDBOX)", program.display());
+        log::warn!("starting {} without a sandbox (MOXON_NO_SANDBOX)", program.display());
     }
     Ok((cmd.spawn()?, ours))
 }

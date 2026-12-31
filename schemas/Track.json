@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "idealos:schema/Track",
+  "$id": "moxon:schema/Track",
   "title": "Track",
   "description": "A piece of music; the audio is a blob.",
   "type": "object",

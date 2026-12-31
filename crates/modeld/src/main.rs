@@ -6,7 +6,7 @@
 //! scanned PDFs wait, unrecorded, and are read once they are (after a restart).
 //!
 //! `chat` runs the language model in DIR/llm (the first `.gguf` there) in
-//! `llm-worker`, which opens libidealos-llm: beside modeld if it's there (a Mac
+//! `llm-worker`, which opens libmoxon-llm: beside modeld if it's there (a Mac
 //! build), else the system's.
 //!
 //! Started by session as a `bus=system` service, it uses the bus connection session
@@ -39,9 +39,14 @@ fn main() {
         memory: modeld::ocr::WORKER_MEMORY,
         hold: Default::default(),
     };
-    let library = Some(beside(modeld::llm::LIBRARY))
-        .filter(|p| p.exists())
-        .unwrap_or_else(|| PathBuf::from(modeld::llm::SYSTEM_LIBRARY));
+    let library = [
+        beside(modeld::llm::LIBRARY),
+        modeld::llm::SYSTEM_LIBRARY.into(),
+        modeld::llm::OLD_SYSTEM_LIBRARY.into(),
+    ]
+    .into_iter()
+    .find(|p| p.exists())
+    .unwrap_or_else(|| PathBuf::from(modeld::llm::SYSTEM_LIBRARY));
     let llm = modeld::llm::WorkerSpec { program: beside("llm-worker"), library, models };
     let config = modeld::Config { ocr: Arc::new(ocr), llm: Some(llm), install: Some(Default::default()) };
     service::run("modeld", async move {

@@ -25,7 +25,7 @@ impl Device {
         let socket = dir.join("bus.sock");
         let db_dir = dir.join("db");
         std::fs::create_dir_all(&db_dir).unwrap();
-        let path = db_dir.join("idealos.db");
+        let path = db_dir.join("moxon.db");
         {
             let mut store = db::Store::open(&path).unwrap();
             before(&mut store, &db::Blobs::new(db_dir.join("blobs")).unwrap());

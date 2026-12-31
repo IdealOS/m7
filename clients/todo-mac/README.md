@@ -155,12 +155,12 @@ keyboard to, which says what it's given:
 ```
 
 That server speaks plain http, which the app refuses. Only a debug build started
-with `IDEALOS_TODO_ALLOW_HTTP=1` allows it; in the simulator, that's
-`SIMCTL_CHILD_IDEALOS_TODO_ALLOW_HTTP=1 xcrun simctl launch booted org.idealos.todo`.
-On your own Mac, also set `IDEALOS_TODO_DIR` to a throwaway folder: without it, a debug
+with `MOXON_TODO_ALLOW_HTTP=1` allows it; in the simulator, that's
+`SIMCTL_CHILD_MOXON_TODO_ALLOW_HTTP=1 xcrun simctl launch booted org.idealos.todo`.
+On your own Mac, also set `MOXON_TODO_DIR` to a throwaway folder: without it, a debug
 build shares the installed app's database and Keychain item. With it, the database
 goes there and the vault's keys stay in memory, so it asks to join each time.
 
 ```sh
-IDEALOS_TODO_DIR=/tmp/test-app IDEALOS_TODO_ALLOW_HTTP=1 npm run tauri dev
+MOXON_TODO_DIR=/tmp/test-app MOXON_TODO_ALLOW_HTTP=1 npm run tauri dev
 ```

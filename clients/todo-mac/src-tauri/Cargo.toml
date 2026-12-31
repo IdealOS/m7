@@ -1,5 +1,5 @@
 [package]
-name = "idealos-todo"
+name = "moxon-todo"
 description = "Moxon Companion: the device's to-dos and notes on a Mac, synced through the vault's backup server."
 version = "0.1.0"
 edition = "2024"

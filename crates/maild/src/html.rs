@@ -79,7 +79,7 @@ pub fn to_doc(html: &str) -> Option<Tree> {
 fn run(program: &Path, html: &str) -> Result<Option<Tree>, String> {
     let mut cmd = Command::new(program);
     cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).current_dir("/");
-    if std::env::var_os("IDEALOS_NO_SANDBOX").is_none() {
+    if std::env::var_os("MOXON_NO_SANDBOX").is_none() {
         use sandbox::{Limit, Sandbox, Spec};
         let limits = vec![
             (Limit::Memory, WORKER_MEMORY),

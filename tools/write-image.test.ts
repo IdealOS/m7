@@ -41,7 +41,7 @@ function write(to: (dir: string) => string, terminal: boolean) {
   const dir = mkdtempSync(join(tmpdir(), "write-image-"));
   try {
     const image = join(dir, "image");
-    writeFileSync(image, Buffer.alloc(9_000_000, "idealos"));
+    writeFileSync(image, Buffer.alloc(9_000_000, "moxon"));
     const sh = ["sh", "-euc", `. "$0"; write_image "$1" "$2"; echo written`, helper, image, to(dir)];
     const [cmd, args] = terminal ? ["script", ["-q", "/dev/null", ...sh]] : ["sh", sh.slice(1)];
     const run = spawnSync(cmd, args, {

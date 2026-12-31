@@ -565,27 +565,27 @@ fn syncing(app: AppHandle, core: Arc<Core>, kicks: mpsc::Receiver<()>) {
 }
 
 /// Whether an `http:` backup server is allowed: only in a debug build started with
-/// `IDEALOS_TODO_ALLOW_HTTP=1`, to try the app against `examples/test-vault.rs`.
+/// `MOXON_TODO_ALLOW_HTTP=1`, to try the app against `examples/test-vault.rs`.
 /// Release builds always refuse one.
 fn allow_http() -> bool {
-    cfg!(debug_assertions) && std::env::var("IDEALOS_TODO_ALLOW_HTTP").is_ok_and(|v| v == "1")
+    cfg!(debug_assertions) && std::env::var("MOXON_TODO_ALLOW_HTTP").is_ok_and(|v| v == "1")
 }
 
 /// Leave the mouse and keyboard alone, and share nothing but the connection: only in a
-/// debug build started with `IDEALOS_TODO_HANDS_OFF=1`.
+/// debug build started with `MOXON_TODO_HANDS_OFF=1`.
 #[cfg(target_os = "macos")]
 fn hands_off() -> bool {
-    cfg!(debug_assertions) && std::env::var("IDEALOS_TODO_HANDS_OFF").is_ok_and(|v| v == "1")
+    cfg!(debug_assertions) && std::env::var("MOXON_TODO_HANDS_OFF").is_ok_and(|v| v == "1")
 }
 
 /// A folder to keep a throwaway database in, and no Keychain: only in a debug build
-/// started with `IDEALOS_TODO_DIR`, to try the app apart from your own data. The
+/// started with `MOXON_TODO_DIR`, to try the app apart from your own data. The
 /// vault's keys are then in memory, so it forgets the vault when it quits.
 fn throwaway_dir() -> Option<PathBuf> {
     if !cfg!(debug_assertions) {
         return None;
     }
-    std::env::var_os("IDEALOS_TODO_DIR").filter(|d| !d.is_empty()).map(PathBuf::from)
+    std::env::var_os("MOXON_TODO_DIR").filter(|d| !d.is_empty()).map(PathBuf::from)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

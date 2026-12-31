@@ -470,14 +470,14 @@ fn chat_says_when_there_is_no_model() {
     });
 }
 
-/// With a real model: `IDEALOS_LLM_LIBRARY=…/libidealos-llm.dylib
-/// IDEALOS_LLM_MODELS=DIR` (a DIR/llm/*.gguf), else skipped.
+/// With a real model: `MOXON_LLM_LIBRARY=…/libmoxon-llm.dylib
+/// MOXON_LLM_MODELS=DIR` (a DIR/llm/*.gguf), else skipped.
 #[test]
 fn chat_answers_continues_and_stops_with_a_real_model() {
     let (Some(library), Some(models)) =
-        (std::env::var_os("IDEALOS_LLM_LIBRARY"), std::env::var_os("IDEALOS_LLM_MODELS"))
+        (std::env::var_os("MOXON_LLM_LIBRARY"), std::env::var_os("MOXON_LLM_MODELS"))
     else {
-        eprintln!("skipped: set IDEALOS_LLM_LIBRARY and IDEALOS_LLM_MODELS to chat with a real model");
+        eprintln!("skipped: set MOXON_LLM_LIBRARY and MOXON_LLM_MODELS to chat with a real model");
         return;
     };
     run(async move {

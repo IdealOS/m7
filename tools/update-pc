@@ -60,6 +60,7 @@ b) other=a ;;
 *) echo "$HOST doesn't run from slot a or b of a PC image: nothing done."; exit 1 ;;
 esac
 
+# (The text console's option was idealos.shell, which a version from before that starts by.)
 # menu FIRST SECOND: GRUB's menu starting slot FIRST, with SECOND as the previous
 # version. $kernel_a and $kernel_b are the slots' kernels.
 menu() {
@@ -81,7 +82,7 @@ menuentry "Moxon (safe graphics)" {
 	linux /$first_kernel \$first console=tty1 loglevel=4 nomodeset
 }
 menuentry "Text console" {
-	linux /$first_kernel \$first console=ttyS0,115200 console=tty1 ignore_loglevel idealos.shell
+	linux /$first_kernel \$first console=ttyS0,115200 console=tty1 ignore_loglevel moxon.shell idealos.shell
 }
 menuentry "Firmware settings" {
 	fwsetup

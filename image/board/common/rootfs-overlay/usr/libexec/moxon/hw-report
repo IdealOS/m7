@@ -211,7 +211,7 @@ main() {
 	# connection shows up as SIGPIPE on the next write; restore quietly then.
 	trap 'trap "" PIPE; restore_session >/dev/null 2>&1' EXIT
 	trap 'exit 130' INT TERM HUP PIPE
-	echo "# idealos hardware report"
+	echo "# Moxon hardware report"
 	echo
 	echo "$(date -u '+%Y-%m-%d %H:%M UTC') (the clock may be unset), image: $(cat /etc/issue 2>/dev/null | head -1)"
 	board

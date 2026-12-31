@@ -243,14 +243,14 @@ mod tests {
     #[test]
     fn documents_come_back_from_their_parts_and_left_out_types_are_counted() {
         let dir = tmp("parts");
-        let mut store = Store::open(&dir.0.join("idealos.db")).unwrap();
+        let mut store = Store::open(&dir.0.join("moxon.db")).unwrap();
         let note = store.create("Note", &obj(json!({"title": "one"})), "notes").unwrap();
         store.update(&note.id, &obj(json!({"title": "two"})), "notes").unwrap();
         store.create("Letter", &obj(json!({"subject": "hi", "body": (0..2000).map(|i| (i * 7919).to_string()).collect::<String>()})), "mail").unwrap();
         let gone = store.create("Note", &obj(json!({"title": "deleted"})), "notes").unwrap();
         store.delete(&gone.id, "notes").unwrap();
 
-        let mut reader = Reader::open(&dir.0.join("idealos.db")).unwrap();
+        let mut reader = Reader::open(&dir.0.join("moxon.db")).unwrap();
         let (peer, docs, left) = reader
             .read(|r| {
                 let mut docs = Vec::new();
@@ -281,7 +281,7 @@ mod tests {
     #[test]
     fn blobs_are_those_of_kept_live_documents() {
         let dir = tmp("blobs");
-        let mut store = Store::open(&dir.0.join("idealos.db")).unwrap();
+        let mut store = Store::open(&dir.0.join("moxon.db")).unwrap();
         let blobs = Blobs::new(dir.0.join("blobs")).unwrap();
         let add = |store: &mut Store, t: &str, bytes: &[u8]| {
             let (h, n) = blobs.write(&mut &bytes[..], crate::blobs::MAX_BLOB_BYTES).unwrap();
@@ -296,7 +296,7 @@ mod tests {
         let (deleted, id) = add(&mut store, "Photo", b"deleted");
         store.delete(&id, "t").unwrap();
 
-        let mut reader = Reader::open(&dir.0.join("idealos.db")).unwrap();
+        let mut reader = Reader::open(&dir.0.join("moxon.db")).unwrap();
         let kept = reader.read(|r| r.blobs(&["Letter".into()])).unwrap();
         let hashes: Vec<&str> = kept.iter().map(|(h, _)| h.as_str()).collect();
         assert!(hashes.contains(&photo.as_str()) && hashes.contains(&shared.as_str()));
