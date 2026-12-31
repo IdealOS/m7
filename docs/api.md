@@ -1275,6 +1275,7 @@ from db as the app that asked, so an app plays only a video it may read.
 | `play` | `{id}` | null |
 | `pause` | `{id}` | null |
 | `seek` | `{id, frame}` | null: go to the keyframe at or before `frame` (from 0), playing or paused as before |
+| `decodes` | none | `{h264?, hevc?}`, each `{width, height, ten_bit, large_rate}`: the most this device's decoder takes; one it doesn't decode is left out |
 | `describe` | `{doc}` | `{container?, duration?, size?, bitrate?, picture?: {codec?, profile?, bitDepth?, width?, height?, frameRate?, range?}, sound: [{language?, codec?, channels?, title?}], subtitles: [...]}`: what the file holds, read from its header; it needs no decoder |
 | `cut_points` | `{doc}` | `{frame_rate, frames, points}`: the frames it can be cut at (its keyframes); it needs no decoder. `not_cuttable` if it isn't H.264 in an MP4 file |
 | `cut` | `{doc, title, parts: [{from, to}]}` | `{doc}`: a new `Video` made of those frames, once it's stored; or `no_space` |

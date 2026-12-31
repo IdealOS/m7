@@ -65,6 +65,7 @@ pub const DEFAULT_FRAME_RATE: f64 = 30.0;
 /// | `describe` | [`DescribeParams`] | [`VideoInfo`]: what a `Video`'s file holds, for showing its details |
 /// | `cut_points` | [`DescribeParams`] | [`CutPoints`]: where a `Video` can be cut |
 /// | `cut` | [`CutParams`] | [`CutResult`], once the new `Video` is stored |
+/// | `decodes` | none | [`Decodes`]: what this device's decoder takes |
 /// | `probe` | none, with the file as a descriptor | [`ProbeResult`], with the poster (a JPEG) as a descriptor when `poster` |
 pub mod method {
     pub const OPEN: &str = "open";
@@ -75,6 +76,7 @@ pub mod method {
     pub const DESCRIBE: &str = "describe";
     pub const CUT_POINTS: &str = "cut_points";
     pub const CUT: &str = "cut";
+    pub const DECODES: &str = "decodes";
 }
 
 /// Error codes of `open`, beside the bus's own.
@@ -114,6 +116,40 @@ pub struct SessionParams {
 pub struct SeekParams {
     pub id: String,
     pub frame: u32,
+}
+
+/// Result of `decodes`: what the device's decoder takes, by codec. One it doesn't decode
+/// is left out. jellyfind asks, to have the server convert only the rest.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Decodes {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub h264: Option<DecodeLimits>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hevc: Option<DecodeLimits>,
+}
+
+/// The most a decoder takes in one codec.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct DecodeLimits {
+    /// The largest picture, in pixels.
+    pub width: u32,
+    pub height: u32,
+    /// 10-bit samples too, not only 8.
+    pub ten_bit: bool,
+    /// The most pictures a second it plays when they're larger than 1080p.
+    pub large_rate: f64,
+}
+
+impl Decodes {
+    /// The Pi 4's: 1080p H.264 (its lines are stored as 1088), and H.265 up to 4K, of
+    /// which it decodes about 60 pictures a second, with nothing to spare for showing
+    /// them.
+    pub const PI_4: Decodes = Decodes {
+        h264: Some(DecodeLimits { width: 1920, height: 1088, ten_bit: false, large_rate: 31.0 }),
+        hevc: Some(DecodeLimits { width: 4096, height: 2304, ten_bit: true, large_rate: 31.0 }),
+    };
 }
 
 /// Params of `describe`: a `Video` the app may read.

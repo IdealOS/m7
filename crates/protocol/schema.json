@@ -3119,6 +3119,64 @@
       ],
       "type": "object"
     },
+    "DecodeLimits": {
+      "description": "The most a decoder takes in one codec.",
+      "properties": {
+        "height": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "large_rate": {
+          "description": "The most pictures a second it plays when they're larger than 1080p.",
+          "format": "double",
+          "type": "number"
+        },
+        "ten_bit": {
+          "description": "10-bit samples too, not only 8.",
+          "type": "boolean"
+        },
+        "width": {
+          "description": "The largest picture, in pixels.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "width",
+        "height",
+        "ten_bit",
+        "large_rate"
+      ],
+      "type": "object"
+    },
+    "Decodes": {
+      "description": "Result of `decodes`: what the device's decoder takes, by codec. One it doesn't decode\nis left out. jellyfind asks, to have the server convert only the rest.",
+      "properties": {
+        "h264": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DecodeLimits"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hevc": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DecodeLimits"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
     "DefaultPrinter": {
       "description": "The `DEFAULT_KEY` setting's value.",
       "properties": {

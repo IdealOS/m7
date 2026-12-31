@@ -34,6 +34,11 @@ pub const SLICE_DATA: c_int = 5;
 pub const ATTRIB_PIXEL_FORMAT: c_int = 1;
 pub const ATTRIB_SETTABLE: u32 = 2;
 pub const VALUE_INTEGER: c_int = 1;
+/// `VAConfigAttribType`: the kinds of surface, and the largest picture.
+pub const CONFIG_RT_FORMAT: c_int = 0;
+pub const CONFIG_MAX_WIDTH: c_int = 18;
+pub const CONFIG_MAX_HEIGHT: c_int = 19;
+pub const CONFIG_NOT_SUPPORTED: u32 = 0x8000_0000;
 
 pub const MEMORY_DRM_PRIME_2: u32 = 0x4000_0000;
 pub const EXPORT_READ_ONLY: u32 = 1;
@@ -44,6 +49,14 @@ pub const EXPORT_COMPOSED: u32 = 8;
 pub const PICTURE_INVALID: u32 = 1;
 pub const PICTURE_SHORT_TERM: u32 = 8;
 pub const PICTURE_LONG_TERM: u32 = 16;
+
+/// `VAConfigAttrib`.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct ConfigAttrib {
+    pub kind: c_int,
+    pub value: u32,
+}
 
 /// `VASurfaceAttrib`, its `VAGenericValue` written out.
 #[repr(C)]
@@ -309,6 +322,7 @@ pub struct Lib {
     pub error: unsafe extern "C" fn(Status) -> *const c_char,
     pub vendor: unsafe extern "C" fn(Display) -> *const c_char,
     pub create_config: unsafe extern "C" fn(Display, c_int, c_int, *mut c_void, c_int, *mut Id) -> Status,
+    pub config_attributes: unsafe extern "C" fn(Display, c_int, c_int, *mut ConfigAttrib, c_int) -> Status,
     pub destroy_config: unsafe extern "C" fn(Display, Id) -> Status,
     pub create_surfaces: unsafe extern "C" fn(
         Display,
@@ -356,6 +370,7 @@ impl Lib {
                 error: va.symbol("vaErrorStr")?,
                 vendor: va.symbol("vaQueryVendorString")?,
                 create_config: va.symbol("vaCreateConfig")?,
+                config_attributes: va.symbol("vaGetConfigAttributes")?,
                 destroy_config: va.symbol("vaDestroyConfig")?,
                 create_surfaces: va.symbol("vaCreateSurfaces")?,
                 destroy_surfaces: va.symbol("vaDestroySurfaces")?,

@@ -78,6 +78,9 @@ pub trait Codec: Sized {
     ) -> Result<(), String>;
 }
 
+/// The widest and highest picture asked of the graphics.
+pub(crate) const LARGEST: u16 = 4096;
+
 /// Why the graphics can't decode pictures like this, if they can't: 4:2:0, with samples of
 /// one of `depths`.
 fn unsupported(chroma: u8, depth: (u8, u8), size: (u16, u16), depths: &[u8]) -> Option<String> {
@@ -86,7 +89,7 @@ fn unsupported(chroma: u8, depth: (u8, u8), size: (u16, u16), depths: &[u8]) -> 
         Some("it isn't 4:2:0".into())
     } else if depth.0 != depth.1 || !depths.contains(&depth.0) {
         Some(format!("it's {}-bit ({} for colour)", depth.0, depth.1))
-    } else if !(32..=4096).contains(&width) || !(32..=4096).contains(&height) {
+    } else if !(32..=LARGEST).contains(&width) || !(32..=LARGEST).contains(&height) {
         Some(format!("it's {width}x{height}"))
     } else {
         None

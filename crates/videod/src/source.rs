@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use protocol::surface::{Colour, Matrix};
+use protocol::video::{DecodeLimits, Decodes};
 
 use crate::stream::Demux;
 
@@ -97,6 +98,42 @@ pub fn hardware(demux: Box<dyn Demux>) -> Result<Box<dyn Source>, String> {
         }
         crate::stream::Codec::H265 => h265::Hevc::open(demux),
     }
+}
+
+/// What that decoder takes.
+#[cfg(target_os = "linux")]
+pub fn decodes() -> Decodes {
+    let pi = |card: &str| v4l2::find(card).is_ok();
+    let (h264, hevc) = (pi(v4l2::decoder::DECODER_CARD), pi(v4l2::hevc_decoder::DECODER_CARD));
+    let pc = if h264 && hevc { Err("a Pi has its own".into()) } else { va::decoder::largest() };
+    let mut out = match pc {
+        Ok(largest) => of_graphics(largest),
+        Err(why) => {
+            log::debug!("videod: no graphics to decode with: {why}");
+            Decodes::default()
+        }
+    };
+    if h264 {
+        out.h264 = Decodes::PI_4.h264;
+    }
+    if hevc {
+        out.hevc = Decodes::PI_4.hevc;
+    }
+    out
+}
+
+/// What a PC's graphics take, given the largest pictures they decode.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn of_graphics(l: va::decoder::Largest) -> Decodes {
+    /// At 1080p a Celeron N4000's decode about 400 pictures a second, so about 100 at 4K.
+    const LARGE_RATE: f64 = 61.0;
+    let limits = |(width, height), ten_bit| DecodeLimits { width, height, ten_bit, large_rate: LARGE_RATE };
+    // The size said is for both depths, so the smaller.
+    let hevc = l.hevc.map(|(w, h)| match l.hevc_ten {
+        Some((tw, th)) => limits((w.min(tw), h.min(th)), true),
+        None => limits((w, h), false),
+    });
+    Decodes { h264: l.h264.map(|size| limits(size, false)), hevc }
 }
 
 #[cfg(target_os = "linux")]

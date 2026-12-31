@@ -305,6 +305,7 @@ fn document() -> Value {
     g.subschema_for::<protocol::video::SessionParams>();
     g.subschema_for::<protocol::video::SeekParams>();
     g.subschema_for::<protocol::video::VideoEvent>();
+    g.subschema_for::<protocol::video::Decodes>();
     g.subschema_for::<protocol::video::DescribeParams>();
     g.subschema_for::<protocol::video::VideoInfo>();
     g.subschema_for::<protocol::video::CutPoints>();

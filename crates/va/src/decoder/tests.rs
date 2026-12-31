@@ -6,7 +6,9 @@ use std::collections::HashMap;
 use std::os::fd::IntoRawFd;
 
 use super::*;
-use crate::sys::{Display, Exported, PictureParameters, SliceParameters, Status, SurfaceAttrib};
+use crate::sys::{
+    ConfigAttrib, Display, Exported, PictureParameters, SliceParameters, Status, SurfaceAttrib,
+};
 
 /// A picture as its slices' parameters name it: its orders, and which start it's after
 /// (orders count from 0 again there).
@@ -129,6 +131,28 @@ extern "C" fn create_config(
         }
         s
     })
+}
+/// As Intel's driver for a chip that decodes H.264 and H.265 in 8 bits up to 8192 wide.
+extern "C" fn config_attributes(
+    _: Display,
+    profile: c_int,
+    _: c_int,
+    list: *mut ConfigAttrib,
+    count: c_int,
+) -> Status {
+    if driver(|d| d.refuses == "config") || profile == sys::PROFILE_HEVC_MAIN10 {
+        return 0xc;
+    }
+    // SAFETY: the caller's list, as long as it says.
+    for a in unsafe { std::slice::from_raw_parts_mut(list, count as usize) } {
+        a.value = match a.kind {
+            sys::CONFIG_RT_FORMAT => sys::RT_FORMAT_YUV420,
+            sys::CONFIG_MAX_WIDTH => 8192,
+            sys::CONFIG_MAX_HEIGHT if profile == sys::PROFILE_H264_HIGH => 2304,
+            _ => sys::CONFIG_NOT_SUPPORTED,
+        };
+    }
+    0
 }
 extern "C" fn destroy(_: Display, _: Id) -> Status {
     driver(|d| d.open -= 1);
@@ -324,6 +348,7 @@ static LIB: Lib = Lib {
     error,
     vendor,
     create_config,
+    config_attributes,
     destroy_config: destroy,
     create_surfaces,
     destroy_surfaces,
@@ -561,4 +586,14 @@ fn what_it_cant_do_is_an_error_that_says_why() {
     assert!(d.start(4).unwrap_err().contains("modifier 0x100000000000004"));
     drop(d);
     nothing_wrong();
+}
+
+#[test]
+fn it_says_the_largest_pictures_the_graphics_decode() {
+    let ask = || all_largest(&Graphics::start(&LIB, File::open("/dev/null").unwrap()).unwrap());
+    // No more than is asked of them, and no limit where the driver names none.
+    assert_eq!(ask(), Largest { h264: Some((4096, 2304)), hevc: Some((4096, 4096)), hevc_ten: None });
+    driver(|d| d.refuses = "config");
+    assert_eq!(ask(), Largest::default());
+    assert_eq!(driver(|d| d.open), 0, "all let go of");
 }
