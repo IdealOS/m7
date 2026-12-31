@@ -9,5 +9,7 @@
   "Mod+Shift+R": "sheets.right",
   "Mod+Shift+4": "sheets.money",
   "Mod+Shift+5": "sheets.percent",
-  "Mod+\\": "sheets.plain"
+  "Mod+\\": "sheets.plain",
+  "Mod+PageDown": "sheets.next-sheet",
+  "Mod+PageUp": "sheets.last-sheet"
 }

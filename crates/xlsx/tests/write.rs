@@ -1,10 +1,30 @@
 //! What's written is read back, as it was.
 
 use serde_json::json;
-use xlsx::{Sheet, read, write};
+use xlsx::{Sheet, Workbook, read, write};
+
+fn book(sheets: &[&Sheet]) -> Workbook {
+    Workbook { sheets: sheets.iter().map(|&s| s.clone()).collect(), ..Workbook::default() }
+}
 
 fn back(s: &Sheet) -> Sheet {
-    read(&write(s)).unwrap()
+    read(&write(&book(&[s]))).unwrap().sheets.remove(0)
+}
+
+#[test]
+fn several_sheets_come_back_in_order() {
+    let sheet = |name: &str, f: &str, fill: &str| -> Sheet {
+        let look = json!({"fill": fill});
+        serde_json::from_value(json!({"name": name, "cells": {"A1": {"v": 1.0, "f": f}}, "looks": {"A1": look}, "widths": {"A": 60}})).unwrap()
+    };
+    let (a, b) = (sheet("Costs", "=1", "#ffcc00"), sheet("Bob's & co", "=Costs!A1+'Costs'!A1", "#223962"));
+    let both = book(&[&a, &b, &sheet("Last", "='Bob''s & co'!A1", "#ffcc00")]);
+    assert_eq!(read(&write(&both)).unwrap(), both);
+    let same =
+        read(&write(&book(&[&a, &sheet("COSTS", "=1", "#ffcc00"), &sheet("Sheet2", "=1", "#ffcc00")])))
+            .unwrap();
+    assert_eq!(same.sheets.iter().map(|s| &*s.name).collect::<Vec<_>>(), ["Costs", "Sheet2", "Sheet3"]);
+    assert_eq!(read(&write(&Workbook::default())).unwrap().sheets.len(), 1);
 }
 
 #[test]
@@ -43,7 +63,7 @@ fn names_and_newer_functions_are_as_excel_has_them() {
         json!({"name": "", "cells": {"A1": {"f": "=textjoin(\"IFS(\";TRUE;B1)&SUMIFS(B:B,C:C,1)"}}, "looks": {}, "widths": {}}),
     )
     .unwrap();
-    let bytes = write(&s);
+    let bytes = write(&book(&[&s]));
     let file = ooxml::Package::open(&bytes).unwrap();
     let sheet = String::from_utf8(file.bytes("xl/worksheets/sheet1.xml", 9999).unwrap().unwrap()).unwrap();
     assert!(

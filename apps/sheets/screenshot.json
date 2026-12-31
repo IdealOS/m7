@@ -19,6 +19,8 @@
         "title": "Garden budget",
         "sheets": {
           "main": {
+            "name": "Spring",
+            "order": 0,
             "cells": {
               "A3": "Item",
               "B3": "Supplier",
@@ -263,10 +265,56 @@
               "A": 150,
               "B": 150
             }
+          },
+          "suppliers": {
+            "name": "Suppliers",
+            "order": 1,
+            "cells": {
+              "A1": "Supplier",
+              "B1": "Spent",
+              "A2": "Harbour Timber",
+              "B2": "=SUMIF(Spring!B4:B11,A2,Spring!E4:E11)",
+              "A3": "Okafor & Sons",
+              "B3": "=SUMIF(Spring!B4:B11,A3,Spring!E4:E11)",
+              "A4": "All of it",
+              "B4": "=SUM(Spring!E4:E11)"
+            },
+            "looks": {
+              "A1": {
+                "bold": true
+              },
+              "B1": {
+                "bold": true
+              },
+              "B2": {
+                "format": "money",
+                "symbol": "£"
+              },
+              "B3": {
+                "format": "money",
+                "symbol": "£"
+              },
+              "B4": {
+                "format": "money",
+                "symbol": "£"
+              }
+            },
+            "widths": {
+              "A": 160
+            }
+          },
+          "next": {
+            "name": "Next year",
+            "order": 2,
+            "cells": {
+              "A1": "To plan"
+            }
           }
         }
       }
     }
   ],
-  "steps": ["£777.70"]
+  "steps": [
+    "£777.70"
+  ]
 }

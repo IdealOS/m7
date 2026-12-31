@@ -1,6 +1,6 @@
 //! What a formula can call cells by, other than where they are: names a workbook gives
 //! (`TaxRate`), columns of its tables (`Costs[Amount]`), and the sheet's own name before a
-//! cell (`Quote!B4`). Sheets has none of these, so formulas come with the cells instead.
+//! cell (`Quote!B4`). Sheets has no names, so formulas come with the cells instead.
 
 use std::collections::HashMap;
 
@@ -12,16 +12,17 @@ use crate::read::{letters, place};
 const LONGEST: usize = 4_000;
 const DEEPEST: usize = 8;
 
-#[derive(Default)]
-pub struct Names {
-    /// The name of the sheet that's read.
+pub struct Names<'a> {
+    /// The name of the sheet whose formulas these are.
     sheet: String,
     /// What each name stands for, by the name in lower case.
     given: HashMap<String, String>,
-    tables: HashMap<String, Table>,
+    tables: &'a HashMap<String, Table>,
 }
 
-struct Table {
+/// A table, on any of the sheets.
+pub struct Table {
+    sheet: String,
     /// The first and last rows with things in them, not headings or totals.
     top: u32,
     bottom: u32,
@@ -29,9 +30,9 @@ struct Table {
     columns: Vec<String>,
 }
 
-impl Names {
-    /// Those of `book` that sheet `index`, called `sheet`, can use, and its own `tables`.
-    pub fn of(book: &Element, index: usize, sheet: &str, tables: &[Element]) -> Names {
+impl<'t> Names<'t> {
+    /// Those of `book` that sheet `index`, called `sheet`, can use, and all its `tables`.
+    pub fn of(book: &Element, index: usize, sheet: &str, tables: &'t HashMap<String, Table>) -> Names<'t> {
         let all = || book.child("definedNames").into_iter().flat_map(|d| d.all("definedName"));
         let mut given = HashMap::new();
         // A sheet's own go before the workbook's.
@@ -43,11 +44,7 @@ impl Names {
                 }
             }
         }
-        let tables = tables.iter().filter_map(|t| {
-            let name = t.attr("displayName").or(t.attr("name"))?;
-            Some((name.to_lowercase(), Table::of(t)?))
-        });
-        Names { sheet: sheet.to_owned(), given, tables: tables.collect() }
+        Names { sheet: sheet.to_owned(), given, tables }
     }
 
     /// `formula`, in a cell of row `row`, with cells for all the names it can be.
@@ -123,16 +120,22 @@ impl Names {
         let key = word.to_lowercase();
         if let Some(t) = self.tables.get(&key) {
             let inside = after.strip_prefix('[').and_then(|_| closing(after));
+            let here = t.sheet.eq_ignore_ascii_case(&self.sheet);
+            let cells = |inside: &str| {
+                let c = t.cells(inside, here.then_some(row))?;
+                Some(if here { c } else { format!("'{}'!{c}", t.sheet.replace('\'', "''")) })
+            };
             let cells = match inside {
-                Some(end) => t.cells(&after[1..end], row).map(|c| (c, &after[end + 1..])),
-                None => t.cells("", row).map(|c| (c, after)),
+                Some(end) => cells(&after[1..end]).map(|c| (c, &after[end + 1..])),
+                None => cells("").map(|c| (c, after)),
             };
             return cells.unwrap_or((word.to_owned(), after));
         }
         match self.given.get(&key).filter(|_| deep < DEEPEST) {
             Some(is) => {
                 let is = self.expanded(is, row, deep + 1);
-                let cells = is.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '$' | ':' | '.'));
+                let cells =
+                    is.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '$' | ':' | '.' | '!' | '_'));
                 (if cells || one_call(&is) { is } else { format!("({is})") }, after)
             }
             None => (word.to_owned(), after),
@@ -141,7 +144,13 @@ impl Names {
 }
 
 impl Table {
-    fn of(t: &Element) -> Option<Table> {
+    /// The table `t` on the sheet called `sheet`, with its own name in lower case.
+    pub fn named(t: &Element, sheet: &str) -> Option<(String, Table)> {
+        let name = t.attr("displayName").or(t.attr("name"))?;
+        Some((name.to_lowercase(), Table::of(t, sheet)?))
+    }
+
+    fn of(t: &Element, sheet: &str) -> Option<Table> {
         let (from, to) = t.attr("ref")?.split_once(':')?;
         let ((top, left), (bottom, _)) = (place(from)?, place(to)?);
         let rows = |name: &str, usual| t.attr(name).and_then(|v| v.parse().ok()).unwrap_or(usual);
@@ -150,12 +159,13 @@ impl Table {
         let names = t.child("tableColumns")?.all("tableColumn").map(|c| c.attr("name").unwrap_or_default());
         // A line's end in a heading is written so.
         let columns = names.map(|n| n.replace("_x000a_", "\n").to_lowercase()).collect();
-        (top <= bottom).then_some(Table { top, bottom, left, columns })
+        (top <= bottom).then_some(Table { sheet: sheet.to_owned(), top, bottom, left, columns })
     }
 
     /// The cells `inside` its brackets means: `Amount`, `[#This Row],[Amount]`, `[From]:[To]`,
-    /// or nothing for them all. Not headings or totals.
-    fn cells(&self, inside: &str, row: u32) -> Option<String> {
+    /// or nothing for them all. Not headings or totals. `row` is the formula's, if it's on the
+    /// same sheet.
+    fn cells(&self, inside: &str, row: Option<u32>) -> Option<String> {
         let (this_row, inside) = match inside.strip_prefix("[#This Row]") {
             Some(rest) => (true, rest.strip_prefix(',').unwrap_or(rest)),
             None => (false, inside.strip_prefix("[#Data],").unwrap_or(inside)),
@@ -179,12 +189,9 @@ impl Table {
         let (from, to) = (letters(from), letters(to));
         Some(if !this_row {
             format!("${from}${}:${to}${}", self.top + 1, self.bottom + 1)
-        } else if !(self.top..=self.bottom).contains(&row) {
-            return None;
-        } else if from == to {
-            format!("${from}{}", row + 1)
         } else {
-            format!("${from}{0}:${to}{0}", row + 1)
+            let row = row.filter(|r| (self.top..=self.bottom).contains(r))? + 1;
+            if from == to { format!("${from}{row}") } else { format!("${from}{row}:${to}{row}") }
         })
     }
 }
@@ -248,7 +255,8 @@ mod tests {
             </definedNames></workbook>"#);
         let table = xml(r#"<table displayName="Costs" ref="B4:D9" totalsRowCount="1"><tableColumns>
             <tableColumn name="Item"/><tableColumn name="Amount"/><tableColumn name="Tax [%]"/></tableColumns></table>"#);
-        let n = Names::of(&book, 0, "Quote", &[table]);
+        let tables = Table::named(&table, "Quote").into_iter().collect();
+        let n = Names::of(&book, 0, "Quote", &tables);
         let is = |f: &str| n.plain(f, 5);
         assert_eq!(is("A1*rate"), "A1*$B$1");
         assert_eq!(is("Total"), "SUM($C$5:$C$8)");
@@ -264,7 +272,11 @@ mod tests {
             "\"Rate is \"\"Rate\"\"\"&Rate(1)&1E5&$A$1"
         );
         // What it has nothing for stays, and isn't a formula Sheets can read.
-        assert_eq!(is("Costs[Nothing]+Costs[#Totals]+Far"), "Costs[Nothing]+Costs[#Totals]+(Other!$A$1)");
+        assert_eq!(is("Costs[Nothing]+Costs[#Totals]+Far"), "Costs[Nothing]+Costs[#Totals]+Other!$A$1");
+        // Another sheet's has its name before it.
+        let other = Names::of(&book, 1, "Bob's", &tables);
+        assert_eq!(other.plain("SUM(Costs[Amount])*Rate", 5), "SUM('Quote'!$C$5:$C$8)*Other!$Z$9");
+        assert_eq!(other.plain("Costs[[#This Row],[Amount]]", 5), "Costs[[#This Row],[Amount]]");
         assert_eq!(n.plain("Costs[[#This Row],[Amount]]", 20), "Costs[[#This Row],[Amount]]");
         // Neither one that's itself, nor odd ends, goes on for ever.
         assert!(is("Round").len() <= LONGEST + 100);

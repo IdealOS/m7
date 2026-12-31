@@ -9,7 +9,7 @@ const cells = (text: string) => Object.fromEntries(fromCsv(text).sheet.cells);
 /** What each cell of a file shows, once it's in a sheet. */
 const shows = (text: string) => {
   const { sheet } = fromCsv(text);
-  const calc = new Calc(sheet.cells);
+  const calc = Calc.one(sheet.cells);
   return Object.fromEntries([...sheet.cells.keys()].map((n) => [n, shown(calc.value(n), sheet.looks.get(n))]));
 };
 
@@ -66,7 +66,7 @@ test("a sheet is saved as what it comes to, and opens again the same", () => {
   const file = 'Item,Cost,Share,When\r\n"Boards, cedar",11.5,50%,2026-03-21\r\n"5"" pipe",11.5,50%,2026-03-22\r\n';
   const save = (text: string) => {
     const { sheet } = fromCsv(text);
-    const calc = new Calc(sheet.cells);
+    const calc = Calc.one(sheet.cells);
     return toCsv(sheet, (n) => calc.value(n));
   };
   assert.equal(save(file), file);

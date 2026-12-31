@@ -1,12 +1,12 @@
-//! A workbook's parts as a [`Sheet`].
+//! A workbook's parts as a [`Workbook`].
 
 use std::collections::BTreeMap;
 
-use ooxml::{Element, Link, Package};
+use ooxml::{Element, Links, Package};
 use serde::{Deserialize, Serialize};
 
 use crate::look::{Look, looks, theme_colors};
-use crate::names::Names;
+use crate::names::{Names, Table};
 use crate::{COLUMNS, Error, MAX_DATA, ROWS};
 
 /// What's in a cell, or what its formula came to. An error is text such as `#DIV/0!`.
@@ -31,7 +31,7 @@ pub struct Cell {
     pub copy_of: Option<String>,
 }
 
-/// The one sheet of a workbook that's read, by cells' and columns' names.
+/// A sheet, by cells' and columns' names.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Sheet {
@@ -40,9 +40,16 @@ pub struct Sheet {
     pub looks: BTreeMap<String, Look>,
     /// In pixels.
     pub widths: BTreeMap<String, u32>,
+}
+
+/// An Excel file's sheets, in the order of their tabs.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Workbook {
+    pub sheets: Vec<Sheet>,
     /// What isn't here, by kind (`sheet`, `row`, `column`, `merged`, `picture`, `chart`,
-    /// `shape`, `comment`),
-    /// and how many of each there were.
+    /// `shape`, `comment`), and how many of each there were. `hidden` sheets are here, but
+    /// aren't hidden.
     #[serde(default)]
     pub left_out: BTreeMap<String, u32>,
 }
@@ -108,8 +115,31 @@ fn unescaped(s: &str) -> String {
     out + rest
 }
 
-/// The Excel file `bytes`: its first sheet that shows.
-pub fn read(bytes: &[u8]) -> Result<Sheet, Error> {
+/// What all the sheets of a file share.
+struct Shared<'a> {
+    file: Package<'a>,
+    strings: Vec<String>,
+    looks: Vec<Look>,
+    /// Whether days are counted from 1904, not 1900.
+    late: bool,
+}
+
+/// A sheet to be read.
+struct Part {
+    name: String,
+    path: String,
+    links: Links,
+    hidden: bool,
+}
+
+fn count(left_out: &mut BTreeMap<String, u32>, kind: &str, n: usize) {
+    if n > 0 {
+        *left_out.entry(kind.to_owned()).or_default() += n as u32;
+    }
+}
+
+/// The Excel file `bytes`: all of its sheets that fit in one of Sheets' spreadsheets.
+pub fn read(bytes: &[u8]) -> Result<Workbook, Error> {
     let file = Package::open(bytes)?;
     let links = file.links("")?;
     let name = links.of("officeDocument").ok_or(Error::NotExcel)?.target.clone();
@@ -118,30 +148,72 @@ pub fn read(bytes: &[u8]) -> Result<Sheet, Error> {
     let late =
         book.child("workbookPr").and_then(|p| p.attr("date1904")).is_some_and(|v| v == "1" || v == "true");
 
-    let all: Vec<&Element> = book.child("sheets").ok_or(Error::NotExcel)?.all("sheet").collect();
-    let shows = |s: &&&Element| matches!(s.attr("state"), None | Some("visible"));
-    let index = all.iter().position(|s| shows(&s)).unwrap_or(0);
-    let first = all.get(index).ok_or(Error::NotExcel)?;
-    let link = first.attr("id").and_then(|id| links.get(id)).filter(|l| l.kind == "worksheet" && !l.outside);
-    let part = &link.ok_or(Error::NotExcel)?.target;
-    let sheet = file.xml(part)?.ok_or(Error::NotExcel)?;
-    let near = file.links(part)?;
-    let beside = |kind| near.of(kind).map_or(Ok(None), |l| file.extra(&l.target));
-
     let some = |kind| links.of(kind).map_or(Ok(None), |l| file.extra(&l.target));
     let strings = some("sharedStrings")?;
-    let strings: Vec<String> = strings.iter().flat_map(|s| s.all("si")).map(text_of).collect();
+    let strings = strings.iter().flat_map(|s| s.all("si")).map(text_of).collect();
     let looks = looks(some("styles")?.as_ref(), &theme_colors(some("theme")?.as_ref()));
 
-    let mut out = Sheet { name: first.attr("name").unwrap_or_default().to_owned(), ..Sheet::default() };
-    let mut count = |kind: &str, n: usize| {
-        if n > 0 {
-            out.left_out.insert(kind.to_owned(), n as u32);
+    // Where each sheet is, and the tables on it, which formulas on any can use. One that's
+    // only a chart has nothing Sheets does.
+    let (mut parts, mut tables, mut missing) = (Vec::new(), Vec::new(), 0);
+    for (i, s) in book.child("sheets").ok_or(Error::NotExcel)?.all("sheet").enumerate() {
+        let link = s.attr("id").and_then(|id| links.get(id));
+        let Some(link) = link.filter(|l| l.kind == "worksheet" && !l.outside) else {
+            missing += 1;
+            continue;
+        };
+        let name = s.attr("name").unwrap_or_default().to_owned();
+        let near = file.links(&link.target)?;
+        for (_, l) in near.all().filter(|(_, l)| l.kind == "table" && !l.outside) {
+            tables.extend(file.extra(&l.target)?.and_then(|t| Table::named(&t, &name)));
         }
-    };
-    let others = all.iter().enumerate().filter(|(i, _)| *i != index).map(|(_, s)| s);
-    let link = |s: &Element| s.attr("id").and_then(|id| links.get(id));
-    count("sheet", others.filter(|s| link(s).is_none_or(|l| !blank(&file, l))).count());
+        let hidden = !matches!(s.attr("state"), None | Some("visible"));
+        parts.push((i, Part { name, path: link.target.clone(), links: near, hidden }));
+    }
+    let tables = tables.into_iter().collect();
+
+    // The first that shows is what there's room for first.
+    let first = parts.iter().find(|(_, p)| !p.hidden).or(parts.first()).ok_or(Error::NotExcel)?.0;
+    parts.sort_by_key(|(i, _)| (*i != first, *i));
+    let shared = Shared { file, strings, looks, late };
+    let mut room = MAX_DATA;
+    let mut sheets = Vec::new();
+    let mut left_out = BTreeMap::new();
+    for (i, part) in &parts {
+        let names = Names::of(&book, *i, &part.name, &tables);
+        let mut left = BTreeMap::new();
+        let read = sheet_of(&shared, part, &names, &mut left).and_then(|s| {
+            let long = serde_json::to_vec(&s).map_or(usize::MAX, |v| v.len());
+            room = room.checked_sub(long).ok_or(Error::TooLong)?;
+            Ok(s)
+        });
+        match read {
+            Ok(s) => sheets.push((*i, s)),
+            Err(e) if *i == first => return Err(e),
+            Err(_) => {
+                missing += 1;
+                continue;
+            }
+        }
+        left.into_iter().for_each(|(kind, n)| count(&mut left_out, &kind, n as usize));
+        count(&mut left_out, "hidden", usize::from(part.hidden));
+    }
+    count(&mut left_out, "sheet", missing);
+    sheets.sort_by_key(|(i, _)| *i);
+    Ok(Workbook { sheets: sheets.into_iter().map(|(_, s)| s).collect(), left_out })
+}
+
+/// The sheet `part` is, with what of it isn't here counted in `left_out`.
+fn sheet_of(
+    Shared { file, strings, looks, late }: &Shared,
+    part: &Part,
+    names: &Names,
+    left_out: &mut BTreeMap<String, u32>,
+) -> Result<Sheet, Error> {
+    let sheet = file.xml(&part.path)?.ok_or(Error::NotExcel)?;
+    let beside = |kind| part.links.of(kind).map_or(Ok(None), |l| file.extra(&l.target));
+    let mut out = Sheet { name: part.name.clone(), ..Sheet::default() };
+    let mut count = |kind: &str, n: usize| count(left_out, kind, n);
     count("merged", sheet.child("mergeCells").map_or(0, |m| m.children.len()));
     let drawn: Vec<Element> = beside("drawing")?.map_or(Vec::new(), |d| d.children);
     let drawn =
@@ -153,12 +225,6 @@ pub fn read(bytes: &[u8]) -> Result<Sheet, Error> {
         "comment",
         beside("comments")?.and_then(|c| c.child("commentList").map(|l| l.children.len())).unwrap_or(0),
     );
-
-    let mut tables = Vec::new();
-    for (_, l) in near.all().filter(|(_, l)| l.kind == "table" && !l.outside) {
-        tables.extend(file.extra(&l.target)?);
-    }
-    let names = Names::of(&book, index, &out.name, &tables);
 
     for c in sheet.child("cols").iter().flat_map(|c| c.all("col")) {
         let (Some(from), Some(to), Some(w)) = (c.number("min"), c.number("max"), c.number("width")) else {
@@ -186,7 +252,7 @@ pub fn read(bytes: &[u8]) -> Result<Sheet, Error> {
                 None => last_col.map_or(0, |n| n.saturating_add(1)),
             };
             last_col = Some(col);
-            let mut cell = cell_of(c, &strings);
+            let mut cell = cell_of(c, strings);
             let look =
                 c.attr("s").and_then(|s| looks.get(s.parse::<usize>().ok()?)).cloned().unwrap_or_default();
             if row >= ROWS || col >= COLUMNS {
@@ -207,7 +273,7 @@ pub fn read(bytes: &[u8]) -> Result<Sheet, Error> {
                 }
             }
             if let (Some(Value::Number(n)), Some("date")) = (&mut cell.value, look.format.format.as_deref())
-                && late
+                && *late
             {
                 // Its days are counted from 1904, not 1900.
                 *n += 1462.0;
@@ -224,25 +290,9 @@ pub fn read(bytes: &[u8]) -> Result<Sheet, Error> {
         }
         lost_rows += usize::from(lost);
     }
-    for (kind, n) in [("row", lost_rows), ("column", lost_cols as usize)] {
-        if n > 0 {
-            out.left_out.insert(kind.to_owned(), n as u32);
-        }
-    }
-    let long = serde_json::to_vec(&out).map_or(usize::MAX, |v| v.len());
-    if long > MAX_DATA { Err(Error::TooLong) } else { Ok(out) }
-}
-
-/// Whether there's nothing on the sheet at `link`, as on the two more Excel used to start with.
-fn blank(file: &Package, link: &Link) -> bool {
-    /// More than one with nothing on it takes.
-    const MOST: u64 = 64 * 1024;
-    let sheet = file.bytes(&link.target, MOST).ok().flatten().and_then(|b| Element::parse(&b).ok());
-    let bare = |s: Element| {
-        let mut cells = s.child("sheetData").into_iter().flat_map(|d| &d.children).flat_map(|r| &r.children);
-        !cells.any(|c| !c.children.is_empty()) && s.child("drawing").is_none()
-    };
-    link.kind == "worksheet" && sheet.is_some_and(bare)
+    count("row", lost_rows);
+    count("column", lost_cols as usize);
+    Ok(out)
 }
 
 fn cell_of(c: &Element, strings: &[String]) -> Cell {

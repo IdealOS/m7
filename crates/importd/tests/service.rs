@@ -977,9 +977,12 @@ async fn an_excel_file_opened_is_a_spreadsheet() {
     std::fs::create_dir_all(&files).unwrap();
     let sheet = json!({
         "name": "Sheet1", "cells": {"A1": {"v": 2.5}, "B1": {"v": 5.0, "f": "=A1*2"}},
-        "looks": {"A1": {"format": "money", "symbol": "£", "places": 2}}, "widths": {"A": 145}, "left_out": {},
+        "looks": {"A1": {"format": "money", "symbol": "£", "places": 2}}, "widths": {"A": 145},
     });
-    std::fs::write(files.join("Budget.xlsx"), xlsx::write(&serde_json::from_value(sheet.clone()).unwrap()))
+    let other =
+        json!({"name": "Notes", "cells": {"A1": {"v": 5.0, "f": "=Sheet1!B1"}}, "looks": {}, "widths": {}});
+    let book = json!({"sheets": [sheet, other], "left_out": {}});
+    std::fs::write(files.join("Budget.xlsx"), xlsx::write(&serde_json::from_value(book.clone()).unwrap()))
         .unwrap();
     std::fs::write(files.join("old.xls"), [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]).unwrap();
     std::fs::write(files.join("fake.xlsx"), include_bytes!("../../docx/tests/files/trip.docx")).unwrap();
@@ -991,7 +994,7 @@ async fn an_excel_file_opened_is_a_spreadsheet() {
     let doc = open("Budget.xlsx").await.unwrap()["doc"].as_str().unwrap().to_owned();
     assert_eq!(*opened.lock().unwrap(), [json!({"doc": doc})]);
     let made = docs(&c, "Spreadsheet").await.remove(0);
-    assert_eq!((&made.id, &made.data["title"], &made.data["excel"]), (&doc, &json!("Budget"), &sheet));
+    assert_eq!((&made.id, &made.data["title"], &made.data["excel"]), (&doc, &json!("Budget"), &book));
     assert_eq!(made.data["source"]["path"], "Budget.xlsx");
     assert_eq!(open("Budget.xlsx").await.unwrap()["doc"], doc.as_str(), "once");
 
@@ -1049,16 +1052,18 @@ async fn a_csv_file_opened_is_a_spreadsheet_and_no_import_takes_one() {
     assert!(save(&file, "x").await.unwrap_err().to_string().contains("isn't a spreadsheet"));
 
     // As an Excel file it's another, named after it.
-    let save = async |sheet: Value| call(&c, "save_excel", json!({"doc": doc, "sheet": sheet})).await;
-    let sheet = |v: f64| json!({"name": "", "cells": {"A1": {"v": v}, "B1": {"v": v * 2.0, "f": "=A1*2"}}, "looks": {}, "widths": {}});
+    let save =
+        async |sheet: Value| call(&c, "save_excel", json!({"doc": doc, "book": {"sheets": [sheet]}})).await;
+    let sheet = |v: f64| json!({"name": "Costs", "cells": {"A1": {"v": v}, "B1": {"v": v * 2.0, "f": "=A1*2"}}, "looks": {}, "widths": {}});
     let excel = save(sheet(1.0)).await.unwrap()["doc"].clone();
     assert_eq!(save(sheet(2.0)).await.unwrap()["doc"], excel);
     let kept = docs(&c, "SheetFile").await;
     assert_eq!(kept.len(), 2);
     let kept = kept.iter().find(|d| excel == d.id.as_str()).unwrap();
     assert_eq!((&kept.data["title"], &kept.data["type"]), (&json!("Budget"), &json!(protocol::import::XLSX)));
-    let made = xlsx::read(&blob(&c, kept.data["blob"]["$blob"].as_str().unwrap()).await).unwrap();
-    assert_eq!((&*made.name, made.cells["B1"].formula.as_deref()), ("Budget", Some("=A1*2")));
+    let made =
+        xlsx::read(&blob(&c, kept.data["blob"]["$blob"].as_str().unwrap()).await).unwrap().sheets.remove(0);
+    assert_eq!((&*made.name, made.cells["B1"].formula.as_deref()), ("Costs", Some("=A1*2")));
     assert_eq!(made.cells["B1"].value, Some(xlsx::Value::Number(4.0)));
     assert!(save(json!({"cells": 1})).await.is_err());
 

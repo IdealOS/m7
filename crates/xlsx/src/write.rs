@@ -1,10 +1,10 @@
-//! A [`Sheet`] as a workbook.
+//! A [`Workbook`] as a file.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
 use crate::look::Look;
-use crate::read::{Cell, Sheet, Value, letters, place};
+use crate::read::{Cell, Sheet, Value, Workbook, letters, place};
 
 const HEAD: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#;
 const MAIN: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -17,16 +17,90 @@ const NEWER: [&str; 6] = ["CONCAT", "TEXTJOIN", "IFS", "IFNA", "XLOOKUP", "DAYS"
 /// How wide a column is unless it says, in characters: 96 pixels, as in Sheets.
 const USUAL: u32 = 13;
 
-/// `s` as an Excel file.
-pub fn write(s: &Sheet) -> Vec<u8> {
-    ooxml::packed(parts(s).iter().map(|(name, text)| (*name, text.as_bytes())))
+/// `book` as an Excel file.
+pub fn write(book: &Workbook) -> Vec<u8> {
+    // A file has one sheet at least.
+    let none = [Sheet::default()];
+    let parts = parts(if book.sheets.is_empty() { &none } else { &book.sheets });
+    ooxml::packed(parts.iter().map(|(name, text)| (&**name, text.as_bytes())))
 }
 
-/// The parts of the file `s` makes, each with its name, in the order they go in it.
-fn parts(s: &Sheet) -> Vec<(&'static str, String)> {
-    // The first is how a cell usually looks.
-    let mut looks = vec![Look::default()];
-    let rows = rows(s, &mut looks);
+/// The parts of the file `sheets` make, each with its name, in the order they go in it.
+fn parts(sheets: &[Sheet]) -> Vec<(String, String)> {
+    let mut looks = Looks::default();
+    let pages: Vec<String> = sheets.iter().map(|s| page(s, &mut looks)).collect();
+    let (mut types, mut links, mut tabs) = (String::new(), String::new(), String::new());
+    let mut taken = HashSet::new();
+    for (i, s) in sheets.iter().enumerate() {
+        let n = i + 1;
+        let mut name = sheet_name(&s.name);
+        // No two can be the same, in capitals or not.
+        for more in n.. {
+            if taken.insert(name.to_lowercase()) {
+                break;
+            }
+            name = format!("Sheet{more}");
+        }
+        let _ = write!(
+            types,
+            r#"<Override PartName="/xl/worksheets/sheet{n}.xml" ContentType="{TYPE}.worksheet+xml"/>"#
+        );
+        let _ = write!(
+            links,
+            r#"<Relationship Id="rId{n}" Type="{LINK}/worksheet" Target="worksheets/sheet{n}.xml"/>"#
+        );
+        let _ = write!(tabs, r#"<sheet name="{}" sheetId="{n}" r:id="rId{n}"/>"#, escaped(&name));
+    }
+    let last = sheets.len() + 1;
+    let mut out = vec![
+        (
+            "[Content_Types].xml".to_owned(),
+            format!(
+                r#"{HEAD}<Types xmlns="{PACKAGE}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="{TYPE}.sheet.main+xml"/>{types}<Override PartName="/xl/styles.xml" ContentType="{TYPE}.styles+xml"/></Types>"#
+            ),
+        ),
+        (
+            "_rels/.rels".to_owned(),
+            format!(
+                r#"{HEAD}<Relationships xmlns="{PACKAGE}/relationships"><Relationship Id="rId1" Type="{LINK}/officeDocument" Target="xl/workbook.xml"/></Relationships>"#
+            ),
+        ),
+        (
+            "xl/workbook.xml".to_owned(),
+            // Excel works everything out again when it opens it.
+            format!(
+                r#"{HEAD}<workbook xmlns="{MAIN}" xmlns:r="{LINK}"><sheets>{tabs}</sheets><calcPr fullCalcOnLoad="1"/></workbook>"#
+            ),
+        ),
+        (
+            "xl/_rels/workbook.xml.rels".to_owned(),
+            format!(
+                r#"{HEAD}<Relationships xmlns="{PACKAGE}/relationships">{links}<Relationship Id="rId{last}" Type="{LINK}/styles" Target="styles.xml"/></Relationships>"#
+            ),
+        ),
+        ("xl/styles.xml".to_owned(), styles(&looks.all)),
+    ];
+    out.extend(pages.into_iter().enumerate().map(|(i, p)| (format!("xl/worksheets/sheet{}.xml", i + 1), p)));
+    out
+}
+
+/// The looks of all the sheets' cells, each once.
+struct Looks {
+    all: Vec<Look>,
+    /// Where each is in `all`, by all it says.
+    found: HashMap<String, usize>,
+}
+
+impl Default for Looks {
+    fn default() -> Looks {
+        // The first is how a cell usually looks.
+        Looks { all: vec![Look::default()], found: HashMap::new() }
+    }
+}
+
+/// `s`'s own part.
+fn page(s: &Sheet, looks: &mut Looks) -> String {
+    let rows = rows(s, looks);
     let mut cols = String::new();
     let mut widths: Vec<(u32, u32)> =
         s.widths.iter().filter_map(|(name, w)| Some((place(&format!("{name}1"))?.1, *w))).collect();
@@ -38,51 +112,17 @@ fn parts(s: &Sheet) -> Vec<(&'static str, String)> {
     if !cols.is_empty() {
         cols = format!("<cols>{cols}</cols>");
     }
-    vec![
-        (
-            "[Content_Types].xml",
-            format!(
-                r#"{HEAD}<Types xmlns="{PACKAGE}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="{TYPE}.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="{TYPE}.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="{TYPE}.styles+xml"/></Types>"#
-            ),
-        ),
-        (
-            "_rels/.rels",
-            format!(
-                r#"{HEAD}<Relationships xmlns="{PACKAGE}/relationships"><Relationship Id="rId1" Type="{LINK}/officeDocument" Target="xl/workbook.xml"/></Relationships>"#
-            ),
-        ),
-        (
-            "xl/workbook.xml",
-            // Excel works everything out again when it opens it.
-            format!(
-                r#"{HEAD}<workbook xmlns="{MAIN}" xmlns:r="{LINK}"><sheets><sheet name="{}" sheetId="1" r:id="rId1"/></sheets><calcPr fullCalcOnLoad="1"/></workbook>"#,
-                escaped(&sheet_name(&s.name))
-            ),
-        ),
-        (
-            "xl/_rels/workbook.xml.rels",
-            format!(
-                r#"{HEAD}<Relationships xmlns="{PACKAGE}/relationships"><Relationship Id="rId1" Type="{LINK}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="{LINK}/styles" Target="styles.xml"/></Relationships>"#
-            ),
-        ),
-        ("xl/styles.xml", styles(&looks)),
-        (
-            "xl/worksheets/sheet1.xml",
-            format!(
-                r#"{HEAD}<worksheet xmlns="{MAIN}"><sheetFormatPr defaultColWidth="{USUAL}" defaultRowHeight="15"/>{cols}<sheetData>{rows}</sheetData></worksheet>"#
-            ),
-        ),
-    ]
+    format!(
+        r#"{HEAD}<worksheet xmlns="{MAIN}"><sheetFormatPr defaultColWidth="{USUAL}" defaultRowHeight="15"/>{cols}<sheetData>{rows}</sheetData></worksheet>"#
+    )
 }
 
 /// The rows, with each look they use put in `looks`.
-fn rows(s: &Sheet, looks: &mut Vec<Look>) -> String {
+fn rows(s: &Sheet, looks: &mut Looks) -> String {
     let mut all: Vec<((u32, u32), &str)> =
         s.cells.keys().chain(s.looks.keys()).filter_map(|n| Some((place(n)?, n.as_str()))).collect();
     all.sort_unstable();
     all.dedup();
-    // Where each look is in `looks`, by all it says.
-    let mut found = HashMap::new();
     let mut out = String::new();
     let mut open = None;
     for ((row, col), name) in all {
@@ -93,9 +133,9 @@ fn rows(s: &Sheet, looks: &mut Vec<Look>) -> String {
         }
         let _ = write!(out, r#"<c r="{}{}""#, letters(col), row + 1);
         if let Some(look) = s.looks.get(name) {
-            let i = *found.entry(format!("{look:?}")).or_insert_with(|| {
-                looks.push(look.clone());
-                looks.len() - 1
+            let i = *looks.found.entry(format!("{look:?}")).or_insert_with(|| {
+                looks.all.push(look.clone());
+                looks.all.len() - 1
             });
             let _ = write!(out, r#" s="{i}""#);
         }

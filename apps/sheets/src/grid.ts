@@ -4,11 +4,12 @@
 // Enter, Tab or going elsewhere puts it in.
 
 import {
-  type ColorPicker, canvas, canvasControl, canvasEach, type Clipboard, hstack, type KeyEvent, label, memo, type PasteEvent, rect, setClipboard, signal, textControl, textField, type TrackEvent, type UiNode, untrack, vstack,
+  type ColorPicker, canvas, canvasControl, canvasEach, type Clipboard, effect, hstack, type KeyEvent, label, memo, type PasteEvent, rect, setClipboard, signal, textControl, textField, type TrackEvent, type UiNode, untrack, vstack,
 } from "moxonkit";
 import { type Area, areaName, areaOf, COLUMNS, letters, nameOf, type Place, ROWS, sizeOf } from "./address.ts";
+import { type Book, type BookPuts, cutTo, movedIn } from "./book.ts";
 import { around, boxOf, colAt, type Drawn, drawn, edgesOf, jump, onSheet, ROW, rowAt, SIZE, summed, toSum, usageFor, wantsCell, within } from "./layout.ts";
-import { type Axis, cleared, type Clip, clipOf, draftOf, filled, type Look, MAX_PLACES, MAX_WIDTH, MIN_WIDTH, moved, movedTo, pasteArea, pasted, pastedText, type Puts, restyled, rowsOf, shown, textOfRows, typed, usedIn, widthOf } from "./sheet.ts";
+import { type Axis, cleared, type Clip, clipOf, draftOf, filled, type Look, MAX_PLACES, MAX_WIDTH, MIN_WIDTH, pasteArea, pasted, pastedText, type Puts, restyled, rowsOf, shown, textOfRows, typed, usedIn, widthOf } from "./sheet.ts";
 import type { Store } from "./store.ts";
 import { type Format, isFault, plain, reason } from "./values.ts";
 
@@ -58,6 +59,10 @@ export interface Grid {
   fill: (across: boolean) => void;
   total: () => void;
   selectAll: () => void;
+  /** Show the sheet with this id. */
+  turn: (tab: string) => void;
+  /** Make an edit to the sheets themselves, then show the one with id `then`, if it's given. */
+  change: (puts: (b: Book) => BookPuts | null, then?: string) => void;
   undo: () => void;
   redo: () => void;
 }
@@ -65,8 +70,8 @@ export interface Grid {
 const same = (a: Drawn, b: Drawn) => (Object.keys(a) as (keyof Drawn)[]).every((k) => a[k] === b[k]);
 const equalArea = (a: Area, b: Area) => a.top === b.top && a.left === b.left && a.bottom === b.bottom && a.right === b.right;
 const escaped = (t: string) => t.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-/** The last block copied here, to paste as the cells they were. */
-let clip: Clip | null = null;
+/** The last block copied here, to paste as the cells they were, and where it's from. */
+let clip: (Clip & { readonly doc: string; readonly tab: string }) | null = null;
 
 export function grid(o: GridOptions): Grid {
   const { store: s } = o;
@@ -82,6 +87,22 @@ export function grid(o: GridOptions): Grid {
   const activeName = () => nameOf(active().row, active().col);
   /** The column Enter goes back to after Tab has gone along a row. */
   let home: number | null = null;
+
+  /** What was selected on each sheet when it was last shown. */
+  const left = new Map<string, readonly [Place, Place]>();
+  let showing = untrack(s.tab);
+  /** Have what's selected be on the sheet that's shown now. */
+  const turned = () => {
+    const tab = untrack(s.tab);
+    if (tab === showing) return;
+    left.set(showing, [untrack(active), untrack(corner)]);
+    showing = tab;
+    home = null;
+    const [at, to] = left.get(tab) ?? [{ row: 0, col: 0 }, { row: 0, col: 0 }];
+    setActive(at);
+    setCorner(to);
+    show(at);
+  };
 
   const [live, setLive] = signal<{ col: number; w: number } | null>(null);
   const edges = memo(() => edgesOf(s.sheet().widths, live()), (a, b) => a.every((x, i) => x === b[i]));
@@ -104,7 +125,13 @@ export function grid(o: GridOptions): Grid {
   // --- Changing it --------------------------------------------------------------------
 
   /** Make an edit of `puts`, or say why it can't be. */
-  const put = (puts: () => Puts | null, over: number, run?: string): boolean => {
+  const put = (puts: () => Puts | null, over: number, run?: string): boolean =>
+    putAll(() => {
+      const p = puts();
+      return p && { sheets: [[untrack(s.tab), p]] };
+    }, over, run);
+  /** The same, of any of the sheets. */
+  const putAll = (puts: () => BookPuts | null, over: number, run?: string): boolean => {
     if (over > MOST) {
       o.onProblem(`That's ${over.toLocaleString("en")} cells. Select ${MOST.toLocaleString("en")} or fewer.`);
       return false;
@@ -168,7 +195,7 @@ export function grid(o: GridOptions): Grid {
     const a = untrack(area);
     const [first, last] = axis === "row" ? [a.top, a.bottom] : [a.left, a.right];
     const count = last - first + 1;
-    if (!put(() => moved(untrack(s.sheet), axis, after ? last + 1 : first, count), 0)) o.onProblem(`There's no room: what's in the last ${axis === "row" ? "rows" : "columns"} would be pushed off the sheet.`);
+    if (!putAll(() => movedIn(untrack(s.book), untrack(s.tab), axis, after ? last + 1 : first, count), 0)) o.onProblem(`There's no room: what's in the last ${axis === "row" ? "rows" : "columns"} would be pushed off the sheet.`);
     else if (after) selectArea(axis === "row" ? { ...a, top: last + 1, bottom: Math.min(ROWS - 1, last + count) } : { ...a, left: last + 1, right: Math.min(COLUMNS - 1, last + count) });
     cells.focus();
   };
@@ -176,7 +203,7 @@ export function grid(o: GridOptions): Grid {
     commit();
     const a = untrack(area);
     const [first, last] = axis === "row" ? [a.top, a.bottom] : [a.left, a.right];
-    put(() => moved(untrack(s.sheet), axis, first, first - last - 1), 0);
+    putAll(() => movedIn(untrack(s.book), untrack(s.tab), axis, first, first - last - 1), 0);
     go({ row: a.top, col: a.left });
     cells.focus();
   };
@@ -197,22 +224,28 @@ export function grid(o: GridOptions): Grid {
     const text = textOfRows(rows);
     const html = `<table>${rows.map((r) => `<tr>${r.map((c) => `<td>${escaped(c)}</td>`).join("")}</tr>`).join("")}</table>`;
     const item: Clipboard = { text, html };
-    clip = clipOf(sheet, a, cut, text);
+    clip = { ...clipOf(sheet, a, cut, text), doc: s.id, tab: untrack(s.tab) };
     setClipboard(item).catch((e: Error) => o.onProblem(`Couldn't copy: ${e.message}`));
     if (cut) put(() => ({ ...cleared(sheet, a), looks: usedIn(sheet.looks, a).map((n) => [n, undefined] as const) }), 0);
   };
   const paste = (e: PasteEvent) => {
     commit();
     const sheet = untrack(s.sheet);
-    const mine = clip?.text === e.text ? clip : null;
+    const last = clip?.text === e.text ? clip : null;
+    // Cells cut from another spreadsheet, or a sheet that's gone, are copied here.
+    const mine = last?.cut && (last.doc !== s.id || !untrack(s.book).tabs.has(last.tab)) ? { ...last, cut: false } : last;
     if (!mine && e.text === "") return;
     const rows = mine ? null : rowsOf(e.text);
     const [tall, wide] = mine ? [mine.area.bottom - mine.area.top + 1, mine.area.right - mine.area.left + 1] : [rows!.length, Math.max(...rows!.map((r) => r.length))];
     const at = within(sheet, untrack(area));
     // What was cut goes in one place, and once: after that it's as if it was copied there.
     const to = pasteArea(tall, wide, mine?.cut ? { ...at, bottom: at.top, right: at.left } : at);
-    if (!put(() => (mine?.cut ? movedTo(sheet, mine, { row: to.top, col: to.left }) : mine ? pasted(mine, to) : pastedText(sheet, rows!, to)), sizeOf(to))) return;
-    if (mine?.cut) clip = clipOf(sheet, to, false, mine.text);
+    const tab = untrack(s.tab);
+    const good = mine?.cut
+      ? putAll(() => cutTo(untrack(s.book), mine, mine.tab, tab, { row: to.top, col: to.left }), sizeOf(to))
+      : put(() => (mine ? pasted(mine, to) : pastedText(sheet, rows!, to)), sizeOf(to));
+    if (!good) return;
+    if (mine?.cut) clip = { ...clipOf(sheet, to, false, mine.text), doc: s.id, tab };
     selectArea(to);
   };
 
@@ -456,6 +489,23 @@ export function grid(o: GridOptions): Grid {
     }),
   );
 
+  // The one shown can go, too, if it's deleted elsewhere: what was being typed goes with it.
+  effect(() => {
+    if (s.tab() === showing) return;
+    untrack(() => {
+      setDraft(null);
+      pointed = null;
+      turned();
+    });
+  });
+  /** Show the sheet `e` was made on, with what was selected for it. */
+  const back = (e: { tab: string; area: Area } | null) => {
+    if (!e) return;
+    s.show(e.tab);
+    turned();
+    if (untrack(s.tab) === e.tab) selectArea(e.area);
+  };
+
   const hint = () => {
     const text = draft();
     if (text !== null) return usageFor(text) ?? "";
@@ -513,14 +563,26 @@ export function grid(o: GridOptions): Grid {
       begin(a ? `=SUM(${areaName(a)})` : "=SUM(");
     },
     selectAll,
+    turn: (tab) => {
+      commit();
+      s.show(tab);
+      turned();
+      cells.focus();
+    },
+    change: (puts, then) => {
+      commit();
+      const p = puts(untrack(s.book));
+      if (p) s.edit(p, untrack(area));
+      if (then !== undefined) s.show(then);
+      turned();
+      cells.focus();
+    },
     undo: () => {
       if (untrack(typing)) return cancel();
-      const a = s.undo();
-      if (a) selectArea(a);
+      back(s.undo());
     },
     redo: () => {
-      const a = s.redo();
-      if (a) selectArea(a);
+      back(s.redo());
     },
   };
 }

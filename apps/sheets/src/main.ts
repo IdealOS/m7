@@ -2,9 +2,9 @@
 //
 // On the left the spreadsheets there are, most recently changed first. The one open has
 // its tools and the bar for what's in a cell over its grid (grid.ts). It's a Spreadsheet
-// document, `{title, sheets: {main: {cells: {B7: …}, looks: {B7: …}, widths: {B: …}}}}`,
-// saved as it's changed: each cell is a field of its own, so edits on two devices merge
-// cell by cell (sheet.ts, store.ts). A cell is a number, a yes or no, or text, which
+// document, `{title, sheets: {main: {name, order, cells: {B7: …}, looks: {B7: …}, widths:
+// {B: …}}, …}}`, saved as it's changed: each cell is a field of its own, so edits on two
+// devices merge cell by cell (book.ts, sheet.ts, store.ts). Its tabs are tabs.ts. A cell is a number, a yes or no, or text, which
 // starting with `=` is a formula (formula.ts, functions.ts, calc.ts).
 
 import style from "./style.css";
@@ -12,11 +12,13 @@ import {
   agoText, button, colorPicker, db, dialog, each, effect, hstack, icon, installedPalettes, label, listStatus, memo, menu, onCleanup, opens, openWindow, request, select, signal, split, textField, untrack, virtualList, vstack, windowsKept,
   type AppAction, type Doc,
 } from "moxonkit";
+import { bookData, bookOf } from "./book.ts";
 import { toCsv } from "./csv.ts";
 import { toExcel } from "./excel.ts";
 import { type Grid, grid } from "./grid.ts";
-import { asData, empty } from "./sheet.ts";
+import { empty } from "./sheet.ts";
 import { SPREADSHEET, type Store, store } from "./store.ts";
+import { type Tabs, tabs } from "./tabs.ts";
 import type { Format } from "./values.ts";
 
 const WIDTH = 1180;
@@ -42,7 +44,7 @@ const ALIGNS = [
 ] as const;
 
 const [openId, setOpenId] = signal<string | null>(null);
-const [now, setNow] = signal<{ store: Store; grid: Grid } | null>(null);
+const [now, setNow] = signal<{ store: Store; grid: Grid; tabs: Tabs } | null>(null);
 /** The window's size, once it has one. */
 const [room, setRoom] = signal({ width: WIDTH, height: HEIGHT });
 let actions = (): AppAction[] => [];
@@ -65,7 +67,7 @@ const main = await openWindow(
     height: HEIGHT,
     style,
     keep: () => openId() ?? undefined,
-    menu: [{ action: "new-document" }, { action: "sheets.total" }, { action: "sheets.fill-down" }, { action: "sheets.fill-right" }, { action: "sheets.row-above" }, { action: "sheets.row-below" }, { action: "sheets.column-left" }, { action: "sheets.column-right" }, { action: "sheets.delete-rows" }, { action: "sheets.delete-columns" }, { action: "sheets.plain" }, { action: "sheets.save-excel" }, { action: "sheets.save-csv" }, { action: "sheets.delete" }],
+    menu: [{ action: "new-document" }, { action: "sheets.total" }, { action: "sheets.fill-down" }, { action: "sheets.fill-right" }, { action: "sheets.row-above" }, { action: "sheets.row-below" }, { action: "sheets.column-left" }, { action: "sheets.column-right" }, { action: "sheets.delete-rows" }, { action: "sheets.delete-columns" }, { action: "sheets.plain" }, { action: "sheets.new-sheet" }, { action: "sheets.rename-sheet" }, { action: "sheets.delete-sheet" }, { action: "sheets.save-excel" }, { action: "sheets.save-csv" }, { action: "sheets.delete" }],
     actions: () => [...actions(), ...editing()],
     onClose: () => {
       const e = now();
@@ -90,7 +92,7 @@ const main = await openWindow(
     effect(() => {
       if (!chosen && all.ready()) open(all()[0]?.id ?? null);
     });
-    const create = async () => open((await db.put(SPREADSHEET, { title: "", ...asData(empty()) })).id);
+    const create = async () => open((await db.put(SPREADSHEET, { title: "", ...bookData(bookOf(empty())) })).id);
     const remove = async () => {
       setConfirming(false);
       const id = openId();
@@ -107,7 +109,7 @@ const main = await openWindow(
       g.commit();
       const title = titleOf(untrack(current)?.data ?? {});
       try {
-        const file = untrack(() => (kind === "CSV" ? { text: toCsv(s.sheet(), s.value) } : { sheet: toExcel(s.sheet(), s.value) }));
+        const file = untrack(() => (kind === "CSV" ? { text: toCsv(s.sheet(), s.value) } : { book: toExcel(s.book(), s.value) }));
         await request("import", kind === "CSV" ? "save_csv" : "save_excel", { doc: s.id, ...file }, { timeoutMs: 60_000 });
         setSaid(`“${title}” is ${kind === "CSV" ? "a CSV" : "an Excel"} file in the database now.`);
         if (quiet !== undefined) clearTimeout(quiet);
@@ -166,7 +168,8 @@ const main = await openWindow(
       setProblem("");
       const s = store(doc, setProblem);
       const g = grid({ store: s, picker, room, onProblem: setProblem });
-      const mine = { store: s, grid: g };
+      const t = tabs(s, g, setProblem);
+      const mine = { store: s, grid: g, tabs: t };
       setNow(mine);
       setTimeout(g.focus, 0);
       onCleanup(() => {
@@ -221,6 +224,7 @@ const main = await openWindow(
         ),
         g.bar,
         g.node,
+        t.node,
         hstack(
           { padding: [4, 12], gap: 12, align: "center", class: "bar status" },
           label({ text: () => problem() || said() || g.hint(), class: () => (problem() ? "err" : "hint"), truncate: true, grow: 1 }),
@@ -257,7 +261,7 @@ effect(() => setRoom(main.size()));
 function editing(): AppAction[] {
   const e = now();
   if (!e) return [];
-  const { store: s, grid: g } = e;
+  const { store: s, grid: g, tabs: t } = e;
   return [
     { id: "undo", enabled: s.canUndo(), run: g.undo },
     { id: "redo", enabled: s.canRedo(), run: g.redo },
@@ -277,6 +281,13 @@ function editing(): AppAction[] {
     { id: "sheets.column-right", label: "Insert Column Right", run: () => g.insert("col", true) },
     { id: "sheets.delete-rows", label: "Delete Rows", run: () => g.removeLines("row") },
     { id: "sheets.delete-columns", label: "Delete Columns", run: () => g.removeLines("col") },
+    { id: "sheets.new-sheet", label: "New Sheet", run: t.add },
+    { id: "sheets.rename-sheet", label: "Rename Sheet…", run: t.rename },
+    { id: "sheets.sheet-left", label: "Move Sheet Left", run: () => t.move(-1) },
+    { id: "sheets.sheet-right", label: "Move Sheet Right", run: () => t.move(1) },
+    { id: "sheets.delete-sheet", label: "Delete Sheet", enabled: s.book().tabs.size > 1, run: t.remove },
+    { id: "sheets.next-sheet", label: "Next Sheet", run: () => t.step(1) },
+    { id: "sheets.last-sheet", label: "Previous Sheet", run: () => t.step(-1) },
   ];
 }
 
