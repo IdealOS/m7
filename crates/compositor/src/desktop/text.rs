@@ -220,9 +220,12 @@ impl Desktop {
         };
         let keyed_list = asked == Asked::Focus && (self.scroll_keys(node) || self.selectable(node).is_some());
         let canvas = asked == Asked::Focus && self.kind(node) == Some(NodeKind::Canvas);
+        let surface =
+            asked == Asked::Focus && self.kind(node) == Some(NodeKind::Surface) && !self.inert(node);
         if !matches!(self.kind(node), Some(NodeKind::TextField | NodeKind::TextArea))
             && !keyed_list
             && !canvas
+            && !surface
         {
             return;
         }

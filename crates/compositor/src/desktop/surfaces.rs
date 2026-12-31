@@ -337,13 +337,25 @@ impl Desktop {
         self.surface_input(node, protocol::surface::SurfaceInput::Edit { action, text });
     }
 
-    /// A key typed into focused surface node `node`: down, then up (the
-    /// backends report presses only).
+    /// A key went down, or repeated, in focused surface node `node`. It hears of
+    /// the release too, whatever has the keyboard by then.
     pub(super) fn surface_key(&mut self, node: NodeId, key: Key, mods: Mods) {
+        if !self.surface_keys.contains(&(node, key)) {
+            self.surface_keys.push((node, key));
+        }
         let (key, mods) = (surface::key_name(key), surface::mods(mods));
-        for pressed in [true, false] {
-            let event = protocol::surface::SurfaceInput::Key { key: key.clone(), pressed, mods };
-            self.surface_input(node, event);
+        self.surface_input(node, protocol::surface::SurfaceInput::Key { key, pressed: true, mods });
+    }
+
+    /// Tell surfaces that the keys down in them that `which` picks were let go.
+    pub(super) fn release_surface_keys(&mut self, which: impl Fn(NodeId, Key) -> bool) {
+        let mods = surface::mods(self.seat.mods());
+        let (gone, down) =
+            std::mem::take(&mut self.surface_keys).into_iter().partition(|&(n, k)| which(n, k));
+        self.surface_keys = down;
+        for (node, key) in gone {
+            let key = surface::key_name(key);
+            self.surface_input(node, protocol::surface::SurfaceInput::Key { key, pressed: false, mods });
         }
     }
 

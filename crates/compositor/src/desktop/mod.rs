@@ -1345,6 +1345,8 @@ pub struct Desktop {
     pointer_motion: crate::input::PointerMotion,
     /// The actions held, by the keys down for them (see `holds`).
     holds: Vec<holds::Hold>,
+    /// The keys down in surfaces, which hear when they come up.
+    surface_keys: Vec<(NodeId, Key)>,
     shown_prompt: Option<prompt::Shown>,
     allow_focused: bool,
     /// Terminal nodes' screens and sessions.
@@ -1479,6 +1481,7 @@ impl Desktop {
             selects_told: HashMap::new(),
             pages_told: HashMap::new(),
             holds: Vec::new(),
+            surface_keys: Vec::new(),
             drag: None,
             settling: None,
             exports: Vec::new(),
