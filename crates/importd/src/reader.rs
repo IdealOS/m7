@@ -10,14 +10,14 @@
 //! starts another for the rest.
 //!
 //! On the wire, importd sends one message per file: a byte saying what to read
-//! (`a` music, `i` a picture, `p` a PDF) and the file's extension, with the
+//! (`a` music, `i` a picture, `p` a PDF, `w` a Word file) and the file's extension, with the
 //! descriptor attached. Or, to list a computer's shares, `s` and JSON saying who to sign in
 //! as ([`ShareLogin`]), with a TCP connection to the computer attached: the
 //! reader speaks SMB on it (see [`crate::smb`]), since what a computer sends is
 //! as untrusted as a file. The reader answers with a little-endian `u32` length, that many
 //! bytes of JSON (a [`Reply`]), then `artwork` bytes of cover art (a PDF's
-//! thumbnail), then `text` bytes of a PDF's page text, then `display` bytes of a
-//! picture's display copy. importd trusts none of it:
+//! thumbnail), then `text` bytes of a PDF's page text (a Word file's document, as
+//! JSON), then `display` bytes of a picture's display copy (a Word file's pictures). importd trusts none of it:
 //! [`check`] bounds every field.
 //!
 //! A PDF is read with the `pdf` crate (hayro), which has no memory limit of its
@@ -56,6 +56,8 @@ pub enum Ask {
     Image,
     /// What a PDF says about itself, its outline, its pages' text and a thumbnail.
     Pdf,
+    /// A Word file as one of Writer's documents.
+    Word,
 }
 
 impl Ask {
@@ -64,6 +66,7 @@ impl Ask {
             Ask::Audio => b'a',
             Ask::Image => b'i',
             Ask::Pdf => b'p',
+            Ask::Word => b'w',
         }
     }
 }
@@ -107,6 +110,9 @@ pub struct Reply {
     /// What a photo says; its thumbnail is the artwork.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub photo: Option<PhotoReply>,
+    /// What a Word file is; its document is the text, and its pictures the display copy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub word: Option<WordReply>,
     /// How many bytes of a PDF's page text follow the artwork.
     #[serde(default)]
     pub text: u32,
@@ -148,6 +154,15 @@ pub struct PdfReply {
     /// The bytes of text of the first pages, in order, which follow the reply.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub page_text: Vec<u32>,
+}
+
+/// What the reader found in a Word file, before importd checks it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WordReply {
+    /// How many bytes each picture is, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pictures: Vec<u32>,
 }
 
 /// What the reader found in a photo's EXIF, before importd checks it.
@@ -248,6 +263,8 @@ pub struct Found {
     pub size: Option<(u32, u32)>,
     pub pdf: Option<PdfFound>,
     pub photo: Option<PhotoFound>,
+    /// A Word file's document, with its pictures.
+    pub word: Option<docx::Writing>,
     /// Why the reader could read nothing (the file is still imported, by its name).
     pub problem: Option<String>,
 }
@@ -305,6 +322,12 @@ pub fn check(reply: Reply, artwork: Vec<u8>, text: Vec<u8>, display: Vec<u8>) ->
     }
     if let Some(pdf) = reply.pdf {
         return Found { pdf: Some(check_pdf(pdf, artwork, text)), ..Found::default() };
+    }
+    if let Some(word) = reply.word {
+        return match check_word(&word, &text, &display) {
+            Some(w) => Found { word: Some(w), ..Found::default() },
+            None => Found { problem: Some("import-reader read it wrongly".into()), ..Found::default() },
+        };
     }
     let size = reply
         .size
@@ -441,6 +464,26 @@ fn check_pdf(r: PdfReply, artwork: Vec<u8>, text: Vec<u8>) -> PdfFound {
     }
 }
 
+/// The document the reader made of a Word file, if it's one: only the fields one has, no
+/// longer than Writer keeps, with pictures that are PNGs or JPEGs and add up to the bytes
+/// sent. Writer checks what each field says, as it does for every document it opens.
+fn check_word(r: &WordReply, text: &[u8], pictures: &[u8]) -> Option<docx::Writing> {
+    let mut w: docx::Writing = serde_json::from_slice(text).ok()?;
+    let mut rest = pictures;
+    for &len in &r.pictures {
+        let (one, after) = rest.split_at_checked(len as usize)?;
+        w.images.push(docx::Image::of(one.to_vec())?);
+        rest = after;
+    }
+    w.title = clean(w.title, MAX_TAG_CHARS);
+    let tidy = |s: String| clean(Some(s), MAX_CAMERA);
+    w.left_out = w.left_out.into_iter().take(50).filter_map(|(k, n)| Some((tidy(k)?, n))).collect();
+    w.fonts = w.fonts.into_iter().take(50).filter_map(|(k, v)| Some((tidy(k)?, tidy(v)?))).collect();
+    let blobs = vec!["0".repeat(64); w.images.len()];
+    let long = serde_json::to_vec(&w.data(&blobs)).ok()?.len() > docx::MAX_DATA + 20_000;
+    (rest.is_empty() && !long).then_some(w)
+}
+
 /// Keep the shares in a list from the reader whose names could be a share's
 /// (no control characters or slashes, not too long), by name, at most
 /// [`MAX_SHARES`]; comments cut to [`MAX_SHARE_COMMENT`] characters.
@@ -570,6 +613,7 @@ pub fn answer(message: &[u8], file: &mut std::fs::File) -> (Reply, Vec<u8>) {
         },
         Some(b'i') => answer_image(file, ext, Heif::system),
         Some(b'p') => answer_pdf(file),
+        Some(b'w') => answer_word(file),
         _ => failed("nothing to read".into()),
     }
 }
@@ -728,6 +772,31 @@ fn answer_pdf(file: &mut std::fs::File) -> (Reply, Vec<u8>) {
     let mut tail = thumbnail.unwrap_or_default();
     tail.extend(text);
     (reply, tail)
+}
+
+/// Read a Word file as one of Writer's documents.
+fn answer_word(file: &mut std::fs::File) -> (Reply, Vec<u8>) {
+    let failed = |e: String| (Reply { error: Some(e), ..Reply::default() }, Vec::new());
+    let mut bytes = Vec::new();
+    // One byte over, so that a bigger one is refused and not cut.
+    if let Err(e) = file.take(docx::MAX_FILE as u64 + 1).read_to_end(&mut bytes) {
+        return failed(e.to_string());
+    }
+    let mut w = match docx::read(&bytes) {
+        Ok(w) => w,
+        Err(e) => return failed(e.to_string()),
+    };
+    drop(bytes);
+    let images = std::mem::take(&mut w.images);
+    let mut tail = match serde_json::to_vec(&w) {
+        Ok(t) if t.len() <= MAX_PDF_TEXT as usize => t,
+        _ => return failed(docx::Error::TooLong.to_string()),
+    };
+    let text = tail.len() as u32;
+    let pictures: Vec<u32> = images.iter().map(|i| i.bytes.len() as u32).collect();
+    images.into_iter().for_each(|i| tail.extend(i.bytes));
+    let display = tail.len() as u32 - text;
+    (Reply { word: Some(WordReply { pictures }), text, display, ..Reply::default() }, tail)
 }
 
 /// Write `reply` and the bytes that follow it (its artwork, then its text) to `out`.
@@ -1203,6 +1272,46 @@ mod tests {
         let p = through_the_wire(&broken, "webp").photo.unwrap();
         assert_eq!((p.display, p.thumbnail, p.own_thumb), (None, None, false));
         assert!(p.no_display.is_some());
+    }
+
+    #[test]
+    fn a_word_file_is_read_across_the_wire() {
+        let png = b"\x89PNG\r\n\x1a\nnot really".to_vec();
+        let across = |bytes: &[u8]| {
+            let (path, mut file) = temp_file("word.docx", bytes);
+            let (reply, tail) = answer(b"wdocx", &mut file);
+            let _ = std::fs::remove_file(path);
+            let mut wire = Vec::new();
+            write_reply(&mut wire, &reply, &tail).unwrap();
+            read_reply(&wire[..]).unwrap()
+        };
+        let (reply, a, t, d) = across(include_bytes!("../../docx/tests/files/trip.docx"));
+        let w = check(reply.clone(), a, t.clone(), d.clone()).word.unwrap();
+        assert_eq!(w.paras[0].text(), "Trip");
+        // Pictures are those that were sent, whole, and only of the kinds there are.
+        let with = |lengths: &[u32], bytes: &[u8]| {
+            let word = Some(WordReply { pictures: lengths.to_vec() });
+            check(Reply { word, ..Reply::default() }, vec![], t.clone(), bytes.to_vec())
+        };
+        let two = [&png[..], &png[..]].concat();
+        let n = png.len() as u32;
+        assert_eq!(with(&[n, n], &two).word.unwrap().images.len(), 2);
+        for (lengths, bytes) in
+            [(&[n][..], &two), (&[n, n, n], &two), (&[u32::MAX], &two), (&[2, 2], &vec![0; 4])]
+        {
+            assert!(with(lengths, bytes).problem.is_some(), "{lengths:?}");
+        }
+        let word = Some(WordReply::default());
+        let long = format!(
+            r#"{{"page":{{"paper":"","margins":"","landscape":false,"numbers":false}},"paras":[{{"runs":[{{"text":"{}"}}]}}]}}"#,
+            "x".repeat(1_000_000)
+        );
+        for text in ["", "{}", "[]", &long] {
+            let found = check(Reply { word: word.clone(), ..Reply::default() }, vec![], text.into(), vec![]);
+            assert!(found.word.is_none() && found.problem.is_some());
+        }
+        let (reply, a, t, d) = across(b"hello");
+        assert_eq!(check(reply, a, t, d).problem.unwrap(), "it isn't a Word file, or it's damaged");
     }
 
     #[test]

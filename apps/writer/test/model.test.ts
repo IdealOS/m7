@@ -110,6 +110,10 @@ test("only what differs is told", () => {
 test("lists count by level, and on through what's deeper", () => {
   const n = (level = 0): Para => p("x", { list: "number", ...(level ? { level } : {}) });
   assert.deepEqual(markers([n(), n(), n(1), n(1), n(2), n(), p("no"), n()]), ["1.", "2.", "a.", "b.", "i.", "3.", "", "1."]);
+  const on = (level = 0): Para => ({ ...n(level), goesOn: true });
+  assert.deepEqual(markers([n(), n(), p("no"), on(), n(), p("no"), on(1), n(), p("no"), n()]), ["1.", "2.", "", "3.", "4.", "", "a.", "5.", "", "1."]);
+  const kept = readWriting(asData([on(), { ...p("x"), goesOn: true }]));
+  assert.deepEqual(kept.map((x) => x.goesOn), [true, undefined], "only a list's do");
   assert.deepEqual(markers([p("x", { list: "bullet" }), n()]), ["•", "1."]);
   assert.equal(atLevel(n(), -1).level, undefined);
   const list = listTyped([p("- ")], 2)!;

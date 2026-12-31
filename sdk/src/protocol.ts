@@ -2624,6 +2624,8 @@ export type Kind =
   | "audio"
   /** `.pdf`: a `Document`, and a `DocumentText` per page with text. */
   | "pdf"
+  /** `.docx`: a `Writing`, one of Writer's documents. `.doc` too, which is refused. */
+  | "word"
   /** `.mp4`, `.m4v`, `.mov` and `.mkv`: a `Video`. */
   | "video"
   /** Anything else, not imported. */

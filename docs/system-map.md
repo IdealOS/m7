@@ -33,6 +33,7 @@ Exceptions today:
 | [`bus-client`](https://github.com/moxonhq/moxon-os/tree/main/crates/bus-client) | Async client for the message bus, used by every service, osctl and (later) the app host. | `protocol` |
 | [`computer-link`](https://github.com/moxonhq/moxon-os/tree/main/crates/computer-link) | The encrypted connection between two of the user's computers, for sharing a mouse and keyboard. | `protocol` |
 | [`db`](https://github.com/moxonhq/moxon-os/tree/main/crates/db) | The document store behind the db service: Loro documents, a SQLite JSON copy, queries and search. | `protocol` |
+| [`docx`](https://github.com/moxonhq/moxon-os/tree/main/crates/docx) | Word files as Writer's documents: reads a .docx, and says what it left out. |  |
 | [`drawing`](https://github.com/moxonhq/moxon-os/tree/main/crates/drawing) | Vector pages, written as SVG and PDF: what a canvas is exported as. |  |
 | [`drives`](https://github.com/moxonhq/moxon-os/tree/main/crates/drives) | USB drives: finding FAT and exFAT volumes and mounting them, for backupd and importd. |  |
 | [`fetch`](https://github.com/moxonhq/moxon-os/tree/main/crates/fetch) | Fetching one web page safely for a service (feeds): HTTPS only, public addresses only, every redirect checked, time and size capped. Its net-fetch helper runs it sandboxed. | `protocol`, `sandbox` |
@@ -69,7 +70,7 @@ Exceptions today:
 | [`dbd`](https://github.com/moxonhq/moxon-os/tree/main/crates/dbd) | The db service: the document store on the bus. | `bus-client`, `db`, `protocol` |
 | [`devd`](https://github.com/moxonhq/moxon-os/tree/main/crates/devd) | The dev service: saves the Inspector's edits to an app's source, on the Mac that develops it. | `bus-client`, `protocol` |
 | [`feedd`](https://github.com/moxonhq/moxon-os/tree/main/crates/feedd) | Feeds: parses RSS, Atom and JSON Feed in a sandboxed worker into Feed and FeedItem documents. | `bus-client`, `fetch`, `protocol`, `sandbox`, `webimage` |
-| [`importd`](https://github.com/moxonhq/moxon-os/tree/main/crates/importd) | The import service: files from a share or a folder, into the database as typed documents. | `bus-client`, `db`, `drives`, `mdns`, `pdf`, `protocol`, `sandbox` |
+| [`importd`](https://github.com/moxonhq/moxon-os/tree/main/crates/importd) | The import service: files from a share or a folder, into the database as typed documents. | `bus-client`, `db`, `docx`, `drives`, `mdns`, `pdf`, `protocol`, `sandbox` |
 | [`jellyfind`](https://github.com/moxonhq/moxon-os/tree/main/crates/jellyfind) | Jellyfin: signs in to a Jellyfin server and keeps its video library as documents. | `bus-client`, `mdns`, `protocol` |
 | [`maild`](https://github.com/moxonhq/moxon-os/tree/main/crates/maild) | The mail service: keeps a Gmail account in sync as documents. | `bus-client`, `fetch`, `protocol`, `sandbox`, `webimage` |
 | [`modeld`](https://github.com/moxonhq/moxon-os/tree/main/crates/modeld) | The model service: runs on-device models over documents in the background, one at a time; first, OCR for PDFs that have no text of their own. | `bus-client`, `pdf`, `protocol`, `sandbox` |

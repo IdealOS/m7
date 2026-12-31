@@ -72,7 +72,7 @@ import {
   classifyParams,
   summarizeParams,
   openFailure,
-  opensInReader,
+  opensHere,
   summaryFailure,
   dateText,
   emailOf,
@@ -776,8 +776,8 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
         })
         .finally(() => setSummarizing(false));
     };
-    // Open a PDF attachment: maild fetches it and importd imports it as a
-    // Document, once (the email remembers which), and the Reader opens it,
+    // Open a PDF or Word attachment: maild fetches it and importd imports it as a
+    // document, once (the email remembers which), and the Reader or Writer opens it,
     // allowed only that one document.
     const [openingAt, setOpeningAt] = signal(-1);
     const [openError, setOpenError] = signal("");
@@ -886,7 +886,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
               icon: "book-open",
               label: () => (openingAt() === a().index ? "Opening…" : "Open"),
               class: "flat",
-              hidden: () => !opensInReader(a()) || e()?.outbox === true,
+              hidden: () => !opensHere(a()) || e()?.outbox === true,
               onClick: () => openAttachment(a().index, a().name),
             }),
           ),

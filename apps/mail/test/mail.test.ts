@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { Doc } from "moxonkit";
 import {
   openFailure,
-  opensInReader,
+  opensHere,
   summarizeParams,
   summaryFailure,
   boxFor,
@@ -387,9 +387,11 @@ test("a summary reads the subject, then the text, cut to what's sent", () => {
 });
 
 test("a PDF attachment opens in the Reader, by its type or its name", () => {
-  assert.equal(opensInReader({ name: "menu.pdf", type: "application/pdf", size: 5120 }), true);
-  assert.equal(opensInReader({ name: "Invoice.PDF", type: "application/octet-stream", size: 9 }), true);
-  assert.equal(opensInReader({ name: "ridge.jpg", type: "image/jpeg", size: 9 }), false);
+  assert.equal(opensHere({ name: "menu.pdf", type: "application/pdf", size: 5120 }), true);
+  assert.equal(opensHere({ name: "Invoice.PDF", type: "application/octet-stream", size: 9 }), true);
+  assert.equal(opensHere({ name: "Letter.DOCX", type: "application/octet-stream", size: 9 }), true);
+  assert.equal(opensHere({ name: "letter", type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", size: 9 }), true);
+  assert.equal(opensHere({ name: "ridge.jpg", type: "image/jpeg", size: 9 }), false);
   assert.match(openFailure("menu.pdf", "busy", "an import is already running"), /while an import is running/);
   assert.equal(openFailure("menu.pdf", undefined, "boom"), "menu.pdf couldn't be opened: boom");
 });

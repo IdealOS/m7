@@ -233,8 +233,8 @@ export function listing(props: ListingProps): Listing {
       setMessage((e as Error).message);
     }
   };
-  // Open a PDF: importd imports it (unless it's in already) and has session
-  // open it in the Reader, which may read only that document.
+  // Open a PDF or a Word file: importd imports it (unless it's in already) and has
+  // session open it in its app, which may read only that document.
   const [opening, setOpening] = signal(false);
   const open = async (item: Item) => {
     const src = props.source();

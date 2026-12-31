@@ -887,6 +887,42 @@ async fn a_pdf_opened_is_imported_once_and_session_opens_its_document() {
     assert_eq!(opened.lock().unwrap().len(), 4);
 }
 
+/// A Word file opened is one of Writer's documents, with its pictures as blobs, and one that
+/// can't be read says why.
+#[tokio::test]
+async fn a_word_file_opened_is_a_writing() {
+    let dir = TempDir(std::env::temp_dir().join(format!("importd-word-{}", std::process::id())));
+    let files = dir.0.join("files");
+    std::fs::create_dir_all(&files).unwrap();
+    std::fs::write(files.join("My boat.docx"), include_bytes!("../../docx/tests/files/boat.docx")).unwrap();
+    std::fs::write(files.join("old.doc"), [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]).unwrap();
+    std::fs::write(files.join("fake.docx"), b"PK\x03\x04").unwrap();
+    let c = start(&dir.0, &files).await;
+    let opened = session_stand_in(&dir.0).await;
+    let source = json!({"dir": {"path": files.to_str().unwrap()}});
+    let open = |path: &str| call(&c, "open", json!({"source": source, "path": path}));
+
+    let doc = open("My boat.docx").await.unwrap()["doc"].as_str().unwrap().to_owned();
+    assert_eq!(*opened.lock().unwrap(), [json!({"doc": doc})]);
+    let made = docs(&c, "Writing").await.remove(0);
+    let d = Value::Object(made.data);
+    assert_eq!((&made.id, &d["title"], &d["opening"]), (&doc, &json!("My boat"), &json!("The boat")));
+    assert_eq!(d["source"]["path"], "My boat.docx");
+    assert_eq!(d["page"]["paper"], "a4");
+    assert_eq!(d["imported"], json!({"leftOut": {"footnote": 1}, "fonts": {"Aptos": "Liberation Sans"}}));
+    let picture = &d["blocks"]["w2"]["picture"];
+    assert_eq!((&picture["w"], &picture["h"]), (&json!(180.0), &json!(120.0)));
+    assert!(blob(&c, picture["blob"]["$blob"].as_str().unwrap()).await.starts_with(b"\x89PNG"));
+    // Again, and it's the same one, with what's been written in it since.
+    assert_eq!(open("My boat.docx").await.unwrap()["doc"], doc.as_str());
+
+    let e = open("old.doc").await.unwrap_err().to_string();
+    assert!(e.contains("Save it as .docx in Word"), "{e}");
+    let e = open("fake.docx").await.unwrap_err().to_string();
+    assert!(e.contains("isn't a Word file"), "{e}");
+    assert_eq!(docs(&c, "Writing").await.len(), 1);
+}
+
 /// `import_file` imports a file backupd sends, and opens nothing.
 #[tokio::test]
 async fn a_file_sent_from_another_computer_is_imported_and_not_opened() {
