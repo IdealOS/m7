@@ -572,11 +572,14 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             Step::Drag([x1, y1, x2, y2]) => {
-                let window = desktop.apps.windows().filter(|w| !others.contains(w)).max().ok_or("no window")?;
+                let window =
+                    desktop.apps.windows().filter(|w| !others.contains(w)).max().ok_or("no window")?;
                 let frame = desktop.apps.frame_of(window).ok_or("the window closed")?;
                 let r = desktop.scene.local_rect(frame).ok_or("the window closed")?;
-                let at = |k: f32| Input::MotionTo { x: r.x + x1 + (x2 - x1) * k, y: r.y + y1 + (y2 - y1) * k };
-                for input in [at(0.0), Input::Button { pressed: true }, at(0.25), at(0.5), at(0.75), at(1.0)] {
+                let at =
+                    |k: f32| Input::MotionTo { x: r.x + x1 + (x2 - x1) * k, y: r.y + y1 + (y2 - y1) * k };
+                for input in [at(0.0), Input::Button { pressed: true }, at(0.25), at(0.5), at(0.75), at(1.0)]
+                {
                     bridge.send(desktop.input(input).1);
                     // The app hears each move before the next, as it would a hand's.
                     serve_for(&mut desktop, &bridge, Duration::from_millis(30));

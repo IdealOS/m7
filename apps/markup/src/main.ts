@@ -28,7 +28,7 @@ const BARS = 124;
 
 const TOOLS: readonly { tool: Tool; icon: string; name: string; hint: string }[] = [
   { tool: "select", icon: "mouse-pointer-2", name: "Select", hint: "Click a mark to change it, drag to move it. Hold Space to pan, Ctrl-scroll or pinch to zoom." },
-  { tool: "crop", icon: "crop", name: "Crop", hint: "Drag over the part to keep, or drag its edges. Return when it’s right, Escape to leave it." },
+  { tool: "crop", icon: "crop", name: "Crop", hint: "Drag over the part to keep, then drag it or its edges. Return when it’s right, Escape to leave it." },
   { tool: "pencil", icon: "pencil", name: "Pencil", hint: "Draw freehand." },
   { tool: "highlighter", icon: "highlighter", name: "Highlighter", hint: "Drag over what to highlight." },
   { tool: "line", icon: "slash", name: "Line", hint: "Drag a line. Shift keeps it to steps of 15°." },
@@ -155,8 +155,9 @@ const openDoc = async (id: string) => {
 
 // --- Pictures out ---------------------------------------------------------------------------
 
-/** Exports take turns: they share a canvas. */
-let turns: Promise<unknown> = Promise.resolve();
+/** Exports take turns, as they share a canvas, and start once there's a window. */
+let windowReady = () => {};
+let turns: Promise<unknown> = new Promise<void>((resolve) => (windowReady = resolve));
 const exported = (what: "sheet" | "small"): Promise<string> => {
   const mine = turns.then(async () => {
     setMaking(what);
@@ -174,16 +175,14 @@ const exported = (what: "sheet" | "small"): Promise<string> => {
 
 /** The small copy of the picture, made the first time something's blurred. */
 let blurring = "";
-const makeSmall = async (p: Picture) => {
+let blurred: Promise<void> = Promise.resolve();
+const makeSmall = (p: Picture) => {
   if (blurring === p.blob) return;
   blurring = p.blob;
-  try {
-    await store.setSmall({ of: p.blob, blob: await exported("small") });
-  } catch (e) {
-    fail(e as Error);
-  } finally {
-    blurring = "";
-  }
+  blurred = exported("small")
+    .then((blob) => store.setSmall({ of: p.blob, blob }))
+    .catch(fail)
+    .finally(() => (blurring = ""));
 };
 
 const make = async (then: (blob: string, size: Box) => Promise<string>) => {
@@ -194,6 +193,8 @@ const make = async (then: (blob: string, size: Box) => Promise<string>) => {
   if (Math.max(kept.w, kept.h) > MOST_PX) return setProblem(`It’s ${kept.w} × ${kept.h}. Crop it to ${MOST_PX} pixels a side or less to save it.`);
   setBusy(true);
   try {
+    // One saved as soon as something's blurred has the blur in it, not a grey box.
+    await blurred;
     say(await then(await exported("sheet"), kept));
   } catch (e) {
     fail(e as Error);
@@ -274,7 +275,7 @@ const main = await openWindow(
     // Undo can bring back a blur on a picture whose small copy isn't the one kept.
     effect(() => {
       const p = picture();
-      if (p && edit().marks.some((m) => m.blur) && store.small()?.of !== p.blob) void makeSmall(p);
+      if (p && edit().marks.some((m) => m.blur) && store.small()?.of !== p.blob) makeSmall(p);
     });
     // And take away a mark that's selected.
     effect(() => {
@@ -366,4 +367,10 @@ const main = await openWindow(
   },
 );
 effect(() => setSize(main.size()));
-opens.onOpen((id) => void openDoc(id).catch(fail));
+windowReady();
+opens.onOpen((id, type) => {
+  if (type !== "Image") return;
+  void openDoc(id).catch(fail);
+  // It may be behind Photos, or whatever else it was opened from.
+  void main.raise();
+});

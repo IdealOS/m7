@@ -209,8 +209,9 @@ fn a_jpeg_is_the_page_a_pixel_to_a_unit() {
 #[test]
 fn a_png_keeps_every_pixel_of_the_picture_on_it() {
     let (w, h) = (24u32, 16u32);
-    let rgba: Vec<u8> =
-        (0..w * h).flat_map(|i| [(i * 37 % 256) as u8, (i * 91 % 256) as u8, (i * 13 % 256) as u8, 255]).collect();
+    let rgba: Vec<u8> = (0..w * h)
+        .flat_map(|i| [(i * 37 % 256) as u8, (i * 91 % 256) as u8, (i * 13 % 256) as u8, 255])
+        .collect();
     let mut file = Vec::new();
     let mut e = png::Encoder::new(&mut file, w, h);
     e.set_color(png::ColorType::Rgba);
@@ -218,16 +219,14 @@ fn a_png_keeps_every_pixel_of_the_picture_on_it() {
     let mut d = desk();
     let blob = "cd".repeat(32);
     let ops = json!([
-        {"op": "create", "id": 1, "type": "vstack"},
         {"op": "create", "id": 2, "type": "canvas", "props": {"w": 80, "h": 40, "page": [20, 10]}},
         {"op": "create", "id": 3, "type": "image", "props": {"blob": blob, "x": -3, "y": -2, "w": w, "h": h}},
         {"op": "create", "id": 4, "type": "rect", "props": {"x": 5, "y": 4, "w": 6, "h": 3, "color": "#ff0000"}},
         {"op": "insert", "parent": 2, "child": 3, "index": 0},
         {"op": "insert", "parent": 2, "child": 4, "index": 1},
         {"op": "insert", "parent": 1, "child": 2, "index": 0},
-        {"op": "set_root", "id": 1},
     ]);
-    let win = open(&mut d, ops);
+    let win = open(&mut d, 7, ops);
     assert!(job(ask(&mut d, win, &[2], "png")).is_none(), "its picture first");
     let me = Some("org.example.test".to_owned());
     let out = d.call(Call::Blob { hash: blob, app: me, result: Ok(file) });

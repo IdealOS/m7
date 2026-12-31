@@ -40,7 +40,9 @@ pub fn png(page: &Page) -> Result<Vec<u8>, String> {
     let mut e = png::Encoder::new(&mut out, w, h);
     e.set_color(color);
     e.set_depth(png::BitDepth::Eight);
-    e.write_header().and_then(|mut to| to.write_image_data(&data)).map_err(|e| format!("encoding it: {e}"))?;
+    e.write_header()
+        .and_then(|mut to| to.write_image_data(&data))
+        .map_err(|e| format!("encoding it: {e}"))?;
     Ok(out)
 }
 

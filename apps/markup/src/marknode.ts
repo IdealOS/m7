@@ -1,6 +1,6 @@
 // Marks as nodes on a canvas: Draw's shapes, and the blur.
 
-import { group, image, rect, untrack, type UiNode } from "moxonkit";
+import { group, image, layers, rect, untrack, type UiNode } from "moxonkit";
 import type { Picture } from "../../../sdk/src/picture.ts";
 import { type Raw, shapeNode } from "../../../sdk/src/shapenode.ts";
 import type { Mark } from "./edit.ts";
@@ -28,9 +28,11 @@ export function markNode(m: () => Mark, picture: () => Picture | null, small: ()
     },
     // Until the small copy is made, and under it, nothing of the picture shows.
     rect({ x: 0, y: 0, w: () => m().w, h: () => m().h, color: COVERED }),
-    image({
-      x: () => -m().x, y: () => -m().y, w: () => picture()?.w ?? 1, h: () => picture()?.h ?? 1,
-      blob: () => (ready() ? small()!.blob : ""), hidden: () => !ready(),
-    }),
+    layers(
+      () => (ready() ? [small()!.blob] : []),
+      (blob) => blob,
+      (blob) => image({ x: () => -m().x, y: () => -m().y, w: () => picture()?.w ?? 1, h: () => picture()?.h ?? 1, blob: untrack(blob) }),
+      { x: 0, y: 0, w: () => m().w, h: () => m().h },
+    ),
   );
 }
