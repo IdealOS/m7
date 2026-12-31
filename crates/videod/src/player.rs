@@ -118,6 +118,9 @@ pub const SOUND_WAIT: Duration = Duration::from_secs(1);
 /// Frames decoded past the one a seek landed on before its sound starts: as many
 /// as every decoder has buffers for.
 const AHEAD: usize = 2;
+/// How many frames past those decoded an exact seek goes on to, rather than start again
+/// from the keyframe before it: about as many as that takes at worst, in a recording.
+const SOON: u32 = 30;
 /// How long a seek waits for buffers the compositor has, if the decoder needs them: longer
 /// than it's ever busy with one thing.
 const SETTLE: Duration = Duration::from_secs(3);
@@ -427,7 +430,16 @@ impl Player {
         out: &mut impl FnMut(Out),
     ) -> Result<bool, String> {
         let Some(i) = self.ready.iter().position(|r| self.frame_at(r.time) == frame) else {
-            return Ok(false);
+            if self.drained || !(self.next..self.next + SOON).contains(&frame) {
+                return Ok(false);
+            }
+            // The decoder's nearly there: it goes on, rather than start from a keyframe.
+            for r in self.ready.drain(..) {
+                source.requeue(r.index)?;
+            }
+            self.until = Some(frame);
+            self.land(frame, out);
+            return Ok(true);
         };
         for r in self.ready.drain(..i) {
             source.requeue(r.index)?;
@@ -460,20 +472,24 @@ impl Player {
         if exact && frame > at {
             self.until = Some(frame);
         }
-        self.landed = self.until.unwrap_or(at);
-        let at = self.landed;
+        self.drained = false;
+        self.ended = false;
+        self.land(self.until.unwrap_or(at), out);
+        Ok(())
+    }
+
+    /// Show the next frame there is, `at`, and have the sound go there.
+    fn land(&mut self, at: u32, out: &mut impl FnMut(Out)) {
+        self.landed = at;
         self.cue = None;
         self.show_next = true;
         self.clock = None;
-        self.drained = false;
-        self.ended = false;
         // The sound mustn't play on where it was: hold it at the new place, if it's
         // not to play there yet.
         if self.playing && self.sound.is_open() {
             self.tell_sound_to(at, false, out);
         }
         self.play_sound(out);
-        Ok(())
     }
 
     /// The frame showing, or about to be after a seek.
@@ -915,6 +931,34 @@ pub(crate) mod tests {
             while let Ok(o) = rx.recv_timeout(Duration::from_millis(30)) {
                 assert!(matches!(o, Out::Ended), "nothing more is shown");
                 let _ = positions.recv_timeout(Duration::from_secs(5));
+            }
+        }
+    }
+
+    #[test]
+    fn exact_seeks_a_little_way_on_dont_start_from_a_keyframe_again() {
+        let Run { tx, rx, positions, .. } = start_with(100, 50.0, Arc::default());
+        let Out::Ready { buffers, .. } = next(&rx) else { panic!("not ready first") };
+        let mut last = shown(&rx);
+        let _ = positions.recv_timeout(Duration::from_secs(5));
+        // As a faster part is shown: each before the one before is given back.
+        for to in [6u32, 12, 18, 24, 48, 49, 75, 99] {
+            tx.send(Command::SeekExactly(to)).unwrap();
+            let now = shown(&rx);
+            assert_eq!(u32::from(fake::frame_in(&buffers[now as usize])), to);
+            assert_eq!(positions.recv_timeout(Duration::from_secs(5)), Ok((to, false)));
+            tx.send(Command::Release(last)).unwrap();
+            last = now;
+        }
+        // One that's asked for while another's on its way takes its place.
+        tx.send(Command::SeekExactly(5)).unwrap();
+        tx.send(Command::SeekExactly(9)).unwrap();
+        loop {
+            let Out::Show(i) = rx.recv_timeout(Duration::from_secs(5)).unwrap() else { continue };
+            tx.send(Command::Release(last)).unwrap();
+            last = i;
+            if fake::frame_in(&buffers[i as usize]) == 9 {
+                break;
             }
         }
     }
