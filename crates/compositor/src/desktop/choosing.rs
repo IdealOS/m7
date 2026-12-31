@@ -22,7 +22,7 @@ const SLOP: f32 = 4.0;
 /// Over what isn't taken.
 const DIM: Rgba = Rgba([0, 0, 0, 90]);
 const EDGE: Rgba = Rgba([255, 255, 255, 255]);
-const LABEL: Rgba = Rgba([24, 24, 27, 235]);
+const LABEL: Rgba = Rgba([24, 24, 27, 255]);
 const LABEL_SIZE: f32 = 13.0;
 const LABEL_H: f32 = 28.0;
 const LABEL_PAD: f32 = 12.0;

@@ -2,6 +2,7 @@
   "size": [1100, 700],
   "theme": "light",
   "focus": -1,
+  "pointer": [960, 420],
   "docs": [
     {"type": "Setting", "data": {"key": "desktop.background", "value": {"kind": "gradient", "colors": ["#dbeafe", "#ede9fe"], "angle": 150}}}
   ],
