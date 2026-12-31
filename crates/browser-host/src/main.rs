@@ -10,10 +10,11 @@
 
 mod bench;
 mod budget;
-// The GPU context pages draw into: surfman on the Mac, plain EGL and GLES on
-// Linux (see egl.rs for why).
+mod dropped;
 mod fill;
 mod filter;
+// The GPU context pages draw into: surfman on the Mac, plain EGL and GLES on
+// Linux (see egl.rs for why).
 #[cfg(not(target_os = "linux"))]
 mod gl;
 #[cfg(target_os = "linux")]

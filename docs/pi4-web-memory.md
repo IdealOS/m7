@@ -222,6 +222,25 @@ Resident and swapped out, in MB, in the Web app, live, with adverts blocked:
 The Verge on its own took 407. Back once shows the page before at once; Back again
 loads the one before that afresh, which had its text within 2 seconds here.
 
+## Hidden pages, dropped while memory is short
+
+While there's no room for a new page (over a budget, or under 300 MB available in the
+system), browser-host drops pages that have been hidden for 10 seconds, the one hidden
+longest first (`src/dropped.rs`). It keeps the address, where Back and Forward go, how
+far down the page was and what was typed in it, and loads the page again when its
+window is shown. A new page that finds no room waits up to 8 seconds for hidden ones
+to go. A page stays if it's playing sound, if it asks before it's left, or if it holds
+a typed password, a chosen file or an editor of its own. What a page only had in its
+scripts' memory is lost, as when it's reloaded.
+
+The Guardian in the Web app, live, with the budget set to 250 MB:
+
+| | Held (MB) | GPU (MB) | Available in the system (MB) |
+| --- | --: | --: | --: |
+| Shown | 339 | 98 | 638 |
+| Window minimized, and a small page opened, which waited 3 s | 147 | 6 | 892 |
+| Shown again | 300 | 84 | 670 |
+
 ## What this means for the next phases
 
 In the order the numbers suggest:
@@ -230,7 +249,7 @@ In the order the numbers suggest:
 2. **Count the GPU's memory** in the budget and the exit, and find out why it's still
    held after a page closes. Done: see above.
 3. **Discard hidden pages** when memory is short. A second page cost 120 to 150 MB
-   resident and 105 to 160 MB on the GPU.
+   resident and 105 to 160 MB on the GPU. Done: see above.
 4. **Cap decoded images**, in Servo and in the compositor for Web Lite.
 5. Settings for the JavaScript heap (`js_mem_max` and the rest) need care: whether a cap is for
    each script thread or for them all decides if it helps on these pages.
