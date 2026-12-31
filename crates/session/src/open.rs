@@ -656,13 +656,13 @@ mod tests {
         let mut o = Opens::default();
         let apps = json!({"docs": [
             {"id": "a1", "type": "App", "created": 1, "updated": 1,
-             "data": {"id": "org.idealos.web-lite", "name": "Web Lite", "schemes": ["https", "http"]}},
+             "data": {"id": "org.moxon-os.web-lite", "name": "Web Lite", "schemes": ["https", "http"]}},
             {"id": "a2", "type": "App", "created": 1, "updated": 1,
-             "data": {"id": "org.idealos.web", "name": "Web", "schemes": ["https", "http"]}},
+             "data": {"id": "org.moxon-os.web", "name": "Web", "schemes": ["https", "http"]}},
             {"id": "a3", "type": "App", "created": 1, "updated": 1,
-             "data": {"id": "org.idealos.mail", "name": "Mail", "schemes": ["mailto"]}}
+             "data": {"id": "org.moxon-os.mail", "name": "Mail", "schemes": ["mailto"]}}
         ]});
-        let mail = app("org.idealos.mail");
+        let mail = app("org.moxon-os.mail");
         let mut open = |params: Value| {
             let start = o.open_url(1, Some(&mail), params);
             run(&mut o, start, &[Ok(apps.clone())]).0
@@ -672,12 +672,12 @@ mod tests {
             _ => None,
         };
         let url = "https://a.example/";
-        let asked = open(json!({"url": url, "app": "org.idealos.web-lite"}));
-        assert_eq!(opened(&asked).as_deref(), Some("org.idealos.web-lite"));
+        let asked = open(json!({"url": url, "app": "org.moxon-os.web-lite"}));
+        assert_eq!(opened(&asked).as_deref(), Some("org.moxon-os.web-lite"));
         // Not asked for, it's Web, whichever was installed first.
-        assert_eq!(opened(&open(json!({"url": url}))).as_deref(), Some("org.idealos.web"));
+        assert_eq!(opened(&open(json!({"url": url}))).as_deref(), Some("org.moxon-os.web"));
         // One that doesn't show web pages, or isn't there, isn't started.
-        for other in ["org.idealos.mail", "org.x.gone"] {
+        for other in ["org.moxon-os.mail", "org.x.gone"] {
             let todo = open(json!({"url": url, "app": other}));
             assert!(
                 matches!(&todo[..], [Do::Respond { result: Err(e), .. }] if e.code == "not_found"),
