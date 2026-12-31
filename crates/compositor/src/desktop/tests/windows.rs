@@ -658,3 +658,48 @@ fn only_a_window_growing_in_is_drawn_ahead() {
         assert_eq!(first(&mut d), None, "closing");
     }
 }
+
+/// Window `w`'s frame on screen.
+fn frame_rect(d: &Desktop, w: u64) -> Rect {
+    d.scene.local_rect(d.apps.frame_of(w).unwrap()).unwrap()
+}
+
+#[test]
+fn a_window_stops_at_the_top_menu_when_dragged_or_resized_up() {
+    let mut d = desk();
+    let w = open(&mut d, 1, widgets());
+    let r = frame_rect(&d, w);
+    let title = (r.x + r.w / 2.0, r.y + 10.0);
+    drag(&mut d, title, (title.0 + 50.0, 0.0));
+    let up = frame_rect(&d, w);
+    assert_eq!((up.x, up.y), (r.x + 50.0, BAR_HEIGHT), "it still moves sideways");
+    // Down again, then its top edge pulled up past the menu: its bottom stays.
+    let title = (up.x + up.w / 2.0, up.y + 10.0);
+    drag(&mut d, title, (title.0, title.1 + 100.0));
+    let before = frame_rect(&d, w);
+    assert_eq!(before.y, BAR_HEIGHT + 100.0);
+    drag(&mut d, (before.x + before.w / 2.0, before.y), (before.x + before.w / 2.0, 0.0));
+    let after = frame_rect(&d, w);
+    assert_eq!((after.y, after.y + after.h), (BAR_HEIGHT, before.y + before.h));
+}
+
+#[test]
+fn a_window_is_no_taller_than_the_screen_under_the_top_menu() {
+    let mut d = desk();
+    let w = open(&mut d, 1, widgets());
+    let room = 800.0 - BAR_HEIGHT;
+    let (width, _) = d.apps.size_of(w).unwrap();
+    d.place_window(w, 100.0, BAR_HEIGHT, width, 3000);
+    assert_eq!(frame_rect(&d, w).h, room);
+    // The screen gets smaller, and its app hears the new size.
+    d.set_screen(1280.0, 600.0);
+    assert_eq!(frame_rect(&d, w).h, 600.0 - BAR_HEIGHT);
+    let told = d.take_outs();
+    let (_, h) = d.apps.size_of(w).unwrap();
+    assert!(format!("{told:?}").contains(&format!("\"height\": Number({h})")), "{told:?}");
+    // Full screen, its content still covers all of it.
+    d.apps.fill_screen(&mut d.scene, w, (1280.0, 600.0));
+    assert_eq!(d.apps.size_of(w), Some((1280, 600)));
+    d.apps.unfill_screen(&mut d.scene, w);
+    assert_eq!(frame_rect(&d, w).h, 600.0 - BAR_HEIGHT);
+}

@@ -1240,7 +1240,12 @@ impl Desktop {
                     }
                 };
                 let w = (size.0 as f32 + grow(edges.left, edges.right, dx)).max(0.0) as u32;
-                let h = (size.1 as f32 + grow(edges.top, edges.bottom, dy)).max(0.0) as u32;
+                let mut h = (size.1 as f32 + grow(edges.top, edges.bottom, dy)).max(0.0);
+                if edges.top {
+                    // Its top edge stops at the top menu.
+                    h = h.min(size.1 as f32 + (pos.1 - BAR_HEIGHT).max(0.0));
+                }
+                let h = h as u32;
                 let mut last = self.apps.resize(&mut self.scene, window, w, h).or(last);
                 let mut told = told;
                 let now = Instant::now();
