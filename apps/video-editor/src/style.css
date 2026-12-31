@@ -14,3 +14,12 @@
 .here { border: 2px solid var(--text); }
 .playhead { background: var(--text); }
 .err { color: var(--danger); }
+/* What hides part of the picture, over it and under the timeline. A blur is only worked
+   out as the video's saved: until then it's a pale box. */
+.cover { border: 1px solid #808080; }
+.fill { background: #202020; }
+.blur { background: #b0b0b0e0; }
+.picked { border: 2px solid var(--accent); }
+.span { background: var(--muted); }
+.span-picked { background: var(--accent); border: 1px solid var(--text); }
+.on, .on:hover, .on:pressed { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }

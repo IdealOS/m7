@@ -577,3 +577,50 @@ async fn with_an_encoder_a_video_is_cut_at_any_frame() {
     assert!(matches!(e, CallError::Bus(e) if e.code == LIMIT_EXCEEDED));
     wait("cut", tool.request(SERVICE, "cut", cut(10))).await.unwrap();
 }
+
+#[tokio::test]
+async fn whats_covered_isnt_in_the_new_video() {
+    let config = videod::Config { make_encoder: videod::recode::fake::make(), ..faked() };
+    let s = Setup::start("cover", config).await;
+    let film = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/clip-long.mp4");
+    let doc = s.video_of(&film, json!({"type": "video/mp4"})).await;
+    let tool = s.bus.system().await;
+    let cut = |covers: Value| json!({"doc": doc, "title": "Hidden", "parts": [{"from": 0, "to": 60}], "covers": covers});
+    let cover = json!({"from": 14, "to": 22, "x": 0, "y": 0, "w": 0.5, "h": 0.5, "kind": "fill"});
+    let made = wait("cut", tool.request(SERVICE, "cut", cut(json!([cover])))).await.unwrap();
+    let made = made["doc"].as_str().unwrap();
+    // Copied up to 14, coded to the keyframe at 20 and from there to the one at 30.
+    let p = tool.request(SERVICE, "cut_points", json!({"doc": made})).await.unwrap();
+    assert_eq!(p["points"], json!([0, 10, 14, 20, 30, 40, 50]));
+
+    let new = tool.request(protocol::db::SERVICE, "get", json!({"id": made})).await.unwrap();
+    let blob = json!({"hash": new["data"]["video"]["$blob"]});
+    let blob = tool.request_with(protocol::db::SERVICE, "get_blob", blob, vec![], None).await.unwrap();
+    let mut file = File::from(blob.fds.into_iter().next().unwrap());
+    let movie = mp4::Movie::read(&mut file).unwrap();
+    let mut film = File::open(&film).unwrap();
+    let was = mp4::Movie::read(&mut film).unwrap();
+    let bytes = |file: &File, movie: &mp4::Movie, i: usize| {
+        let s = movie.picture().unwrap().samples[i];
+        let mut b = vec![0; s.size as usize];
+        std::os::unix::fs::FileExt::read_exact_at(file, &mut b, s.at).unwrap();
+        b
+    };
+    for i in (0..14).chain(31..40) {
+        assert_eq!(bytes(&file, &movie, i), bytes(&film, &was, i), "picture {i} is copied");
+    }
+    // The stand-ins number the pictures they're given from 10, the group's first, and a
+    // coded one ends with its first byte: a cover's grey, where there's one.
+    for i in 14..30 {
+        let b = bytes(&file, &movie, i);
+        let is = if i < 22 { 0x20 } else { i as u8 - 10 };
+        assert_eq!(b[b.len() - 2..], [is, 0x80], "picture {i}");
+    }
+
+    for broken in [json!({"from": 5, "to": 5}), json!({"w": null})] {
+        let mut c = cover.clone();
+        c.as_object_mut().unwrap().extend(broken.as_object().unwrap().clone());
+        let e = tool.request(SERVICE, "cut", cut(json!([c]))).await.unwrap_err();
+        assert!(matches!(e, CallError::Bus(e) if e.code == BAD_REQUEST));
+    }
+}

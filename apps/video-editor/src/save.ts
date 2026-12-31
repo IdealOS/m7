@@ -1,6 +1,7 @@
 // Saving: a new video is asked its name, and made by videod of what's kept.
 
 import { button, dialog, hstack, label, opens, progress, signal, textField, video, type UiNode } from "moxonkit";
+import type { Covers } from "./covers.ts";
 import { clock, length, type Film, parts, type Pieces } from "./pieces.ts";
 
 export interface Saving {
@@ -13,11 +14,12 @@ type State = { at: "closed" | "asking" | "saving" } | { at: "saved"; doc: string
 
 function why(e: unknown): string {
   const code = (e as { code?: unknown } | null)?.code;
+  if (code === "limit_exceeded") return "The video decoder is in use. Close another video, then try again.";
   if (code === "no_space") return "There isn't enough free space to save it.";
   return `It couldn't be saved: ${e instanceof Error ? e.message : String(e)}`;
 }
 
-export function saving(doc: string, film: Film, title: () => string, pieces: () => Pieces): Saving {
+export function saving(doc: string, film: Film, title: () => string, pieces: () => Pieces, covers: () => Covers): Saving {
   const [state, setState] = signal<State>({ at: "closed" });
   const [name, setName] = signal("");
   const [problem, setProblem] = signal("");
@@ -30,7 +32,7 @@ export function saving(doc: string, film: Film, title: () => string, pieces: () 
     if (at() !== "asking") return;
     setProblem("");
     setState({ at: "saving" });
-    video.cut(doc, name().trim() || `${title()} (edited)`, parts(pieces())).then(
+    video.cut(doc, name().trim() || `${title()} (edited)`, parts(pieces()), covers()).then(
       (made) => setState({ at: "saved", doc: made }),
       (e: unknown) => {
         setProblem(why(e));

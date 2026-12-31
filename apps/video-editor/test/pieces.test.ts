@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { boxIn, type Cover, dragged, endingAt, heldAt, over, placed, readCovers, startingAt } from "../src/covers.ts";
 import { edited, redo, start, undo } from "../src/history.ts";
 import { clock, endHere, type Film, indexAt, length, last, nearest, parts, type Pieces, playsFrom, read, second, split, startHere, step, toggled, untouched, whole, written } from "../src/pieces.ts";
 
@@ -83,13 +84,39 @@ test("an edit is kept in a document, for the same video only", () => {
 
 test("edits are undone and redone", () => {
   const all = whole(100);
-  let h = edited(start(all), split(all, 30));
+  let h = edited(start({ pieces: all, covers: [] }), { pieces: split(all, 30) });
   assert.equal(edited(h, h.now), h);
   h = undo(h);
-  assert.equal(h.now, all);
+  assert.equal(h.now.pieces, all);
   assert.equal(undo(h), h);
-  assert.equal(said(redo(h).now), "0-30, 30-100");
-  assert.equal(edited(h, split(all, 60)).future.length, 0);
+  assert.equal(said(redo(h).now.pieces), "0-30, 30-100");
+  assert.equal(edited(h, { pieces: split(all, 60) }).future.length, 0);
+});
+
+test("a cover is placed, timed, and kept in a document", () => {
+  const c = placed(any, 20, "a");
+  assert.deepEqual([c.from, c.to, c.kind], [20, 100, "fill"], "to the end, if that's sooner");
+  const five: Cover = { ...c, to: 40 };
+  assert.deepEqual([19, 20, 39, 40].map((f) => over([five], f).length), [0, 1, 1, 0]);
+  assert.deepEqual(startingAt(five, 30, any), { from: 30, to: 40 });
+  assert.deepEqual(startingAt(five, 50, any), { from: 50, to: 70 });
+  assert.deepEqual(startingAt(five, 95, any), { from: 95, to: 100 });
+  assert.deepEqual(endingAt(five, 59), { from: 20, to: 60 });
+  assert.deepEqual(endingAt(five, 9), { from: 0, to: 10 });
+  assert.deepEqual(readCovers(JSON.parse(JSON.stringify([five])), any), [five]);
+  for (const broken of [null, {}, { ...five, to: 20 }, { ...five, to: 101 }, { ...five, x: 2 }, { ...five, w: 0 }, { ...five, kind: "x" }]) assert.deepEqual(readCovers([broken, five], any), [five]);
+  assert.deepEqual(readCovers("x", any), []);
+});
+
+test("a cover is moved, and pulled at its edges, within the picture", () => {
+  const size = { w: 200, h: 100 };
+  const c: Cover = { id: "a", from: 0, to: 9, x: 0.25, y: 0.2, w: 0.5, h: 0.4, kind: "blur" };
+  assert.equal(heldAt([c], 20, 5, size, 8), null);
+  assert.equal(heldAt([c, { ...c, id: "b" }], 100, 40, size, 8)?.cover.id, "b", "the one on top");
+  const pull = (from: [number, number], to: [number, number]) => boxIn(dragged(c, heldAt([c], ...from, size, 8)!.hold, from, to, size), size);
+  assert.deepEqual(pull([100, 40], [110, 30]), { x: 60, y: 10, w: 100, h: 40 });
+  assert.deepEqual(pull([100, 40], [500, 40]), { x: 100, y: 20, w: 100, h: 40 });
+  assert.deepEqual(pull([150, 60], [170, 80]), { x: 50, y: 20, w: 120, h: 60 });
 });
 
 test("places are said to a tenth of a second", () => {

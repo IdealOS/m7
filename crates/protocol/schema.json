@@ -2855,6 +2855,65 @@
       ],
       "type": "object"
     },
+    "Cover": {
+      "description": "A box to hide in the frames `from` up to, not including, `to`, counted as the original\nhas them. Its place and size are parts of the picture's: 0 is its left or top, and 1\nall of its width or height.",
+      "properties": {
+        "from": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "h": {
+          "format": "double",
+          "type": "number"
+        },
+        "kind": {
+          "$ref": "#/$defs/CoverKind"
+        },
+        "to": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "w": {
+          "format": "double",
+          "type": "number"
+        },
+        "x": {
+          "format": "double",
+          "type": "number"
+        },
+        "y": {
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "x",
+        "y",
+        "w",
+        "h",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "CoverKind": {
+      "description": "How a box is hidden.",
+      "oneOf": [
+        {
+          "const": "fill",
+          "description": "Filled in: nothing's left of what was there.",
+          "type": "string"
+        },
+        {
+          "const": "blur",
+          "description": "Blurred, coarsely. It's still made of what was there.",
+          "type": "string"
+        }
+      ]
+    },
     "Cpu": {
       "description": "CPU use, as a fraction of the time (0 to 1) not idle.",
       "properties": {
@@ -2954,6 +3013,13 @@
     "CutParams": {
       "description": "Params of `cut`: the parts of `Video` `doc` to keep, in order and apart, and the new\none's title. The app must hold the right to create a `Video`.",
       "properties": {
+        "covers": {
+          "description": "What to hide: this takes a `Video` whose cut points say `exact`.",
+          "items": {
+            "$ref": "#/$defs/Cover"
+          },
+          "type": "array"
+        },
         "doc": {
           "type": "string"
         },

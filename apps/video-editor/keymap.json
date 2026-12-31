@@ -12,6 +12,7 @@
   "S": "videos-editor.split",
   "I": "videos-editor.start-here",
   "O": "videos-editor.end-here",
+  "H": "videos-editor.hide-area",
   "Backspace": "videos-editor.remove",
   "Delete": "videos-editor.remove",
   "Mod+S": "videos-editor.save"
