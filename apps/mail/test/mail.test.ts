@@ -386,10 +386,12 @@ test("a summary reads the subject, then the text, cut to what's sent", () => {
   assert.match(summaryFailure("failed", "boom"), /couldn't be summarized: boom/);
 });
 
-test("PDF, Word and CSV attachments open, by their type or their name", () => {
+test("PDF, Word, Excel and CSV attachments open, by their type or their name", () => {
   assert.equal(opensHere({ name: "menu.pdf", type: "application/pdf", size: 5120 }), true);
   assert.equal(opensHere({ name: "Invoice.PDF", type: "application/octet-stream", size: 9 }), true);
   assert.equal(opensHere({ name: "Budget.csv", type: "application/vnd.ms-excel", size: 9 }), true);
+  assert.equal(opensHere({ name: "Costs.XLSX", type: "application/octet-stream", size: 9 }), true);
+  assert.equal(opensHere({ name: "costs", type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", size: 9 }), true);
   assert.equal(opensHere({ name: "budget", type: "text/csv", size: 9 }), true);
   assert.equal(opensHere({ name: "Letter.DOCX", type: "application/octet-stream", size: 9 }), true);
   assert.equal(opensHere({ name: "letter", type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", size: 9 }), true);

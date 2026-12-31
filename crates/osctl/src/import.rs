@@ -258,6 +258,7 @@ fn kind(k: Kind) -> &'static str {
         Kind::Audio => "audio",
         Kind::Pdf => "pdf",
         Kind::Word => "word",
+        Kind::Excel => "excel",
         Kind::Video => "video",
         Kind::Other => "other",
     }

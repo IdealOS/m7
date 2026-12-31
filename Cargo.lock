@@ -2323,7 +2323,7 @@ name = "docx"
 version = "0.1.0"
 dependencies = [
  "flate2",
- "quick-xml",
+ "ooxml",
  "serde",
  "serde_json",
  "zip",
@@ -4519,6 +4519,7 @@ dependencies = [
  "tokio",
  "ureq",
  "videod",
+ "xlsx",
 ]
 
 [[package]]
@@ -6642,6 +6643,15 @@ name = "once_cell_polyfill"
 version = "1.70.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
+
+[[package]]
+name = "ooxml"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "quick-xml",
+ "zip",
+]
 
 [[package]]
 name = "openssl-probe"
@@ -12684,6 +12694,15 @@ name = "xkeysym"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
+
+[[package]]
+name = "xlsx"
+version = "0.1.0"
+dependencies = [
+ "ooxml",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "xml-rs"

@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { Calc } from "../src/calc.ts";
+import { fromExcel, missing } from "../src/excel.ts";
+
+const cells = (given: Record<string, unknown>): Record<string, unknown> => {
+  const { sheet, answers } = fromExcel({ cells: given });
+  return { ...Object.fromEntries(sheet.cells), answers };
+};
+
+test("cells come as they are, and text stays text", () => {
+  assert.deepEqual(cells({ A1: { v: "Item" }, B1: { v: 12.5 }, C1: { v: true }, D1: { v: "=not a sum" }, E1: { v: "'quoted" }, F1: { v: "00417" }, ZZZ1: { v: 1 }, G1: 5 }), {
+    A1: "Item", B1: 12.5, C1: true, D1: "'=not a sum", E1: "''quoted", F1: "00417", answers: 0,
+  });
+});
+
+test("formulas are kept, and copies moved along", () => {
+  const got = cells({ A1: { v: 2 }, A2: { v: 3 }, B1: { v: 4, f: "=A1*2" }, B2: { v: 6, of: "B1" }, C1: { v: 0.3, f: "=0.1+0.2" }, D1: { f: "=A1+1" } });
+  assert.deepEqual([got["B1"], got["B2"], got["C1"], got["D1"], got["answers"]], ["=A1*2", "=A2*2", "=0.1+0.2", "=A1+1", 0]);
+});
+
+test("a formula that isn't the same here is its answer, and those that use it are still formulas", () => {
+  const got = cells({
+    A1: { v: 7, f: "=NOSUCH(3)" },
+    A2: { v: 9, f: "=Other!B2" },
+    A3: { v: 16, f: "=A1+A2" },
+    A4: { v: "#DIV/0!", f: "=1/0" },
+    A5: { v: "#DIV/0!", f: "=A4+1" },
+    A6: { v: 0, f: "=1+1" },
+    A7: { v: 46000, f: "=TODAY()" },
+  });
+  assert.deepEqual(got, { A1: 7, A2: 9, A3: "=A1+A2", A4: "=1/0", A5: "=A4+1", A6: 0, A7: "=TODAY()", answers: 3 });
+  const { sheet } = fromExcel({ cells: { A1: { v: 7, f: "=NOSUCH(3)" }, A2: { v: 8, f: "=A1+1" } } });
+  assert.equal(new Calc(sheet.cells).value("A2"), 8);
+});
+
+test("looks and widths come too, and bad ones don't", () => {
+  const { sheet } = fromExcel({ cells: {}, looks: { A1: { bold: true, fill: "#223962" }, B1: { color: "red" } }, widths: { B: 145, C: 9000 } });
+  assert.deepEqual([[...sheet.looks], [...sheet.widths]], [[["A1", { bold: true, fill: "#223962" }]], [["B", 145], ["C", 800]]]);
+});
+
+test("what isn't here is said", () => {
+  assert.equal(missing({}, 0), "");
+  assert.equal(missing({ left_out: { sheet: 2, picture: 1, comment: 3 } }, 0), "Left out of this copy: 2 other sheets, 1 picture and 3 comments.");
+  assert.equal(missing({ left_out: { merged: 1 } }, 2), "Merged cells are separate. 2 formulas that would come out differently here are only their answers.");
+});

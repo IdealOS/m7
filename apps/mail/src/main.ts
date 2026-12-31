@@ -776,7 +776,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
         })
         .finally(() => setSummarizing(false));
     };
-    // Open a PDF, Word or CSV attachment: maild fetches it and importd imports it as a
+    // Open a PDF, Word, Excel or CSV attachment: maild fetches it and importd imports it as a
     // document, once (the email remembers which), and the Reader, Writer or Sheets opens it,
     // allowed only that one document.
     const [openingAt, setOpeningAt] = signal(-1);

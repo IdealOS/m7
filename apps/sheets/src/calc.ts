@@ -64,6 +64,12 @@ export class Calc {
     return c === undefined ? null : constant(c);
   }
 
+  /** What `formula` would come to in a cell of its own. */
+  tried(formula: Formula): Scalar {
+    for (const name of this.needs(formula)) this.value(name);
+    return worked(formula, this.around);
+  }
+
   private add(name: string, text: string) {
     let formula: Formula | null = null;
     let value: Fault | undefined;

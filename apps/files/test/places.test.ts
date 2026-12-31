@@ -165,10 +165,11 @@ test("the sidebar lists drives, then computers with their shares under the ones 
   assert.deepEqual(sidebarRows([], [], [], new Map()).map((r) => r.kind), ["heading", "note"], "still looking");
 });
 
-test("PDFs, Word and CSV files open from here", () => {
+test("PDFs, Word, Excel and CSV files open from here", () => {
   const entry = (name: string, kind: Entry["kind"]): Entry => ({ name, kind, size: 1 });
   assert.equal(openable(entry("Plan.pdf", "pdf")), true);
   assert.equal(openable(entry("Letter.docx", "word")), true);
+  assert.equal(openable(entry("Budget.xlsx", "excel")), true);
   assert.equal(openable(entry("Budget.csv", "table")), true);
   assert.equal(importable(entry("Budget.csv", "table")), false, "it may be a file of passwords");
   assert.equal(openable(entry("Notes.md", "text")), false);

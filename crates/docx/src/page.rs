@@ -1,7 +1,7 @@
 //! A section's paper and margins, as one of Writer's where it is one.
 
 use crate::writing::{Page, Size};
-use crate::xml::Element;
+use ooxml::Element;
 
 /// Writer's papers (`paper.ts`), upright, in px.
 const PAPERS: [(&str, f32, f32); 13] = [

@@ -8,7 +8,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-quick-xml = { version = "0.41", default-features = false }
+ooxml = { path = "../ooxml" }
 serde.workspace = true
 serde_json.workspace = true
 # Only what .docx files use, in Rust: no other compression, and no encryption.

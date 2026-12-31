@@ -2637,6 +2637,8 @@ export type Kind =
   | "pdf"
   /** `.docx`: a `Writing`, one of Writer's documents. `.doc` too, which is refused. */
   | "word"
+  /** `.xlsx`: a `Spreadsheet`. `.xls` too, which is refused. */
+  | "excel"
   /** `.mp4`, `.m4v`, `.mov` and `.mkv`: a `Video`. */
   | "video"
   /** Anything else, not imported. */
