@@ -14,10 +14,10 @@ use krilla::image::Image;
 use krilla::metadata::Metadata;
 use krilla::num::NormalizedF32;
 use krilla::page::PageSettings;
-use krilla::paint::{Fill, FillRule, Stroke};
+use krilla::paint::{Fill, FillRule, LineCap, LineJoin, Stroke};
 use krilla::surface::Surface;
 use krilla::text::{Font, GlyphId, KrillaGlyph, Tag};
-use protocol::print::{PrintAlign, PrintCell, PrintLine, PrintTable};
+use protocol::print::{PrintAlign, PrintCell, PrintDrawing, PrintLine, PrintTable, PrintWords};
 use rustc_hash::FxHashSet;
 use simplehtml::layout::{self as hl, Corners, Measure, Paint};
 use simplehtml::style::{BorderStyle, Family};
@@ -147,22 +147,45 @@ pub fn table(
         } else {
             vec![(0..split.head_columns, 0.0), (columns.clone(), head)]
         };
-        for (columns, x) in sides.into_iter().filter(|(c, _)| !c.is_empty()) {
-            let mut y = 0.0;
+        for (columns, x) in sides.iter().filter(|(c, _)| !c.is_empty()) {
+            let (x, mut y) = (*x, 0.0);
             for rows in [0..split.head_rows, rows.clone()] {
                 let h = rows_at[rows.end as usize] - rows_at[rows.start as usize];
                 let r = hl::Rect { x, y, w: columns_at[columns.end] - columns_at[columns.start], h };
                 if let Some(inside) = path(r, &Corners::SQUARE) {
                     s.push_clip_path(&inside, &FillRule::NonZero);
-                    d.cells(&mut s, t, (columns_at, rows_at), of(&rows), &columns, (x, y, rows.start));
+                    d.cells(&mut s, t, (columns_at, rows_at), of(&rows), columns, (x, y, rows.start));
                     s.pop();
                 }
                 // Over the edges, and those of the cells just past them that share one.
                 let near = rows.start.saturating_sub(1)..rows.end.saturating_add(1);
                 if !rows.is_empty() {
-                    lines(&mut s, (columns_at, rows_at), of(&near), (&rows, &columns), (x, y));
+                    lines(&mut s, (columns_at, rows_at), of(&near), (&rows, columns), (x, y));
                 }
                 y += h;
+            }
+        }
+        // Over them all, in as few parts as the cells are in.
+        let foot = rows_at[split.head_rows as usize];
+        let ends = if rows.start == split.head_rows {
+            vec![(0..rows.end, 0.0)]
+        } else {
+            vec![(0..split.head_rows, 0.0), (rows.clone(), foot)]
+        };
+        for (columns, x) in sides.iter().filter(|(c, _)| !c.is_empty() && !t.drawings.is_empty()) {
+            for (rows, y) in ends.iter().filter(|(r, _)| !r.is_empty()) {
+                let (left, top) = (columns_at[columns.start], rows_at[rows.start as usize]);
+                let (w, h) = (columns_at[columns.end] - left, rows_at[rows.end as usize] - top);
+                let here = |d: &&PrintDrawing| {
+                    d.x < left + w && d.x + d.w > left && d.y < top + h && d.y + d.h > top
+                };
+                for drawing in t.drawings.iter().filter(here) {
+                    let inside = path(hl::Rect { x: *x, y: *y, w, h }, &Corners::SQUARE);
+                    let Some(inside) = inside else { continue };
+                    s.push_clip_path(&inside, &FillRule::NonZero);
+                    d.drawing(&mut s, drawing, (x + drawing.x - left, y + drawing.y - top));
+                    s.pop();
+                }
             }
         }
         s.pop();
@@ -204,8 +227,11 @@ fn lines(
 }
 
 fn line_at(s: &mut Surface, l: &PrintLine, r: hl::Rect) {
-    let color = l.color.as_deref().and_then(hex).unwrap_or(Rgba([0, 0, 0, 255]));
-    fill_rect(s, r, color, &Corners::SQUARE);
+    fill_rect(s, r, line_color(l), &Corners::SQUARE);
+}
+
+fn line_color(l: &PrintLine) -> Rgba {
+    l.color.as_deref().and_then(hex).unwrap_or(Rgba([0, 0, 0, 255]))
 }
 
 /// `cells`, row by row, with those of a colour that meet made one: two boxes side by side
@@ -233,6 +259,37 @@ fn boxes(cells: impl Iterator<Item = (hl::Rect, Rgba)>) -> Vec<(hl::Rect, Rgba)>
         }
     }
     out
+}
+
+/// SVG path data as a path. None if it isn't any, or there's nothing in it.
+fn outline(d: &str) -> Option<Path> {
+    let mut p = PathBuilder::new();
+    let xy = |at: kurbo::Point| {
+        let (x, y) = (at.x as f32, at.y as f32);
+        (x.abs() <= 1e7 && y.abs() <= 1e7).then_some((x, y))
+    };
+    for el in kurbo::BezPath::from_svg(d).ok()? {
+        match el {
+            kurbo::PathEl::MoveTo(a) => {
+                let a = xy(a)?;
+                p.move_to(a.0, a.1);
+            }
+            kurbo::PathEl::LineTo(a) => {
+                let a = xy(a)?;
+                p.line_to(a.0, a.1);
+            }
+            kurbo::PathEl::QuadTo(a, b) => {
+                let (a, b) = (xy(a)?, xy(b)?);
+                p.quad_to(a.0, a.1, b.0, b.1);
+            }
+            kurbo::PathEl::CurveTo(a, b, c) => {
+                let (a, b, c) = (xy(a)?, xy(b)?, xy(c)?);
+                p.cubic_to(a.0, a.1, b.0, b.1, c.0, c.1);
+            }
+            kurbo::PathEl::ClosePath => p.close(),
+        }
+    }
+    p.finish()
 }
 
 /// `#rrggbb`.
@@ -592,6 +649,61 @@ impl Drawer<'_> {
                 }
                 down += t.text_size * LINE;
             }
+        }
+    }
+
+    /// Draw `d` with its top left at `x`, `y`.
+    fn drawing(&mut self, s: &mut Surface, d: &PrintDrawing, (x, y): (f32, f32)) {
+        let Some(inside) = path(hl::Rect { x, y, w: d.w, h: d.h }, &Corners::SQUARE) else { return };
+        s.push_clip_path(&inside, &FillRule::NonZero);
+        s.push_transform(&Transform::from_translate(x, y));
+        for shape in &d.shapes {
+            let Some(p) = outline(&shape.d) else { continue };
+            let inside = shape.fill.as_deref().and_then(hex);
+            let Some(Rgba([r, g, b, _])) = inside.or(shape.stroke.as_ref().map(line_color)) else { continue };
+            fill(s, Rgba([r, g, b, 255]));
+            if inside.is_none() {
+                s.set_fill(None);
+            }
+            if let Some(l) = shape.stroke.as_ref().filter(|l| l.width > 0.0) {
+                let Rgba([r, g, b, _]) = line_color(l);
+                s.set_stroke(Some(Stroke {
+                    paint: rgb::Color::new(r, g, b).into(),
+                    width: l.width,
+                    line_cap: LineCap::Round,
+                    line_join: LineJoin::Round,
+                    ..Stroke::default()
+                }));
+            }
+            s.draw_path(&p);
+        }
+        s.set_stroke(None);
+        for w in d.words.iter().filter(|w| !w.text.trim().is_empty()) {
+            self.words(s, w);
+        }
+        s.pop();
+        s.pop();
+    }
+
+    fn words(&mut self, s: &mut Surface, w: &PrintWords) {
+        let weight = if w.bold { 700 } else { 400 };
+        let font = hl::Font { family: Family::Sans, size: w.size, weight, italic: false };
+        let wide = self.measure.width(&w.text, &font);
+        let over = wide > w.w + 0.5;
+        let at = match w.align {
+            PrintAlign::Center if !over => (w.w - wide) / 2.0,
+            PrintAlign::Right if !over => w.w - wide,
+            _ => 0.0,
+        };
+        let line = hl::Rect { x: w.x, y: w.y, w: w.w, h: w.size * 1.5 };
+        let inside = if over { path(line, &Corners::SQUARE) } else { None };
+        if let Some(inside) = &inside {
+            s.push_clip_path(inside, &FillRule::NonZero);
+        }
+        let color = w.color.as_deref().and_then(hex).unwrap_or(Rgba([0, 0, 0, 255]));
+        self.text(s, (w.x + at, w.y + w.size * 1.1), &w.text, &font, color, 0.0);
+        if inside.is_some() {
+            s.pop();
         }
     }
 

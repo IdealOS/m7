@@ -262,6 +262,60 @@ pub struct PrintTable {
     pub sideways: bool,
     /// Those with something in them, in any order.
     pub cells: Vec<PrintCell>,
+    /// What lies over the cells, such as charts, each over those before it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub drawings: Vec<PrintDrawing>,
+}
+
+/// Something drawn over the cells of a [`PrintTable`]. Pages are split beside it, not
+/// through it, if it fits on one. What's past the table's edges is left out.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PrintDrawing {
+    /// From the table's left, in its own lengths.
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+    /// First to last, each over those before it, and from the drawing's own top left.
+    #[serde(default)]
+    pub shapes: Vec<PrintShape>,
+    /// Over the shapes.
+    #[serde(default)]
+    pub words: Vec<PrintWords>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PrintShape {
+    /// SVG path data.
+    pub d: String,
+    /// What it's filled with, as `#rrggbb`; nothing if left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill: Option<String>,
+    /// A line along it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stroke: Option<PrintLine>,
+}
+
+/// A line of text in a [`PrintDrawing`].
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PrintWords {
+    pub x: f32,
+    /// The top of its line, which is half as tall again as the text.
+    pub y: f32,
+    /// The room it's aligned in. It's cut off there if it's wider.
+    pub w: f32,
+    pub text: String,
+    pub size: f32,
+    #[serde(default)]
+    pub align: PrintAlign,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub bold: bool,
+    /// As `#rrggbb`; black if left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
 }
 
 /// How tall a row of a [`PrintTable`] is.

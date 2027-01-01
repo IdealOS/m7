@@ -6856,6 +6856,7 @@ dependencies = [
  "hayro",
  "jpeg-encoder",
  "krilla",
+ "kurbo",
  "osfonts",
  "pdf",
  "protocol",

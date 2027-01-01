@@ -5,7 +5,7 @@
 
 use std::ops::Range;
 
-use protocol::print::{PrintCell, PrintTable};
+use protocol::print::{PrintCell, PrintDrawing, PrintTable};
 
 use crate::{MAX_PAGES, PX};
 
@@ -13,6 +13,11 @@ use crate::{MAX_PAGES, PX};
 pub const MAX_CELLS: usize = 300_000;
 const MAX_ROWS: u32 = 1_000_000;
 const MAX_COLUMNS: usize = 10_000;
+/// The most drawings, and the most shapes and words in them all.
+const MAX_DRAWINGS: usize = 1_000;
+const MAX_MARKS: usize = 100_000;
+/// The longest a shape's path data can be.
+const MAX_PATH: usize = 1024 * 1024;
 /// How much of a page the head may take.
 const HEAD: f32 = 0.5;
 /// Rounding.
@@ -75,6 +80,10 @@ fn check(t: &PrintTable) -> Result<(), String> {
     if t.rows == 0 || t.columns.is_empty() {
         return Err("there's nothing in it".into());
     }
+    let marks = t.drawings.iter().map(|d| d.shapes.len() + d.words.len()).sum::<usize>();
+    if t.drawings.len() > MAX_DRAWINGS || marks > MAX_MARKS {
+        return Err("there's too much drawn on it".into());
+    }
     if t.rows > MAX_ROWS || t.columns.len() > MAX_COLUMNS || t.cells.len() > MAX_CELLS {
         return Err("it's too big a table".into());
     }
@@ -84,10 +93,22 @@ fn check(t: &PrintTable) -> Result<(), String> {
         || t.row_height < 1.0
         || !t.tall_rows.iter().all(|r| r.row < t.rows && length(r.height) && r.height >= 1.0)
         || !t.cells.iter().all(|c| there(c) && lines(c))
+        || !t.drawings.iter().all(drawable)
     {
         return Err("its table makes no sense".into());
     }
     Ok(())
+}
+
+fn drawable(d: &PrintDrawing) -> bool {
+    let near = |v: f32| v.is_finite() && v.abs() <= 1e7;
+    let length = |v: f32| v.is_finite() && (0.0..=10_000.0).contains(&v);
+    near(d.x)
+        && near(d.y)
+        && length(d.w)
+        && length(d.h)
+        && d.shapes.iter().all(|s| s.d.len() <= MAX_PATH && s.stroke.as_ref().is_none_or(|l| length(l.width)))
+        && d.words.iter().all(|w| near(w.x) && near(w.y) && length(w.w) && length(w.size))
 }
 
 /// Split `t` for pages with `room` points across and down inside their margins.
@@ -114,8 +135,10 @@ pub fn split(t: &PrintTable, room: (f32, f32)) -> Result<Split, String> {
         head_rows = 0;
     }
 
-    let across = runs(&edges, head_columns, wide)?;
-    let down = runs(&tops, head_rows as usize, tall)?;
+    let sides: Vec<_> = t.drawings.iter().map(|d| (d.x, d.x + d.w)).collect();
+    let ends: Vec<_> = t.drawings.iter().map(|d| (d.y, d.y + d.h)).collect();
+    let across = runs(&edges, head_columns, wide, &sides)?;
+    let down = runs(&tops, head_rows as usize, tall, &ends)?;
     if down.len().saturating_mul(across.len()) > MAX_PAGES {
         return Err(too_many());
     }
@@ -128,8 +151,9 @@ fn too_many() -> String {
 }
 
 /// Those after the first `head` on each page, with `edges` where each starts: as many as fit
-/// in `room` beside the head, and one at least.
-fn runs(edges: &[f32], head: usize, room: f32) -> Result<Vec<Range<usize>>, String> {
+/// in `room` beside the head, and one at least. It ends before one of
+/// `whole` it would cut, if that fits on the next and no more are cut there.
+fn runs(edges: &[f32], head: usize, room: f32, whole: &[(f32, f32)]) -> Result<Vec<Range<usize>>, String> {
     let (count, most) = (edges.len() - 1, room - edges[head]);
     let mut out = Vec::new();
     let mut from = head;
@@ -137,6 +161,20 @@ fn runs(edges: &[f32], head: usize, room: f32) -> Result<Vec<Range<usize>>, Stri
         let mut to = (from + 1).min(count);
         while to < count && edges[to + 1] - edges[from] <= most {
             to += 1;
+        }
+        if to < count {
+            // Those on this page that'd fit on one.
+            let here: Vec<_> = whole
+                .iter()
+                .filter(|d| d.0 < edges[to] && d.1 > edges[from])
+                .map(|&(a, b)| (edges.partition_point(|&e| e <= a + NEAR).saturating_sub(1), a, b))
+                .filter(|&(at, _, b)| b - edges[at] <= most)
+                .collect();
+            let cuts = |end: usize| {
+                here.iter().filter(|d| d.1 < edges[end] - NEAR && d.2 > edges[end] + NEAR).count()
+            };
+            let ends = here.iter().map(|d| d.0).filter(|&at| at > from && at < to);
+            to = ends.chain([to]).min_by_key(|&end| (cuts(end), to - end)).unwrap_or(to);
         }
         out.push(from..to);
         if out.len() > MAX_PAGES {
@@ -225,6 +263,27 @@ mod tests {
         no(PrintTable { cells: vec![PrintCell { column: 1, ..Default::default() }], ..table(&[10.0], 1) });
         no(PrintTable { cells: vec![PrintCell { row: 1, ..Default::default() }], ..table(&[10.0], 1) });
         no(table(&[10.0], MAX_ROWS));
+    }
+
+    #[test]
+    fn pages_end_before_a_drawing_not_in_it() {
+        let drawing = |y, h| PrintDrawing { y, w: 50.0, h, ..Default::default() };
+        let down = |drawings| {
+            let t = PrintTable { drawings, head_rows: 1, ..table(&[90.0], 31) };
+            split(&t, ROOM).unwrap().down
+        };
+        // 15 rows to a page, one of them the head.
+        assert_eq!(down(vec![]), [1..15, 15..29, 29..31]);
+        assert_eq!(down(vec![drawing(205.0, 200.0)]), [1..10, 10..24, 24..31]);
+        // Another that's on the edge there takes it back further. Only one of them can be whole
+        // on the next, so that has as much on it as it can.
+        assert_eq!(down(vec![drawing(205.0, 200.0), drawing(130.0, 90.0)]), [1..6, 6..20, 20..31]);
+        // One that doesn't fit on a page is split as it comes, and so is one at its top.
+        assert_eq!(down(vec![drawing(205.0, 290.0)]), [1..15, 15..29, 29..31]);
+        assert_eq!(down(vec![drawing(20.0, 285.0)]), [1..15, 15..29, 29..31]);
+        for bad in [drawing(f32::NAN, 1.0), drawing(0.0, -1.0), drawing(1e9, 1.0)] {
+            split(&PrintTable { drawings: vec![bad], ..table(&[90.0], 3) }, ROOM).unwrap_err();
+        }
     }
 
     #[test]

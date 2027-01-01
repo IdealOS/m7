@@ -9407,6 +9407,51 @@
       ],
       "type": "object"
     },
+    "PrintDrawing": {
+      "description": "Something drawn over the cells of a `PrintTable`. Pages are split beside it, not\nthrough it, if it fits on one. What's past the table's edges is left out.",
+      "properties": {
+        "h": {
+          "format": "float",
+          "type": "number"
+        },
+        "shapes": {
+          "default": [],
+          "description": "First to last, each over those before it, and from the drawing's own top left.",
+          "items": {
+            "$ref": "#/$defs/PrintShape"
+          },
+          "type": "array"
+        },
+        "w": {
+          "format": "float",
+          "type": "number"
+        },
+        "words": {
+          "default": [],
+          "description": "Over the shapes.",
+          "items": {
+            "$ref": "#/$defs/PrintWords"
+          },
+          "type": "array"
+        },
+        "x": {
+          "description": "From the table's left, in its own lengths.",
+          "format": "float",
+          "type": "number"
+        },
+        "y": {
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "type": "object"
+    },
     "PrintJob": {
       "description": "A print job.",
       "properties": {
@@ -9684,6 +9729,36 @@
       ],
       "type": "object"
     },
+    "PrintShape": {
+      "properties": {
+        "d": {
+          "description": "SVG path data.",
+          "type": "string"
+        },
+        "fill": {
+          "description": "What it's filled with, as `#rrggbb`; nothing if left out.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "stroke": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PrintLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A line along it."
+        }
+      },
+      "required": [
+        "d"
+      ],
+      "type": "object"
+    },
     "PrintSides": {
       "description": "Which sides of the paper to print on.",
       "oneOf": [
@@ -9756,6 +9831,13 @@
           },
           "type": "array"
         },
+        "drawings": {
+          "description": "What lies over the cells, such as charts, each over those before it.",
+          "items": {
+            "$ref": "#/$defs/PrintDrawing"
+          },
+          "type": "array"
+        },
         "fitWidth": {
           "default": false,
           "description": "Make it smaller, if it's too wide, so that all its columns are on each page.",
@@ -9809,6 +9891,54 @@
         "rowHeight",
         "textSize",
         "cells"
+      ],
+      "type": "object"
+    },
+    "PrintWords": {
+      "description": "A line of text in a `PrintDrawing`.",
+      "properties": {
+        "align": {
+          "$ref": "#/$defs/PrintAlign",
+          "default": "left"
+        },
+        "bold": {
+          "type": "boolean"
+        },
+        "color": {
+          "description": "As `#rrggbb`; black if left out.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "size": {
+          "format": "float",
+          "type": "number"
+        },
+        "text": {
+          "type": "string"
+        },
+        "w": {
+          "description": "The room it's aligned in. It's cut off there if it's wider.",
+          "format": "float",
+          "type": "number"
+        },
+        "x": {
+          "format": "float",
+          "type": "number"
+        },
+        "y": {
+          "description": "The top of its line, which is half as tall again as the text.",
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "w",
+        "text",
+        "size"
       ],
       "type": "object"
     },

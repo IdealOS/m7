@@ -171,7 +171,7 @@ test("blocks are printed as they're seen", () => {
   // With a column in view on each page that it begins in, it's there once.
   s.frozen.set("cols", 1);
   assert.equal(print("B2:C4").cells.filter((c) => c.text === "Title").length, 0);
-  assert.equal(tableOf(s, value, { rows: [0], cols: [0, 2], headRows: 0, headCols: 1 }, { fit: true, sideways: false }).cells.filter((c) => c.text === "Title").length, 1);
+  assert.equal(tableOf(s, value, { rows: [0], cols: [0, 2], headRows: 0, headCols: 1, charts: [] }, { fit: true, sideways: false }).cells.filter((c) => c.text === "Title").length, 1);
 });
 
 test("Excel files have them both ways", () => {

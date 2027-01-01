@@ -3964,6 +3964,22 @@ export type PrintCell = {
   text?: string;
 };
 
+/**
+ * Something drawn over the cells of a `PrintTable`. Pages are split beside it, not
+ * through it, if it fits on one. What's past the table's edges is left out.
+ */
+export type PrintDrawing = {
+  /** From the table's left, in its own lengths. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** First to last, each over those before it, and from the drawing's own top left. */
+  shapes?: PrintShape[];
+  /** Over the shapes. */
+  words?: PrintWords[];
+};
+
 /** A print job. */
 export type PrintJob = {
   id: number;
@@ -4050,6 +4066,15 @@ export type PrintRow = {
   height: number;
 };
 
+export type PrintShape = {
+  /** SVG path data. */
+  d: string;
+  /** What it's filled with, as `#rrggbb`; nothing if left out. */
+  fill?: string | null;
+  /** A line along it. */
+  stroke?: PrintLine | null;
+};
+
 /** Which sides of the paper to print on. */
 export type PrintSides =
   | "one"
@@ -4084,6 +4109,8 @@ export type PrintTable = {
   textSize: number;
   /** Those with something in them, in any order. */
   cells: PrintCell[];
+  /** What lies over the cells, such as charts, each over those before it. */
+  drawings?: PrintDrawing[];
   /** Make it smaller, if it's too wide, so that all its columns are on each page. */
   fitWidth?: boolean;
   /** How many of the first columns are at the left of every page. */
@@ -4094,6 +4121,21 @@ export type PrintTable = {
   sideways?: boolean;
   /** The rows that are of another height than `row_height`. */
   tallRows?: PrintRow[];
+};
+
+/** A line of text in a `PrintDrawing`. */
+export type PrintWords = {
+  x: number;
+  /** The top of its line, which is half as tall again as the text. */
+  y: number;
+  /** The room it's aligned in. It's cut off there if it's wider. */
+  w: number;
+  text: string;
+  size: number;
+  align?: PrintAlign;
+  bold?: boolean;
+  /** As `#rrggbb`; black if left out. */
+  color?: string | null;
 };
 
 /** What a printer can do, and how it is: `printer`'s answer. */

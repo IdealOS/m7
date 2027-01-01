@@ -1261,14 +1261,19 @@ most 5,000 of them, of 4,096 bytes each; other links, and those to a place in th
 are left out.
 
 `table` is a spreadsheet's, in place of `html` and `text`, with no `heading`: `{columns,
-rows, rowHeight, tallRows?, textSize, headRows?, headColumns?, fitWidth?, sideways?, cells}`.
+rows, rowHeight, tallRows?, textSize, headRows?, headColumns?, fitWidth?, sideways?, cells,
+drawings?}`.
 `columns` are their widths, and lengths are CSS pixels. `tallRows` are those of another
 height, `{row, height}`, for text with a `\n` between its lines. A cell is `{row, column, text?,
 span?, align?, bold?, italic?, color?, fill?, borders?}`; its text may go across `span` columns.
 Its pages go down, then across, with the first `headRows` and `headColumns` on each
 (unless those would take half a page). `fitWidth` makes a wide one smaller instead, and
 `sideways` turns the paper. `borders` are lines at a cell's sides, `{top?, right?, bottom?,
-left?}`, each `{width, color?}`. At most 300,000 cells.
+left?}`, each `{width, color?}`. At most 300,000 cells. `drawings` lie over the cells, such
+as charts: `{x, y, w, h, shapes, words}`, from the table's top left. A shape is `{d, fill?,
+stroke?}` with SVG path data in `d`, and words are `{x, y, w, text, size, align?, bold?,
+color?}`, both from the drawing's own top left. Pages are split beside a drawing, not
+through it, if it fits on one.
 
 For a `page`, the dialog offers Save as PDF beside the printers, also while they're
 looked for and when there are none or one doesn't answer. It's for Letter, A4 or Legal
