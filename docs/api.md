@@ -1231,7 +1231,7 @@ are drawn at once, 50 wait, and the last 20 finished are listed. Jobs don't outl
 printd.
 
 `page` is for what has no pages of its own, an email or a note: `{title, heading?, html?,
-images?, firstParty?, text?, font?}`. `html` is a tree, as an `html` node's `doc` is, and
+images?, firstParty?, text?, font?, table?}`. `html` is a tree, as an `html` node's `doc` is, and
 `images` its pictures' blobs by name, read as the app (one it can't read is a box);
 without `html`, `text` is printed, in `font` (`sans`, `serif` or `mono`). `heading`, if
 given, prints the title and its lines (`{label, text}`) above. printd hands it all to a
@@ -1243,6 +1243,14 @@ must take under 60 s and 1,000 pages (`unprintable` otherwise). Web and mail lin
 (`http`, `https` and `mailto`) can be clicked in the PDF, over what's drawn of them: at
 most 5,000 of them, of 4,096 bytes each; other links, and those to a place in the page,
 are left out.
+
+`table` is a spreadsheet's, in place of `html` and `text`, with no `heading`: `{columns,
+rows, rowHeight, textSize, headRows?, headColumns?, fitWidth?, sideways?, cells}`.
+`columns` are their widths, and lengths are CSS pixels. A cell is `{row, column, text?,
+span?, align?, bold?, italic?, color?, fill?}`; its text may go across `span` columns.
+Its pages go down, then across, with the first `headRows` and `headColumns` on each
+(unless those would take half a page). `fitWidth` makes a wide one smaller instead, and
+`sideways` turns the paper. At most 300,000 cells.
 
 For a `page`, the dialog offers Save as PDF beside the printers, also while they're
 looked for and when there are none or one doesn't answer. It's for Letter, A4 or Legal

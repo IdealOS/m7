@@ -17,13 +17,15 @@ use krilla::page::PageSettings;
 use krilla::paint::{Fill, FillRule, Stroke};
 use krilla::surface::Surface;
 use krilla::text::{Font, GlyphId, KrillaGlyph, Tag};
+use protocol::print::{PrintAlign, PrintCell, PrintTable};
 use rustc_hash::FxHashSet;
-use simplehtml::layout::{self as hl, Corners, Paint};
+use simplehtml::layout::{self as hl, Corners, Measure, Paint};
 use simplehtml::style::{BorderStyle, Family};
 use simplehtml::{NodeId, Rgba};
 
 use crate::breaks::Span;
 use crate::links::{MAX_LINKS, shared};
+use crate::table::{Split, edges};
 use crate::text::Measurer;
 use crate::{MARGIN, Paper, Part, Pictures, picture};
 
@@ -102,6 +104,99 @@ pub fn draw(
         page.finish();
     }
     out.finish().map_err(|e| format!("writing the PDF: {e}"))
+}
+
+/// The space at each side of a cell's text, in the table's pixels.
+const CELL_PAD: f32 = 5.0;
+
+/// Draw `t`, split as `split` says, on `paper`.
+pub fn table(
+    t: &PrintTable,
+    split: &Split,
+    paper: Paper,
+    title: &str,
+    measure: Measurer,
+) -> Result<Vec<u8>, String> {
+    let pictures = Pictures::new();
+    let mut d = Drawer { measure, pictures: &pictures, fonts: HashMap::new(), images: HashMap::new() };
+    let mut out = Document::new();
+    out.set_metadata(Metadata::new().title(title.to_owned()));
+    let edges = edges(t);
+    let mut cells: Vec<&PrintCell> = t.cells.iter().collect();
+    cells.sort_by_key(|c| (c.row, c.column));
+    let of = |rows: &Range<u32>| {
+        &cells[cells.partition_point(|c| c.row < rows.start)..cells.partition_point(|c| c.row < rows.end)]
+    };
+    let count = split.pages().count();
+    for (n, (rows, columns)) in split.pages().enumerate() {
+        let settings = PageSettings::from_wh(paper.width, paper.height).ok_or("no such paper")?;
+        let mut page = out.start_page_with(settings);
+        let mut s = page.surface();
+        if count > 1 {
+            d.number(&mut s, paper, &format!("{} of {count}", n + 1));
+        }
+        s.push_transform(&Transform::from_row(split.scale, 0.0, 0.0, split.scale, MARGIN, MARGIN));
+        let head = edges[split.head_columns];
+        // Side by side: the head's columns, then the page's own. The first page's follow on
+        // from the head's, and so does text that goes across them.
+        let sides = if columns.start == split.head_columns {
+            vec![(0..columns.end, 0.0)]
+        } else {
+            vec![(0..split.head_columns, 0.0), (columns.clone(), head)]
+        };
+        for (columns, x) in sides.into_iter().filter(|(c, _)| !c.is_empty()) {
+            let mut y = 0.0;
+            for rows in [0..split.head_rows, rows.clone()] {
+                let h = rows.len() as f32 * t.row_height;
+                let r = hl::Rect { x, y, w: edges[columns.end] - edges[columns.start], h };
+                if let Some(inside) = path(r, &Corners::SQUARE) {
+                    s.push_clip_path(&inside, &FillRule::NonZero);
+                    d.cells(&mut s, t, &edges, of(&rows), &columns, (x, y, rows.start));
+                    s.pop();
+                }
+                y += h;
+            }
+        }
+        s.pop();
+        s.finish();
+        page.finish();
+    }
+    out.finish().map_err(|e| format!("writing the PDF: {e}"))
+}
+
+/// `cells`, row by row, with those of a colour that meet made one: two boxes side by side
+/// have a faint line between them wherever their edge isn't on a pixel's.
+fn boxes(cells: impl Iterator<Item = (hl::Rect, Rgba)>) -> Vec<(hl::Rect, Rgba)> {
+    let near = |a: f32, b: f32| (a - b).abs() < 0.01;
+    let mut rows: Vec<(hl::Rect, Rgba)> = Vec::new();
+    for (r, color) in cells {
+        match rows.last_mut() {
+            Some((l, c)) if *c == color && near(l.y, r.y) && near(l.x + l.w, r.x) => l.w += r.w,
+            _ => rows.push((r, color)),
+        }
+    }
+    let mut out: Vec<(hl::Rect, Rgba)> = Vec::new();
+    // Those that end at the row being looked at, by where they start.
+    let mut open: HashMap<u32, usize> = HashMap::new();
+    for (r, color) in rows {
+        let over = open.get(&r.x.to_bits()).map(|&i| &mut out[i]);
+        match over {
+            Some((o, c)) if *c == color && near(o.y + o.h, r.y) && near(o.w, r.w) => o.h += r.h,
+            _ => {
+                open.insert(r.x.to_bits(), out.len());
+                out.push((r, color));
+            }
+        }
+    }
+    out
+}
+
+/// `#rrggbb`.
+fn hex(text: &str) -> Option<Rgba> {
+    let digits =
+        text.strip_prefix('#').filter(|d| d.len() == 6 && d.bytes().all(|b| b.is_ascii_hexdigit()))?;
+    let [_, r, g, b] = u32::from_str_radix(digits, 16).ok()?.to_be_bytes();
+    Some(Rgba([r, g, b, 255]))
 }
 
 /// How far down `part` draws, in its pixels: things can stick out below it.
@@ -396,6 +491,60 @@ impl Drawer<'_> {
         links
     }
 
+    /// Draw what of `cells` is in `columns`, whose first is at `x`, with row `first` at `y`.
+    fn cells(
+        &mut self,
+        s: &mut Surface,
+        t: &PrintTable,
+        edges: &[f32],
+        cells: &[&PrintCell],
+        columns: &Range<usize>,
+        (x, y, first): (f32, f32, u32),
+    ) {
+        let place = |c: &PrintCell, span: usize| {
+            let from = c.column as usize;
+            let to = from.saturating_add(span.max(1)).min(edges.len() - 1);
+            (from < columns.end && to > columns.start).then(|| hl::Rect {
+                x: x + edges[from] - edges[columns.start],
+                y: y + (c.row - first) as f32 * t.row_height,
+                w: edges[to] - edges[from],
+                h: t.row_height,
+            })
+        };
+        // All that's behind, then all the text, which may go over the next cells.
+        for (r, color) in boxes(cells.iter().filter_map(|c| {
+            let color = hex(c.fill.as_deref()?)?;
+            Some((place(c, 1)?, color))
+        })) {
+            fill_rect(s, r, color, &Corners::SQUARE);
+        }
+        for c in cells.iter().filter(|c| !c.text.trim().is_empty()) {
+            let Some(r) = place(c, c.span.unwrap_or(1) as usize) else { continue };
+            let weight = if c.bold { 700 } else { 400 };
+            let font = hl::Font { family: Family::Sans, size: t.text_size, weight, italic: c.italic };
+            let w = self.measure.width(&c.text, &font);
+            let room = r.w - 2.0 * CELL_PAD;
+            let over = w > room + 0.5;
+            let at = match c.align {
+                PrintAlign::Left => 0.0,
+                // Its start shows if it doesn't all fit.
+                _ if over => 0.0,
+                PrintAlign::Center => (room - w) / 2.0,
+                PrintAlign::Right => room - w,
+            };
+            let inside = if over { path(r, &Corners::SQUARE) } else { None };
+            if let Some(inside) = &inside {
+                s.push_clip_path(inside, &FillRule::NonZero);
+            }
+            let color = c.color.as_deref().and_then(hex).unwrap_or(Rgba([0, 0, 0, 255]));
+            let down = r.y + (r.h + t.text_size * 0.7) / 2.0;
+            self.text(s, (r.x + CELL_PAD + at, down), &c.text, &font, color, 0.0);
+            if inside.is_some() {
+                s.pop();
+            }
+        }
+    }
+
     fn text(
         &mut self,
         s: &mut Surface,
@@ -500,9 +649,32 @@ impl Drawer<'_> {
 
     /// The page's number, under it in the middle.
     fn number(&mut self, s: &mut Surface, paper: Paper, text: &str) {
-        use simplehtml::layout::Measure;
         let font = hl::Font { family: Family::Sans, size: NUMBER_SIZE, weight: 400, italic: false };
         let w = self.measure.width(text, &font);
         self.text(s, ((paper.width - w) / 2.0, paper.height - MARGIN * 0.55), text, &font, NUMBER, 0.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cells_of_a_colour_that_meet_are_one_box() {
+        let (red, blue) = (Rgba([200, 0, 0, 255]), Rgba([0, 0, 200, 255]));
+        let cell = |row: u32, column: u32, c| {
+            (hl::Rect { x: column as f32 * 50.0, y: row as f32 * 20.0, w: 50.0, h: 20.0 }, c)
+        };
+        let of = |cells: &[(u32, u32, Rgba)]| {
+            let all = boxes(cells.iter().map(|&(r, c, color)| cell(r, c, color)));
+            all.iter().map(|(r, _)| [r.x, r.y, r.w, r.h]).collect::<Vec<_>>()
+        };
+        let block = [(0, 0, red), (0, 1, red), (1, 0, red), (1, 1, red)];
+        assert_eq!(of(&block), [[0.0, 0.0, 100.0, 40.0]]);
+        assert_eq!(of(&[(0, 0, red), (0, 1, blue)]).len(), 2);
+        assert_eq!(of(&[(0, 0, red), (0, 2, red)]).len(), 2);
+        assert_eq!(of(&[(0, 0, red), (2, 0, red)]).len(), 2);
+        assert_eq!(of(&[(0, 0, red), (1, 0, blue), (2, 0, red)]).len(), 3);
+        assert_eq!(of(&[(0, 0, red), (0, 1, red), (1, 0, red)]).len(), 2);
     }
 }
