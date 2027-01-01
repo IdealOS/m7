@@ -2405,6 +2405,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "drive-guard"
+version = "0.1.0"
+dependencies = [
+ "ab_glyph",
+ "drm",
+ "efi",
+ "libc",
+ "png",
+]
+
+[[package]]
 name = "drives"
 version = "0.1.0"
 dependencies = [
@@ -2536,6 +2547,13 @@ dependencies = [
  "signature 3.0.0",
  "subtle",
  "zeroize",
+]
+
+[[package]]
+name = "efi"
+version = "0.1.0"
+dependencies = [
+ "libc",
 ]
 
 [[package]]
@@ -6756,6 +6774,7 @@ dependencies = [
  "app-host",
  "bus-client",
  "busd",
+ "efi",
  "ipp",
  "libc",
  "pdf",
@@ -9071,6 +9090,7 @@ dependencies = [
 name = "session"
 version = "0.1.0"
 dependencies = [
+ "drive-guard",
  "libc",
  "protocol",
  "sandbox",

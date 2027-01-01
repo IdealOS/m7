@@ -1,4 +1,4 @@
-//! `osctl boot again`: on a PC started through EFI, have its firmware start the same
+//! [`again`] (`osctl boot again`): on a PC started through EFI, have its firmware start the same
 //! thing at the next start, once. Otherwise a PC with Moxon on a USB drive restarts into
 //! whatever is first in its boot order, such as the Windows inside.
 //!
@@ -10,7 +10,7 @@
 //! The kernel makes the files of variables it doesn't know immutable, as deleting some
 //! firmware's own can stop a PC starting for good; `BootNext` isn't among those.
 //! The image doesn't mount efivarfs, so nothing else can reach the variables. Here it's
-//! mounted for this process alone, and is gone when it ends.
+//! mounted for the calling thread alone, and is gone when that ends.
 
 use std::io::{ErrorKind, Write};
 use std::path::Path;
@@ -44,9 +44,17 @@ fn number(dir: &Path, name: &str) -> Result<Option<u16>, String> {
     Ok(Some(u16::from_le_bytes(bytes)))
 }
 
-/// Set `BootNext` to `BootCurrent` in the variables at `dir`, if that's an entry there
-/// is and may be started. One already chosen for the next start stays. What it says.
-fn next_is_this(dir: &Path) -> Result<String, String> {
+/// What the firmware would be told to start next.
+enum Next {
+    /// The entry this start came from, which isn't chosen yet.
+    Choose(u16),
+    /// Something's chosen already. What to say about it.
+    Chosen(String),
+}
+
+/// What's next by the variables at `dir`. An error if the entry this start came from
+/// can't be started again.
+fn look(dir: &Path) -> Result<Next, String> {
     let this = number(dir, "BootCurrent")?.ok_or("the firmware doesn't say what it started")?;
     let entry = format!("Boot{this:04X}");
     let data = read(dir, &entry)?.ok_or_else(|| format!("the entry it started, {entry}, is gone"))?;
@@ -54,11 +62,26 @@ fn next_is_this(dir: &Path) -> Result<String, String> {
     if attributes.is_none_or(|a| a & ACTIVE == 0) {
         return Err(format!("the entry it started, {entry}, is turned off"));
     }
-    match number(dir, "BootNext")? {
-        Some(next) if next == this => return Ok(format!("The next start is already {entry}.")),
-        Some(next) => return Ok(format!("The next start is Boot{next:04X}, chosen before; left alone.")),
-        None => {}
-    }
+    Ok(match number(dir, "BootNext")? {
+        Some(next) if next == this => Next::Chosen(format!("The next start is already {entry}.")),
+        Some(next) => Next::Chosen(format!("The next start is Boot{next:04X}, chosen before; left alone.")),
+        None => Next::Choose(this),
+    })
+}
+
+/// Whether [`next_is_this`] should work with the variables at `dir`. Writes nothing.
+pub fn can_choose(dir: &Path) -> Result<(), String> {
+    look(dir).map(|_| ())
+}
+
+/// Set `BootNext` to `BootCurrent` in the variables at `dir`, if that's an entry there
+/// is and may be started. One already chosen for the next start stays. What it says.
+pub fn next_is_this(dir: &Path) -> Result<String, String> {
+    let this = match look(dir)? {
+        Next::Choose(this) => this,
+        Next::Chosen(said) => return Ok(said),
+    };
+    let entry = format!("Boot{this:04X}");
     // In one write, as efivarfs asks.
     let mut bytes = ATTRIBUTES.to_le_bytes().to_vec();
     bytes.extend(this.to_le_bytes());
@@ -74,18 +97,24 @@ fn next_is_this(dir: &Path) -> Result<String, String> {
     Ok(format!("The next start is {entry} again, once."))
 }
 
-/// Have the firmware start the same entry next. On anything not started through EFI,
-/// nothing to do.
-pub fn again(out: &mut impl Write) -> Result<(), String> {
-    let said = if Path::new("/sys/firmware/efi").is_dir() {
-        next_is_this(mounted()?)?
-    } else {
-        "Not started through EFI: nothing to set.".into()
-    };
-    writeln!(out, "{said}").map_err(|e| e.to_string())
+/// Have the firmware start the same entry next, and return what to say about it. On
+/// anything not started through EFI, nothing to do. For a program that ends after this:
+/// see [`variables`].
+pub fn again() -> Result<String, String> {
+    match variables()? {
+        Some(dir) => next_is_this(dir),
+        None => Ok("Not started through EFI: nothing to set.".into()),
+    }
 }
 
-/// Mount the variables where this process alone sees them.
+/// The folder of the firmware's variables, or `None` on anything not started through EFI.
+/// The calling thread, and those it starts later, get mounts of their own to see it in.
+/// Using it needs no disk.
+pub fn variables() -> Result<Option<&'static Path>, String> {
+    if Path::new("/sys/firmware/efi").is_dir() { mounted().map(Some) } else { Ok(None) }
+}
+
+/// Mount the variables where this thread alone sees them.
 #[cfg(target_os = "linux")]
 fn mounted() -> Result<&'static Path, String> {
     const AT: &std::ffi::CStr = c"/sys/firmware/efi/efivars";
@@ -95,7 +124,7 @@ fn mounted() -> Result<&'static Path, String> {
     };
     let (none, private) = (std::ptr::null(), libc::MS_REC | libc::MS_PRIVATE);
     let flags = libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOEXEC;
-    // SAFETY: plain system calls on static strings, in a program with one thread.
+    // SAFETY: plain system calls on static strings. They change this thread's mounts only.
     unsafe {
         check("get its own mounts (as root?)", libc::unshare(libc::CLONE_NEWNS))?;
         check("keep its mounts to itself", libc::mount(none, c"/".as_ptr(), none, private, none.cast()))?;
@@ -155,6 +184,8 @@ mod tests {
     fn the_next_start_is_the_entry_this_one_came_from() {
         let vars = Vars::new("next", &[ORDER, WINDOWS, STICK, FROM_STICK]);
         let before = vars.all();
+        can_choose(&vars.0).unwrap();
+        assert_eq!(vars.all(), before, "only looking");
         assert_eq!(next_is_this(&vars.0).unwrap(), "The next start is Boot001A again, once.");
         let mut after = vars.all();
         assert_eq!(after.remove(&file("BootNext")).unwrap(), [7, 0, 0, 0, 0x1A, 0]);
@@ -186,6 +217,7 @@ mod tests {
             let vars = Vars::new(name, with);
             let before = vars.all();
             let e = next_is_this(&vars.0).unwrap_err();
+            assert_eq!(can_choose(&vars.0).unwrap_err(), e);
             assert!(e.contains(why), "{name}: {e}");
             assert_eq!(vars.all(), before, "{name}");
         }

@@ -23,7 +23,6 @@ mod bluetooth;
 mod boot;
 mod commands;
 mod drive;
-mod efi;
 mod import;
 mod inspect;
 mod jellyfin;
@@ -50,7 +49,9 @@ fn main() {
         let result = match args.get(1).map(String::as_str) {
             Some("status") if args.len() == 2 => boot::status(&mut out),
             Some("tryboot") if args.len() == 2 => boot::tryboot(&mut out),
-            Some("again") if args.len() == 2 => efi::again(&mut out),
+            Some("again") if args.len() == 2 => {
+                efi::again().and_then(|said| writeln!(out, "{said}").map_err(|e| e.to_string()))
+            }
             _ => Err("boot takes status, tryboot or again".into()),
         };
         if let Err(e) = result {

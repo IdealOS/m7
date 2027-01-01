@@ -11,17 +11,25 @@ use protocol::session::{SuspendParams, Suspended};
 /// straight back.
 const AWAKE: Duration = Duration::from_secs(5);
 
+/// This program, which is the helper too (see drive-guard).
+const ITSELF: &str = "/proc/self/exe";
+
 /// How much shorter than asked a sleep the alarm ended may be, in seconds.
 const ALARM_SLACK: u64 = 10;
 
 /// Sleeps the machine.
 pub struct Suspend {
     woke: Option<Instant>,
+    /// Whether to check, after each wake, that the drive Moxon runs from is still there
+    /// (see drive-guard).
+    check_drive: bool,
+    /// The compositor's process id: if the drive is gone, a message takes its screen.
+    pub compositor: Option<u32>,
 }
 
 impl Suspend {
-    pub fn new() -> Suspend {
-        Suspend { woke: None }
+    pub fn new(check_drive: bool) -> Suspend {
+        Suspend { woke: None, check_drive, compositor: None }
     }
 
     /// Sleep until something wakes the machine, and return how long it slept. With the
@@ -47,6 +55,10 @@ impl Suspend {
         {
             say!("cannot set the clock's alarm, so nothing looks at the battery meanwhile: {e}");
         }
+        // Ready in memory before the drive can go.
+        let guard = self.check_drive.then(|| drive_guard::Helper::start(ITSELF, self.compositor));
+        let guard =
+            guard.and_then(|g| g.inspect_err(|e| say!("nothing checks the drive when it wakes: {e}")).ok());
         let quiet = if closed { quieten(sys) } else { Vec::new() };
         say!("going to sleep{}", if closed { ", its lid closed" } else { "" });
         // SAFETY: sync takes nothing and can't fail.
@@ -59,6 +71,14 @@ impl Suspend {
             // The write returns once the machine is awake again.
             fs::write(&state, "mem").map_err(|e| format!("cannot sleep: {e}"))
         };
+        // First of all. If the drive is gone, this goes no further.
+        if let (Some(guard), Ok(())) = (guard, &result) {
+            match guard.woke() {
+                // Too quick to notice, mostly.
+                Ok(said) => say!("the drive answered: {said}"),
+                Err(e) => say!("the drive wasn't checked: {e}"),
+            }
+        }
         let asleep = slept().saturating_sub(before);
         for file in quiet {
             if let Err(e) = fs::write(&file, "enabled") {
@@ -153,7 +173,7 @@ mod tests {
     fn sleeps_and_not_again_at_once() {
         let root = laptop("again");
         let sys = root.join("sys");
-        let mut s = Suspend::new();
+        let mut s = Suspend::new(false);
         s.sleep(&root, &SHUT).unwrap();
         assert_eq!(fs::read_to_string(sys.join("power/state")).unwrap(), "mem");
         let wakeup =
@@ -181,7 +201,7 @@ mod tests {
         let sys = root.join("sys");
         fs::write(sys.join("power/mem_sleep"), "[s2idle]\n").unwrap();
         assert_eq!(
-            Suspend::new().sleep(&root, &SuspendParams::default()).unwrap_err(),
+            Suspend::new(false).sleep(&root, &SuspendParams::default()).unwrap_err(),
             "this device can't sleep"
         );
         assert_eq!(fs::read_to_string(sys.join("power/state")).unwrap(), "freeze mem disk\n", "untouched");
@@ -194,11 +214,11 @@ mod tests {
         let lid = root.join("proc/acpi/button/lid/LID0/state");
         fs::create_dir_all(lid.parent().unwrap()).unwrap();
         fs::write(&lid, "state:      open\n").unwrap();
-        assert_eq!(Suspend::new().sleep(&root, &SHUT).unwrap_err(), "the lid was opened again");
+        assert_eq!(Suspend::new(false).sleep(&root, &SHUT).unwrap_err(), "the lid was opened again");
         // Chosen in the Apps menu, it's open, of course.
-        Suspend::new().sleep(&root, &SuspendParams::default()).unwrap();
+        Suspend::new(false).sleep(&root, &SuspendParams::default()).unwrap();
         fs::write(&lid, "state:      closed\n").unwrap();
-        Suspend::new().sleep(&root, &SHUT).unwrap();
+        Suspend::new(false).sleep(&root, &SHUT).unwrap();
         fs::remove_dir_all(&root).unwrap();
     }
 
@@ -208,18 +228,18 @@ mod tests {
         let alarm = root.join("sys/class/rtc/rtc0/wakealarm");
         fs::create_dir_all(alarm.parent().unwrap()).unwrap();
         fs::write(&alarm, "1798570000").unwrap();
-        let slept = Suspend::new().sleep(&root, &SHUT).unwrap();
+        let slept = Suspend::new(false).sleep(&root, &SHUT).unwrap();
         assert!(!slept.timed);
         assert_eq!(fs::read_to_string(&alarm).unwrap(), "1798570000", "someone else's stays");
         set_alarm(&root.join("sys"), Some(3600)).unwrap();
         assert_eq!(fs::read_to_string(&alarm).unwrap(), "+3600");
         let hour = SuspendParams { wake_after: Some(3600), ..SHUT };
-        let slept = Suspend::new().sleep(&root, &hour).unwrap();
+        let slept = Suspend::new(false).sleep(&root, &hour).unwrap();
         assert!(!slept.timed, "woken before the hour was up");
         assert_eq!(fs::read_to_string(&alarm).unwrap(), "0");
         // Without a clock it sleeps all the same.
         fs::remove_dir_all(root.join("sys/class/rtc")).unwrap();
-        Suspend::new().sleep(&root, &hour).unwrap();
+        Suspend::new(false).sleep(&root, &hour).unwrap();
         fs::remove_dir_all(&root).unwrap();
     }
 }

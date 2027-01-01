@@ -1,5 +1,5 @@
 # Day-to-day entry points. Device builds run in the idealos-build Lima VM.
-.PHONY: smoke-kms web browser-test hosted mac demo demo-content mac-default-bus bench text-bench html-bench html-replay html-compare bench-html slug-bench scroll-bench drag-bench bus bus-bench db audio load-bench mail-bench db-bench spike-db spike-js spike-kms spike-pdf pdf-bench screenshot gallery-shot app-shots desktop-shots demo-videos test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 image-rpi4-demo image-x86_64 smoke-x86_64 qemu smoke-qemu smoke-deploy smoke-report device-bins deploy deploy-one pi-state pi-shot pi-report sdk sdk-pack widget-docs apps apps-check app-host protocol tools-check lint-sh style-watch style-export arch-diagrams css-conformance
+.PHONY: smoke-kms web browser-test hosted mac demo demo-content mac-default-bus bench text-bench html-bench html-replay html-compare bench-html slug-bench scroll-bench drag-bench bus bus-bench db audio load-bench mail-bench db-bench spike-db spike-js spike-kms spike-pdf pdf-bench screenshot gallery-shot app-shots desktop-shots demo-videos test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 image-rpi4-demo image-x86_64 smoke-x86_64 smoke-x86_64-wake qemu smoke-qemu smoke-deploy smoke-report device-bins deploy deploy-one pi-state pi-shot pi-report sdk sdk-pack widget-docs apps apps-check app-host protocol tools-check lint-sh style-watch style-export arch-diagrams css-conformance
 
 hosted:            ## Compositor demo in a window on this Mac
 	cargo run -p compositor -- --windows 20
@@ -164,6 +164,9 @@ image-x86_64:      ## Buildroot image for a 64-bit PC (UEFI, from a USB drive: t
 
 smoke-x86_64:      ## Boot the PC image in QEMU from a USB drive, beside a disk it must not touch (emulated: minutes)
 	node tools/x86-smoke.ts
+
+smoke-x86_64-wake: ## Take the PC image's USB drive away while it sleeps, in QEMU, and check what it does (emulated: half an hour)
+	node tools/x86-wake-smoke.ts
 
 image-rpi4-demo:   ## A Pi 4 image that starts with the demo library and a pretend mailbox (any board: DEMO=1 tools/build-image qemu)
 	DEMO=1 tools/build-image rpi4
