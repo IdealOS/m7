@@ -116,15 +116,6 @@ fn snow_shows(list: &DrawList, black: &QuadItem) -> bool {
     list.particles.is_some() && first.is_some_and(|q| std::ptr::eq(q, black))
 }
 
-/// Whether `q` draws nothing.
-fn is_clear(q: &QuadItem) -> bool {
-    q.gradient.is_none()
-        && q.border_gradient.is_none()
-        && q.inset.is_none()
-        && q.color.0[3] == 0
-        && (q.border_width <= 0.0 || q.border_color.0[3] == 0)
-}
-
 /// The rect that makes all of `screen` black, video frames aside, once `layer` is drawn
 /// over what `black` says that of: its rects, `images`, and, if `rest`, its paths and
 /// text. `None` if something else shows.
@@ -139,7 +130,7 @@ fn black_after<'a>(
     let seen = |r: Rect, clip: Rect| moved || !r.intersect(&clip).intersect(&screen).is_empty();
     for q in layer.quads.iter().filter(|q| seen(q.rect, q.clip)) {
         let plain = !moved && q.gradient.is_none() && q.border_gradient.is_none() && q.inset.is_none();
-        if plain && is_clear(q) {
+        if plain && q.is_clear() {
             continue;
         }
         let square = q.radius <= 0.0 && q.corners.is_none() && q.border_width <= 0.0 && q.blur <= 0.0;
@@ -207,7 +198,7 @@ pub fn take_under(
             let r = l.transform.map_or(r, |t| t.bounds(r).expand(2.0));
             add(effect.map_or(r, |e| e.map(r)));
         };
-        quads.iter().filter(|q| !is_clear(q)).for_each(|q| add(q.rect.expand(2.0).intersect(&q.clip)));
+        quads.iter().filter(|q| !q.is_clear()).for_each(|q| add(q.rect.expand(2.0).intersect(&q.clip)));
         images.iter().for_each(|i| add(i.rect.expand(2.0).intersect(&i.clip)));
         l.paths.iter().for_each(|p| add(p.rect.expand(2.0).intersect(&p.clip)));
         l.texts.iter().for_each(|t| add(crate::render::text_bounds(t).expand(2.0)));

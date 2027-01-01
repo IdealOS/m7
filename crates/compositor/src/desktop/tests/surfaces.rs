@@ -246,6 +246,44 @@ fn told(out: &[Out], id: u64) -> Vec<Value> {
 }
 
 #[test]
+fn whats_over_a_surface_is_drawn_over_it() {
+    let mut d = desk();
+    let out = call(&mut d, 1, "open_window", json!({"title": "Own", "width": 600, "height": 400}), true);
+    let [Out::Part { data, .. }] = &out[..] else { panic!("{out:?}") };
+    let window = data["window"].as_u64().unwrap();
+    let ops = json!([
+        {"op": "create", "id": 4, "type": "group", "props": {"w": 300, "h": 300}},
+        {"op": "create", "id": 5, "type": "rect", "props": {"w": 200, "h": 100, "color": "#0000ff"}},
+        {"op": "create", "id": 2, "type": "surface", "props": {"id": "mine", "w": 200, "h": 100}},
+        {"op": "create", "id": 6, "type": "rect", "props": {"w": 200, "h": 100, "color": "transparent"}},
+        {"op": "create", "id": 7, "type": "rect", "props": {"y": 200, "w": 200, "h": 50, "color": "#ffff00"}},
+        {"op": "create", "id": 3, "type": "rect", "props": {"x": 50, "y": 50, "w": 20, "h": 20, "color": "#00ff00"}},
+        {"op": "insert", "parent": 1, "child": 4, "index": 0},
+        {"op": "insert", "parent": 4, "child": 5, "index": 0},
+        {"op": "insert", "parent": 4, "child": 2, "index": 1},
+        {"op": "insert", "parent": 4, "child": 6, "index": 2},
+        {"op": "insert", "parent": 4, "child": 7, "index": 3},
+        {"op": "insert", "parent": 4, "child": 3, "index": 4}
+    ]);
+    call(&mut d, 2, "commit", json!({"window": window, "ops": ops}), false);
+    let me = Some(Sender::App { app: APP.into(), conn: 3 });
+    let params = json!({"id": "mine"});
+    d.call(Call::Request { id: 9, from: me.clone(), method: "offer_surface".into(), params, stream: true });
+    let params = json!({"id": "mine", "width": 2, "height": 1});
+    d.call(Call::DrawSurface { id: 11, from: me, params, fds: vec![buffer(&[1; 8])] });
+    let node = *d.surfaces.keys().next().unwrap();
+    let list = d.draw_list();
+    let surface = list.layers.iter().position(|l| l.images.iter().any(|i| i.node == node)).unwrap();
+    let colour = |c: [u8; 4]| {
+        list.layers.iter().position(|l| l.quads.iter().any(|q| q.color == crate::scene::Rgba(c))).unwrap()
+    };
+    // A layer's pictures go over its rects: so one that's over a surface is in a later one.
+    assert_eq!(colour([0, 0, 255, 255]), surface, "under it");
+    assert_eq!(colour([255, 255, 0, 255]), surface, "beside it, and after one that shows nothing");
+    assert_eq!(colour([0, 255, 0, 255]), surface + 1, "over it");
+}
+
+#[test]
 fn an_app_draws_a_surface_it_offers() {
     let mut d = desk();
     let out = call(&mut d, 1, "open_window", json!({"title": "Own", "width": 600, "height": 400}), true);
