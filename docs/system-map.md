@@ -36,7 +36,9 @@ Exceptions today:
 | [`db`](https://github.com/moxonhq/moxon-os/tree/main/crates/db) | The document store behind the db service: Loro documents, a SQLite JSON copy, queries and search. | `protocol` |
 | [`docx`](https://github.com/moxonhq/moxon-os/tree/main/crates/docx) | Word files as Writer's documents: reads a .docx, and says what it left out. | `ooxml` |
 | [`drawing`](https://github.com/moxonhq/moxon-os/tree/main/crates/drawing) | Vector pages, written as SVG, PDF, JPEG and PNG: what a canvas is exported as. |  |
+| [`drive-guard`](https://github.com/moxonhq/moxon-os/tree/main/crates/drive-guard) | After a computer wakes, checks that the drive it runs from is still there, and says so if not. | `efi` |
 | [`drives`](https://github.com/moxonhq/moxon-os/tree/main/crates/drives) | USB drives: finding FAT and exFAT volumes and mounting them, for backupd and importd. |  |
+| [`efi`](https://github.com/moxonhq/moxon-os/tree/main/crates/efi) | Having a PC's firmware start Moxon again next time, for osctl and drive-guard. |  |
 | [`fetch`](https://github.com/moxonhq/moxon-os/tree/main/crates/fetch) | Fetching one web page safely for a service (feeds): HTTPS only, public addresses only, every redirect checked, time and size capped. Its net-fetch helper runs it sandboxed. | `protocol`, `sandbox` |
 | [`h264`](https://github.com/moxonhq/moxon-os/tree/main/crates/h264) | H.264 headers: parameter sets, slice headers, and which pictures each one refers to and when each is shown. What a decoder that only does the pixels, as Intel's graphics have, needs told about every frame. | `hevc` |
 | [`h264-encoder`](https://github.com/moxonhq/moxon-os/tree/main/crates/h264-encoder) | Frames to H.264 with whatever encoder the machine has: the video hardware of the Pi 4, of a Mac, or of a PC with Intel graphics. | `v4l2`, `va` |
@@ -90,7 +92,7 @@ Exceptions today:
 | [`remoted`](https://github.com/moxonhq/moxon-os/tree/main/crates/remoted) | Remote files: reads files on other machines over SSH into TextDocuments and writes edits back. | `bus-client`, `protocol`, `sandbox` |
 | [`schedd`](https://github.com/moxonhq/moxon-os/tree/main/crates/schedd) | Wakeups: apps ask to be woken at a time, and schedd tells them then, launching them through session if they aren't running. | `bus-client`, `protocol` |
 | [`secretsd`](https://github.com/moxonhq/moxon-os/tree/main/crates/secretsd) | The secrets service: an encrypted store, keyed by the service or app that owns each secret. | `bus-client`, `protocol` |
-| [`session`](https://github.com/moxonhq/moxon-os/tree/main/crates/session) | First userspace process after init: starts and supervises system services. | `protocol`, `sandbox` |
+| [`session`](https://github.com/moxonhq/moxon-os/tree/main/crates/session) | First userspace process after init: starts and supervises system services. | `drive-guard`, `protocol`, `sandbox` |
 | [`sociald`](https://github.com/moxonhq/moxon-os/tree/main/crates/sociald) | Social accounts: posts to Bluesky for the user, with sign-ins kept in secretsd. | `bus-client`, `protocol` |
 | [`speechd`](https://github.com/moxonhq/moxon-os/tree/main/crates/speechd) | Text to speech and speech to text: runs a built-in voice, or the sherpa-onnx runtime on a voice's or recognizer's model, sandboxed, and has audiod play the speech. | `bus-client`, `protocol`, `sandbox` |
 | [`spelld`](https://github.com/moxonhq/moxon-os/tree/main/crates/spelld) | Spelling: checks text against a language's dictionary and the person's own words, and suggests corrections. | `bus-client`, `protocol` |
@@ -112,7 +114,7 @@ Exceptions today:
 | [`js-bench`](https://github.com/moxonhq/moxon-os/tree/main/spikes/js-bench) | Spike D: memory and startup time of QuickJS app processes |  |
 | [`kms-probe`](https://github.com/moxonhq/moxon-os/tree/main/spikes/kms-probe) | Spike A/B: render the compositor demo with wgpu and scan it out through DRM/KMS | `compositor`, `protocol` |
 | [`loro-interop`](https://github.com/moxonhq/moxon-os/tree/main/spikes/loro-interop) | Rust half of the Loro and XChaCha20-Poly1305 interop check with loro-crdt (#155) |  |
-| [`osctl`](https://github.com/moxonhq/moxon-os/tree/main/crates/osctl) | Command-line tool for the running system: bus tracing, calls and benchmarks (and later db and apps). | `app-host`, `bus-client`, `pdfd`, `print`, `printd`, `protocol` |
+| [`osctl`](https://github.com/moxonhq/moxon-os/tree/main/crates/osctl) | Command-line tool for the running system: bus tracing, calls and benchmarks (and later db and apps). | `app-host`, `bus-client`, `efi`, `pdfd`, `print`, `printd`, `protocol` |
 | [`pdf-bench`](https://github.com/moxonhq/moxon-os/tree/main/spikes/pdf-bench) | Spike H: rendering PDFs with hayro, and reading their text |  |
 | [`photo-bench`](https://github.com/moxonhq/moxon-os/tree/main/spikes/photo-bench) | Spike J: photo thumbnails, HEIC and EXIF, and a grid of thumbnails in the compositor | `compositor`, `protocol` |
 | [`protocol-schema`](https://github.com/moxonhq/moxon-os/tree/main/crates/protocol-schema) | Exports the protocol crate's wire types as JSON Schema, for the TypeScript SDK. | `protocol` |

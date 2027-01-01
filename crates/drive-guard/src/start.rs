@@ -87,18 +87,18 @@ mod tests {
         at.to_string_lossy().into_owned()
     }
 
+    /// One test, as a program started by another at the same moment could hold a script
+    /// open for writing, and then Linux won't run it.
     #[test]
-    fn it_gets_ready_and_says_the_drive_is_fine() {
+    fn it_gets_ready_and_says_how_the_drive_is() {
         let good =
             program("good", "[ \"$1 $2\" = '--drive-guard 7' ] && echo ready; read x; echo fine after 3 ms");
         assert_eq!(Helper::start(&good, Some(7)).unwrap().woke().unwrap(), "fine after 3 ms");
         // Not needed after all, it's stopped at once.
         drop(Helper::start(&good, Some(7)).unwrap());
         std::fs::remove_file(good).unwrap();
-    }
 
-    #[test]
-    fn one_that_cant_help_says_why() {
+        // One that can't help says why.
         let no = program("no", "echo Moxon is not on a drive");
         assert_eq!(Helper::start(&no, None).err().unwrap(), "Moxon is not on a drive");
         let dies = program("dies", "echo ready; exec <&-; exit 1");
