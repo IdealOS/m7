@@ -61,7 +61,7 @@ pub struct Sheet {
 }
 
 /// How many points a pixel is.
-pub(crate) const POINTS: f64 = 0.75;
+pub(crate) const POINTS: f32 = 0.75;
 
 /// How wide a column is unless it says, in pixels.
 pub(crate) const WIDTH: u32 = 96;

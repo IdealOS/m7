@@ -210,7 +210,7 @@ fn rows(s: &Sheet, looks: &mut Looks) -> String {
             out += if open.is_some() { "</row>" } else { "" };
             let _ = write!(out, r#"<row r="{}""#, row + 1);
             if let Some(h) = s.heights.get(&(row + 1)) {
-                let _ = write!(out, r#" ht="{}" customHeight="1""#, f64::from(*h) * POINTS);
+                let _ = write!(out, r#" ht="{}" customHeight="1""#, *h as f32 * POINTS);
             }
             out.push('>');
             open = Some(row);
