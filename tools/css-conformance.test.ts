@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { HEIGHT, WIDTH, page, readCases } from "./css-conformance.ts";
 
-const CASES = new URL("../crates/compositor/tests/css-conformance/cases.json", import.meta.url);
+const CASES = new URL("../crates/desk/tests/css-conformance/cases.json", import.meta.url);
 
 test("the checked-in cases read, and each has its reference", () => {
   const cases = readCases(readFileSync(CASES, "utf8"));
   assert.ok(cases.length >= 40);
   for (const c of cases) {
-    const png = new URL(`../crates/compositor/tests/css-conformance/chromium/${c.name}.png`, import.meta.url);
+    const png = new URL(`../crates/desk/tests/css-conformance/chromium/${c.name}.png`, import.meta.url);
     assert.doesNotThrow(() => readFileSync(png), `${c.name}.png`);
   }
 });

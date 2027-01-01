@@ -1,8 +1,8 @@
 // Render the CSS conformance cases in headless Chrome, as references the
 // compositor's own rendering is compared with (the `css_conformance` test in
-// crates/compositor). Each case is a box with a `background`, and maybe more
+// crates/desk). Each case is a box with a `background`, and maybe more
 // declarations (`style`: a border, say), on a white page; its PNG goes to
-// crates/compositor/tests/css-conformance/chromium/<name>.png, which is checked
+// crates/desk/tests/css-conformance/chromium/<name>.png, which is checked
 // in, so the test needs no browser.
 //
 //   node tools/css-conformance.ts            # every case
@@ -20,7 +20,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
-const DIR = join(REPO, "crates", "compositor", "tests", "css-conformance");
+const DIR = join(REPO, "crates", "desk", "tests", "css-conformance");
 
 /**
  * One case: a box `w` by `h` (160 by 100 unless it says) with `background`, and

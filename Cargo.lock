@@ -1261,6 +1261,7 @@ name = "compositor"
 version = "0.1.0"
 dependencies = [
  "bus-client",
+ "desk",
  "drm",
  "env_logger",
  "glyphon",
@@ -1272,12 +1273,10 @@ dependencies = [
  "log",
  "mp4",
  "osfonts",
- "pdf",
  "png",
  "pollster",
  "protocol",
  "renderer",
- "resvg",
  "rustc-hash 2.1.3",
  "serde",
  "serde_json",
@@ -2238,6 +2237,33 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "916a94e407b54f9034d71dd748234cd1e516ced6284009906ae246f177eafe5a"
 dependencies = [
  "cipher",
+]
+
+[[package]]
+name = "desk"
+version = "0.1.0"
+dependencies = [
+ "bus-client",
+ "glyphon",
+ "h264-encoder",
+ "jiff",
+ "kurbo",
+ "libc",
+ "log",
+ "mp4",
+ "osfonts",
+ "pdf",
+ "png",
+ "protocol",
+ "renderer",
+ "resvg",
+ "rustc-hash 2.1.3",
+ "serde",
+ "serde_json",
+ "simplehtml",
+ "tokio",
+ "ui",
+ "wgpu",
 ]
 
 [[package]]

@@ -1,0 +1,42 @@
+[package]
+name = "desk"
+description = "The desktop: windows, the apps that own them, the shell and the bus's calls. No back end."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+# What this crate's tests use of itself, for the tests of crates above it.
+checks = ["ui/checks", "renderer/checks"]
+
+[dependencies]
+# The renderer: draws the toolkit's draw list with the GPU.
+renderer = { path = "../renderer" }
+# The toolkit: scene, styles, layout, text and the draw list.
+ui = { path = "../ui" }
+simplehtml.workspace = true
+protocol.workspace = true
+mp4.workspace = true
+h264-encoder.workspace = true
+serde_json.workspace = true
+serde.workspace = true
+rustc-hash.workspace = true
+libc = "0.2"
+bus-client.workspace = true
+tokio.workspace = true
+wgpu.workspace = true
+glyphon.workspace = true
+osfonts.workspace = true
+kurbo.workspace = true
+png.workspace = true
+log.workspace = true
+jiff.workspace = true
+
+[dev-dependencies]
+# With the toolkit checking itself as its own tests have it (kept layout
+# trees against fresh ones), and the from-scratch passes tests compare with.
+ui = { path = "../ui", features = ["checks"] }
+renderer = { path = "../renderer", features = ["checks"] }
+# Drawing the files a canvas is exported as (src/desktop/tests/exports.rs).
+pdf = { path = "../pdf" }
+resvg = { version = "0.51", default-features = false, features = ["raster-images"] }

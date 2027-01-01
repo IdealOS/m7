@@ -61,7 +61,7 @@ export function tapClicks(value: unknown): boolean {
 
 // Key repeat: the `input.key_repeat_delay` (milliseconds) and
 // `input.key_repeat_rate` (repeats a second) settings, which the compositor
-// follows on a device (crates/compositor/src/key_repeat.rs keeps them within
+// follows on a device (crates/desk/src/key_repeat.rs keeps them within
 // the same bounds, with the same defaults).
 
 /** The least and the most a key may be held before it repeats, in milliseconds. */

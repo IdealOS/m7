@@ -601,7 +601,7 @@ Pi, a PC on a desk) Sleep turns the screen off. Closed, it stays awake while it'
 plugged in and the desktop is on another screen. Nothing on USB or the network wakes it
 with the lid closed. If something does wake it, or it can't sleep, it tries again after
 10 s, then less and less often. `osctl bus call session suspend` does the same from a
-shell. The rules are in `crates/compositor/src/lid.rs`, and the sleeping itself in
+shell. The rules are in `crates/desk/src/lid.rs`, and the sleeping itself in
 `crates/session/src/suspend.rs`.
 
 After each wake the drive Moxon runs from is opened again and read, past the kernel's cache:
@@ -617,7 +617,7 @@ that session starts before each sleep and that stays in memory: see `crates/driv
 On a device with a battery, a note says so at 10%, and at 4% it shuts down cleanly after
 a minute's countdown, which plugging in the charger stops. Asleep, it wakes for a few
 seconds each hour, screen dark, to look. One wrong reading does nothing: see
-`crates/compositor/src/low_battery.rs`.
+`crates/desk/src/low_battery.rs`.
 
 A long image build is best given its own copy of the source in the VM, as every
 checkout otherwise shares `~/idealos`: `VM_IMAGE_SRC=idealos-pc tools/build-image x86_64`.

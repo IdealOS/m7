@@ -19,6 +19,7 @@
     "dbd": "program",
     "decode-probe": "tool",
     "demo-content": "tool",
+    "desk": "library",
     "devd": "program",
     "drawing": "library",
     "drive-guard": "library",
