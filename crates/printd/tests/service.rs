@@ -682,6 +682,18 @@ async fn an_app_prints_what_has_no_pages_of_its_own() {
     let done = watch.over(job).await;
     assert!(done.pages > 6, "{done:?}");
 
+    // A table is split to suit the paper too, with its sides turned if it asks.
+    let cells: Vec<Value> = (0..60).map(|n| json!({"row": n, "column": 0, "text": "x"})).collect();
+    let table = json!({"columns": [90, 90], "rows": 60, "rowHeight": 24, "textSize": 13, "headRows": 1,
+        "sideways": true, "cells": cells});
+    let asking = ask(json!({"title": "Budget", "table": table}));
+    let (id, about) = s.dialog().await;
+    assert_eq!((&about["title"], &about["pages"]), (&json!("Budget"), &json!(3)), "{about}");
+    s.choose(id, json!({})).await;
+    let job = asking.await.unwrap().unwrap()["job"].as_u64().unwrap();
+    let done = watch.over(job).await;
+    assert_eq!((done.state, done.pages), (PrintState::Done, 3), "{done:?}");
+
     // A picture it can't read is a box, not a failure; what isn't a page is refused,
     // with no dialog.
     let blob = s.add("Note", b"secret", json!({})).await;
