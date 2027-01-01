@@ -277,11 +277,13 @@ fn styles(looks: &[Look]) -> String {
             cells,
             r#"<xf numFmtId="{format}" fontId="{i}" fillId="{fill}" borderId="{i}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1""#
         );
-        cells += &match l.align.as_deref() {
-            Some(a @ ("left" | "center" | "right")) => {
-                format!(r#" applyAlignment="1"><alignment horizontal="{a}"/></xf>"#)
-            }
-            _ => "/>".to_owned(),
+        let across = l.align.as_deref().filter(|a| ["left", "center", "right"].contains(a));
+        let across = across.map(|a| format!(r#" horizontal="{a}""#)).unwrap_or_default();
+        let wrap = if l.wrap { r#" wrapText="1""# } else { "" };
+        cells += &if across.is_empty() && !l.wrap {
+            "/>".to_owned()
+        } else {
+            format!(r#" applyAlignment="1"><alignment{across}{wrap}/></xf>"#)
         };
     }
     let codes = if codes.is_empty() {

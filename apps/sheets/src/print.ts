@@ -3,7 +3,7 @@
 
 import type { printing } from "moxonkit";
 import { type Area, placeOf, sizeOf } from "./address.ts";
-import { colAt, type Drawn, drawn, edgesOf, ROW, type Rows, rowsIn, SIZE } from "./layout.ts";
+import { colAt, type Drawn, drawn, edgesOf, ROW, type Rows, rowsIn, rowsOf, SIZE, tallOf } from "./layout.ts";
 import { extent, frozenOf, lineOf, type Sheet, SIDES } from "./sheet.ts";
 import type { Scalar } from "./values.ts";
 
@@ -77,30 +77,37 @@ export function howFor(s: Sheet, p: Printed): How {
 /** It as the system prints it. */
 export function tableOf(s: Sheet, value: (name: string) => Scalar, p: Printed, how: How): printing.PrintTable {
   const edges = edgesOf(s.widths, null);
-  const rows: Rows = { count: p.rows.length, at: (i) => p.rows[i]!, place: (r) => p.rows.indexOf(r) };
+  const tall = tallOf(s, value, edges);
+  const rows = rowsOf(p.rows, tall);
   const cells: printing.PrintCell[] = [];
   /** `last` is the last column of those side by side with its own. */
   const sides = new Map<string, { row: number; column: number; borders: Record<string, printing.PrintLine> }>();
   const put = (d: Drawn, last: number) => {
     // A letter for what it is, then its name.
-    const col = placeOf(d.key.slice(1))!.col;
+    const [name, line] = d.key.slice(1).split(":") as [string, string?];
+    const { row, col } = placeOf(name)!;
     const side = SIDES.find((x) => x[0]!.toUpperCase() === d.key[0]);
     if (side) {
-      const name = d.key.slice(1);
       const { width, color } = lineOf(s.looks.get(name)![side]!);
-      const cell = sides.get(name) ?? { row: p.rows.indexOf(placeOf(name)!.row), column: p.cols.indexOf(col), borders: {} };
+      const cell = sides.get(name) ?? { row: rows.place(row), column: p.cols.indexOf(col), borders: {} };
       cell.borders[side] = { width, ...(color ? { color } : {}) };
       return sides.set(name, cell);
     }
-    const at = { row: Math.round(d.y / ROW), column: p.cols.indexOf(col) };
+    const at = { row: rows.place(row), column: p.cols.indexOf(col) };
     if (d.text === null) return cells.push({ ...at, fill: d.color });
+    // The lines of a cell come one after another, but for empty ones.
+    const prior = cells.at(-1);
+    if (line && prior?.text && prior.row === at.row && prior.column === at.column) {
+      prior.text += `${"\n".repeat(Number(line) + 1 - prior.text.split("\n").length)}${d.text}`;
+      return;
+    }
     const reach = edges[col]! + d.w + 2 * PAD - 1;
     let span = 1;
     while (col + span <= last && edges[col + span]! < reach) span++;
     const color = d.color === "$danger" ? DANGER : d.color.startsWith("#") ? d.color : undefined;
     return cells.push({
       ...at,
-      text: d.text,
+      text: "\n".repeat(Number(line ?? 0)) + d.text,
       ...(span > 1 ? { span } : {}),
       ...(d.align === "left" ? {} : { align: d.align }),
       ...(d.bold ? { bold: true } : {}),
@@ -115,5 +122,6 @@ export function tableOf(s: Sheet, value: (name: string) => Scalar, p: Printed, h
     drawn(s, value, edges, { top: 0, bottom: p.rows.length - 1, left: p.cols[from]!, right: c }, null, rows).forEach((d) => put(d, c));
     from = i + 1;
   });
-  return { columns: widthsOf(s, p), rows: p.rows.length, rowHeight: ROW, textSize: SIZE, headRows: p.headRows, headColumns: p.headCols, fitWidth: how.fit, sideways: how.sideways, cells: [...cells, ...sides.values()] };
+  const tallRows = p.rows.flatMap((r, row) => (tall.has(r) ? [{ row, height: tall.get(r)! }] : []));
+  return { columns: widthsOf(s, p), rows: p.rows.length, ...(tallRows.length ? { tallRows } : {}), rowHeight: ROW, textSize: SIZE, headRows: p.headRows, headColumns: p.headCols, fitWidth: how.fit, sideways: how.sideways, cells: [...cells, ...sides.values()] };
 }

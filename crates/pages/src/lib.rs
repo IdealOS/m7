@@ -220,7 +220,7 @@ fn parts_marks(parts: &[Part], page: f32) -> breaks::Marks {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use protocol::print::{PageLine, PrintAlign, PrintBorders, PrintCell, PrintLine, PrintTable};
+    use protocol::print::{PageLine, PrintAlign, PrintBorders, PrintCell, PrintLine, PrintRow, PrintTable};
 
     fn made(page: PrintPage, pictures: &Pictures) -> (u32, pdf::Document) {
         let made = make(page, pictures, Paper::LETTER, &mut osfonts::ui_only()).unwrap();
@@ -589,6 +589,28 @@ mod tests {
         assert_eq!(colored(0, 160, 738), (true, false), "the foot of the first page");
         assert_eq!(colored(1, 160, 54), (true, false), "the top of the second");
         assert_eq!(colored(1, 90, 54), (false, false), "only that column");
+    }
+
+    #[test]
+    fn a_cell_can_have_several_lines_in_a_taller_row() {
+        let cell = |row, text: &str| PrintCell { row, text: text.into(), ..PrintCell::default() };
+        let t = PrintTable {
+            columns: vec![200.0],
+            rows: 3,
+            row_height: 24.0,
+            tall_rows: vec![PrintRow { row: 1, height: 58.0 }],
+            text_size: 13.0,
+            cells: vec![cell(0, "first"), cell(1, "one\ntwo\nthree"), cell(2, "last")],
+            ..PrintTable::default()
+        };
+        let doc = made(PrintPage { table: Some(t), ..PrintPage::default() }, &Pictures::new()).1;
+        assert_eq!(words(&doc, 0), ["first", "one", "two", "three", "last"]);
+        let (w, _, rgba) = doc.render(0, 612, 792).unwrap();
+        let ink = |y: u32| (54..204).any(|x| rgba[((y * w + x) * 4) as usize] < 128);
+        // How many lines of it there are down the page.
+        let lines = (54..200).filter(|&y| ink(y) && !ink(y - 1)).count();
+        assert!((5..=7).contains(&lines), "{lines}, with the dots of any i");
+        assert!((120..130).any(ink), "the last row is after the tall one");
     }
 
     #[test]

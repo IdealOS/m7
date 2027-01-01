@@ -9,7 +9,7 @@ import {
 } from "moxonkit";
 import { type Area, areaName, areaOf, COLUMNS, letters, nameOf, type Place, ROWS, sizeOf } from "./address.ts";
 import { type Book, type BookPuts, called, cutTo, movedIn } from "./book.ts";
-import { around, boxOf, colAt, type Drawn, drawn, edgesOf, jump, keptOf, onSheet, paneOf, ROW, rowAt, type Rows, rowsIn, SIZE, summed, toSum, usageFor, wantsCell, within, without } from "./layout.ts";
+import { around, boxOf, colAt, type Drawn, drawn, edgesOf, jump, keptOf, onSheet, paneOf, ROW, rowAt, type Rows, rowsIn, SIZE, summed, tallOf, toSum, usageFor, wantsCell, within, without } from "./layout.ts";
 import { type Axis, cleared, type Clip, clipOf, draftOf, filled, frozenOf, KEPT, lined, type Lined, type Lines, type Look, MAX_PLACES, MAX_WIDTH, MIN_WIDTH, pasteArea, pasted, pastedText, type Puts, restyled, rowsOf, type Sheet, shown, textOfRows, typed, usedIn, widthOf } from "./sheet.ts";
 import type { Store } from "./store.ts";
 import { columnName, type Condition, type Filter, filtered, followedBy, NONE, sorted, tableAt, tableFor } from "./table.ts";
@@ -53,7 +53,7 @@ export interface Grid {
   focus: () => void;
   /** Put in what's being typed, if anything is. */
   commit: () => void;
-  toggle: (what: "bold" | "italic") => void;
+  toggle: (what: "bold" | "italic" | "wrap") => void;
   align: (to: Look["align"]) => void;
   format: (to: Format | undefined, symbol?: string) => void;
   /** Show this many more digits after the point. */
@@ -130,7 +130,6 @@ export function grid(o: GridOptions): Grid {
   const [filters, setFilters] = signal<ReadonlyMap<string, Filter>>(new Map());
   const filter = memo(() => filters().get(s.tab()) ?? null);
   const hidden = memo(() => filter()?.hidden ?? NONE);
-  const rows = memo(() => without(hidden()));
   /** The row that's `by` from `row`, of those in sight. */
   const along = (row: number, by: number) => {
     const seen = untrack(rows);
@@ -166,9 +165,12 @@ export function grid(o: GridOptions): Grid {
 
   const [live, setLive] = signal<{ col: number; w: number } | null>(null);
   const edges = memo(() => edgesOf(s.sheet().widths, live()), (a, b) => a.every((x, i) => x === b[i]));
+  /** How tall the rows with text on several lines are. */
+  const tall = memo(() => tallOf(s.sheet(), s.value, edges()), (a, b) => a.size === b.size && [...a].every(([row, h]) => b.get(row) === h));
+  const rows = memo(() => without(hidden(), tall()));
   const kept = memo(() => keptOf(edges(), frozenOf(s.sheet(), "row"), frozenOf(s.sheet(), "col"), o.room(), rows()), (a, b) => a.rows === b.rows && a.cols === b.cols);
   /** How large what's kept in view is, which is where the rest starts. */
-  const past = { x: () => edges()[kept().cols]!, y: () => kept().rows * ROW };
+  const past = { x: () => edges()[kept().cols]!, y: () => rows().top(kept().rows) };
   /** Where on the sheet pane `p` starts. */
   const start = (p: Pane) => ({ x: p.left ? 0 : untrack(past.x), y: p.top ? 0 : untrack(past.y) });
   /** The pane cell `p` is in. */
@@ -569,9 +571,9 @@ export function grid(o: GridOptions): Grid {
     latest = { x: v.x, y: v.y };
   };
   /** Its rows are by how far down they are. */
-  const ready = memo(() => around(edges(), view().x + past.x(), view().y + past.y(), o.room().width, o.room().height, rows().count), equalArea);
+  const ready = memo(() => around(edges(), view().x + past.x(), view().y + past.y(), o.room().width, o.room().height, rows()), equalArea);
   const right = () => edges()[COLUMNS]!;
-  const bottom = () => rows().count * ROW;
+  const bottom = () => rows().top(rows().count);
   const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
   const one = memo((): Area => ({ top: active().row, left: active().col, bottom: active().row, right: active().col }));
@@ -634,17 +636,16 @@ export function grid(o: GridOptions): Grid {
       const a = mine();
       if (a.bottom < a.top || a.right < a.left) return [];
       const [x, w] = [() => edges()[mine().left]! - from.x(), () => edges()[mine().right + 1]! - edges()[mine().left]!];
-      const [y, h] = [() => mine().top * ROW - from.y(), () => (mine().bottom - mine().top + 1) * ROW];
+      const [y, h] = [() => rows().top(mine().top) - from.y(), () => rows().top(mine().bottom + 1) - rows().top(mine().top)];
       return [
-        ...range(a.top, a.bottom).map((r) => ({ key: `r${r}`, make: () => rect({ x, y: () => (r + 1) * ROW - from.y(), w, h: 1, class: "line" }) })),
+        ...range(a.top, a.bottom).map((r) => ({ key: `r${r}`, make: () => rect({ x, y: () => rows().top(Math.min(r + 1, rows().count)) - from.y(), w, h: 1, class: "line" }) })),
         ...range(a.left, a.right).map((c) => ({ key: `c${c}`, make: () => rect({ x: () => edges()[c + 1]! - from.x(), y, w: 1, h, class: "line" }) })),
       ];
     });
     const drawnPiece = (d: () => Drawn): UiNode => {
       const [x, y] = [() => d().x - from.x(), () => d().y - from.y()];
-      if (untrack(d).h !== undefined) return rect({ x, y, w: () => d().w, h: () => d().h!, color: () => d().color });
       return d().text === null
-        ? rect({ x, y, w: () => d().w + 1, h: ROW + 1, color: () => d().color })
+        ? rect({ x, y, w: () => d().w, h: () => d().h, color: () => d().color })
         : label({ x, y: () => y() + 4, w: () => d().w, h: ROW - 7, text: () => d().text!, size: SIZE, color: () => d().color, align: () => d().align, weight: () => (d().bold ? "bold" : "normal"), class: () => (d().italic ? "italic" : ""), truncate: true });
     };
     const wrapped = memo(() => {
@@ -694,7 +695,7 @@ export function grid(o: GridOptions): Grid {
         const w = () => (col ? edges()[n + 1]! - edges()[n]! : GUTTER);
         // One for the whole of a head: its back, its edge and its name in a stack.
         return vstack(
-          { x: () => (col ? edges()[n]! - from() : 0), y: () => (col ? 0 : rows().place(n) * ROW - from()), w: () => w() + (col ? 1 : 0), h: col ? HEAD : ROW + 1, justify: "center", class: () => (lit() ? "name lit" : "name") },
+          { x: () => (col ? edges()[n]! - from() : 0), y: () => (col ? 0 : rows().top(rows().place(n)) - from()), w: () => w() + (col ? 1 : 0), h: () => (col ? HEAD : rows().top(Math.min(rows().place(n) + 1, rows().count)) - rows().top(rows().place(n)) + 1), justify: "center", class: () => (lit() ? "name lit" : "name") },
           label({ text: col ? letters(n) : String(n + 1), size: 12, align: "center", w: "fill", class: () => (lit() ? "lettering bright" : "lettering") }),
         );
       },

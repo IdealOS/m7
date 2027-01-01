@@ -12,6 +12,8 @@ export interface Look {
   readonly bold?: true;
   readonly italic?: true;
   readonly align?: "left" | "center" | "right";
+  /** Its text goes on as many lines as it needs, and its row is as tall. */
+  readonly wrap?: true;
   /** `#rrggbb` */
   readonly color?: string;
   readonly fill?: string;
@@ -103,6 +105,7 @@ function readLook(v: unknown): Look | undefined {
   const look: { -readonly [K in keyof Look]: Look[K] } = {};
   if (f["bold"] === true) look.bold = true;
   if (f["italic"] === true) look.italic = true;
+  if (f["wrap"] === true) look.wrap = true;
   if (f["align"] === "left" || f["align"] === "center" || f["align"] === "right") look.align = f["align"];
   if (typeof f["color"] === "string" && COLOR.test(f["color"])) look.color = f["color"];
   if (typeof f["fill"] === "string" && COLOR.test(f["fill"])) look.fill = f["fill"];

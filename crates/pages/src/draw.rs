@@ -25,7 +25,7 @@ use simplehtml::{NodeId, Rgba};
 
 use crate::breaks::Span;
 use crate::links::{MAX_LINKS, shared};
-use crate::table::{Split, edges};
+use crate::table::{Split, edges, tops};
 use crate::text::Measurer;
 use crate::{MARGIN, Paper, Part, Pictures, picture};
 
@@ -106,6 +106,8 @@ pub fn draw(
     out.finish().map_err(|e| format!("writing the PDF: {e}"))
 }
 
+/// How far apart the lines of a cell are, for how big the text is.
+const LINE: f32 = 17.0 / 13.0;
 /// The space at each side of a cell's text, in the table's pixels.
 const CELL_PAD: f32 = 5.0;
 
@@ -121,7 +123,8 @@ pub fn table(
     let mut d = Drawer { measure, pictures: &pictures, fonts: HashMap::new(), images: HashMap::new() };
     let mut out = Document::new();
     out.set_metadata(Metadata::new().title(title.to_owned()));
-    let edges = edges(t);
+    let edges = (edges(t), tops(t));
+    let (columns_at, rows_at) = (&edges.0, &edges.1);
     let mut cells: Vec<&PrintCell> = t.cells.iter().collect();
     cells.sort_by_key(|c| (c.row, c.column));
     let of = |rows: &Range<u32>| {
@@ -136,7 +139,7 @@ pub fn table(
             d.number(&mut s, paper, &format!("{} of {count}", n + 1));
         }
         s.push_transform(&Transform::from_row(split.scale, 0.0, 0.0, split.scale, MARGIN, MARGIN));
-        let head = edges[split.head_columns];
+        let head = columns_at[split.head_columns];
         // Side by side: the head's columns, then the page's own. The first page's follow on
         // from the head's, and so does text that goes across them.
         let sides = if columns.start == split.head_columns {
@@ -147,17 +150,17 @@ pub fn table(
         for (columns, x) in sides.into_iter().filter(|(c, _)| !c.is_empty()) {
             let mut y = 0.0;
             for rows in [0..split.head_rows, rows.clone()] {
-                let h = rows.len() as f32 * t.row_height;
-                let r = hl::Rect { x, y, w: edges[columns.end] - edges[columns.start], h };
+                let h = rows_at[rows.end as usize] - rows_at[rows.start as usize];
+                let r = hl::Rect { x, y, w: columns_at[columns.end] - columns_at[columns.start], h };
                 if let Some(inside) = path(r, &Corners::SQUARE) {
                     s.push_clip_path(&inside, &FillRule::NonZero);
-                    d.cells(&mut s, t, &edges, of(&rows), &columns, (x, y, rows.start));
+                    d.cells(&mut s, t, (columns_at, rows_at), of(&rows), &columns, (x, y, rows.start));
                     s.pop();
                 }
                 // Over the edges, and those of the cells just past them that share one.
                 let near = rows.start.saturating_sub(1)..rows.end.saturating_add(1);
                 if !rows.is_empty() {
-                    lines(&mut s, t, &edges, of(&near), (&rows, &columns), (x, y));
+                    lines(&mut s, (columns_at, rows_at), of(&near), (&rows, &columns), (x, y));
                 }
                 y += h;
             }
@@ -173,14 +176,13 @@ pub fn table(
 /// `x` and `y`.
 fn lines(
     s: &mut Surface,
-    t: &PrintTable,
-    edges: &[f32],
+    (edges, tops): (&[f32], &[f32]),
     cells: &[&PrintCell],
     (rows, columns): (&Range<u32>, &Range<usize>),
     (x, y): (f32, f32),
 ) {
     let left = |column: usize| x + edges[column] - edges[columns.start];
-    let top = |row: u32| y + (row - rows.start) as f32 * t.row_height;
+    let top = |row: u32| y + tops[row as usize] - tops[rows.start as usize];
     for c in cells {
         let (row, column) = (c.row, c.column as usize);
         let Some(b) = &c.borders else { continue };
@@ -194,7 +196,7 @@ fn lines(
         for (line, at) in [(&b.left, column), (&b.right, column + 1)] {
             let Some(l) = line else { continue };
             if rows.contains(&row) && (columns.start..=columns.end).contains(&at) {
-                let (y, h) = (top(row) - l.width / 2.0, t.row_height + l.width);
+                let (y, h) = (top(row) - l.width / 2.0, top(row + 1) - top(row) + l.width);
                 line_at(s, l, hl::Rect { x: left(at) - l.width / 2.0, y, w: l.width, h });
             }
         }
@@ -538,7 +540,7 @@ impl Drawer<'_> {
         &mut self,
         s: &mut Surface,
         t: &PrintTable,
-        edges: &[f32],
+        (edges, tops): (&[f32], &[f32]),
         cells: &[&PrintCell],
         columns: &Range<usize>,
         (x, y, first): (f32, f32, u32),
@@ -548,9 +550,9 @@ impl Drawer<'_> {
             let to = from.saturating_add(span.max(1)).min(edges.len() - 1);
             (from < columns.end && to > columns.start).then(|| hl::Rect {
                 x: x + edges[from] - edges[columns.start],
-                y: y + (c.row - first) as f32 * t.row_height,
+                y: y + tops[c.row as usize] - tops[first as usize],
                 w: edges[to] - edges[from],
-                h: t.row_height,
+                h: tops[c.row as usize + 1] - tops[c.row as usize],
             })
         };
         // All that's behind, then all the text, which may go over the next cells.
@@ -564,25 +566,29 @@ impl Drawer<'_> {
             let Some(r) = place(c, c.span.unwrap_or(1) as usize) else { continue };
             let weight = if c.bold { 700 } else { 400 };
             let font = hl::Font { family: Family::Sans, size: t.text_size, weight, italic: c.italic };
-            let w = self.measure.width(&c.text, &font);
             let room = r.w - 2.0 * CELL_PAD;
-            let over = w > room + 0.5;
-            let at = match c.align {
-                PrintAlign::Left => 0.0,
-                // Its start shows if it doesn't all fit.
-                _ if over => 0.0,
-                PrintAlign::Center => (room - w) / 2.0,
-                PrintAlign::Right => room - w,
-            };
-            let inside = if over { path(r, &Corners::SQUARE) } else { None };
-            if let Some(inside) = &inside {
-                s.push_clip_path(inside, &FillRule::NonZero);
-            }
             let color = c.color.as_deref().and_then(hex).unwrap_or(Rgba([0, 0, 0, 255]));
-            let down = r.y + (r.h + t.text_size * 0.7) / 2.0;
-            self.text(s, (r.x + CELL_PAD + at, down), &c.text, &font, color, 0.0);
-            if inside.is_some() {
-                s.pop();
+            // At the top of a tall row, as it is in one that's not.
+            let mut down = r.y + (t.row_height + t.text_size * 0.7) / 2.0;
+            for line in c.text.split('\n') {
+                let w = self.measure.width(line, &font);
+                let over = w > room + 0.5;
+                let at = match c.align {
+                    PrintAlign::Left => 0.0,
+                    // Its start shows if it doesn't all fit.
+                    _ if over => 0.0,
+                    PrintAlign::Center => (room - w) / 2.0,
+                    PrintAlign::Right => room - w,
+                };
+                let inside = if over { path(r, &Corners::SQUARE) } else { None };
+                if let Some(inside) = &inside {
+                    s.push_clip_path(inside, &FillRule::NonZero);
+                }
+                self.text(s, (r.x + CELL_PAD + at, down), line, &font, color, 0.0);
+                if inside.is_some() {
+                    s.pop();
+                }
+                down += t.text_size * LINE;
             }
         }
     }

@@ -17,6 +17,9 @@ pub struct Look {
     pub italic: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub align: Option<String>,
+    /// Its text goes on as many lines as it needs.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub wrap: bool,
     /// `#rrggbb`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
@@ -147,11 +150,13 @@ pub fn looks(styles: Option<&Element>, theme: &[Rgb]) -> Vec<Look> {
             let id: u32 = x.attr("numFmtId").and_then(|v| v.parse().ok()).unwrap_or(0);
             let border = nth(borders, x, "borderId").map(|i| &borders[i]);
             let side = |name: &str| line(border, name, theme);
-            let align = x.child("alignment").and_then(|a| a.attr("horizontal"));
+            let alignment = x.child("alignment");
+            let align = alignment.and_then(|a| a.attr("horizontal"));
             Look {
                 bold: font.and_then(|f| f.flag("b")).unwrap_or(false),
                 italic: font.and_then(|f| f.flag("i")).unwrap_or(false),
                 align: align.filter(|a| ["left", "center", "right"].contains(a)).map(str::to_owned),
+                wrap: alignment.and_then(|a| a.attr("wrapText")).is_some_and(|v| v == "1" || v == "true"),
                 // Black on white is as usual, whichever the theme is here.
                 color: font
                     .and_then(|f| f.child("color"))
