@@ -15,7 +15,8 @@ const BOLD = 1.08;
 /** The most lines of a cell that show. */
 export const MOST_LINES = 20;
 
-const widthOf = (ch: string): number => {
+/** How wide `ch` is at 13 px, in tenths of a pixel. */
+export const widthOf = (ch: string): number => {
   const code = ch.codePointAt(0)!;
   return code < 32 ? 0 : (WIDTHS[code - 32] ?? (code < 0x1100 || (code >= 0x1e00 && code < 0x2190) ? ACCENTED : WIDE));
 };
