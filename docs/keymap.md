@@ -11,7 +11,7 @@ accessibility device or a test script can ask for the same thing in the same way
 
 The vocabulary and chords are in `crates/protocol/src/keymap.rs`, the default keymap in
 `crates/protocol/src/keymap.json`, and what each action does in
-`crates/compositor/src/desktop/actions.rs`.
+`crates/desk/src/desktop/actions.rs`.
 
 ## Chords
 

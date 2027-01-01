@@ -16,6 +16,8 @@ hosted = ["dep:winit"]
 kms = ["dep:drm", "dep:input", "dep:xkbcommon", "dep:v4l2"]
 
 [dependencies]
+# The desktop the back ends run: windows, apps, shell, bus.
+desk = { path = "../desk" }
 # The renderer: draws the toolkit's draw list with the GPU.
 renderer = { path = "../renderer" }
 # The toolkit: scene, styles, layout, text and the draw list.
@@ -55,9 +57,6 @@ v4l2 = { workspace = true, optional = true }
 # trees against fresh ones), and the from-scratch passes tests compare with.
 ui = { path = "../ui", features = ["checks"] }
 renderer = { path = "../renderer", features = ["checks"] }
-# Drawing the files a canvas is exported as (src/desktop/tests/exports.rs).
-pdf = { path = "../pdf" }
-resvg = { version = "0.51", default-features = false, features = ["raster-images"] }
 # The CPU painter, to check it draws pages as the compositor does
 # (tests/paint_compare.rs).
 simplehtml-paint.workspace = true

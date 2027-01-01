@@ -378,6 +378,7 @@ name = "compositor"
 version = "0.1.0"
 dependencies = [
  "bus-client",
+ "desk",
  "env_logger",
  "glyphon",
  "h264-encoder",
@@ -548,6 +549,31 @@ dependencies = [
  "quote",
  "rustc_version",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "desk"
+version = "0.1.0"
+dependencies = [
+ "bus-client",
+ "glyphon",
+ "h264-encoder",
+ "jiff",
+ "kurbo",
+ "libc",
+ "log",
+ "mp4",
+ "osfonts",
+ "png",
+ "protocol",
+ "renderer",
+ "rustc-hash 2.1.4",
+ "serde",
+ "serde_json",
+ "simplehtml 0.1.0 (git+https://github.com/moxonhq/simplehtml?rev=d733b30e52a458182c7b87b8b6910d8cfe3c29f5)",
+ "tokio",
+ "ui",
+ "wgpu",
 ]
 
 [[package]]

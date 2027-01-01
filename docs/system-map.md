@@ -34,6 +34,7 @@ Exceptions today:
 | [`bus-client`](https://github.com/moxonhq/moxon-os/tree/main/crates/bus-client) | Async client for the message bus, used by every service, osctl and (later) the app host. | `protocol` |
 | [`computer-link`](https://github.com/moxonhq/moxon-os/tree/main/crates/computer-link) | The encrypted connection between two of the user's computers, for sharing a mouse and keyboard. | `protocol` |
 | [`db`](https://github.com/moxonhq/moxon-os/tree/main/crates/db) | The document store behind the db service: Loro documents, a SQLite JSON copy, queries and search. | `protocol` |
+| [`desk`](https://github.com/moxonhq/moxon-os/tree/main/crates/desk) | The desktop: windows, the apps that own them, the shell and the bus's calls. No back end. | `bus-client`, `h264-encoder`, `mp4`, `osfonts`, `protocol`, `renderer`, `ui` |
 | [`docx`](https://github.com/moxonhq/moxon-os/tree/main/crates/docx) | Word files as Writer's documents: reads a .docx, and says what it left out. | `ooxml` |
 | [`drawing`](https://github.com/moxonhq/moxon-os/tree/main/crates/drawing) | Vector pages, written as SVG, PDF, JPEG and PNG: what a canvas is exported as. |  |
 | [`drive-guard`](https://github.com/moxonhq/moxon-os/tree/main/crates/drive-guard) | After a computer wakes, checks that the drive it runs from is still there, and says so if not. | `efi` |
@@ -74,7 +75,7 @@ Exceptions today:
 | [`chatd-dummy`](https://github.com/moxonhq/moxon-os/tree/main/crates/chatd-dummy) | A pretend chat service: made-up friends who answer, for the Chat app and its tests. | `bus-client`, `protocol` |
 | [`chatd-imessage`](https://github.com/moxonhq/moxon-os/tree/main/crates/chatd-imessage) | The chat service that shows a Mac's messages, which the Companion app passes on. For reading only. | `bus-client`, `computer-link`, `protocol` |
 | [`chatd-matrix`](https://github.com/moxonhq/moxon-os/tree/main/crates/chatd-matrix) | The Matrix chat service: an account's rooms and messages as documents, through matrix-rust-sdk. | `bus-client`, `protocol`, `sandbox` |
-| [`compositor`](https://github.com/moxonhq/moxon-os/tree/main/crates/compositor) | Scene-graph compositor: wgpu renderer, hosted (winit) and KMS backends. | `bus-client`, `h264-encoder`, `mp4`, `osfonts`, `protocol`, `renderer`, `ui`, `v4l2` |
+| [`compositor`](https://github.com/moxonhq/moxon-os/tree/main/crates/compositor) | Scene-graph compositor: wgpu renderer, hosted (winit) and KMS backends. | `bus-client`, `desk`, `h264-encoder`, `mp4`, `osfonts`, `protocol`, `renderer`, `ui`, `v4l2` |
 | [`computersd`](https://github.com/moxonhq/moxon-os/tree/main/crates/computersd) | Lets the user's other computers control this one with their mouse and keyboard, over the home network. | `bus-client`, `computer-link`, `mdns`, `protocol` |
 | [`dbd`](https://github.com/moxonhq/moxon-os/tree/main/crates/dbd) | The db service: the document store on the bus. | `bus-client`, `db`, `protocol` |
 | [`devd`](https://github.com/moxonhq/moxon-os/tree/main/crates/devd) | The dev service: saves the Inspector's edits to an app's source, on the Mac that develops it. | `bus-client`, `protocol` |
