@@ -3,7 +3,7 @@
 // On the left the spreadsheets there are, most recently changed first. The one open has
 // its tools and the bar for what's in a cell over its grid (grid.ts). It's a Spreadsheet
 // document, `{title, sheets: {main: {name, order, cells: {B7: …}, looks: {B7: …}, widths:
-// {B: …}}, …}}`, saved as it's changed: each cell is a field of its own, so edits on two
+// {B: …}, columns, frozen, merged}, …}}`, saved as it's changed: each cell is a field of its own, so edits on two
 // devices merge cell by cell (book.ts, sheet.ts, store.ts). Its tabs are tabs.ts. A cell is a number, a yes or no, or text, which
 // starting with `=` is a formula (formula.ts, functions.ts, calc.ts).
 

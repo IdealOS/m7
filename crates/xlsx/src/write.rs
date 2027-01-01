@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
 use crate::look::Look;
-use crate::read::{Cell, Sheet, Value, Workbook, letters, place};
+use crate::read::{Cell, Sheet, Value, WIDTH, Workbook, letters, place};
 
 const HEAD: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#;
 const MAIN: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -91,6 +91,16 @@ struct Looks {
     found: HashMap<String, usize>,
 }
 
+impl Looks {
+    /// The number of `look`, which is put in if it isn't there.
+    fn number(&mut self, look: &Look) -> usize {
+        *self.found.entry(format!("{look:?}")).or_insert_with(|| {
+            self.all.push(look.clone());
+            self.all.len() - 1
+        })
+    }
+}
+
 impl Default for Looks {
     fn default() -> Looks {
         // The first is how a cell usually looks.
@@ -102,12 +112,17 @@ impl Default for Looks {
 fn page(s: &Sheet, looks: &mut Looks) -> String {
     let rows = rows(s, looks);
     let mut cols = String::new();
-    let mut widths: Vec<(u32, u32)> =
-        s.widths.iter().filter_map(|(name, w)| Some((place(&format!("{name}1"))?.1, *w))).collect();
-    widths.sort_unstable();
-    for (col, w) in widths {
+    let named = s.widths.keys().chain(s.columns.keys());
+    let mut all: Vec<(u32, &String)> =
+        named.filter_map(|name| Some((place(&format!("{name}1"))?.1, name))).collect();
+    all.sort_unstable();
+    all.dedup();
+    for (col, name) in all {
+        let w = s.widths.get(name).copied().unwrap_or(WIDTH);
         let (n, w) = (col + 1, f64::from(w.saturating_sub(5)) / 7.0);
-        let _ = write!(cols, r#"<col min="{n}" max="{n}" width="{w:.4}" customWidth="1"/>"#);
+        let style = s.columns.get(name).map(|l| format!(r#" style="{}""#, looks.number(l)));
+        let style = style.unwrap_or_default();
+        let _ = write!(cols, r#"<col min="{n}" max="{n}" width="{w:.4}"{style} customWidth="1"/>"#);
     }
     if !cols.is_empty() {
         cols = format!("<cols>{cols}</cols>");
@@ -168,12 +183,9 @@ fn rows(s: &Sheet, looks: &mut Looks) -> String {
             open = Some(row);
         }
         let _ = write!(out, r#"<c r="{}{}""#, letters(col), row + 1);
-        if let Some(look) = s.looks.get(name) {
-            let i = *looks.found.entry(format!("{look:?}")).or_insert_with(|| {
-                looks.all.push(look.clone());
-                looks.all.len() - 1
-            });
-            let _ = write!(out, r#" s="{i}""#);
+        // One that doesn't say has the usual look, whatever its column's is.
+        if let Some(look) = s.looks.get(name).or_else(|| s.columns.get(&letters(col))) {
+            let _ = write!(out, r#" s="{}""#, looks.number(look));
         }
         out += &s.cells.get(name).map_or("/>".to_owned(), cell);
     }

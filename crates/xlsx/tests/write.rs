@@ -58,6 +58,15 @@ fn a_sheet_comes_back_as_it_was() {
 }
 
 #[test]
+fn a_cell_can_be_plain_in_a_column_thats_not() {
+    let s: Sheet = serde_json::from_value(json!({
+        "name": "A", "cells": {"B1": {"v": 1.0}, "B2": {"v": 2.0}}, "looks": {"B2": {}, "B3": {}}, "columns": {"B": {"bold": true}}, "widths": {},
+    }))
+    .unwrap();
+    assert_eq!(back(&s), s);
+}
+
+#[test]
 fn names_and_newer_functions_are_as_excel_has_them() {
     let named = |name: &str| back(&Sheet { name: name.into(), ..Sheet::default() }).name;
     assert_eq!(named("Q1/Q2: a [draft]"), "Q1 Q2  a  draft");

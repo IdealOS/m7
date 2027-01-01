@@ -5,7 +5,7 @@ import type { printing } from "moxonkit";
 import { type Area, placeOf, sizeOf } from "./address.ts";
 import { blocksOf, sameArea } from "./blocks.ts";
 import { colAt, type Drawn, drawn, edgesOf, ROW, type Rows, rowsIn, rowsOf, SIZE, tallOf } from "./layout.ts";
-import { extent, frozenOf, lineOf, type Sheet, SIDES } from "./sheet.ts";
+import { extent, frozenOf, lineOf, lookOf, type Sheet, SIDES } from "./sheet.ts";
 import type { Scalar } from "./values.ts";
 
 /** How wide a page is inside its margins, upright and on its side, whichever of the usual
@@ -93,7 +93,7 @@ export function tableOf(s: Sheet, value: (name: string) => Scalar, p: Printed, h
     const { row, col } = placeOf(name)!;
     const side = SIDES.find((x) => x[0]!.toUpperCase() === d.key[0]);
     if (side) {
-      const { width, color } = lineOf(s.looks.get(name)![side]!);
+      const { width, color } = lineOf(lookOf(s, name)![side]!);
       const cell = sides.get(name) ?? { row: rows.place(row), column: p.cols.indexOf(col), borders: {} };
       cell.borders[side] = { width, ...(color ? { color } : {}) };
       return sides.set(name, cell);

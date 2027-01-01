@@ -11,7 +11,7 @@ import { type Area, areaName, areaOf, COLUMNS, letters, nameOf, type Place, ROWS
 import { blocksOf, meets, sameArea, whole } from "./blocks.ts";
 import { type Book, type BookPuts, called, cutTo, movedIn } from "./book.ts";
 import { around, boxOf, colAt, type Drawn, drawn, edgesOf, jump, keptOf, onSheet, paneOf, ROW, rowAt, type Rows, rowsIn, SIZE, summed, tallOf, toSum, usageFor, wantsCell, within, without } from "./layout.ts";
-import { type Axis, brought, cleared, type Clip, clipOf, draftOf, filled, frozenOf, joined, KEPT, lined, type Lined, type Lines, type Look, MAX_PLACES, MAX_WIDTH, MIN_WIDTH, over as putOver, pasteArea, pasted, pastedText, type Puts, restyled, rowsOf, type Sheet, shown, split, textOfRows, typed, usedIn, widthOf } from "./sheet.ts";
+import { type Axis, brought, cleared, type Clip, clipOf, draftOf, filled, frozenOf, joined, KEPT, lined, type Lined, type Lines, type Look, lookOf, MAX_PLACES, MAX_WIDTH, MIN_WIDTH, over as putOver, pasteArea, pasted, pastedText, type Puts, restyled, restyledColumns, rowsOf, type Sheet, shown, split, textOfRows, typed, usedIn, widthOf } from "./sheet.ts";
 import type { Store } from "./store.ts";
 import { columnName, type Condition, type Filter, filtered, followedBy, held as heldTogether, NONE, sorted, tableAt, tableFor } from "./table.ts";
 import { type Format, isFault, plain, reason } from "./values.ts";
@@ -282,7 +282,7 @@ export function grid(o: GridOptions): Grid {
     // Its end stays in sight.
     inCell().select([...text].length);
   };
-  const open = () => begin(draftOf(untrack(s.sheet).cells.get(untrack(activeName)), untrack(s.sheet).looks.get(untrack(activeName))));
+  const open = () => begin(draftOf(untrack(s.sheet).cells.get(untrack(activeName)), lookOf(untrack(s.sheet), untrack(activeName))));
   const cancel = () => {
     held = quick || inTheBar ? null : untrack(draft);
     setDraft(null);
@@ -297,7 +297,7 @@ export function grid(o: GridOptions): Grid {
     setDraft(null);
     pointed = null;
     // Left as it was, it stays just what it was.
-    if (text !== draftOf(sheet.cells.get(name), sheet.looks.get(name))) put(() => typed(sheet, name, text), 1);
+    if (text !== draftOf(sheet.cells.get(name), lookOf(sheet, name))) put(() => typed(sheet, name, text), 1);
   };
   /** Put in what's typed and go on from it. */
   const enter = (down: number, cols: number) => {
@@ -312,10 +312,13 @@ export function grid(o: GridOptions): Grid {
 
   const restyle = (to: (l: Look) => { [K in keyof Look]: Look[K] | undefined }, run?: string) => {
     commit();
-    const a = within(untrack(s.sheet), untrack(area), 100);
+    const all = untrack(area);
+    // Whole columns are kept as that, unless it's only for the rows in sight.
+    if (all.top === 0 && all.bottom === ROWS - 1 && !untrack(hidden).size) return void put(() => restyledColumns(untrack(s.sheet), all.left, all.right, to), 0, run);
+    const a = within(untrack(s.sheet), all, 100);
     put(() => restyled(untrack(s.sheet), a, to, untrack(hidden)), sizeOf(a), run);
   };
-  const lookNow = () => untrack(s.sheet).looks.get(untrack(activeName)) ?? {};
+  const lookNow = () => lookOf(untrack(s.sheet), untrack(activeName)) ?? {};
   const clear = () => put(() => cleared(untrack(s.sheet), untrack(area), untrack(hidden)), 0);
 
   const insert = (axis: Axis, after: boolean) => {
@@ -416,7 +419,7 @@ export function grid(o: GridOptions): Grid {
     const lines: string[][] = [];
     for (const r of from) {
       const row: string[] = [];
-      for (let c = a.left; c <= a.right; c++) row.push(shown(untrack(() => s.value(nameOf(r, c))), sheet.looks.get(nameOf(r, c))));
+      for (let c = a.left; c <= a.right; c++) row.push(shown(untrack(() => s.value(nameOf(r, c))), lookOf(sheet, nameOf(r, c))));
       lines.push(row);
     }
     const text = textOfRows(lines);
@@ -752,7 +755,7 @@ export function grid(o: GridOptions): Grid {
     hstack({ grow: 1 }, heads("row", false), sides, rest),
   );
 
-  const nowTyped = memo(() => draft() ?? draftOf(s.sheet().cells.get(activeName()), s.sheet().looks.get(activeName())));
+  const nowTyped = memo(() => draft() ?? draftOf(s.sheet().cells.get(activeName()), lookOf(s.sheet(), activeName())));
   const bar = hstack(
     {
       gap: 8, padding: [5, 10], align: "center", class: "bar line-under", tabKey: true,
@@ -808,7 +811,7 @@ export function grid(o: GridOptions): Grid {
   return {
     node,
     bar,
-    look: () => s.sheet().looks.get(activeName()) ?? {},
+    look: () => lookOf(s.sheet(), activeName()) ?? {},
     hint,
     totals,
     selected: () => ({ area: area(), rows: rows() }),

@@ -37,7 +37,11 @@ pub struct Cell {
 pub struct Sheet {
     pub name: String,
     pub cells: BTreeMap<String, Cell>,
+    /// Those that aren't as their columns are.
     pub looks: BTreeMap<String, Look>,
+    /// How whole columns look, by their letters.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub columns: BTreeMap<String, Look>,
     /// In pixels.
     pub widths: BTreeMap<String, u32>,
     /// How many `rows` and `cols`, from the first, stay in view while the rest scroll.
@@ -47,6 +51,9 @@ pub struct Sheet {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub merged: BTreeMap<String, String>,
 }
+
+/// How wide a column is unless it says, in pixels.
+pub(crate) const WIDTH: u32 = 96;
 
 /// An Excel file's sheets, in the order of their tabs.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -243,13 +250,17 @@ fn sheet_of(
     );
 
     for c in sheet.child("cols").iter().flat_map(|c| c.all("col")) {
-        let (Some(from), Some(to), Some(w)) = (c.number("min"), c.number("max"), c.number("width")) else {
-            continue;
-        };
+        let (Some(from), Some(to)) = (c.number("min"), c.number("max")) else { continue };
         // In characters of the usual font, 7 pixels wide, and 5 for the edges.
-        let w = (w * 7.0 + 5.0).round().clamp(24.0, 800.0) as u32;
+        let w = c.number("width").map(|w| (w * 7.0 + 5.0).round().clamp(24.0, 800.0) as u32);
+        let look = c.attr("style").and_then(|s| looks.get(s.parse::<usize>().ok()?));
         for col in (from as u32).max(1)..=(to as u32).min(COLUMNS) {
-            out.widths.insert(letters(col - 1), w);
+            if let Some(w) = w.filter(|w| *w != WIDTH) {
+                out.widths.insert(letters(col - 1), w);
+            }
+            if let Some(look) = look.filter(|l| **l != Look::default()) {
+                out.columns.insert(letters(col - 1), look.clone());
+            }
         }
     }
 
@@ -313,8 +324,12 @@ fn sheet_of(
             }
             cell.formula = cell.formula.map(|f| names.plain(&f, row));
             let empty = cell == Cell::default();
-            // An empty cell's look is kept only if it shows.
-            if look != Look::default() && (!empty || look.shows()) {
+            // An empty cell's look is kept only if it shows, or isn't its column's.
+            let keeps = match out.columns.get(&letters(col)) {
+                Some(column) => look != *column,
+                None => look != Look::default() && (!empty || look.shows()),
+            };
+            if keeps {
                 out.looks.insert(name.clone(), look);
             }
             if !empty {
