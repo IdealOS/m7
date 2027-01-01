@@ -8,10 +8,10 @@
 
 use std::time::{Duration, Instant};
 
-use crate::backend::Options;
 use crate::damage::DamageTracker;
 use crate::desktop::Desktop;
 use crate::gpu_work;
+use crate::options::Options;
 use crate::overlay::{Area, Lifted, Placement};
 use crate::scene::{DrawList, Layer, Rect};
 

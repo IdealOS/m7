@@ -461,7 +461,7 @@ fn the_background_plane_is_on_until_turned_off_and_redraws_nothing() {
     d.call(Call::BackgroundPlane { on: true });
     assert!(d.background_plane());
     assert!(
-        crate::backend::Options::default().background_plane,
+        crate::options::Options::default().background_plane,
         "a device starts with it on, before the setting is read"
     );
 }

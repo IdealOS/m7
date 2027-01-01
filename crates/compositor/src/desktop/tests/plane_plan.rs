@@ -4,8 +4,8 @@
 use super::canvas_plane::big_canvas;
 use super::scroll_plane::{big_window, tiles, wheel};
 use super::*;
-use crate::backend::Options;
 use crate::damage::DamageTracker;
+use crate::options::Options;
 use crate::overlay::{Area, Lifted, Placement};
 use crate::plane_plan::{Hardware, Planned, Planner};
 use crate::scene::Layer;
