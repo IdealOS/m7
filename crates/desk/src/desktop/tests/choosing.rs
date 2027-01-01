@@ -57,11 +57,21 @@ fn a_drag_takes_that_area_and_importd_keeps_it() {
     assert_eq!((made.width, made.height), (400, 200));
 
     let result = Ok(json!({"doc": "d1", "blob": "b3:aa", "width": 400, "height": 200}));
-    d.call(Call::Reply { token, result });
+    let out = d.call(Call::Reply { token, result });
     assert_eq!(note(&d).as_deref(), Some("Screenshot saved in Photos and copied"));
     let image = d.clipboard.image.as_ref().expect("copied");
     assert_eq!((&*image.blob, &*image.mime, image.width, image.height), ("b3:aa", "image/png", 400, 200));
     assert_eq!(d.clipboard.doc.as_deref(), Some("d1"));
+    assert_eq!(asked_session(out), [("open".to_owned(), json!({"doc": "d1", "app": "org.moxon-os.markup"}))]);
+}
+
+/// What session has been asked for, and how.
+fn asked_session(out: Vec<Out>) -> Vec<(String, Value)> {
+    let asked = out.into_iter().filter_map(|o| match o {
+        Out::Request { to, method, params, .. } if to == "session" => Some((method, params)),
+        _ => None,
+    });
+    asked.collect()
 }
 
 #[test]
@@ -74,9 +84,10 @@ fn one_that_isnt_kept_says_so_and_leaves_the_clipboard() {
     d.finish_shot(shot, Some(Image { width: 1, height: 1, pixels: vec![255; 4] }));
     let Ok([Out::KeepShot { token, .. }]) = <[Out; 1]>::try_from(d.take_outs()) else { panic!("kept") };
     let e = BusError { code: "no_such_service".into(), message: "import isn't there".into() };
-    d.call(Call::Reply { token, result: Err(e) });
+    let out = d.call(Call::Reply { token, result: Err(e) });
     assert_eq!(note(&d).as_deref(), Some("The screenshot couldn\u{2019}t be saved"));
     assert_eq!(d.clipboard.text, "mine");
+    assert!(asked_session(out).is_empty(), "there's nothing to open");
 }
 
 #[test]

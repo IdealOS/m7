@@ -978,6 +978,22 @@ export type CapturedChord = {
   chord?: string | null;
 };
 
+/** A picture that's all there is to see for some frames, with no sound. */
+export type Card = {
+  /**
+   * Which of the parts it goes before, the first being 0; how many there are, for one
+   * after the last.
+   */
+  before: number;
+  /** How long it's shown, in frames of the video's rate. */
+  frames: number;
+  /**
+   * The hash of a PNG the app may read, as big as the video's picture: a smaller one is
+   * in the middle, on black.
+   */
+  blob: string;
+};
+
 /** What a change set did to a document. */
 export type ChangeKind =
   | "create" | "update" | "delete"
@@ -1495,6 +1511,11 @@ export type CutParams = {
   doc: string;
   title: string;
   parts: CutPart[];
+  /**
+   * Still pictures between the parts, or before or after them all: titles, say. Those
+   * before the same part go in this order. Also for a `Video` whose cut points say `exact`.
+   */
+  cards?: Card[];
   /** What to hide: this takes a `Video` whose cut points say `exact`. */
   covers?: Cover[];
   /**

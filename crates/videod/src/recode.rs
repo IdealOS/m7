@@ -3,7 +3,7 @@
 //! keyframe first ([`Encoder`], the `h264-encoder` crate's on the device).
 
 use std::fs::File;
-use std::io::Write;
+use std::io::{Seek, Write};
 use std::ops::Range;
 use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::fs::FileExt;
@@ -13,10 +13,12 @@ use std::time::{Duration, Instant};
 use h264_encoder::colour::say;
 use h264_encoder::{Config, Frame, Packet, Profile};
 use mp4::{Movie, Sample, Track, h264};
+use protocol::surface::Colour;
+use protocol::video::Card;
 
 use crate::container::to_annex_b;
 use crate::cover::Picture;
-use crate::lay::{Drawn, Pen};
+use crate::lay::{self, Drawn, Pen};
 use crate::poster::sync;
 use crate::source::{Layout, MakeSource, Polled, coded_colour, sps};
 use crate::stop::{InUse, stopping};
@@ -33,11 +35,16 @@ const LENGTH: usize = 4;
 
 /// Codes pictures: [`h264_encoder::Encoder`], or in tests a stand-in.
 pub trait Encoder {
+    /// Whether it reads a decoder's buffers where they are; if not, it's given copies.
+    fn takes_dma_bufs(&self) -> bool;
     fn encode(&mut self, frame: Frame, at: u64, keyframe: bool) -> Result<Vec<Packet>, String>;
     fn finish(self: Box<Self>) -> Result<Vec<Packet>, String>;
 }
 
 impl Encoder for h264_encoder::Encoder {
+    fn takes_dma_bufs(&self) -> bool {
+        h264_encoder::Encoder::takes_dma_bufs(self)
+    }
     fn encode(&mut self, frame: Frame, at: u64, keyframe: bool) -> Result<Vec<Packet>, String> {
         h264_encoder::Encoder::encode(self, frame, at, keyframe)
     }
@@ -156,15 +163,7 @@ pub fn recode(
     }
 
     let sets = h264::sets(&t.format.entry).ok_or("its parameter sets can't be told")?;
-    // The new pictures keep the film's colours, and say so as it does.
-    let said = sps(&{
-        let mut stream = Vec::new();
-        to_annex_b(&sets, LENGTH, &mut stream)?;
-        stream
-    })
-    .map(|s| s.vui.colour)
-    .unwrap_or_default();
-    let colour = coded_colour(said.transfer, said.matrix, said.full_range)?;
+    let (said, colour) = colours(&sets)?;
     let units: Vec<Sample> = groups.iter().flat_map(|g| t.samples[g.samples.clone()].to_vec()).collect();
     let file = film.try_clone().map_err(|e| e.to_string())?;
     let demux = Groups { file, units, next: 0, sets, frame_rate };
@@ -181,7 +180,7 @@ pub fn recode(
         }
         match source.poll(Duration::from_millis(20))? {
             Polled::Ready { layout, buffers } => {
-                if layout.tiled || layout.ten || layout.columns.is_some() {
+                if layout.ten || layout.columns.is_some() {
                     return Err("the encoder can't read this decoder's pictures".into());
                 }
                 let c = config(t, frame_rate, layout.width, layout.height);
@@ -194,15 +193,16 @@ pub fn recode(
                 pictures += 1;
                 if let &Some((keyframe, ref frames)) = wants {
                     let fd = buffers.get(index as usize).ok_or("a picture in no buffer")?;
-                    let new = if drawn.is_empty() {
+                    let in_place = !layout.tiled && encoder.takes_dma_bufs();
+                    let new = if drawn.is_empty() && in_place {
                         let rows = layout.chroma_offset / layout.stride.max(1);
                         let frame = Frame::DmaBuf { fd: fd.as_fd(), stride: layout.stride, rows };
                         encoder.encode(frame, coded, keyframe)?
                     } else {
                         // An encoder takes either kind, so those with nothing on them are copied too.
                         let mut picture = copied(layout, fd)?;
-                        let stride = layout.stride as usize;
-                        let (luma, chroma) = picture.split_at_mut(layout.chroma_offset as usize);
+                        let stride = picture.stride;
+                        let (luma, chroma) = picture.data.split_at_mut(picture.chroma);
                         let (width, height) = (layout.width as usize, layout.height as usize);
                         pen.draw(frames, &mut Picture { width, height, stride, luma, chroma })?;
                         let frame = Frame::Nv12 { y: luma, y_stride: stride, uv: chroma, uv_stride: stride };
@@ -224,24 +224,98 @@ pub fn recode(
     }
     let (_, _, encoder) = ready.ok_or("the decoder gave nothing")?;
     packets.take(encoder.finish()?)?;
-    if packets.next != packets.made.len() {
-        return Err(format!("the encoder gave {} pictures of {}", packets.next, packets.made.len()));
-    }
-    if made.iter().any(|m| m.first().is_some_and(|s| !s.sync)) {
-        return Err("the encoder didn't start a part with a keyframe".into());
-    }
+    packets.all()?;
+    starts_well(&made)?;
     Ok(made)
 }
 
-/// Buffer `fd`'s picture, in memory. The buffer's own isn't cached: one copy of it all is
+/// What a film with these parameter `sets` says of its colours, and what its values stand for:
+/// new pictures keep its colours, and say so as it does.
+fn colours(sets: &[u8]) -> Result<(::h264::params::Colour, Colour), String> {
+    let mut stream = Vec::new();
+    to_annex_b(sets, LENGTH, &mut stream)?;
+    let said = sps(&stream).map(|s| s.vui.colour).unwrap_or_default();
+    Ok((said, coded_colour(said.transfer, said.matrix, said.full_range)?))
+}
+
+/// Pictures for `cards`, to go between those of `movie`: each card's `frames` of them, a
+/// keyframe first, written to `out` from where it is.
+pub fn cards(
+    encoder: &MakeEncoder,
+    movie: &Movie,
+    frame_rate: f64,
+    cards: &[(Card, Vec<u8>)],
+    out: &mut File,
+) -> Result<Vec<Vec<Sample>>, String> {
+    let t = movie.picture().ok_or("it has no picture")?;
+    let first = t.samples.first().ok_or("it has no pictures")?;
+    let sets = h264::sets(&t.format.entry).ok_or("its parameter sets can't be told")?;
+    let (said, colour) = colours(&sets)?;
+    let (width, height) = (t.format.width & !1, t.format.height & !1);
+    // When frame `i` of one starts: rounded from there, so that many don't add up to a slip.
+    let time = |i: u32| (f64::from(i) * f64::from(t.format.timescale) / frame_rate).round() as u32;
+    let sample =
+        |i| Sample { at: 0, size: 0, time: 0, ticks: time(i + 1) - time(i), after: first.after, sync: false };
+    let mut made: Vec<Vec<Sample>> = cards.iter().map(|(c, _)| (0..c.frames).map(sample).collect()).collect();
+    let at = out.stream_position().map_err(|e| e.to_string())?;
+    let mut packets = Packets { out, at, made: made.iter_mut().flatten().collect(), next: 0, said };
+    let mut encoder = encoder(&config(t, frame_rate, width, height))?;
+    let (width, height) = (width as usize, height as usize);
+    let mut coded = 0;
+    for (c, png) in cards {
+        let data = lay::card(png, width, height, colour)?;
+        let (y, uv) = data.split_at(width * height);
+        for i in 0..c.frames {
+            if stopping() {
+                return Err("videod is stopping".into());
+            }
+            let frame = Frame::Nv12 { y, y_stride: width, uv, uv_stride: width };
+            packets.take(encoder.encode(frame, coded, i == 0)?)?;
+            coded += 1;
+        }
+    }
+    packets.take(encoder.finish()?)?;
+    packets.all()?;
+    starts_well(&made)?;
+    Ok(made)
+}
+
+/// Whether each of `made` can be decoded without those before it.
+fn starts_well(made: &[Vec<Sample>]) -> Result<(), String> {
+    if made.iter().any(|m| m.first().is_some_and(|s| !s.sync)) {
+        return Err("the encoder didn't start a part with a keyframe".into());
+    }
+    Ok(())
+}
+
+/// A picture in memory, NV12 in rows `stride` bytes apart, the chroma from byte `chroma`.
+struct Copied {
+    data: Vec<u8>,
+    stride: usize,
+    chroma: usize,
+}
+
+/// Buffer `fd`'s picture, in memory, and in rows if it's in tiles. The buffer's own isn't cached: one copy of it all is
 /// far quicker than reading it here and there, and it's the decoder's to write in.
-fn copied(layout: &Layout, fd: &OwnedFd) -> Result<Vec<u8>, String> {
-    let len = layout.chroma_offset as usize + layout.stride as usize * (layout.height as usize / 2);
+fn copied(layout: &Layout, fd: &OwnedFd) -> Result<Copied, String> {
+    let (stride, chroma) = (layout.stride as usize, layout.chroma_offset as usize);
+    let (width, height) = (layout.width as usize, layout.height as usize);
+    // Whole rows of tiles.
+    let rows = if layout.tiled { (height / 2).next_multiple_of(32) } else { height / 2 };
+    let len = chroma + stride * rows;
     let map = Mapped::map(fd, len)?;
     sync(fd, true);
     let copy = map.to_vec();
     sync(fd, false);
-    Ok(copy)
+    if !layout.tiled {
+        return Ok(Copied { data: copy, stride, chroma });
+    }
+    let plane = |from: usize, rows| {
+        let tiles = copy.get(from..).unwrap_or_default();
+        va::tiles::rows(tiles, stride, width, rows).ok_or("the decoder's buffer is too small")
+    };
+    let data = [plane(0, height)?, plane(chroma, height / 2)?].concat();
+    Ok(Copied { data, stride: width, chroma: width * height })
 }
 
 /// What a film says of its colours, for the encoder's crate to say.
@@ -261,6 +335,14 @@ struct Packets<'a> {
 }
 
 impl Packets<'_> {
+    /// Whether they've all come.
+    fn all(&self) -> Result<(), String> {
+        if self.next != self.made.len() {
+            return Err(format!("the encoder gave {} pictures of {}", self.next, self.made.len()));
+        }
+        Ok(())
+    }
+
     fn take(&mut self, packets: Vec<Packet>) -> Result<(), String> {
         for p in packets {
             if p.at != self.next as u64 {
@@ -331,10 +413,16 @@ pub mod fake {
     struct Fake {
         /// The last picture is kept back, as an encoder may.
         held: Option<Packet>,
+        dma_bufs: bool,
     }
 
     pub fn make() -> MakeEncoder {
-        Arc::new(|_: &Config| Ok(Box::new(Fake { held: None }) as Box<dyn Encoder>))
+        Arc::new(|_: &Config| Ok(Box::new(Fake { held: None, dma_bufs: true }) as Box<dyn Encoder>))
+    }
+
+    /// One that only takes pictures in memory, as a PC's.
+    pub fn make_for_memory() -> MakeEncoder {
+        Arc::new(|_: &Config| Ok(Box::new(Fake { held: None, dma_bufs: false }) as Box<dyn Encoder>))
     }
 
     fn first(fd: BorrowedFd) -> Result<u8, String> {
@@ -345,9 +433,13 @@ pub mod fake {
     }
 
     impl Encoder for Fake {
+        fn takes_dma_bufs(&self) -> bool {
+            self.dma_bufs
+        }
         fn encode(&mut self, frame: Frame, at: u64, keyframe: bool) -> Result<Vec<Packet>, String> {
             let n = match frame {
-                Frame::DmaBuf { fd, .. } => first(fd)?,
+                Frame::DmaBuf { fd, .. } if self.dma_bufs => first(fd)?,
+                Frame::DmaBuf { .. } => return Err("a dma-buf isn't copied".into()),
                 Frame::Nv12 { y, .. } => y[0],
                 Frame::Planar { .. } => return Err("not NV12".into()),
             };

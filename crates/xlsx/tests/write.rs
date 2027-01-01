@@ -45,6 +45,7 @@ fn a_sheet_comes_back_as_it_was() {
             "D4": {"top": "1", "right": "2 #c92a2a", "bottom": "3", "left": "1 #1971c2"}, "D5": {"bottom": "2"}, "C2": {"wrap": true}, "D1": {"wrap": true, "align": "right"},
         },
         "widths": {"B": 145, "AB": 60},
+        "heights": {"1": 41, "7": 600, "12": 12},
         "frozen": {"rows": 3, "cols": 1},
         "merged": {"A1": "C1", "E6": "F9"},
     }))

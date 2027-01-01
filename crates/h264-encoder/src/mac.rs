@@ -123,6 +123,10 @@ impl Encoder {
         check(status, &key.to_string())
     }
 
+    pub fn takes_dma_bufs(&self) -> bool {
+        false
+    }
+
     pub fn encode(&mut self, frame: Frame, at: u64, keyframe: bool) -> Result<Vec<Packet>, String> {
         let picture = self.picture(&frame)?;
         // SAFETY: constants, as in `open`.

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { around, captionOf, cropped, edited, EMPTY, holdAt, LEAST_CROP, type Mark, opened, redo, restored, saved, smallOf, start, undo, upright, whole } from "../src/edit.ts";
+import { around, captionOf, cropped, edited, EMPTY, holdAt, LEAST_CROP, type Mark, opened, redo, restored, saved, smallOf, start, undo, upright, whole, samePicture, worked } from "../src/edit.ts";
 
 const HASH = "ab".repeat(32);
 const picture = { blob: HASH, w: 800, h: 600, turn: 0 };
@@ -95,4 +95,15 @@ test("a blur isn't turned", () => {
   assert.equal(upright(blur).rotate, 0);
   const { blur: _, ...rect } = blur;
   assert.equal(upright(rect).rotate, 30);
+});
+
+test("a picture counts as worked on once it's marked or cropped", () => {
+  const p = { blob: "b3:aa", w: 100, h: 50, turn: 0 };
+  const e = opened(p);
+  assert.equal(worked(e), false);
+  assert.equal(worked({ ...e, crop: { x: 0, y: 0, w: 99, h: 50 } }), true);
+  assert.equal(worked({ ...e, marks: [{ id: "m", kind: "rect", x: 0, y: 0, w: 5, h: 5 }] }), true);
+  assert.equal(samePicture(p, { ...p }), true);
+  assert.equal(samePicture(p, { ...p, turn: 1 }), false);
+  assert.equal(samePicture(null, null), false);
 });

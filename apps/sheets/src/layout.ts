@@ -65,9 +65,13 @@ export function without(hidden: ReadonlySet<number>, tall: ReadonlyMap<number, n
 function linesOf(v: Scalar, look: Look | undefined, w: number): string[] | null {
   return look?.wrap && typeof v === "string" && v ? wrapped(v, w - 2 * PAD, look.bold) : null;
 }
-/** How tall each row is that isn't the usual height. */
+/** How many lines of text go in a cell `h` tall. The last can have less room under it than
+ * usual: Excel's rows for two lines are 40 px. */
+const linesIn = (h: number): number => Math.max(1, Math.floor((h - ROW + 3) / LINE) + 1);
+/** How tall each row is that isn't the usual height: as it's set, or as its text needs. */
 export function tallOf(s: Sheet, value: (name: string) => Scalar, edges: readonly number[]): Map<number, number> {
-  const out = new Map<number, number>();
+  const out = new Map([...s.heights].map(([name, h]) => [Number(name) - 1, h] as const));
+  const isSet = (row: number) => s.heights.has(String(row + 1));
   const blocks = blocksOf(s.merged);
   const over: [Area, number][] = [];
   // Cells are looked through only if a column of them wraps.
@@ -77,17 +81,20 @@ export function tallOf(s: Sheet, value: (name: string) => Scalar, edges: readonl
     if (!look?.wrap || !s.cells.has(name)) continue;
     const { row, col } = placeOf(name)!;
     const block = blocks.at(row, col);
+    if (!block && isSet(row)) continue;
     if (block && (block.top !== row || block.left !== col)) continue;
     const lines = linesOf(value(name), look, edges[(block?.right ?? col) + 1]! - edges[col]!)?.length ?? 1;
     const h = ROW + (lines - 1) * LINE;
     if (block && block.bottom > row) over.push([block, h]);
-    else if (h > (out.get(row) ?? ROW)) out.set(row, h);
+    else if (!isSet(row) && h > (out.get(row) ?? ROW)) out.set(row, h);
   }
-  // What's over several rows has the last of them be taller, if they aren't enough.
+  // What's over several rows has the last of them that isn't set be taller, if they aren't enough.
   for (const [{ top, bottom }, h] of over) {
     let room = 0;
     for (let r = top; r <= bottom; r++) room += out.get(r) ?? ROW;
-    if (h > room) out.set(bottom, (out.get(bottom) ?? ROW) + h - room);
+    let last = bottom;
+    while (last > top && isSet(last)) last--;
+    if (h > room && !isSet(last)) out.set(last, (out.get(last) ?? ROW) + h - room);
   }
   return out;
 }
@@ -159,6 +166,9 @@ export interface Drawn {
   readonly align: "left" | "center" | "right";
   readonly bold: boolean;
   readonly italic: boolean;
+  /** The only part of it that's seen, if it's drawn in several colours: one over each
+   * part. */
+  readonly part?: { readonly x: number; readonly w: number };
 }
 
 /** Black or white, whichever reads better on `fill`. */
@@ -191,20 +201,32 @@ export function drawn(s: Sheet, value: (name: string) => Scalar, edges: readonly
     else if (merged) fills.push({ ...flat, key: `m${name}`, text: null, x: x + 1, y: y + 1, w: w - 1, h: h - 1, color: "$surface" });
     if (!s.cells.has(name) || (field?.row === row && col >= field.col && x < field.to)) return;
     const v = value(name);
-    const lines = linesOf(v, look, w);
+    const lines = linesOf(v, look, w)?.slice(0, linesIn(h));
     let text = shown(v, look);
     if (text === "") return;
     const align = look?.align ?? (typeof v === "number" ? "right" : typeof v === "boolean" || isFault(v) ? "center" : "left");
+    const own = look?.color ?? (look?.fill ? inkOn(look.fill) : isFault(v) ? "$danger" : "$text");
     let room = w;
+    /** Where it goes on in another colour, over cells that are filled otherwise. */
+    const parts = [{ col, x, color: own }];
     if (typeof v === "number") {
       const fits = Math.max(1, Math.floor((w - 2 * PAD) / DIGIT));
       if (text.replace(/[.,]/g, "").length + text.replace(/[^.,]/g, "").length / 2 > fits) text = "#".repeat(fits);
     } else if (align === "left" && !lines && !merged) {
       const wants = text.length * LETTER + 2 * PAD;
-      for (let c = col + 1; room < wants && c < COLUMNS && !s.cells.has(nameOf(row, c)) && !blocks.at(row, c) && !(field?.row === row && field.col === c); c++) room += edges[c + 1]! - edges[c]!;
+      for (let c = col + 1; room < wants && c < COLUMNS && !s.cells.has(nameOf(row, c)) && !blocks.at(row, c) && !(field?.row === row && field.col === c); c++) {
+        const fill = lookOf(s, nameOf(row, c))?.fill;
+        const color = look?.color ?? (fill ? inkOn(fill) : "$text");
+        if (color !== parts.at(-1)!.color) parts.push({ col: c, x: edges[c]!, color });
+        room += edges[c + 1]! - edges[c]!;
+      }
     }
-    const color = look?.color ?? (look?.fill ? inkOn(look.fill) : isFault(v) ? "$danger" : "$text");
-    (lines ?? [text.replace(/\s*\n\s*/g, " ")]).forEach((text, n) => text && texts.push({ key: n ? `t${name}:${n}` : `t${name}`, text, x: x + PAD, y: y + n * LINE, h: ROW, w: Math.max(1, room - 2 * PAD), color, align, bold: look?.bold ?? false, italic: look?.italic ?? false }));
+    (lines ?? [text.replace(/\s*\n\s*/g, " ")]).forEach((text, n) => {
+      if (!text) return;
+      const all = { key: n ? `t${name}:${n}` : `t${name}`, text, x: x + PAD, y: y + n * LINE + Math.min(0, h - ROW) / 2, h: ROW, w: Math.max(1, room - 2 * PAD), color: own, align, bold: look?.bold ?? false, italic: look?.italic ?? false };
+      if (parts.length === 1) return void texts.push(all);
+      parts.forEach((p, i) => texts.push({ ...all, key: `${all.key}@${p.col}`, color: p.color, part: { x: p.x, w: (parts[i + 1]?.x ?? x + room) - p.x } }));
+    });
   };
   for (let i = a.top; i <= a.bottom; i++) {
     const row = rows.at(i);

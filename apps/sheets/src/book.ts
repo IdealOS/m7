@@ -7,7 +7,7 @@ import { type Area, areaName, COLUMNS, holds, nameOf, type Place, placeOf, ROWS 
 import { entryOf, inside } from "./blocks.ts";
 import { type Cell, isFormula, MAIN } from "./calc.ts";
 import { type Ref, rewritten, type Target } from "./formula.ts";
-import { areaNamed, asData, type Change, changeOf, type Clip, empty, type Fields, fields, following, type Lines, make, moved, namesIn, ownLooks, PARTS, type Part, patchFor, type Puts, readSheet, same, type Sheet, split, type Was } from "./sheet.ts";
+import { areaNamed, asData, type Change, changeOf, type Clip, empty, type Fields, fields, following, type Lines, make, moved, namesIn, ofParts, ownLooks, PARTS, type Part, patchFor, type Puts, readSheet, same, type Sheet, split, type Was } from "./sheet.ts";
 
 export interface Tab {
   readonly name: string;
@@ -217,7 +217,7 @@ export function readBook(data: Fields): Book {
 /** One that's the same, and that changing the first leaves as it is. */
 export const copyOf = (b: Book): Book => ({
   tabs: new Map(b.tabs),
-  sheets: new Map([...b.sheets].map(([id, s]) => [id, { cells: new Map(s.cells), looks: new Map(s.looks), columns: new Map(s.columns), widths: new Map(s.widths), frozen: new Map(s.frozen), merged: new Map(s.merged), charts: new Map(s.charts) }])),
+  sheets: new Map([...b.sheets].map(([id, s]) => [id, ofParts((part) => new Map<string, unknown>(s[part])) as unknown as Sheet])),
 });
 export const bookOf = (sheet: Sheet): Book => ({ tabs: new Map([[MAIN, { name: "Sheet 1", order: 0 }]]), sheets: new Map([[MAIN, sheet]]) });
 /** The document's fields for a spreadsheet as it is. */
@@ -234,7 +234,7 @@ export const isNothing = (p: Pending): boolean => p.tabs.size === 0 && p.sheets.
 export function note(p: Pending, also: { readonly tabs: Iterable<string>; readonly sheets: ReadonlyMap<string, Readonly<Record<Part, Iterable<string>>>> }) {
   for (const id of also.tabs) p.tabs.add(id);
   for (const [id, names] of also.sheets) {
-    const all = p.sheets.get(id) ?? { cells: new Set(), looks: new Set(), columns: new Set(), widths: new Set(), frozen: new Set(), merged: new Set(), charts: new Set() };
+    const all = p.sheets.get(id) ?? ofParts(() => new Set<string>());
     for (const part of PARTS) for (const n of names[part]) all[part].add(n);
     if (PARTS.some((part) => all[part].size)) p.sheets.set(id, all);
   }
@@ -264,4 +264,4 @@ export function incoming(b: Book, saved: Book, pending: Pending): BookPuts {
   return { tabs, sheets };
 }
 /** Everything in it, as if it had all been changed. */
-export const allOf = (b: Book) => ({ tabs: b.tabs.keys(), sheets: new Map([...b.sheets].map(([id, s]) => [id, { cells: s.cells.keys(), looks: s.looks.keys(), columns: s.columns.keys(), widths: s.widths.keys(), frozen: s.frozen.keys(), merged: s.merged.keys(), charts: s.charts.keys() }])) });
+export const allOf = (b: Book) => ({ tabs: b.tabs.keys(), sheets: new Map([...b.sheets].map(([id, s]) => [id, ofParts((part) => s[part].keys())])) });

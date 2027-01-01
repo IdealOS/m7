@@ -7,12 +7,13 @@
 //!
 //! With FILL=FROM-TO or BLUR=FROM-TO, the middle of the picture is covered in those
 //! frames; with LAY=FROM-TO=IN.png, that picture's laid on them, its top left a tenth in.
+//! With CARD=BEFORE-FRAMES=IN.png, it's all there is for FRAMES before part BEFORE.
 
 use std::fs::File;
 use std::sync::Arc;
 use std::time::Instant;
 
-use protocol::video::{Cover, CoverKind, CutPart, Overlay};
+use protocol::video::{Card, Cover, CoverKind, CutPart, Overlay};
 use videod::cut::{Place, Tools, cut_file};
 use videod::lay::Drawn;
 
@@ -39,7 +40,14 @@ fn main() -> Result<(), String> {
         let png = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
         overlays.push((Overlay { from, to, x: 0.1, y: 0.1, blob: String::new() }, png));
     }
-    let drawn = Drawn { covers, overlays };
+    let mut cards = Vec::new();
+    if let Ok(card) = std::env::var("CARD") {
+        let (where_, path) = card.split_once('=').ok_or("CARD is BEFORE-FRAMES=IN.png")?;
+        let CutPart { from, to, .. } = range(where_.into()).ok_or("CARD is BEFORE-FRAMES=IN.png")?;
+        let png = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+        cards.push((Card { before: from, frames: to, blob: String::new() }, png));
+    }
+    let drawn = Drawn { covers, overlays, cards };
     // Nothing else has the decoder.
     let (places, mut asked) = tokio::sync::mpsc::unbounded_channel::<tokio::sync::oneshot::Sender<_>>();
     std::thread::spawn(move || {

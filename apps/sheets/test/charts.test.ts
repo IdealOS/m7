@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { areaOf, placeOf, ROWS } from "../src/address.ts";
+import { areaName, areaOf, placeOf, ROWS } from "../src/address.ts";
 import { bookOf, copyOf, cutTo, movedIn } from "../src/book.ts";
 import { type Cell, MAIN } from "../src/calc.ts";
 import { type ChartData, KINDS, laidOut, type Laid, type Mark, slicesOf, ticksFor, wide } from "../src/chart.ts";
-import { dataOf, kindFor, layChart, titleOf } from "../src/charts.ts";
+import { areaTyped, dataOf, kindFor, layChart, titleOf } from "../src/charts.ts";
 import { ALL, without } from "../src/layout.ts";
 import { asData, type Chart, changeOf, clipOf, empty, type Look, make, patchFor, readSheet, type Sheet } from "../src/sheet.ts";
 import type { Scalar } from "../src/values.ts";
@@ -125,7 +125,7 @@ test("a chart is saved with its sheet, and what can't be one is left out", () =>
   assert.deepEqual(Object.fromEntries(readSheet(JSON.parse(JSON.stringify(asData(s)))).charts), Object.fromEntries(s.charts));
   const bad = readSheet({ charts: { a: { ...CHART, kind: "ring" }, b: { ...CHART, of: "A1:B" }, c: { ...CHART, at: "?" }, d: 4, e: { ...CHART, of: "A1:B2:C3" }, f: { ...CHART, of: "B4:A1", w: 9, h: 1e9, x: -4 } } });
   assert.deepEqual(Object.fromEntries(bad.charts), { f: { ...CHART, w: 160, h: 2000, x: 0 } });
-  const names = { cells: new Set<string>(), looks: new Set<string>(), columns: new Set<string>(), widths: new Set<string>(), frozen: new Set<string>(), merged: new Set<string>(), charts: new Set(["a", "b"]) };
+  const names = { cells: new Set<string>(), looks: new Set<string>(), columns: new Set<string>(), widths: new Set<string>(), heights: new Set<string>(), frozen: new Set<string>(), merged: new Set<string>(), charts: new Set(["a", "b"]) };
   const { title: _, ...rest } = s.charts.get("b")!;
   assert.deepEqual(patchFor({ ...s, charts: new Map([["b", rest]]) }, names, s), { charts: { a: null, b: { title: null, ...rest } } });
 });
@@ -165,4 +165,9 @@ test("one with no numbers says so, and a large one is quick", () => {
   console.log(`measured in ${took.toFixed(1)} ms`);
   assert.ok(took < 500);
   assert.ok(wide("WWW", 13) > wide("iii", 13));
+});
+
+test("the cells for a chart can be typed", () => {
+  const named = (text: string) => { const a = areaTyped(text); return a && areaName(a); };
+  assert.deepEqual(["A3:E10", " a3 : e10 ", "$E$10:$A$3", "b2", "", "A3:", "A:C", "A1:B2:C3", "A99999"].map(named), ["A3:E10", "A3:E10", "A3:E10", "B2", null, null, null, null, null]);
 });

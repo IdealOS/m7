@@ -111,6 +111,16 @@ fn faked() -> videod::Config {
     config(fake::make(4))
 }
 
+/// A machine that codes video as a Pi does: the encoder reads the decoder's buffers.
+fn as_a_pi() -> videod::Config {
+    videod::Config { make_encoder: videod::recode::fake::make(), ..faked() }
+}
+
+/// And as a PC: pictures come in tiles, and the encoder wants them in memory.
+fn as_a_pc() -> videod::Config {
+    videod::Config { make_encoder: videod::recode::fake::make_for_memory(), ..config(fake::make_tiled(4)) }
+}
+
 async fn wait<T>(what: &str, f: impl Future<Output = T>) -> T {
     tokio::time::timeout(Duration::from_secs(10), f).await.unwrap_or_else(|_| panic!("no {what} in 10 s"))
 }
@@ -545,8 +555,16 @@ async fn it_says_what_the_decoder_takes() {
 
 #[tokio::test]
 async fn with_an_encoder_a_video_is_cut_at_any_frame() {
-    let config = videod::Config { make_encoder: videod::recode::fake::make(), ..faked() };
-    let s = Setup::start("cut-exact", config).await;
+    cut_at_any_frame("cut-exact", as_a_pi()).await;
+}
+
+#[tokio::test]
+async fn and_where_pictures_come_in_tiles() {
+    cut_at_any_frame("cut-tiles", as_a_pc()).await;
+}
+
+async fn cut_at_any_frame(name: &str, config: videod::Config) {
+    let s = Setup::start(name, config).await;
     let testdata = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata");
     let tool = s.bus.system().await;
     // Keyframes every 10 and no B-frames; then with them, and one keyframe.
@@ -580,8 +598,16 @@ async fn with_an_encoder_a_video_is_cut_at_any_frame() {
 
 #[tokio::test]
 async fn whats_covered_isnt_in_the_new_video() {
-    let config = videod::Config { make_encoder: videod::recode::fake::make(), ..faked() };
-    let s = Setup::start("cover", config).await;
+    covered("cover", as_a_pi()).await;
+}
+
+#[tokio::test]
+async fn nor_where_pictures_come_in_tiles() {
+    covered("cover-tiles", as_a_pc()).await;
+}
+
+async fn covered(name: &str, config: videod::Config) {
+    let s = Setup::start(name, config).await;
     let film = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/clip-long.mp4");
     let doc = s.video_of(&film, json!({"type": "video/mp4"})).await;
     let tool = s.bus.system().await;
@@ -627,7 +653,7 @@ async fn whats_covered_isnt_in_the_new_video() {
 
 #[tokio::test]
 async fn a_picture_is_laid_over_the_frames_its_for() {
-    let config = videod::Config { make_encoder: videod::recode::fake::make(), ..faked() };
+    let config = as_a_pi();
     let s = Setup::start("lay", config).await;
     let film = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/clip-long.mp4");
     let doc = s.video_of(&film, json!({"type": "video/mp4"})).await;
@@ -670,8 +696,53 @@ async fn a_picture_is_laid_over_the_frames_its_for() {
 }
 
 #[tokio::test]
+async fn cards_go_between_the_parts() {
+    let config = as_a_pi();
+    let s = Setup::start("cards", config).await;
+    let film = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/clip-long.mp4");
+    let doc = s.video_of(&film, json!({"type": "video/mp4"})).await;
+    let tool = s.bus.system().await;
+    let mut png = Vec::new();
+    let mut e = png::Encoder::new(&mut png, 4, 4);
+    e.set_color(png::ColorType::Rgba);
+    e.write_header().unwrap().write_image_data(&[255; 4 * 16]).unwrap();
+    let path = std::env::temp_dir().join(format!("videod-card-{}.png", std::process::id()));
+    std::fs::write(&path, png).unwrap();
+    let fd = OwnedFd::from(File::open(&path).unwrap());
+    std::fs::remove_file(&path).unwrap();
+    let put =
+        tool.request_with(protocol::db::SERVICE, "put_blob", Value::Null, vec![fd], None).await.unwrap();
+    let card =
+        |before: u32, frames: u32| json!({"before": before, "frames": frames, "blob": put.result["hash"]});
+    // Both parts are only copied: the cards are all there is to code.
+    let parts = json!([{"from": 0, "to": 10}, {"from": 20, "to": 60}]);
+    let cut = |cards: Value| json!({"doc": doc, "title": "Titled", "parts": parts, "cards": cards});
+    let cards = json!([card(2, 4), card(0, 6), card(1, 2), card(1, 3)]);
+    let made = wait("cut", tool.request(SERVICE, "cut", cut(cards))).await.unwrap();
+
+    let p = tool.request(SERVICE, "cut_points", json!({"doc": made["doc"]})).await.unwrap();
+    assert_eq!(p["frames"], 6 + 10 + 2 + 3 + 40 + 4);
+    let points: Vec<u64> = p["points"].as_array().unwrap().iter().filter_map(Value::as_u64).collect();
+    for start in [0, 6, 16, 18, 21, 61] {
+        assert!(points.contains(&start), "a keyframe at {start}: {points:?}");
+    }
+    let made = tool.request(protocol::db::SERVICE, "get", json!({"id": made["doc"]})).await.unwrap();
+    let blob = json!({"hash": made["data"]["video"]["$blob"]});
+    let blob = tool.request_with(protocol::db::SERVICE, "get_blob", blob, vec![], None).await.unwrap();
+    let mut file = File::from(blob.fds.into_iter().next().unwrap());
+    let movie = mp4::Movie::read(&mut file).unwrap();
+    let t = movie.picture().unwrap();
+    assert!(t.samples.iter().all(|s| s.ticks == t.samples[0].ticks), "the rate's as it was");
+
+    for broken in [card(3, 5), card(0, 0)] {
+        let e = tool.request(SERVICE, "cut", cut(json!([broken]))).await;
+        assert!(matches!(e, Err(CallError::Bus(e)) if e.code == BAD_REQUEST));
+    }
+}
+
+#[tokio::test]
 async fn a_part_made_faster_has_one_picture_in_so_many() {
-    let config = videod::Config { make_encoder: videod::recode::fake::make(), ..faked() };
+    let config = as_a_pi();
     let s = Setup::start("speed", config).await;
     let film = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/clip-long.mp4");
     let doc = s.video_of(&film, json!({"type": "video/mp4"})).await;

@@ -1686,6 +1686,33 @@
       },
       "type": "object"
     },
+    "Card": {
+      "description": "A picture that's all there is to see for some frames, with no sound.",
+      "properties": {
+        "before": {
+          "description": "Which of the parts it goes before, the first being 0; how many there are, for one\nafter the last.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "blob": {
+          "description": "The hash of a PNG the app may read, as big as the video's picture: a smaller one is\nin the middle, on black.",
+          "type": "string"
+        },
+        "frames": {
+          "description": "How long it's shown, in frames of the video's rate.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "before",
+        "frames",
+        "blob"
+      ],
+      "type": "object"
+    },
     "ChangeKind": {
       "description": "What a change set did to a document.",
       "oneOf": [
@@ -3020,6 +3047,13 @@
     "CutParams": {
       "description": "Params of `cut`: the parts of `Video` `doc` to keep, in order and apart, and the new\none's title. The app must hold the right to create a `Video`.",
       "properties": {
+        "cards": {
+          "description": "Still pictures between the parts, or before or after them all: titles, say. Those\nbefore the same part go in this order. Also for a `Video` whose cut points say `exact`.",
+          "items": {
+            "$ref": "#/$defs/Card"
+          },
+          "type": "array"
+        },
         "covers": {
           "description": "What to hide: this takes a `Video` whose cut points say `exact`.",
           "items": {

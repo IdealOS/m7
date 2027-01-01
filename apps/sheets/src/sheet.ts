@@ -44,6 +44,8 @@ export interface Sheet {
   readonly columns: Map<string, Look>;
   /** Columns that aren't the usual width, by their letters. */
   readonly widths: Map<string, number>;
+  /** How tall rows are that don't go by their text, by their numbers: `7` is row 7. */
+  readonly heights: Map<string, number>;
   /** How many `rows` and `cols`, from the first, stay in view while the rest scroll. */
   readonly frozen: Map<string, number>;
   /** The last cell of each block that's merged, by its first (see blocks.ts). */
@@ -67,7 +69,7 @@ export interface Chart {
 }
 export const SMALLEST = { w: 160, h: 120 } as const;
 export const LARGEST = 2000;
-export const PARTS = ["cells", "looks", "columns", "widths", "frozen", "merged", "charts"] as const;
+export const PARTS = ["cells", "looks", "columns", "widths", "heights", "frozen", "merged", "charts"] as const;
 export type Part = (typeof PARTS)[number];
 export type Was = Cell | Look | Chart | undefined;
 export type Change = { readonly [P in Part]?: ReadonlyMap<string, readonly [before: Was, after: Was]> };
@@ -75,9 +77,13 @@ export type Change = { readonly [P in Part]?: ReadonlyMap<string, readonly [befo
 export const WIDTH = 96;
 export const MIN_WIDTH = 24;
 export const MAX_WIDTH = 800;
+export const MIN_HEIGHT = 12;
+export const MAX_HEIGHT = 600;
 export const MAX_PLACES = 10;
 
-export const empty = (): Sheet => ({ cells: new Map(), looks: new Map(), columns: new Map(), widths: new Map(), frozen: new Map(), merged: new Map(), charts: new Map() });
+/** Something for each part of a sheet. */
+export const ofParts = <T>(one: (part: Part) => T): Record<Part, T> => Object.fromEntries(PARTS.map((p) => [p, one(p)])) as Record<Part, T>;
+export const empty = (): Sheet => ofParts(() => new Map()) as unknown as Sheet;
 export const widthOf = (s: Sheet, col: number): number => s.widths.get(letters(col)) ?? WIDTH;
 /** The cells `A3:C10` names. */
 export function areaNamed(name: string): Area {
@@ -121,7 +127,7 @@ function set(s: Sheet, part: Part, name: string, to: Was) {
 /** Make `c` in `s`, or take it back. What's been changed since by someone else is left
  * alone. Returns what was changed, by part. */
 export function make(s: Sheet, c: Change, back = false): Record<Part, string[]> {
-  const done: Record<Part, string[]> = { cells: [], looks: [], columns: [], widths: [], frozen: [], merged: [], charts: [] };
+  const done = ofParts((): string[] => []);
   for (const part of PARTS) {
     for (const [name, [before, after]] of c[part] ?? []) {
       const [from, to] = back ? [after, before] : [before, after];
@@ -190,6 +196,9 @@ export function readSheet(f: Fields): Sheet {
   }
   for (const [name, v] of Object.entries(fields(f["widths"]))) {
     if (/^[A-Z]{1,3}$/.test(name) && typeof v === "number" && Number.isFinite(v)) s.widths.set(name, Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, v)));
+  }
+  for (const [name, v] of Object.entries(fields(f["heights"]))) {
+    if (/^[1-9]\d{0,4}$/.test(name) && Number(name) <= ROWS && typeof v === "number" && Number.isFinite(v)) s.heights.set(name, Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, v)));
   }
   for (const axis of ["row", "col"] as const) {
     const n = fields(f["frozen"])[KEPT[axis]];
@@ -416,7 +425,14 @@ export function moved(s: Sheet, l: Lines, follow: (t: Target) => Target | null):
   const kept = frozenOf(s, axis);
   const still = Math.min(size - 1, count > 0 ? (at < kept ? kept + count : kept) : (to(kept) ?? at + before(l.keep ?? [], kept)));
   const frozen = kept ? [[KEPT[axis], still || undefined] as const] : [];
-  if (axis === "row") return { cells, looks, frozen, merged, charts };
+  if (axis === "row") {
+    const heights = new Map<string, number | undefined>([...s.heights.keys()].map((k) => [k, undefined]));
+    for (const [name, h] of s.heights) {
+      const n = to(Number(name) - 1);
+      if (n !== null && n < ROWS) heights.set(String(n + 1), h);
+    }
+    return { cells, looks, heights, frozen, merged, charts };
+  }
   const widths = new Map<string, number | undefined>([...s.widths.keys()].map((k) => [k, undefined]));
   for (let c = 0; c < COLUMNS; c++) {
     const [w, n] = [s.widths.get(letters(c)), to(c)];

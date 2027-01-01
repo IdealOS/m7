@@ -4,7 +4,7 @@ import { COLUMNS, ROWS } from "../src/address.ts";
 import { Calc, MAIN } from "../src/calc.ts";
 import { edited, joined, redone, start, undone } from "../src/history.ts";
 import { around, boxOf, colAt, drawn, edgesOf, inkOn, jump, keptOf, paneOf, partsOn, summed, toSum, usageFor, wantsCell, within, without } from "../src/layout.ts";
-import { type Change, changeOf, empty, make, type Sheet } from "../src/sheet.ts";
+import { type Change, changeOf, empty, make, readSheet, type Sheet } from "../src/sheet.ts";
 
 const on = (c: Change) => ({ tabs: new Map(), sheets: new Map([[MAIN, c]]) });
 const sheet = (cells: Record<string, number | string | boolean>): Sheet => ({ ...empty(), cells: new Map(Object.entries(cells)) });
@@ -151,4 +151,21 @@ test("a chart dragged out of the rows kept in view is still held there", () => {
   assert.deepEqual(partsOn(tops, past, is, was), { drawn: false, held: true }, "the drag goes on there");
   assert.deepEqual(partsOn(rest, past, is, was), { drawn: true, held: true });
   assert.deepEqual(partsOn(tops, past, is, is), { drawn: false, held: false }, "it's let go");
+});
+
+test("text that runs on over cells filled otherwise is in a colour that reads on each", () => {
+  const s = readSheet({ cells: { A1: "Everything the allotment society spent before the spring" }, looks: { B1: { fill: "#ffe08a" }, C1: { fill: "#223962" } } });
+  const text = () => drawn(s, (n) => s.cells.get(n) ?? null, edgesOf(s.widths), { top: 0, left: 0, bottom: 0, right: 5 }).filter((d) => d.text !== null);
+  const [a, b, c, d] = text();
+  assert.deepEqual([a, b, c, d].map((x) => [x?.key, x?.color, x?.part]), [
+    ["tA1@0", "$text", { x: 0, w: 96 }], ["tA1@1", "#1f2328", { x: 96, w: 96 }], ["tA1@2", "#ffffff", { x: 192, w: 96 }], ["tA1@3", "$text", { x: 288, w: a!.w + 10 - 288 }],
+  ]);
+  assert.ok([b, c, d].every((x) => x!.x === a!.x && x!.w === a!.w && x!.text === a!.text), "the same text in the same place");
+  // One with a colour of its own keeps it all along.
+  s.looks.set("A1", { color: "#c92a2a" });
+  assert.deepEqual(text().map((x) => [x.key, x.color, x.part]), [["tA1", "#c92a2a", undefined]]);
+  // From a dark cell it's white only there.
+  s.looks.clear();
+  s.looks.set("A1", { fill: "#223962" });
+  assert.deepEqual(text().map((x) => x.color), ["#ffffff", "$text"]);
 });

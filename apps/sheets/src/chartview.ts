@@ -1,6 +1,6 @@
 // A chart as it's seen over the cells, and the bar for changing the one that's selected.
 
-import { button, group, hstack, label, layers, memo, path, rect, select, textField, type TrackEvent, type UiNode, untrack } from "moxonkit";
+import { button, group, hstack, label, layers, memo, path, rect, select, signal, textField, type TrackEvent, type UiNode, untrack } from "moxonkit";
 import { type Ink, type Kind, KINDS, type Laid, type Mark, SMALL, type Spot, wide } from "./chart.ts";
 import type { Grid } from "./grid.ts";
 
@@ -113,9 +113,13 @@ const NAMES: Readonly<Record<Kind, string>> = { column: "Columns", line: "Lines"
 /** What the chart that's selected is, in place of the bar over the grid and as tall. */
 export function chartBar(g: Grid): UiNode {
   const c = g.chart;
+  /** What's typed for the cells, and those it's been typed over: it goes as they change. */
+  const [typed, setTyped] = signal<{ over: string; text: string } | null>(null);
   return hstack(
     { gap: 8, padding: [5, 10], align: "center", class: "bar line-under", hidden: () => c() === null },
-    label({ text: () => `Chart of ${c()?.of ?? ""}`, class: "hint" }),
+    label({ text: "Chart of", class: "hint" }),
+    textField({ w: 96, value: () => (typed()?.over === g.chartCells() ? typed()!.text : g.chartCells()), onChange: (text) => setTyped({ over: untrack(g.chartCells), text }), onSubmit: g.setChartCells, onKey: (e) => e.key === "Escape" && (setTyped(null), g.focus()) }),
+    button({ label: () => (g.choosing() ? "Drag Over the Cells…" : "Choose Cells"), onClick: g.chooseCells }),
     select({ w: 116, options: KINDS.map((k) => NAMES[k]), value: () => NAMES[c()?.kind ?? "column"], onChange: (to) => g.setChart({ kind: KINDS.find((k) => NAMES[k] === to)! }) }),
     textField({ w: 260, value: () => c()?.title ?? "", placeholder: () => g.chartTitle() || "Title", onChange: (title) => g.setChart({ title: title || undefined }), onSubmit: g.focus, onKey: (e) => e.key === "Escape" && g.focus() }),
     label({ text: g.chartNote, class: "hint", truncate: true, grow: 1 }),

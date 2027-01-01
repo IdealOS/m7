@@ -10,6 +10,19 @@ pub fn at(stride: usize, x: usize, y: usize) -> usize {
     row * stride * 32 + column * 4096 + x % 128 / 16 * 512 + y % 32 * 16 + x % 16
 }
 
+/// The first `width` bytes of each of a plane's first `rows` rows, one after another.
+/// None if `tiles` hasn't them all.
+pub fn rows(tiles: &[u8], stride: usize, width: usize, rows: usize) -> Option<Vec<u8>> {
+    let mut out = vec![0; width * rows];
+    for (y, row) in out.chunks_mut(width.max(1)).enumerate() {
+        for (i, to) in row.chunks_mut(16).enumerate() {
+            let from = at(stride, i * 16, y);
+            to.copy_from_slice(tiles.get(from..from + to.len())?);
+        }
+    }
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -22,5 +35,16 @@ mod tests {
         let mut all: Vec<usize> = (0..64).flat_map(|y| (0..256).map(move |x| at(256, x, y))).collect();
         all.sort_unstable();
         assert!(all.into_iter().eq(0..256 * 64));
+    }
+
+    #[test]
+    fn rows_come_out_of_tiles() {
+        let value = |x: usize, y: usize| (x * 7 + y * 31) as u8;
+        let mut tiles = vec![0; 256 * 64];
+        (0..64).for_each(|y| (0..256).for_each(|x| tiles[at(256, x, y)] = value(x, y)));
+        // Neither a whole column across, nor a whole tile down.
+        let want: Vec<u8> = (0..41).flat_map(|y| (0..150).map(move |x| value(x, y))).collect();
+        assert_eq!(rows(&tiles, 256, 150, 41), Some(want));
+        assert_eq!(rows(&tiles[..256 * 32], 256, 150, 41), None, "too short");
     }
 }
