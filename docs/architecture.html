@@ -562,7 +562,7 @@ const N = [
   // ----- Supervisor -----
   { id: "session", name: "session", sub: "crates/session", layer: "supervisor", status: "built", ms: ["M0", "M2", "M4", "M6"],
     summary: "Starts every service from session.conf, restarts what exits, makes each service's bus connection, launches apps in sandboxes, and keeps the system log.",
-    points: ["Hands each service a connection the broker already trusts (identity by construction)", "Launches each app as app-host --app ID inside a network namespace, Landlock and seccomp", "Keeps everything printed in /data/log/session.log, stamped like dmesg"],
+    points: ["Hands each service a connection the broker already trusts (identity by construction)", "Launches each app as app-host --app ID inside a network namespace, Landlock and seccomp", "Keeps everything printed in /data/log/session.log, stamped like dmesg", "After a sleep, a helper that stays in memory (the drive-guard crate) checks that the drive the system runs from still answers; if not, it takes the screen and offers a restart"],
     facts: [["Config", "/etc/moxon/session.conf (dev images: /data/session.conf if present)"], ["Bus name", "session (launch, stop, apps, info)"]],
     rel: ["busd", "app-host", "compositor", "dbd", "permd", "secretsd", "ptyd", "netd", "sysmond", "backupd", "importd", "pdfd", "printd", "schedd", "spelld", "remoted", "videod", "maild", "audiod", "btd", "browser-host", "image"] },
 

@@ -185,6 +185,7 @@ async function button(): Promise<string> {
 
 /** Wait for the message after the wake; where its button is. */
 async function message(name: string, woke: number): Promise<string> {
+  if (shots) await screendump(monitor, join(shots, "before-the-message.png"));
   const at = await until(button, (s) => s !== "", 90_000, 500);
   const after = Math.round((Date.now() - woke) / 1000);
   check(`${name}: the message shows`, at !== "" && after >= 9, at ? `${after} s after the wake` : "no message");
@@ -230,6 +231,7 @@ async function goesOn(name: string, gone: boolean, backAfterMs?: number): Promis
   check(`${name}: the same programs run`, now === was && was !== "", now || "no answer");
   const data = await guest("echo 3 >/proc/sys/vm/drop_caches; touch /data/awake && rm /data/awake && md5sum /usr/bin/osctl");
   check(`${name}: the drive can be read and written`, /osctl$/.test(data), data || "no");
+  if (shots) await screendump(monitor, join(shots, `${name.replaceAll(/[^a-z0-9]+/g, "-")}.png`));
   check(`${name}: no message`, (await button()) === "", "none");
 }
 
@@ -324,17 +326,24 @@ try {
   // The first start is the firmware's, by its order: pick the drive, as at a boot menu.
   await qmpWhenUp();
   let id = await up("");
+  // What the kernel and the helper say goes to the serial port too, from the next start on:
+  // with the drive gone there's no other way to hear them.
+  const grub = "/mnt/EFI/BOOT/grub.cfg";
+  const boot = "/dev/$(readlink -f /sys/class/block/$(sed -n 's,^/dev/\\([a-z]*\\)[0-9]* /data .*,\\1,p' /proc/mounts)1 | sed 's,.*/,,')";
+  await guest(`mount -t vfat ${boot} /mnt && sed -i 's/ loglevel=4/ loglevel=4 console=ttyS0,115200 console=tty1/; s/ console=tty1 loglevel/ loglevel/' ${grub}; umount /mnt`);
   if (newSession) {
     await runAsync("sh", ["-c", `ssh ${ssh.map((a) => `'${a}'`).join(" ")} 'mkdir -p /opt/moxon/bin && cat >/opt/moxon/bin/session && chmod 755 /opt/moxon/bin/session && sync' <'${newSession}'`]);
-    await guest("reboot", 30_000);
-    id = await up(id);
   }
+  await guest("reboot", 30_000);
+  id = await up(id);
+  check("the kernel's log is on the serial port", (await guest("cat /proc/cmdline")).includes("ttyS0"), "for the log");
   check("Moxon is up", id !== "", await guest("readlink /proc/$(pidof session | awk '{ print $NF }')/exe"));
   for (const [name, run] of cases) if (!only || only.split(",").includes(name)) await run();
 } catch (e) {
   check("the test itself", false, (e as Error).message);
   if (shots && !exited) await screendump(monitor, join(shots, "failed.png")).catch(() => undefined);
 }
+if (shots) copyFileSync(serial, join(shots, "serial.log"));
 if (shots && !exited) {
   const log = await guest("cat /data/log/session.log.1 /data/log/session.log; dmesg");
   if (log) writeFileSync(join(shots, "session.log"), log);

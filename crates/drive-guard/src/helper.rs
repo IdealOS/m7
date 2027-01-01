@@ -23,7 +23,7 @@ use crate::watch::{Act, Drive, Watch, Why};
 const TICK: Duration = Duration::from_millis(50);
 /// How often it looks whether the computer has woken. Until the drive is opened again other
 /// programs may fail to read it (see `drive`), so it's quick; it's for a few seconds only.
-const ASLEEP: Duration = Duration::from_millis(5);
+const ASLEEP: Duration = Duration::from_millis(1);
 /// A read that takes longer than this hasn't answered.
 const SLOW: Duration = Duration::from_secs(2);
 /// Input this soon after the message is up isn't meant for it: what woke the computer, say.
@@ -143,6 +143,14 @@ impl Ready {
 
 /// Wait until the computer has slept, or session says it's awake.
 fn wait_for_the_wake() {
+    // Ahead of every program that wakes with it.
+    // SAFETY: a sched_param is numbers, for which 0 will do (one C library has more of them
+    // than another), and it's valid for the call. Refused, this only takes its turn.
+    unsafe {
+        let mut first: libc::sched_param = std::mem::zeroed();
+        first.sched_priority = 50;
+        libc::sched_setscheduler(0, libc::SCHED_FIFO, &first);
+    }
     let before = slept();
     loop {
         let mut fd = libc::pollfd { fd: 0, events: libc::POLLIN, revents: 0 };
@@ -238,9 +246,9 @@ impl Shown {
             // The compositor may take a moment to end.
             match Screen::take() {
                 Ok(s) => {
+                    helper.note(&format!("the message is on the screen, {:?}", s.sizes()));
                     self.screen = Some(s);
                     self.since = Instant::now();
-                    helper.note("the message is on the screen");
                 }
                 Err(e) => {
                     if !std::mem::replace(&mut self.said, true) {

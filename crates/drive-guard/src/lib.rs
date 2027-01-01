@@ -8,11 +8,11 @@
 //! removable, as most USB drives do, until it's opened again (see `drive`).
 //!
 //! So before each sleep session starts a helper ([`Helper`], which runs [`run`]). It opens
-//! what it will need and locks all of itself in memory. After the wake it
-//! opens the drive again, reads it past the kernel's cache, and gives it [`watch::WAIT`]. If the drive answers,
-//! the helper says so and ends. If not, it stops every other program, takes the screen and
-//! the input from the compositor, and shows a message with a button that restarts. By then
-//! nothing may need the drive: not a program, a font or a library.
+//! what it will need and locks all of itself in memory. After the wake it opens the drive
+//! again, reads it past the kernel's cache, and gives it [`watch::WAIT`]. If the drive
+//! answers, the helper says so and ends. If not, it stops every other program, takes the
+//! screen and the input from the compositor, and shows a message with a button that
+//! restarts. By then nothing may need the drive: not a program, a font or a library.
 //!
 //! - [`watch`] decides, from what's read: whether to go on, tell the user or turn off.
 //! - `drive` reads the drive, on a thread of its own, as a read may never return.
