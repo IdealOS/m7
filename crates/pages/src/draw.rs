@@ -176,8 +176,16 @@ pub fn table(
             for (rows, y) in ends.iter().filter(|(r, _)| !r.is_empty()) {
                 let (left, top) = (columns_at[columns.start], rows_at[rows.start as usize]);
                 let (w, h) = (columns_at[columns.end] - left, rows_at[rows.end as usize] - top);
+                // The head's again on the pages after the first: what starts in it and runs on
+                // out of it was whole there, and would be cut off here.
+                let again = [sides.len() > 1 && columns.start == 0, ends.len() > 1 && rows.start == 0];
                 let here = |d: &&PrintDrawing| {
-                    d.x < left + w && d.x + d.w > left && d.y < top + h && d.y + d.h > top
+                    let out = [d.x + d.w > left + w, d.y + d.h > top + h];
+                    d.x < left + w
+                        && d.x + d.w > left
+                        && d.y < top + h
+                        && d.y + d.h > top
+                        && !(again[0] && out[0] || again[1] && out[1])
                 };
                 for drawing in t.drawings.iter().filter(here) {
                     let inside = path(hl::Rect { x: *x, y: *y, w, h }, &Corners::SQUARE);
