@@ -859,13 +859,37 @@ pub mod fake {
         next: u32,
         drained: bool,
         ready: bool,
+        layout: Layout,
+    }
+
+    fn rows() -> Layout {
+        Layout {
+            width: WIDTH,
+            height: HEIGHT,
+            stride: WIDTH,
+            chroma_offset: WIDTH * HEIGHT,
+            colour: Colour::default(),
+            columns: None,
+            tiled: false,
+            ten: false,
+        }
     }
 
     /// Fakes with `count` buffers, a frame for each of a stream's access units.
     pub fn make(count: u32) -> MakeSource {
+        with(count, rows())
+    }
+
+    /// The same, their frames in Intel's tiles: one of luma, and one of chroma.
+    pub fn make_tiled(count: u32) -> MakeSource {
+        with(count, Layout { stride: 128, chroma_offset: 4096, tiled: true, ..rows() })
+    }
+
+    fn with(count: u32, layout: Layout) -> MakeSource {
         Arc::new(move |demux: Box<dyn Demux>| {
-            let buffers =
-                (0..count).map(|i| buffer(i).map_err(|e| e.to_string())).collect::<Result<_, _>>()?;
+            let buffers = (0..count)
+                .map(|i| buffer(i, &layout).map_err(|e| e.to_string()))
+                .collect::<Result<_, _>>()?;
             Ok(Box::new(Fake {
                 demux,
                 buffers,
@@ -873,19 +897,24 @@ pub mod fake {
                 next: 0,
                 drained: false,
                 ready: false,
+                layout,
             }) as Box<dyn Source>)
         })
     }
 
-    fn buffer(i: u32) -> std::io::Result<File> {
+    fn buffer(i: u32, layout: &Layout) -> std::io::Result<File> {
         // Tests make buffers at the same moment: a count keeps their names apart.
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let path = std::env::temp_dir().join(format!("videod-fake-{}-{n}-{i}", std::process::id()));
         let f = std::fs::OpenOptions::new().read(true).write(true).create_new(true).open(&path)?;
         std::fs::remove_file(&path)?;
-        f.set_len(u64::from(WIDTH * HEIGHT * 3 / 2))?;
+        f.set_len(u64::from(layout.chroma_offset + chroma_bytes(layout)))?;
         Ok(f)
+    }
+
+    fn chroma_bytes(layout: &Layout) -> u32 {
+        if layout.tiled { 4096 } else { layout.stride * layout.height / 2 }
     }
 
     /// The frame number a buffer's first byte says it holds (mod 256).
@@ -899,19 +928,9 @@ pub mod fake {
         fn poll(&mut self, wait: Duration) -> Result<Polled, String> {
             if !self.ready {
                 self.ready = true;
-                let layout = Layout {
-                    width: WIDTH,
-                    height: HEIGHT,
-                    stride: WIDTH,
-                    chroma_offset: WIDTH * HEIGHT,
-                    colour: Colour::default(),
-                    columns: None,
-                    tiled: false,
-                    ten: false,
-                };
                 let buffers = self.buffers.iter().map(|f| f.try_clone().map(OwnedFd::from));
                 return Ok(Polled::Ready {
-                    layout,
+                    layout: self.layout,
                     buffers: buffers.collect::<Result<_, _>>().map_err(|e| e.to_string())?,
                 });
             }
@@ -921,8 +940,8 @@ pub mod fake {
                     return Ok(Polled::Ended);
                 }
                 let index = self.free.pop_front().expect("not empty");
-                let luma = vec![(self.next % 256) as u8; (WIDTH * HEIGHT) as usize];
-                let chroma = vec![128; (WIDTH * HEIGHT / 2) as usize];
+                let luma = vec![(self.next % 256) as u8; self.layout.chroma_offset as usize];
+                let chroma = vec![128; chroma_bytes(&self.layout) as usize];
                 let f = &self.buffers[index as usize];
                 f.write_all_at(&[luma, chroma].concat(), 0).map_err(|e| e.to_string())?;
                 self.next += 1;

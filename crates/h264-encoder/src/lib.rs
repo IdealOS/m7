@@ -130,6 +130,11 @@ impl Encoder {
         machine::Encoder::open(config).map(Encoder)
     }
 
+    /// Whether it takes [`Frame::DmaBuf`]: a Pi's does.
+    pub fn takes_dma_bufs(&self) -> bool {
+        self.0.takes_dma_bufs()
+    }
+
     /// Code `frame`, as a keyframe if `keyframe`. `at` is the caller's own (a time, or a
     /// number), handed back with the packet. Waits until the encoder has read the frame,
     /// whose memory is the caller's again then. What's returned is the packets that are

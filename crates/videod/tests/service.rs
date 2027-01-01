@@ -111,6 +111,16 @@ fn faked() -> videod::Config {
     config(fake::make(4))
 }
 
+/// A machine that codes video as a Pi does: the encoder reads the decoder's buffers.
+fn as_a_pi() -> videod::Config {
+    videod::Config { make_encoder: videod::recode::fake::make(), ..faked() }
+}
+
+/// And as a PC: pictures come in tiles, and the encoder wants them in memory.
+fn as_a_pc() -> videod::Config {
+    videod::Config { make_encoder: videod::recode::fake::make_for_memory(), ..config(fake::make_tiled(4)) }
+}
+
 async fn wait<T>(what: &str, f: impl Future<Output = T>) -> T {
     tokio::time::timeout(Duration::from_secs(10), f).await.unwrap_or_else(|_| panic!("no {what} in 10 s"))
 }
@@ -545,8 +555,16 @@ async fn it_says_what_the_decoder_takes() {
 
 #[tokio::test]
 async fn with_an_encoder_a_video_is_cut_at_any_frame() {
-    let config = videod::Config { make_encoder: videod::recode::fake::make(), ..faked() };
-    let s = Setup::start("cut-exact", config).await;
+    cut_at_any_frame("cut-exact", as_a_pi()).await;
+}
+
+#[tokio::test]
+async fn and_where_pictures_come_in_tiles() {
+    cut_at_any_frame("cut-tiles", as_a_pc()).await;
+}
+
+async fn cut_at_any_frame(name: &str, config: videod::Config) {
+    let s = Setup::start(name, config).await;
     let testdata = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata");
     let tool = s.bus.system().await;
     // Keyframes every 10 and no B-frames; then with them, and one keyframe.
@@ -580,8 +598,16 @@ async fn with_an_encoder_a_video_is_cut_at_any_frame() {
 
 #[tokio::test]
 async fn whats_covered_isnt_in_the_new_video() {
-    let config = videod::Config { make_encoder: videod::recode::fake::make(), ..faked() };
-    let s = Setup::start("cover", config).await;
+    covered("cover", as_a_pi()).await;
+}
+
+#[tokio::test]
+async fn nor_where_pictures_come_in_tiles() {
+    covered("cover-tiles", as_a_pc()).await;
+}
+
+async fn covered(name: &str, config: videod::Config) {
+    let s = Setup::start(name, config).await;
     let film = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/clip-long.mp4");
     let doc = s.video_of(&film, json!({"type": "video/mp4"})).await;
     let tool = s.bus.system().await;
@@ -627,7 +653,7 @@ async fn whats_covered_isnt_in_the_new_video() {
 
 #[tokio::test]
 async fn a_picture_is_laid_over_the_frames_its_for() {
-    let config = videod::Config { make_encoder: videod::recode::fake::make(), ..faked() };
+    let config = as_a_pi();
     let s = Setup::start("lay", config).await;
     let film = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/clip-long.mp4");
     let doc = s.video_of(&film, json!({"type": "video/mp4"})).await;
@@ -671,7 +697,7 @@ async fn a_picture_is_laid_over_the_frames_its_for() {
 
 #[tokio::test]
 async fn a_part_made_faster_has_one_picture_in_so_many() {
-    let config = videod::Config { make_encoder: videod::recode::fake::make(), ..faked() };
+    let config = as_a_pi();
     let s = Setup::start("speed", config).await;
     let film = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/clip-long.mp4");
     let doc = s.video_of(&film, json!({"type": "video/mp4"})).await;
