@@ -55,8 +55,8 @@ function fileIn(data: Record<string, unknown>): { field: "csv" | "excel"; book: 
   }
   if (typeof excel === "object" && excel !== null) {
     const given = excel as Record<string, unknown>;
-    const { book, answers } = fromExcel(given);
-    return { field: "excel", book, lost: missing(given, answers) };
+    const { book, answers, charts } = fromExcel(given);
+    return { field: "excel", book, lost: missing(given, answers, charts) };
   }
   return null;
 }

@@ -190,3 +190,61 @@ fn what_isnt_a_workbook_or_is_too_much_is_refused() {
     let odd = r#"<sheetData><row r="0"><c r="0"/><c r="ZZZZ1"><v>NaN</v></c></row><row r="4294967295"><c><v>1</v></c></row><row><c><v>1</v></c></row></sheetData>"#;
     assert!(opened(BOOK, odd).is_ok());
 }
+
+#[test]
+fn only_charts_like_ours_are_read() {
+    let of = |chart: &str, links: &str| {
+        let start = r#"<Relationships><Relationship Id="a" Type="http://x/relationships/officeDocument" Target="b.xml"/></Relationships>"#;
+        let link = |kind: &str, to: &str| {
+            format!(
+                r#"<Relationships><Relationship Id="r1" Type="http://x/relationships/{kind}" Target="{to}"/></Relationships>"#
+            )
+        };
+        let drawing = r#"<wsDr><twoCellAnchor><from><col>1</col><colOff>9525</colOff><row>2</row><rowOff>0</rowOff></from>
+          <to><col>5</col><colOff>0</colOff><row>9</row><rowOff>19050</rowOff></to>
+          <graphicFrame><graphic><graphicData><chart id="r1"/></graphicData></graphic></graphicFrame></twoCellAnchor></wsDr>"#;
+        let chart = format!("<chartSpace><chart>{chart}</chart></chartSpace>");
+        let b = read(&packed([
+            ("_rels/.rels", start.as_bytes()),
+            ("b.xml", r#"<workbook><sheets><sheet name="My data" id="r1"/></sheets></workbook>"#.as_bytes()),
+            ("_rels/b.xml.rels", link("worksheet", "s.xml").as_bytes()),
+            ("s.xml", b"<worksheet/>"),
+            ("_rels/s.xml.rels", link("drawing", "d.xml").as_bytes()),
+            ("d.xml", drawing.as_bytes()),
+            ("_rels/d.xml.rels", link("chart", links).as_bytes()),
+            ("c.xml", chart.as_bytes()),
+        ]))
+        .unwrap();
+        (b.sheets[0].charts.first().cloned(), b.left_out.get("chart").copied().unwrap_or(0))
+    };
+    let ser = |f: &str| format!("<ser><val><numRef><f>{f}</f></numRef></val></ser>");
+    let plot =
+        |kind: &str, more: &str, f: &str| format!("<plotArea><{kind}>{more}{}</{kind}></plotArea>", ser(f));
+    let good = plot("barChart", r#"<grouping val="clustered"/>"#, "'my Data'!$B$2:$B$6");
+    let titled = format!(
+        "<title><tx><rich><p><r><t>Sales </t></r><r><t>so far</t></r></p><p><r><t>2026</t></r></p></rich></tx></title>{good}"
+    );
+    let (chart, left) = of(&titled, "c.xml");
+    let chart = serde_json::to_value(chart.unwrap()).unwrap();
+    let want = json!({
+        "kind": "column", "title": "Sales so far 2026", "series": [{"values": "B2:B6"}],
+        "from": {"cell": "B3", "x": 1, "y": 0}, "to": {"cell": "F10", "x": 0, "y": 2},
+    });
+    assert_eq!((chart, left), (want, 0));
+    let stacked = plot("barChart", r#"<grouping val="stacked"/>"#, "'My data'!$B$2:$B$6");
+    let two = "<plotArea><barChart/><lineChart/></plotArea>".to_owned();
+    for bad in [
+        stacked,
+        two,
+        plot("areaChart", "", "'My data'!$B$2:$B$6"),
+        plot("lineChart", "", "Other!$B$2:$B$6"),
+        plot("lineChart", "", "('My data'!$B$2,'My data'!$B$6)"),
+        plot("lineChart", "", "'My data'!$B$2:$B$99999"),
+        plot("lineChart", "", "Sales"),
+        "<plotArea><pieChart/></plotArea>".to_owned(),
+        String::new(),
+    ] {
+        assert_eq!(of(&bad, "c.xml"), (None, 1), "{bad}");
+    }
+    assert_eq!(of(&good, "gone.xml"), (None, 1));
+}

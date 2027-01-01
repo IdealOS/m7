@@ -159,7 +159,8 @@ function readLook(v: unknown): Look | undefined {
   return Object.keys(look).length ? look : undefined;
 }
 
-function readChart(v: unknown): Chart | undefined {
+/** The chart these fields hold, if they make one. */
+export function readChart(v: unknown): Chart | undefined {
   const f = fields(v);
   const kind = KINDS.find((k) => k === f["kind"]);
   const [of, at, title] = [f["of"], f["at"], f["title"]];

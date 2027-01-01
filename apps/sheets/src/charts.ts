@@ -1,10 +1,18 @@
 // The charts on a sheet: each of a block of its cells, over the cells, and kept by an id.
 
-import { type Area, letters, nameOf, type Place } from "./address.ts";
+import { type Area, areaName, letters, nameOf, type Place } from "./address.ts";
 import { type ChartData, type Kind, KINDS, type Laid, laidOut, MOST_SERIES, nothing, type Series } from "./chart.ts";
 import { type Rows, rowsIn, within } from "./layout.ts";
 import { areaNamed, type Chart, lookOf, type Look, type Sheet, shown } from "./sheet.ts";
 import { dateText, grouped, type Scalar } from "./values.ts";
+
+/** What a chart's of, with the cells each part of it is in. */
+export interface Charted extends ChartData {
+  /** The cells that name what's along it, such as `A4:A10`. */
+  readonly names: string | null;
+  /** The cell each series' name is in, and the block its values are. */
+  readonly cells: readonly { readonly name: string | null; readonly values: string }[];
+}
 
 /** The most points one can have along it. */
 export const MOST_POINTS = 2000;
@@ -27,7 +35,7 @@ function tickOf(look: Look | undefined): ChartData["tick"] {
 /** What the cells in `a` are a chart of. The first column names the rows if it isn't
  * numbers, and the first row the columns. What there's less of, rows or columns, are its
  * series. Rows that are hidden aren't in it. Null if there are no numbers. */
-export function dataOf(s: Sheet, value: (name: string) => Scalar, area: Area, rows: Rows): ChartData | null {
+export function dataOf(s: Sheet, value: (name: string) => Scalar, area: Area, rows: Rows): Charted | null {
   const a = within(s, area);
   let across = Array.from({ length: a.right - a.left + 1 }, (_, i) => a.left + i);
   let down = rowsIn(rows, a);
@@ -65,12 +73,19 @@ export function dataOf(s: Sheet, value: (name: string) => Scalar, area: Area, ro
   if (upright) down = down.slice(0, MOST_POINTS);
   const { kept, out } = sorted(upright ? across.map((col) => down.map((row) => ({ row, col }))) : down.filter((r) => across.some((c) => number(r, c))).map((row) => across.map((col) => ({ row, col }))));
   const name = ([p]: readonly Place[]) => (upright ? nameOfColumn(p!.col) : (nameOfRow(p!.row) ?? `Row ${p!.row + 1}`));
+  const along = (row: number, col: number) => (upright ? areaName({ top: down[0]!, bottom: down.at(-1)!, left: col, right: col }) : areaName({ top: row, bottom: row, left: across[0]!, right: across.at(-1)! }));
+  const nameIn = ([p]: readonly Place[]) => {
+    const [row, col] = upright ? [head, p!.col] : [p!.row, first];
+    return (upright ? headed : named) && !blank(row, col) ? nameOf(row, col) : null;
+  };
   const like = kept[0]!.find((p) => number(p.row, p.col));
   return {
     labels: upright ? down.map((r, i) => nameOfRow(r) ?? String(i + 1)) : across.map(nameOfColumn),
     series: kept.slice(0, MOST_SERIES).map((cells) => make(name(cells), cells)),
     tick: tickOf(like && lookOf(s, nameOf(like.row, like.col))),
     ...(out.length ? { out: out.map(name) } : {}),
+    names: (upright ? named : headed) ? along(head, first) : null,
+    cells: kept.slice(0, MOST_SERIES).map((cells) => ({ name: nameIn(cells), values: along(cells[0]!.row, cells[0]!.col) })),
   };
 }
 

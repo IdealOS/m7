@@ -7,12 +7,14 @@
 //! keeps the answer to the rest. What Sheets has nothing for is left out and counted
 //! ([`Workbook::left_out`]), never dropped silently.
 
+mod chart;
 mod format;
 mod look;
 mod names;
 mod read;
 mod write;
 
+pub use chart::{Chart, Corner, Series};
 pub use format::{Format, format_of};
 pub use look::Look;
 pub use read::{Cell, Sheet, Value, Workbook, read};
