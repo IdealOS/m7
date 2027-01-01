@@ -32,7 +32,7 @@ these only show the design is sound and the benchmark works.**
 
 `tools/spike-kms [--buffers 2|3] [--frames N] [--windows N]` (or `make spike-kms`).
 
-**Setup.** The spike runs in a small Lima VM ([idealos-spike.yaml](https://github.com/moxonhq/moxon-os/blob/main/tools/lima/idealos-spike.yaml)),
+**Setup.** The spike runs in a small Lima VM ([moxon-spike.yaml](https://github.com/moxonhq/moxon-os/blob/main/tools/lima/moxon-spike.yaml)),
 not in a Buildroot image:
 
 - QEMU 11.1 from Homebrew with HVF acceleration, 4 vCPUs and 4 GiB of RAM;

@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # kms-probe turns on the compositor's KMS backend, which links libinput,
-      # libudev and libxkbcommon (the same packages tools/lima/idealos-build.yaml installs);
+      # libudev and libxkbcommon (the same packages tools/lima/moxon-build.yaml installs);
       # audiod plays through cpal, which links ALSA (libasound). import-reader
       # opens libheif at run time for HEICs; with it here (and the HEVC plugin
       # Debian splits out), MOXON_REQUIRE_HEIF makes its tests decode for real.

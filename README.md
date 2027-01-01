@@ -8,8 +8,8 @@ message bus that brokers permissions, a CRDT document database, and TypeScript a
 Targets: Raspberry Pi 4 (the baseline is the 2 GB model with a 16 GB SD card) and an
 aarch64 QEMU VM on Apple Silicon.
 
-Moxon was called IdealOS until December 2026. The build VM and a few
-stored formats still say `idealos`; [#1602](https://github.com/moxonhq/moxon-os/issues/1602) says which and why.
+Moxon was called IdealOS until December 2026. A few stored formats and the
+names older devices use still say `idealos`; [#1602](https://github.com/moxonhq/moxon-os/issues/1602) says which and why.
 
 - [docs/feature-list.md](docs/feature-list.md): vision, decisions, architecture, risks
 - [docs/implementation-plan.md](docs/implementation-plan.md): milestones M0–M14
@@ -554,7 +554,7 @@ make pi-report HOST=192.168.1.50        # hardware report + Spike A-D numbers ->
 ```
 
 On Linux the image builds on the machine itself, with no VM: `tools/setup-build-linux`
-once, then `tools/build-image` as above, which works in `~/idealos-build`. The Pi images
+once, then `tools/build-image` as above, which works in `~/moxon-build`. The Pi images
 need an ARM machine, since browser-host (Servo) isn't cross-compiled for the Pi yet
 (#1523). GitHub's **Release image** workflow builds the public Pi 4 image that way.
 
@@ -621,7 +621,7 @@ seconds each hour, screen dark, to look. One wrong reading does nothing: see
 `crates/desk/src/low_battery.rs`.
 
 A long image build is best given its own copy of the source in the VM, as every
-checkout otherwise shares `~/idealos`: `VM_IMAGE_SRC=idealos-pc tools/build-image x86_64`.
+checkout otherwise shares `~/moxon`: `VM_IMAGE_SRC=moxon-pc tools/build-image x86_64`.
 
 The image doesn't answer mDNS, so `moxon.local` doesn't resolve: use the Pi's
 address, which Settings → Network shows (or `ip -4 addr` in Terminal).
@@ -928,7 +928,7 @@ Music on the Mac with pretend songs and no audio service (hence the red line), t
 ### Image build notes
 
 - Every board builds with one shared cross-toolchain (GCC 15.3, glibc 2.44, Linux 6.12
-  headers): `tools/build-toolchain` builds it once into `~/toolchains/idealos-aarch64`
+  headers): `tools/build-toolchain` builds it once into `~/toolchains/moxon-aarch64`
   in the VM (399 MB), and `tools/build-image` runs it first if it's missing. Building
   GCC in each board's tree took 6.9 GB apiece. Changing the toolchain means rebuilding
   each board from scratch: `tools/build-image BOARD clean all`.

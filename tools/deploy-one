@@ -3,7 +3,7 @@
 # runs it: seconds to a minute, where tools/deploy-to-pi rebuilds every binary with
 # Buildroot and restarts the whole session.
 #
-# The binary builds natively in the idealos-build VM (aarch64 like the device, and
+# The binary builds natively in the moxon-build VM (aarch64 like the device, and
 # its glibc, Ubuntu 24.04's 2.39, older than the image's), from this checkout's own
 # copy there (~/src/<checkout>, see vm_sync_src), with the same options Buildroot
 # uses (image/package/moxon-userspace/moxon-userspace.mk; .cargo/config.toml

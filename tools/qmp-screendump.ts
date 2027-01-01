@@ -1,6 +1,6 @@
 // Capture a QEMU VM's display scanout to a PNG through its QMP socket.
 //
-//   node tools/qmp-screendump.ts ~/.lima/idealos-spike/qmp.sock out.png
+//   node tools/qmp-screendump.ts ~/.lima/moxon-spike/qmp.sock out.png
 //
 // This is what the guest's KMS output actually shows, so it verifies scanout end to
 // end. Run with Node 23.6+ (TypeScript types are stripped natively).

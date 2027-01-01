@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build browser-host (crates/browser-host: the web service, Servo inside) in the
-# idealos-build VM, and copy it to target/device (target/device-x86_64 for a PC).
+# moxon-build VM, and copy it to target/device (target/device-x86_64 for a PC).
 #
 # For the Pis, Servo builds natively in the VM rather than with the image's
 # cross-toolchain: the VM is aarch64 like the Pi, its glibc (Ubuntu 24.04, 2.39) is
