@@ -43,7 +43,7 @@ function videod() {
 }
 
 const begun = async (p: Player) => {
-  const saved = save("v", "New", [{ from: 0, to: 100 }], async () => ({ covers: [], overlays: [] }), p);
+  const saved = save("v", "New", [{ from: 0, to: 100 }], async () => ({ covers: [], overlays: [], cards: [] }), p);
   await settle();
   return saved;
 };

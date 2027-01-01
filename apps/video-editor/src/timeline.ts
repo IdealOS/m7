@@ -2,10 +2,12 @@
 // kept is filled in; what's taken out is an empty box in its place. Under them a mark
 // for each place it can be cut, if that isn't everywhere and there's room for them. Pressing it moves the
 // playhead, and dragging takes it along. Covers have a bar each at the
-// bottom, and captions under those, to press.
+// bottom, and captions under those, to press. Title cards are between the pieces, each as
+// long as it's there for.
 
 import { group, label, layers, rect, type UiNode } from "moxonkit";
 import { type Film, indexAt, last, nearest, type Pieces } from "./pieces.ts";
+import { endOf, fromLine, type Place, span, spots, startOf, type Titles, toLine } from "./titles.ts";
 
 /** Its height, and of that the pieces' and the marks'. */
 export const HEIGHT = 70;
@@ -31,19 +33,25 @@ export interface Bar {
 export interface TimelineProps {
   film: Film;
   pieces: () => Pieces;
-  frame: () => number;
+  titles: () => Titles;
+  place: () => Place;
   bars: () => readonly Bar[];
   selected: () => string | null;
   /** A bar's pressed, or anywhere else. */
   onBar: (id: string | null) => void;
   width: () => number;
   /** `passing` while it's dragged: more are to come. */
-  onSeek: (to: number, passing: boolean) => void;
+  onSeek: (to: Place, passing: boolean) => void;
 }
 
-export function timeline({ film, pieces, frame, bars, selected, onBar, width, onSeek }: TimelineProps): UiNode {
-  const x = (at: number) => (at / film.frames) * width();
-  const here = () => indexAt(pieces(), frame());
+export function timeline({ film, pieces, titles, place, bars, selected, onBar, width, onSeek }: TimelineProps): UiNode {
+  const all = () => span(film, titles());
+  const px = (at: number) => (at / all()) * width();
+  /** Where a stretch that starts at a frame does, and one that ends before it. */
+  const start = (frame: number) => px(startOf(titles(), frame));
+  const end = (frame: number) => px(endOf(titles(), frame));
+  const here = () => (place().card ? -1 : indexAt(pieces(), place().frame));
+  const playhead = () => px(toLine(titles(), place()));
   const marks = () => (!film.exact && width() / film.points.length >= LEAST ? [...film.points] : []);
   return group(
     { w: width, h: HEIGHT },
@@ -52,35 +60,48 @@ export function timeline({ film, pieces, frame, bars, selected, onBar, width, on
       (p) => String(p.i),
       (p) =>
         rect({
-          x: () => x(p().from) + (p().from > 0 ? GAP / 2 : 0),
+          x: () => start(p().from) + (start(p().from) > 0 ? GAP / 2 : 0),
           y: 4,
-          w: () => Math.max(1, x(p().to) - x(p().from) - (p().from > 0 ? GAP / 2 : 0) - (p().to < film.frames ? GAP / 2 : 0)),
+          w: () => Math.max(1, end(p().to) - start(p().from) - (start(p().from) > 0 ? GAP / 2 : 0) - (end(p().to) < width() ? GAP / 2 : 0)),
           h: PIECES,
           radius: 5,
           class: () => `piece${p().kept ? " kept" : ""}${p().i === here() ? " here" : ""}`,
         }),
       { x: 0, y: 0, w: width, h: HEIGHT },
     ),
+    layers(
+      () => spots(titles()).map((s) => ({ ...s, id: s.title.id })),
+      (s) => s.id,
+      (s) => {
+        const at = { x: () => px(s().from) + GAP / 2, y: 4, w: () => Math.max(1, px(s().to) - px(s().from) - GAP), h: PIECES };
+        return group(
+          at,
+          rect({ ...at, x: 0, y: 0, radius: 5, class: () => `title-card${s().id === selected() ? " here" : ""}` }),
+          label({ x: 4, y: (PIECES - 18) / 2, w: () => Math.max(0, at.w() - 8), h: 18, text: () => s().title.text.trim() || "Title", size: 12, align: "center", truncate: true, class: "title-words", hidden: () => at.w() < 30 }),
+        );
+      },
+      { x: 0, y: 0, w: width, h: HEIGHT },
+    ),
     // How fast, on those that are faster and have the room to say.
     layers(
-      () => pieces().map((p, i) => ({ ...p, i })).filter((p) => p.kept && p.speed !== undefined && x(p.to) - x(p.from) > 34),
+      () => pieces().map((p, i) => ({ ...p, i })).filter((p) => p.kept && p.speed !== undefined && end(p.to) - start(p.from) > 34),
       (p) => String(p.i),
-      (p) => label({ x: () => x(p().from), y: 4 + (PIECES - 18) / 2, w: () => x(p().to) - x(p().from), h: 18, text: () => `${p().speed ?? 1}×`, size: 13, weight: "bold", align: "center", class: "speed" }),
+      (p) => label({ x: () => start(p().from), y: 4 + (PIECES - 18) / 2, w: () => end(p().to) - start(p().from), h: 18, text: () => `${p().speed ?? 1}×`, size: 13, weight: "bold", align: "center", class: "speed" }),
       { x: 0, y: 0, w: width, h: HEIGHT },
     ),
     layers(
       marks,
       String,
-      (at) => rect({ x: () => Math.min(width() - 1, x(at())), y: PIECES + 8, w: 1, h: MARKS, color: "$muted" }),
+      (at) => rect({ x: () => Math.min(width() - 1, start(at())), y: PIECES + 8, w: 1, h: MARKS, color: "$muted" }),
       { x: 0, y: 0, w: width, h: HEIGHT },
     ),
     layers(
       () => [...bars()],
       (c) => c.id,
-      (c) => rect({ x: () => x(c().from), y: () => BARS + LANE * c().lane, w: () => Math.max(3, x(c().to) - x(c().from)), h: BAR, radius: 2, class: () => (c().id === selected() ? "span-picked" : "span") }),
+      (c) => rect({ x: () => start(c().from), y: () => BARS + LANE * c().lane, w: () => Math.max(3, end(c().to) - start(c().from)), h: BAR, radius: 2, class: () => (c().id === selected() ? "span-picked" : "span") }),
       { x: 0, y: 0, w: width, h: HEIGHT },
     ),
-    rect({ x: () => Math.min(width() - 2, Math.max(0, x(frame()) - 1)), y: 0, w: 2, h: PIECES + 8, class: "playhead" }),
+    rect({ x: () => Math.min(width() - 2, Math.max(0, playhead() - 1)), y: 0, w: 2, h: PIECES + 8, class: "playhead" }),
     // Over it all, to hear the pointer.
     rect({
       x: 0,
@@ -90,14 +111,15 @@ export function timeline({ film, pieces, frame, bars, selected, onBar, width, on
       color: "transparent",
       onTrack: (e) => {
         if (e.phase === "cancel") return;
+        const at = Math.max(0, Math.min(1, e.x / Math.max(1, e.w))) * all();
+        const there = fromLine(film, titles(), Math.floor(at));
         if (e.phase === "start") {
-          const at = (e.x / Math.max(1, e.w)) * film.frames;
           const lane = Math.floor((e.y - BARS + 1) / LANE);
-          const bar = bars().findLast((b) => b.lane === lane && b.from <= at && at < b.to);
-          onBar(bar?.id ?? null);
+          const bar = bars().findLast((b) => b.lane === lane && startOf(titles(), b.from) <= at && at < endOf(titles(), b.to));
+          onBar(bar?.id ?? there.card?.id ?? null);
         }
-        const to = Math.min(last(film), nearest(film, (e.x / Math.max(1, e.w)) * film.frames));
-        if (to !== frame() || (e.phase === "end" && film.exact)) onSeek(to, e.phase !== "end");
+        const to = film.exact ? there : { frame: Math.min(last(film), nearest(film, at)) };
+        if (toLine(titles(), to) !== toLine(titles(), place()) || (e.phase === "end" && film.exact)) onSeek(to, e.phase !== "end");
       },
     }),
   );

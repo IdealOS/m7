@@ -12,6 +12,10 @@
 .piece { background: transparent; border: 1px solid var(--border); }
 .kept { background: var(--accent); border-color: var(--accent); }
 .here { border: 2px solid var(--text); }
+/* A title card among them. */
+.title-card { background: #000000; border: 1px solid var(--muted); }
+.title-card.here { border: 2px solid var(--accent); }
+.title-words { color: #ffffff; }
 .playhead { background: var(--text); }
 .err { color: var(--danger); }
 /* What hides part of the picture, over it and under the timeline. A blur is only worked

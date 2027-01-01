@@ -119,18 +119,8 @@ export function parts(pieces: Pieces): Part[] {
   return out;
 }
 
-/** How many frames there'll be once it's saved. */
-export const length = (pieces: Pieces): number => parts(pieces).reduce((n, p) => n + Math.ceil((p.to - p.from) / (p.speed ?? 1)), 0);
-
 /** Whether saving would only make a copy. */
 export const untouched = (pieces: Pieces): boolean => pieces.every((p) => p.kept && p.speed === undefined);
-
-/** Where playing goes from `frame`: on from there if it's kept, else from the next part
- * that is; null when nothing more is. And where that part ends, and its speed. */
-export function playsFrom(pieces: Pieces, frame: number): (Part & { speed: number }) | null {
-  const next = parts(pieces).find((p) => frame < p.to);
-  return next ? { from: Math.max(next.from, frame), to: next.to, speed: next.speed ?? 1 } : null;
-}
 
 /** Pieces as a document keeps them. */
 export const written = (pieces: Pieces) => pieces.map(({ from, to, kept, speed }) => (speed === undefined ? { from, to, kept } : { from, to, kept, speed }));

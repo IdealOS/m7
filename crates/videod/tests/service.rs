@@ -696,6 +696,51 @@ async fn a_picture_is_laid_over_the_frames_its_for() {
 }
 
 #[tokio::test]
+async fn cards_go_between_the_parts() {
+    let config = as_a_pi();
+    let s = Setup::start("cards", config).await;
+    let film = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/clip-long.mp4");
+    let doc = s.video_of(&film, json!({"type": "video/mp4"})).await;
+    let tool = s.bus.system().await;
+    let mut png = Vec::new();
+    let mut e = png::Encoder::new(&mut png, 4, 4);
+    e.set_color(png::ColorType::Rgba);
+    e.write_header().unwrap().write_image_data(&[255; 4 * 16]).unwrap();
+    let path = std::env::temp_dir().join(format!("videod-card-{}.png", std::process::id()));
+    std::fs::write(&path, png).unwrap();
+    let fd = OwnedFd::from(File::open(&path).unwrap());
+    std::fs::remove_file(&path).unwrap();
+    let put =
+        tool.request_with(protocol::db::SERVICE, "put_blob", Value::Null, vec![fd], None).await.unwrap();
+    let card =
+        |before: u32, frames: u32| json!({"before": before, "frames": frames, "blob": put.result["hash"]});
+    // Both parts are only copied: the cards are all there is to code.
+    let parts = json!([{"from": 0, "to": 10}, {"from": 20, "to": 60}]);
+    let cut = |cards: Value| json!({"doc": doc, "title": "Titled", "parts": parts, "cards": cards});
+    let cards = json!([card(2, 4), card(0, 6), card(1, 2), card(1, 3)]);
+    let made = wait("cut", tool.request(SERVICE, "cut", cut(cards))).await.unwrap();
+
+    let p = tool.request(SERVICE, "cut_points", json!({"doc": made["doc"]})).await.unwrap();
+    assert_eq!(p["frames"], 6 + 10 + 2 + 3 + 40 + 4);
+    let points: Vec<u64> = p["points"].as_array().unwrap().iter().filter_map(Value::as_u64).collect();
+    for start in [0, 6, 16, 18, 21, 61] {
+        assert!(points.contains(&start), "a keyframe at {start}: {points:?}");
+    }
+    let made = tool.request(protocol::db::SERVICE, "get", json!({"id": made["doc"]})).await.unwrap();
+    let blob = json!({"hash": made["data"]["video"]["$blob"]});
+    let blob = tool.request_with(protocol::db::SERVICE, "get_blob", blob, vec![], None).await.unwrap();
+    let mut file = File::from(blob.fds.into_iter().next().unwrap());
+    let movie = mp4::Movie::read(&mut file).unwrap();
+    let t = movie.picture().unwrap();
+    assert!(t.samples.iter().all(|s| s.ticks == t.samples[0].ticks), "the rate's as it was");
+
+    for broken in [card(3, 5), card(0, 0)] {
+        let e = tool.request(SERVICE, "cut", cut(json!([broken]))).await;
+        assert!(matches!(e, Err(CallError::Bus(e)) if e.code == BAD_REQUEST));
+    }
+}
+
+#[tokio::test]
 async fn a_part_made_faster_has_one_picture_in_so_many() {
     let config = as_a_pi();
     let s = Setup::start("speed", config).await;

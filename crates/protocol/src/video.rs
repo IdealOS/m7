@@ -279,6 +279,10 @@ pub struct CutParams {
     /// As with covers, for a `Video` whose cut points say `exact`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub overlays: Vec<Overlay>,
+    /// Still pictures between the parts, or before or after them all: titles, say. Those
+    /// before the same part go in this order. Also for a `Video` whose cut points say `exact`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cards: Vec<Card>,
 }
 
 /// The most covers in one `cut`.
@@ -299,7 +303,7 @@ pub struct Cover {
     pub kind: CoverKind,
 }
 
-/// The most overlays in one `cut`, and the most bytes in all their pictures.
+/// The most overlays in one `cut`, and the most bytes in all their pictures and the cards'.
 pub const MAX_OVERLAYS: usize = 1000;
 pub const MAX_OVERLAY_BYTES: u64 = 64 * 1024 * 1024;
 
@@ -314,6 +318,24 @@ pub struct Overlay {
     pub x: f64,
     pub y: f64,
     /// The hash of a PNG the app may read.
+    pub blob: String,
+}
+
+/// The most cards in one `cut`, and the most frames one lasts.
+pub const MAX_CARDS: usize = 100;
+pub const MAX_CARD_FRAMES: u32 = 3600;
+
+/// A picture that's all there is to see for some frames, with no sound.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Card {
+    /// Which of the parts it goes before, the first being 0; how many there are, for one
+    /// after the last.
+    pub before: u32,
+    /// How long it's shown, in frames of the video's rate.
+    pub frames: u32,
+    /// The hash of a PNG the app may read, as big as the video's picture: a smaller one is
+    /// in the middle, on black.
     pub blob: String,
 }
 

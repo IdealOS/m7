@@ -13,13 +13,13 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use bus_client::Client;
 use bus_client::service::{error, parse};
-use mp4::{Movie, Part, Run, Track};
+use mp4::{Movie, Part, Run, Sample, Track};
 use protocol::BusError;
 use protocol::bus::code as bus_code;
 use protocol::db;
 use protocol::video::{
-    self, Cover, CutParams, CutPart, CutPoints, CutResult, DescribeParams, MAX_COVERS, MAX_OVERLAY_BYTES,
-    MAX_OVERLAYS, MAX_PARTS, MAX_SPEED, Overlay, ProbeResult, code,
+    self, Card, Cover, CutParams, CutPart, CutPoints, CutResult, DescribeParams, MAX_CARD_FRAMES, MAX_CARDS,
+    MAX_COVERS, MAX_OVERLAY_BYTES, MAX_OVERLAYS, MAX_PARTS, MAX_SPEED, Overlay, ProbeResult, code,
 };
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
@@ -117,6 +117,10 @@ impl Film {
         let fine = |o: &Overlay| o.from < o.to && o.x.is_finite() && o.y.is_finite();
         if !drawn.overlays.iter().all(|(o, _)| fine(o)) {
             return Err(bad("overlays each go over some frames"));
+        }
+        let fine = |c: &Card| c.before as usize <= parts.len() && (1..=MAX_CARD_FRAMES).contains(&c.frames);
+        if drawn.cards.len() > MAX_CARDS || !drawn.cards.iter().all(|(c, _)| fine(c)) {
+            return Err(bad("cards are at most a hundred, each by a part, and for some frames"));
         }
         let groups = self.groups();
         let plan: Vec<Vec<Piece>> = parts.iter().map(|p| self.pieces(&groups, p, drawn)).collect();
@@ -220,8 +224,8 @@ impl Film {
             .flatten()
             .filter_map(|p| if let Piece::Coded(g) = p { Some(g.clone()) } else { None })
             .collect();
-        let coded = if groups.is_empty() {
-            Vec::new()
+        let (coded, cards) = if groups.is_empty() && drawn.cards.is_empty() {
+            (Vec::new(), Vec::new())
         } else {
             if !recode::can(&tools.make_encoder, &self.movie, self.frame_rate) {
                 return Err(error(
@@ -235,8 +239,20 @@ impl Film {
                 error(bus_code::LIMIT_EXCEEDED, "the video decoder is in use: close a video and try again")
             })?;
             let (source, encoder) = (&tools.make_source, &tools.make_encoder);
-            recode::recode(source, encoder, &self.file, &self.movie, self.frame_rate, &groups, drawn, made)
-                .map_err(|e| error(code::UNREADABLE, format!("coding pictures again: {e}")))?
+            let (movie, rate) = (&self.movie, self.frame_rate);
+            let coded = if groups.is_empty() {
+                Vec::new()
+            } else {
+                recode::recode(source, encoder, &self.file, movie, rate, &groups, drawn, made)
+                    .map_err(|e| error(code::UNREADABLE, format!("coding pictures again: {e}")))?
+            };
+            let cards = if drawn.cards.is_empty() {
+                Vec::new()
+            } else {
+                recode::cards(encoder, movie, rate, &drawn.cards, made)
+                    .map_err(|e| error(code::UNREADABLE, format!("coding cards: {e}")))?
+            };
+            (coded, cards)
         };
         let mut coded = coded.into_iter();
         let part = |pieces: Vec<Piece>| Part {
@@ -251,7 +267,15 @@ impl Film {
                 })
                 .collect(),
         };
-        Ok(plan.into_iter().map(part).collect())
+        let mut parts: Vec<Part> = plan.into_iter().map(part).collect();
+        let mut cards: Vec<(usize, Vec<Sample>)> =
+            drawn.cards.iter().map(|(c, _)| c.before as usize).zip(cards).collect();
+        cards.sort_by_key(|c| c.0);
+        // From the last, so that the places of the rest hold.
+        for (before, pictures) in cards.into_iter().rev() {
+            parts.insert(before, Part { from: 0, runs: vec![Run::Made(pictures)], silent: true });
+        }
+        Ok(parts)
     }
 
     /// When `piece` starts, in the film.
@@ -309,7 +333,13 @@ pub async fn cut(bus: &Client, who: &str, params: Value, tools: Tools) -> Result
         return Err(error(bus_code::PERMISSION_DENIED, "videos are cut by apps"));
     }
     let fetched = fetch(bus, who, &p.doc).await?;
-    let drawn = Drawn { covers: p.covers, overlays: pictures(bus, who, p.overlays).await? };
+    if p.overlays.len() > MAX_OVERLAYS || p.cards.len() > MAX_CARDS {
+        return Err(error(bus_code::BAD_REQUEST, "overlays are at most a thousand, and cards a hundred"));
+    }
+    let mut room = MAX_OVERLAY_BYTES;
+    let overlays = pictures(bus, who, p.overlays, |o| &o.blob, &mut room).await?;
+    let cards = pictures(bus, who, p.cards, |c| &c.blob, &mut room).await?;
+    let drawn = Drawn { covers: p.covers, overlays, cards };
     let parts = p.parts;
     let mut new = blocking(move || write(Film::fetched(fetched)?, &parts, &drawn, &tools)).await?;
 
@@ -348,19 +378,19 @@ pub async fn cut(bus: &Client, who: &str, params: Value, tools: Tools) -> Result
     Ok(serde_json::to_value(CutResult { doc: made.id }).expect("serializes"))
 }
 
-/// `overlays` with the bytes of their pictures, read as `who`.
-async fn pictures(
+/// `those` with the bytes of their pictures, each the `blob` it says, read as `who`: `room` for
+/// so many.
+async fn pictures<T>(
     bus: &Client,
     who: &str,
-    overlays: Vec<Overlay>,
-) -> Result<Vec<(Overlay, Vec<u8>)>, BusError> {
-    if overlays.len() > MAX_OVERLAYS {
-        return Err(error(bus_code::BAD_REQUEST, "overlays are at most a thousand"));
-    }
-    let mut room = MAX_OVERLAY_BYTES;
-    let mut out = Vec::with_capacity(overlays.len());
-    for o in overlays {
-        let params = as_who(who, json!({"hash": o.blob}));
+    those: Vec<T>,
+    blob: impl Fn(&T) -> &String,
+    room: &mut u64,
+) -> Result<Vec<(T, Vec<u8>)>, BusError> {
+    let mut out = Vec::with_capacity(those.len());
+    for o in those {
+        let params = as_who(who, json!({"hash": blob(&o)}));
+        let most = *room + 1;
         let mut reply = bus
             .request_with(db::SERVICE, db::method::GET_BLOB, params, Vec::new(), None)
             .await
@@ -368,13 +398,13 @@ async fn pictures(
         let fd = reply.fds.pop().ok_or_else(|| error(code::UNREADABLE, "dbd sent no blob"))?;
         let read = blocking(move || {
             let mut bytes = Vec::new();
-            let some = File::from(fd).take(room + 1).read_to_end(&mut bytes);
-            some.map(|_| bytes).map_err(|e| error(code::UNREADABLE, format!("reading an overlay: {e}")))
+            let some = File::from(fd).take(most).read_to_end(&mut bytes);
+            some.map(|_| bytes).map_err(|e| error(code::UNREADABLE, format!("reading a picture: {e}")))
         })
         .await?;
-        room = room
-            .checked_sub(read.len() as u64)
-            .ok_or_else(|| error(bus_code::BAD_REQUEST, "the overlays' pictures are over 64 MB"))?;
+        *room = room.checked_sub(read.len() as u64).ok_or_else(|| {
+            error(bus_code::BAD_REQUEST, "the overlays' and cards' pictures are over 64 MB")
+        })?;
         out.push((o, read));
     }
     Ok(out)

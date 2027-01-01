@@ -5,7 +5,8 @@ import { test } from "node:test";
 import { captioned, look, readCaptions, said as saying } from "../src/captions.ts";
 import { boxIn, type Cover, dragged, endingAt, heldAt, over, placed, readCovers, startingAt } from "../src/covers.ts";
 import { edited, redo, start, undo } from "../src/history.ts";
-import { clock, endHere, type Film, indexAt, length, last, nearest, parts, type Pieces, playsFrom, read, second, sped, split, startHere, step, toggled, untouched, whole, written } from "../src/pieces.ts";
+import { clock, endHere, type Film, indexAt, last, nearest, parts, type Pieces, read, second, sped, split, startHere, step, toggled, untouched, whole, written } from "../src/pieces.ts";
+import { length, reel } from "../src/titles.ts";
 
 const film: Film = { frameRate: 30, frames: 100, points: [0, 30, 60, 90], exact: false };
 const any: Film = { ...film, exact: true };
@@ -47,7 +48,7 @@ test("a middle is taken out and put back", () => {
   const out = toggled(three, indexAt(three, 45));
   assert.equal(said(out), "0-30, 30-60 out, 60-100");
   assert.deepEqual(parts(out), [{ from: 0, to: 30 }, { from: 60, to: 100 }]);
-  assert.equal(length(out), 70);
+  assert.equal(length(reel(out, [])), 70);
   assert.ok(!untouched(out));
   // Splits alone change nothing that's saved.
   assert.deepEqual(parts(toggled(out, 1)), [{ from: 0, to: 100 }]);
@@ -66,15 +67,6 @@ test("the ends are trimmed, and trimmed again wider", () => {
   assert.deepEqual(parts(endHere(endHere(whole(100), 30), 60)), [{ from: 0, to: 60 }]);
 });
 
-test("playing goes over what's taken out", () => {
-  const out = toggled(split(split(whole(100), 30), 60), 1);
-  assert.deepEqual(playsFrom(out, 10), { from: 10, to: 30, speed: 1 });
-  assert.deepEqual(playsFrom(out, 30), { from: 60, to: 100, speed: 1 });
-  assert.deepEqual(playsFrom(out, 45), { from: 60, to: 100, speed: 1 });
-  assert.equal(playsFrom(out, 100), null);
-  assert.equal(playsFrom(toggled(whole(100), 0), 0), null);
-});
-
 test("an edit is kept in a document, for the same video only", () => {
   const out = toggled(split(whole(100), 30), 0);
   assert.deepEqual(read(JSON.parse(JSON.stringify(written(out))), film), out);
@@ -85,7 +77,7 @@ test("an edit is kept in a document, for the same video only", () => {
 
 test("edits are undone and redone", () => {
   const all = whole(100);
-  let h = edited(start({ pieces: all, covers: [], captions: [] }), { pieces: split(all, 30) });
+  let h = edited(start({ pieces: all, covers: [], captions: [], titles: [] }), { pieces: split(all, 30) });
   assert.equal(edited(h, h.now), h);
   h = undo(h);
   assert.equal(h.now.pieces, all);
@@ -99,11 +91,9 @@ test("a piece can be faster: it's a part of its own, shorter, and kept so", () =
   const p = sped(three, 1, 4);
   assert.equal(sped(p, 1, 4), p);
   assert.deepEqual(parts(p), [{ from: 0, to: 30 }, { from: 30, to: 60, speed: 4 }, { from: 60, to: 100 }]);
-  assert.equal(length(p), 30 + 8 + 40);
+  assert.equal(length(reel(p, [])), 30 + 8 + 40);
   assert.equal(untouched(p), false);
   assert.deepEqual(parts(split(p, 45)), parts(p), "split, it's as fast on both sides");
-  assert.deepEqual(playsFrom(p, 40), { from: 40, to: 60, speed: 4 });
-  assert.deepEqual(playsFrom(p, 60), { from: 60, to: 100, speed: 1 });
   assert.deepEqual(read(JSON.parse(JSON.stringify(written(p))), any), p);
   assert.equal(read(written(p), film), null, "not where it can't be");
   assert.equal(read([{ from: 0, to: 100, kept: true, speed: 3 }], any), null);
@@ -128,7 +118,7 @@ test("a cover is placed, timed, and kept in a document", () => {
 test("typing in a caption is one step to undo, and what's done between isn't in it", () => {
   const c = captioned(any, [], 0, "a");
   const text = (t: string) => ({ captions: [{ ...c, text: t }] });
-  let h = edited(start({ pieces: whole(100), covers: [], captions: [c] }), text("H"), "words a");
+  let h = edited(start({ pieces: whole(100), covers: [], captions: [c], titles: [] }), text("H"), "words a");
   h = edited(edited(h, text("Hi"), "words a"), text("Hi!"), "words a");
   assert.equal(h.past.length, 1);
   assert.equal(undo(h).now.captions[0]?.text, "");
