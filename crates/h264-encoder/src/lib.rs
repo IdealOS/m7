@@ -31,6 +31,7 @@
 //! The screen sharing in the compositor drives the same hardware itself, as it hands over
 //! the display's own buffers without waiting for them.
 
+pub mod colour;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]

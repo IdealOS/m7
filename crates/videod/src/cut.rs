@@ -3,7 +3,7 @@
 //! coded again, if the machine can ([`crate::recode`]). It's written to the disk first, then dbd takes it as a blob.
 
 use std::fs::File;
-use std::io::{BufWriter, Seek};
+use std::io::{BufWriter, Read, Seek};
 use std::ops::Range;
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
@@ -13,18 +13,19 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use bus_client::Client;
 use bus_client::service::{error, parse};
-use mp4::{Movie, Part, Run};
+use mp4::{Movie, Part, Run, Track};
 use protocol::BusError;
 use protocol::bus::code as bus_code;
 use protocol::db;
 use protocol::video::{
-    self, Cover, CutParams, CutPart, CutPoints, CutResult, DescribeParams, MAX_COVERS, MAX_PARTS,
-    ProbeResult, code,
+    self, Cover, CutParams, CutPart, CutPoints, CutResult, DescribeParams, MAX_COVERS, MAX_OVERLAY_BYTES,
+    MAX_OVERLAYS, MAX_PARTS, MAX_SPEED, Overlay, ProbeResult, code,
 };
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::container::Container;
+use crate::lay::Drawn;
 use crate::recode::{self, Group, MakeEncoder};
 use crate::source::MakeSource;
 use crate::stream::Demux;
@@ -42,6 +43,16 @@ struct Film {
     movie: Movie,
     frame_rate: f64,
     frames: u32,
+    /// The player goes by each picture's own time, and not by how many came before it.
+    timed: bool,
+}
+
+/// A keyframe's picture and those after it, up to the next.
+struct Gop {
+    samples: Range<usize>,
+    /// Which frames each is to the player, in the order they're shown: one, and those left
+    /// out of the film after it, as it's still there then.
+    frames: Vec<Range<u32>>,
 }
 
 impl Film {
@@ -56,7 +67,7 @@ impl Film {
         let not = |why: &str| error(code::NOT_CUTTABLE, format!("this video can't be cut: {why}"));
         let again = file.try_clone().map_err(|e| error(code::UNREADABLE, e.to_string()))?;
         let c = Container::open(again).map_err(|e| error(code::UNREADABLE, e))?;
-        let (frame_rate, frames) = (c.frame_rate(), c.frames());
+        let (frame_rate, frames, timed) = (c.frame_rate(), c.frames(), c.times().is_some());
         // The two share a place in the file: the container is done with it.
         drop(c);
         let movie = Movie::read(&mut file).map_err(|e| not(&e))?;
@@ -64,22 +75,26 @@ impl Film {
         if picture.format.codec() != *b"avc1" {
             return Err(not("its picture isn't H.264"));
         }
-        Ok(Film { file, movie, frame_rate, frames })
+        Ok(Film { file, movie, frame_rate, frames, timed })
     }
 
     /// Each keyframe: the frame it is to the player, and which sample.
     fn keyframes(&self) -> impl Iterator<Item = (u32, usize)> {
-        // The player goes by when a keyframe is decoded (see `container`).
         let t = self.movie.picture().into_iter();
         t.flat_map(move |t| {
-            let scale = f64::from(t.format.timescale);
-            let frame = move |time: u64| (time as f64 / scale * self.frame_rate).round() as u32;
-            t.samples.iter().enumerate().filter(|(_, s)| s.sync).map(move |(i, s)| (frame(s.time), i))
+            t.samples.iter().enumerate().filter(|(_, s)| s.sync).map(move |(i, _)| (self.frame(t, i), i))
         })
     }
 
+    /// The frame sample `i` of `t` is by its time: the player goes by when it's decoded (see
+    /// `container`).
+    fn frame(&self, t: &Track, i: usize) -> u32 {
+        let secs = t.samples[i].time as f64 / f64::from(t.format.timescale);
+        (secs * self.frame_rate).round() as u32
+    }
+
     /// What each of `parts` is made of.
-    fn plan(&self, parts: &[CutPart], covers: &[Cover]) -> Result<Vec<Vec<Piece>>, BusError> {
+    fn plan(&self, parts: &[CutPart], drawn: &Drawn) -> Result<Vec<Vec<Piece>>, BusError> {
         let bad = |why: &str| error(bus_code::BAD_REQUEST, why);
         if parts.is_empty() || parts.len() > MAX_PARTS {
             return Err(bad("cut takes from one part to a thousand"));
@@ -88,56 +103,85 @@ impl Film {
         if !ordered {
             return Err(bad("parts go in order, and don't overlap"));
         }
+        if !parts.iter().all(|p| (1..=MAX_SPEED).contains(&p.speed)) {
+            return Err(bad("a part is from one to 64 times as fast"));
+        }
         let last = self.frames;
         if parts.iter().any(|p| p.to > last) {
             return Err(bad("a part ends by the video's end"));
         }
         let fine = |c: &Cover| c.from < c.to && [c.x, c.y, c.w, c.h].iter().all(|n| n.is_finite());
-        if covers.len() > MAX_COVERS || !covers.iter().all(fine) {
+        if drawn.covers.len() > MAX_COVERS || !drawn.covers.iter().all(fine) {
             return Err(bad("covers are at most two hundred boxes, each over some frames"));
         }
+        let fine = |o: &Overlay| o.from < o.to && o.x.is_finite() && o.y.is_finite();
+        if !drawn.overlays.iter().all(|(o, _)| fine(o)) {
+            return Err(bad("overlays each go over some frames"));
+        }
         let groups = self.groups();
-        let plan: Vec<Vec<Piece>> = parts.iter().map(|p| self.pieces(&groups, p, covers)).collect();
+        let plan: Vec<Vec<Piece>> = parts.iter().map(|p| self.pieces(&groups, p, drawn)).collect();
         if plan.iter().any(Vec::is_empty) { Err(bad("a part has no pictures")) } else { Ok(plan) }
     }
 
-    /// Each keyframe's frame, and the samples from it up to the next.
-    fn groups(&self) -> Vec<(u32, Range<usize>)> {
+    /// The film's pictures, from each keyframe up to the next.
+    fn groups(&self) -> Vec<Gop> {
+        let Some(t) = self.movie.picture() else { return Vec::new() };
         let starts: Vec<(u32, usize)> = self.keyframes().collect();
-        let end = self.movie.picture().map_or(0, |t| t.samples.len());
-        let ends = starts.iter().skip(1).map(|k| k.1).chain([end]);
-        starts.iter().zip(ends).map(|(&(frame, from), to)| (frame, from..to)).collect()
+        let ends = starts.iter().skip(1).map(|k| k.1).chain([t.samples.len()]);
+        let gop = |(&(first, from), to): (&(u32, usize), usize)| {
+            let samples = from..to;
+            // Without their own times, they follow on from the keyframe.
+            let frames = if self.timed {
+                let next = |i| if i + 1 < t.samples.len() { self.frame(t, i + 1) } else { self.frames };
+                let frames = |i| self.frame(t, i)..next(i).max(self.frame(t, i) + 1);
+                samples.clone().map(frames).collect()
+            } else {
+                (first..).take(samples.len()).map(|f| f..f + 1).collect()
+            };
+            Gop { samples, frames }
+        };
+        starts.iter().zip(ends).map(gop).collect()
     }
 
-    /// Where frame `frame` is: its group, and how many of that are shown before it. As the
-    /// player has it, a group's frames follow on from its keyframe's.
-    fn place(&self, groups: &[(u32, Range<usize>)], frame: u32) -> (usize, usize) {
+    /// Where frame `frame` is: its group, and how many of that are shown before it. For one
+    /// that was left out of the film, the next there is.
+    fn place(&self, groups: &[Gop], frame: u32) -> (usize, usize) {
         if frame >= self.frames {
             return (groups.len(), 0);
         }
-        let g = groups.partition_point(|g| g.0 <= frame).saturating_sub(1);
-        match groups.get(g) {
-            Some((first, samples)) if ((frame - first) as usize) < samples.len() => {
-                (g, (frame - first) as usize)
-            }
+        let g = groups.partition_point(|g| g.frames[0].start <= frame).saturating_sub(1);
+        match groups.get(g).map(|g| (g.frames.partition_point(|f| f.start < frame), g.frames.len())) {
+            Some((rank, pictures)) if rank < pictures => (g, rank),
             _ => (g + 1, 0),
         }
     }
 
-    /// `part`: its pictures copied, but those that a cover's on, or that can't be decoded
-    /// without some that aren't as they were or aren't there.
-    fn pieces(&self, groups: &[(u32, Range<usize>)], part: &CutPart, covers: &[Cover]) -> Vec<Piece> {
+    /// `part`: its pictures copied, but those that something's drawn on, or that can't be decoded
+    /// without some that aren't as they were or aren't there. All of a faster one's are coded.
+    fn pieces(&self, groups: &[Gop], part: &CutPart, drawn: &Drawn) -> Vec<Piece> {
         let ((g, rank), (last, most)) = (self.place(groups, part.from), self.place(groups, part.to));
         let mut out = Vec::new();
-        for (i, (first, samples)) in groups.iter().enumerate().skip(g) {
+        for (i, Gop { samples, frames }) in groups.iter().enumerate().skip(g) {
             let from = if i == g { rank } else { 0 };
             let to = if i < last { samples.len() } else { most };
             if i > last || from >= to {
                 break;
             }
-            // All from the first that's covered are coded again, to the next keyframe.
-            let covered = |r: &usize| covers.iter().any(|c| (c.from..c.to).contains(&(first + *r as u32)));
-            let coded = if from > 0 { from } else { (0..to).find(covered).unwrap_or(to) };
+            if part.speed > 1 {
+                // One picture in so many, counted from the part's first.
+                let step = part.speed as usize;
+                let gone = (frames[from].start as usize).saturating_sub(part.from as usize);
+                let from = from + gone.next_multiple_of(step) - gone;
+                if from < to {
+                    let goes_on = !out.is_empty();
+                    let (samples, frames) = (samples.clone(), frames.clone());
+                    out.push(Piece::Coded(Group { samples, keep: from..to, step, goes_on, frames }));
+                }
+                continue;
+            }
+            // All from the first with something on it are coded again, to the next keyframe.
+            let changed = |r: &usize| drawn.on(&frames[*r]);
+            let coded = if from > 0 { from } else { (0..to).find(changed).unwrap_or(to) };
             // The start of a group can be copied, unless pictures after it are needed.
             let coded = if coded < samples.len() && !self.in_order(samples) { from } else { coded };
             if coded > from {
@@ -148,7 +192,9 @@ impl Film {
                 }
             }
             if coded < to {
-                out.push(Piece::Coded(Group { samples: samples.clone(), keep: coded..to, first: *first }));
+                let (samples, frames) = (samples.clone(), frames.clone());
+                let group = Group { samples, keep: coded..to, step: 1, goes_on: false, frames };
+                out.push(Piece::Coded(group));
             }
         }
         out
@@ -165,7 +211,7 @@ impl Film {
     fn code(
         &self,
         plan: Vec<Vec<Piece>>,
-        covers: &[Cover],
+        drawn: &Drawn,
         tools: &Tools,
         made: &mut File,
     ) -> Result<Vec<Part>, BusError> {
@@ -180,7 +226,7 @@ impl Film {
             if !recode::can(&tools.make_encoder, &self.movie, self.frame_rate) {
                 return Err(error(
                     bus_code::BAD_REQUEST,
-                    "this video is only cut at cut points, with nothing covered",
+                    "this video is only cut at cut points, with nothing drawn on it",
                 ));
             }
             let (ask, answer) = oneshot::channel();
@@ -189,17 +235,19 @@ impl Film {
                 error(bus_code::LIMIT_EXCEEDED, "the video decoder is in use: close a video and try again")
             })?;
             let (source, encoder) = (&tools.make_source, &tools.make_encoder);
-            recode::recode(source, encoder, &self.file, &self.movie, self.frame_rate, &groups, covers, made)
+            recode::recode(source, encoder, &self.file, &self.movie, self.frame_rate, &groups, drawn, made)
                 .map_err(|e| error(code::UNREADABLE, format!("coding pictures again: {e}")))?
         };
         let mut coded = coded.into_iter();
         let part = |pieces: Vec<Piece>| Part {
             from: self.starts(&pieces[0]),
+            silent: matches!(&pieces[0], Piece::Coded(g) if g.step > 1),
             runs: pieces
                 .into_iter()
-                .map(|p| match p {
-                    Piece::Copied(r) => Run::Copied(r),
-                    Piece::Coded(_) => Run::Made(coded.next().unwrap_or_default()),
+                .filter_map(|p| match p {
+                    Piece::Copied(r) => Some(Run::Copied(r)),
+                    Piece::Coded(g) if g.goes_on => None,
+                    Piece::Coded(_) => Some(Run::Made(coded.next().unwrap_or_default())),
                 })
                 .collect(),
         };
@@ -261,8 +309,9 @@ pub async fn cut(bus: &Client, who: &str, params: Value, tools: Tools) -> Result
         return Err(error(bus_code::PERMISSION_DENIED, "videos are cut by apps"));
     }
     let fetched = fetch(bus, who, &p.doc).await?;
-    let (parts, covers) = (p.parts, p.covers);
-    let mut new = blocking(move || write(Film::fetched(fetched)?, &parts, &covers, &tools)).await?;
+    let drawn = Drawn { covers: p.covers, overlays: pictures(bus, who, p.overlays).await? };
+    let parts = p.parts;
+    let mut new = blocking(move || write(Film::fetched(fetched)?, &parts, &drawn, &tools)).await?;
 
     // videod's own `probe` says what it is and makes its poster, if a decoder's free.
     let copy = new.try_clone().map_err(|e| error(code::UNREADABLE, e.to_string()))?;
@@ -299,14 +348,46 @@ pub async fn cut(bus: &Client, who: &str, params: Value, tools: Tools) -> Result
     Ok(serde_json::to_value(CutResult { doc: made.id }).expect("serializes"))
 }
 
+/// `overlays` with the bytes of their pictures, read as `who`.
+async fn pictures(
+    bus: &Client,
+    who: &str,
+    overlays: Vec<Overlay>,
+) -> Result<Vec<(Overlay, Vec<u8>)>, BusError> {
+    if overlays.len() > MAX_OVERLAYS {
+        return Err(error(bus_code::BAD_REQUEST, "overlays are at most a thousand"));
+    }
+    let mut room = MAX_OVERLAY_BYTES;
+    let mut out = Vec::with_capacity(overlays.len());
+    for o in overlays {
+        let params = as_who(who, json!({"hash": o.blob}));
+        let mut reply = bus
+            .request_with(db::SERVICE, db::method::GET_BLOB, params, Vec::new(), None)
+            .await
+            .map_err(from_db)?;
+        let fd = reply.fds.pop().ok_or_else(|| error(code::UNREADABLE, "dbd sent no blob"))?;
+        let read = blocking(move || {
+            let mut bytes = Vec::new();
+            let some = File::from(fd).take(room + 1).read_to_end(&mut bytes);
+            some.map(|_| bytes).map_err(|e| error(code::UNREADABLE, format!("reading an overlay: {e}")))
+        })
+        .await?;
+        room = room
+            .checked_sub(read.len() as u64)
+            .ok_or_else(|| error(bus_code::BAD_REQUEST, "the overlays' pictures are over 64 MB"))?;
+        out.push((o, read));
+    }
+    Ok(out)
+}
+
 /// `parts` of the MP4 file `file` as a new one, which has no name.
-pub fn cut_file(file: File, parts: &[CutPart], covers: &[Cover], tools: &Tools) -> Result<File, BusError> {
-    write(Film::open(file)?, parts, covers, tools)
+pub fn cut_file(file: File, parts: &[CutPart], drawn: &Drawn, tools: &Tools) -> Result<File, BusError> {
+    write(Film::open(file)?, parts, drawn, tools)
 }
 
 /// Write the new file, and leave it at its start.
-fn write(mut film: Film, parts: &[CutPart], covers: &[Cover], tools: &Tools) -> Result<File, BusError> {
-    let plan = film.plan(parts, covers)?;
+fn write(mut film: Film, parts: &[CutPart], drawn: &Drawn, tools: &Tools) -> Result<File, BusError> {
+    let plan = film.plan(parts, drawn)?;
     let scratch = &tools.scratch;
     let failed = |e: std::io::Error| error(code::UNREADABLE, format!("writing the new video: {e}"));
     bus_client::paths::private_dir(scratch).map_err(|e| error(code::UNREADABLE, e))?;
@@ -316,7 +397,7 @@ fn write(mut film: Film, parts: &[CutPart], covers: &[Cover], tools: &Tools) -> 
         return Err(error(code::NO_SPACE, "there isn't enough free space on the disk to save the video"));
     }
     let mut made = nameless(scratch).map_err(failed)?;
-    let parts = film.code(plan, covers, tools, &mut made)?;
+    let parts = film.code(plan, drawn, tools, &mut made)?;
     let out = nameless(scratch).map_err(failed)?;
     let out = mp4::join(&mut film.file, &film.movie, &mut made, &parts, BufWriter::new(out))
         .map_err(|e| error(code::UNREADABLE, e))?;
@@ -371,6 +452,43 @@ async fn blocking<T: Send + 'static>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pictures_left_out_of_a_recording_dont_shift_those_after() {
+        // Of 120 at 30 a second, 3, 17, 18 and 40 aren't there; a keyframe every 10.
+        let film = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/skips.mp4");
+        let film = Film::open(File::open(film).unwrap()).unwrap();
+        assert_eq!((film.frame_rate, film.frames), (30.0, 120));
+        let groups = film.groups();
+        let frames: Vec<u32> = groups.iter().flat_map(|g| g.frames.iter().map(|f| f.start)).collect();
+        assert_eq!(frames, (0..120).filter(|f| ![3, 17, 18, 40].contains(f)).collect::<Vec<_>>());
+        // A frame is its own picture, or the next if it was left out.
+        let at = |frame| {
+            let (g, rank) = film.place(&groups, frame);
+            groups[g].frames[rank].start
+        };
+        assert_eq!([0, 3, 4, 17, 18, 39, 40, 41, 119].map(at), [0, 4, 4, 19, 19, 39, 41, 41, 119]);
+        // What's hidden from 18 up to 25 starts with 16, which is still there then.
+        let drawn = Drawn {
+            covers: vec![Cover {
+                from: 18,
+                to: 25,
+                x: 0.,
+                y: 0.,
+                w: 1.,
+                h: 1.,
+                kind: protocol::video::CoverKind::Fill,
+            }],
+            ..Default::default()
+        };
+        let part = CutPart { from: 0, to: 120, speed: 1 };
+        let Some(Piece::Coded(g)) =
+            film.pieces(&groups, &part, &drawn).into_iter().find(|p| matches!(p, Piece::Coded(_)))
+        else {
+            panic!("nothing's coded again")
+        };
+        assert_eq!(g.frames[g.keep.start], 16..19);
+    }
 
     #[test]
     fn files_for_cuts_at_the_same_time_dont_get_in_each_others_way() {

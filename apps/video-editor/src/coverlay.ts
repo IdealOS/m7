@@ -17,8 +17,8 @@ export interface CoverlayProps {
   select: (id: string | null) => void;
   /** Dragged, and let go. */
   onChange: (c: Cover) => void;
-  /** Pressed where there's none. */
-  onPress: () => void;
+  /** Pressed where there's none, with none selected. */
+  onPress: (x: number, y: number) => void;
 }
 
 export function coverlay({ covers, frame, size, selected, select, onChange, onPress }: CoverlayProps): UiNode {
@@ -32,7 +32,7 @@ export function coverlay({ covers, frame, size, selected, select, onChange, onPr
       const found = heldAt(untrack(shown), e.x, e.y, untrack(size), NEAR);
       held = found && { ...found, from: at, moved: false };
       // With one selected, a press beside it is to let go of it.
-      if (!found && untrack(selected) === null) return onPress();
+      if (!found && untrack(selected) === null) return onPress(e.x, e.y);
       return select(found?.cover.id ?? null);
     }
     if (!held) return;

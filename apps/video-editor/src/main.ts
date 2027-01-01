@@ -118,7 +118,7 @@ const main = await openWindow(
           () => id,
           (r) => {
             const clip = () => clips().find((c) => c.id === id);
-            const e = editor({ doc: id, ...r(), title: () => clip()?.title ?? "", poster: () => clip()?.poster, size });
+            const e = editor({ doc: id, ...r(), title: () => clip()?.title ?? "", poster: () => clip()?.poster, size, window: win });
             setNow(e);
             onCleanup(() => setNow((was) => (was === e ? null : was)));
             return e.node;

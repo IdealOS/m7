@@ -7,7 +7,7 @@ import type { Area } from "./address.ts";
 import { Calc } from "./calc.ts";
 import { fromCsv } from "./csv.ts";
 import { fromExcel, missing } from "./excel.ts";
-import { allOf, type Book, type BookChange, bookChangeOf, bookData, bookOf, bookPatch, type BookPuts, called, type Done, idsOf, incoming, isNothing, makeBook, note, nothing, readBook } from "./book.ts";
+import { allOf, type Book, type BookChange, bookChangeOf, bookData, bookOf, bookPatch, type BookPuts, called, copyOf, type Done, idsOf, incoming, isNothing, makeBook, note, nothing, readBook } from "./book.ts";
 import { type Edit, edited, redone, start, undone } from "./history.ts";
 import { type Lines, PARTS, type Sheet } from "./sheet.ts";
 import type { Scalar } from "./values.ts";
@@ -70,7 +70,7 @@ export function store(first: Doc, onProblem: (text: string) => void): Store {
   const now = from ? from.book : readBook(first.data);
   const calc = new Calc(now.sheets, (name) => called(now, name));
   /** It as db has it. */
-  let saved = readBook(first.data);
+  let saved = from ? readBook(first.data) : copyOf(now);
   /** What's been changed here that db may not have. */
   let pending = nothing();
   const [chosen, setChosen] = signal(idsOf(now)[0]!);
@@ -101,7 +101,8 @@ export function store(first: Doc, onProblem: (text: string) => void): Store {
   effect(() => {
     const doc = live()[0];
     // One that comes while saving may be from before it: the save's answer has all.
-    if (doc && !saving) untrack(() => take(doc));
+    // The first is what it was opened with, unless it's been changed since.
+    if (doc && !saving && !(doc.updated === first.updated && seen === first.updated)) untrack(() => take(doc));
   });
 
   const save = async () => {

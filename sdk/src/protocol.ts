@@ -1486,13 +1486,26 @@ export type CutParams = {
   parts: CutPart[];
   /** What to hide: this takes a `Video` whose cut points say `exact`. */
   covers?: Cover[];
+  /**
+   * Pictures to lay over the film's, on top of any covers, in this order: captions, say.
+   * As with covers, for a `Video` whose cut points say `exact`.
+   */
+  overlays?: Overlay[];
 };
 
 /**
  * Frames `from` up to, not including, `to`: each a cut point, or `to` the end; or any
  * frame, if the cut points say `exact`.
  */
-export type CutPart = { from: number; to: number };
+export type CutPart = {
+  from: number;
+  to: number;
+  /**
+   * How many times faster it's to be, up to `MAX_SPEED`: one picture in so many is
+   * kept, and it has no sound. Any but 1 takes a `Video` whose cut points say `exact`.
+   */
+  speed?: number;
+};
 
 /** Where a `Video` can be cut. Frames are numbered as `seek` has them. */
 export type CutPoints = {
@@ -3664,6 +3677,20 @@ export type OutputsResult = {
    * default, or nowhere).
    */
   current?: string | null;
+};
+
+/**
+ * A picture laid over the frames `from` up to, not including, `to`, counted as the
+ * original has them: pixel for pixel, seen through where it's see-through.
+ */
+export type Overlay = {
+  from: number;
+  to: number;
+  /** Where its top left is, as parts of the film's width and height. */
+  x: number;
+  y: number;
+  /** The hash of a PNG the app may read. */
+  blob: string;
 };
 
 /** A part of `open`'s streamed answer. */

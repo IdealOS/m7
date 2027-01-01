@@ -2,7 +2,7 @@
 // view as it scrolls, each by its name. An edit is a `Change`: for each thing it changes, what was there and what is now.
 // That's what's saved, and what undoing puts back.
 
-import { type Area, COLUMNS, holds, letters, nameOf, type Place, placeOf, ROWS } from "./address.ts";
+import { type Area, COLUMNS, holds, letters, nameOf, type Place, placeOf, ROWS, sizeOf } from "./address.ts";
 import { type Cell, isFormula } from "./calc.ts";
 import { copied, type Ref, rewritten, type Target } from "./formula.ts";
 import { asTyped, dateText, type Fault, type Format, grouped, isFault, plain, type Scalar, textOf } from "./values.ts";
@@ -319,11 +319,14 @@ export function* namesIn(a: Area, hidden = NONE): Generator<string> {
   for (let r = a.top; r <= a.bottom; r++) if (!hidden.has(r)) for (let c = a.left; c <= a.right; c++) yield nameOf(r, c);
 }
 /** The names in `a` that have something in `map`, but for the rows that are hidden. */
-export const usedIn = (map: ReadonlyMap<string, unknown>, a: Area, hidden = NONE): string[] =>
-  [...map.keys()].filter((name) => {
+export function usedIn(map: ReadonlyMap<string, unknown>, a: Area, hidden = NONE): string[] {
+  // A few cells are looked up, however many there are in the sheet.
+  if (sizeOf(a) < map.size) return [...namesIn(a, hidden)].filter((name) => map.has(name));
+  return [...map.keys()].filter((name) => {
     const at = placeOf(name)!;
     return holds(a, at.row, at.col) && !hidden.has(at.row);
   });
+}
 /** The block all that's in the sheet fits in, from its first cell. */
 export function extent(s: Sheet): Area {
   let [bottom, right] = [0, 0];

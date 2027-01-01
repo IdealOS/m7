@@ -24,6 +24,8 @@
 /* Over the cells, so they show through. */
 .selected { background: rgb(0 0 0 / 8%); border: 1px solid var(--accent); }
 @dark { .selected { background: rgb(255 255 255 / 10%); } }
+/* The cell with the border says where the keyboard is. */
+.cells:focus { outline: none; }
 .active { border: 2px solid var(--accent); }
 .field { border: 2px solid var(--accent); border-radius: 0; padding: 0 4px; background: var(--surface); }
 .field:focus { outline: none; border-color: var(--accent); }

@@ -65,10 +65,11 @@ done
 # there as they are. A Raspberry Pi image built before they moved out of apps/
 # carries them too, but there they are only in the way: they still go, so the
 # copies here replace the image's, but with autostart off. Anywhere else, copies
-# an earlier deploy pushed are removed.
+# an earlier deploy pushed are removed. Counter tells such an image, not Notes: apps/
+# has a Notes too, which every image carries, and the test one was replacing it.
 fixtures=""
 quiet_fixtures=""
-if remote '[ -d /usr/share/moxon/apps/notes ]'; then
+if remote '[ -d /usr/share/moxon/apps/counter ]'; then
 	fixtures="$REPO/fixtures/apps/*/dist"
 	if remote "grep -qs 'Raspberry Pi' /proc/device-tree/model"; then
 		quiet_fixtures=1

@@ -1,33 +1,26 @@
-//! Say in the stream what colours the pixels are.
+//! Say in a stream what colours its pixels are in: the Pi's encoder doesn't know, so what
+//! it writes says nothing, or something that isn't so.
 //!
-//! `bcm2835-codec` makes BT.601 YUV whichever way the RGB is converted, and says
-//! otherwise or nothing:
-//!
-//! - The ISP writes full range (JFIF's), whatever colorimetry V4L2 asks it for, and
-//!   the encoder's SPS then has no video signal type. A player assumes limited range
-//!   and shows darks too dark and lights too bright.
-//! - When the encoder reads RGB itself (a screen that fits, no ISP), it converts to
-//!   limited-range BT.601 but its SPS says BT.709, which shifts saturated colours.
-//!
-//! [`signal_bt601`] rewrites each SPS in a coded frame to say what the pixels are:
-//! BT.601 matrix, full or limited range, sRGB primaries and transfer. Both were
-//! measured on a Pi 4 against the scanout buffer's own pixels.
-//!
-//! The rewrite puts the video signal type into the SPS's VUI, in place of any that
-//! is there, and copies every other bit unchanged. It handles what this encoder
-//! writes: an SPS with a VUI and no scaling matrices. Anything else is left as it is.
+//! [`say`] puts the video signal type into each SPS's VUI, in place of any that is there,
+//! and copies every other bit unchanged. It handles what that encoder writes: an SPS with
+//! a VUI and no scaling matrices. Anything else is left as it is.
+
+/// How pixels' values stand for colours, by ITU-T H.273's codes: 2 is "not said".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Colour {
+    pub full_range: bool,
+    pub primaries: u8,
+    pub transfer: u8,
+    pub matrix: u8,
+}
 
 const VIDEO_FORMAT_UNSPECIFIED: u32 = 5;
-/// ITU-T H.273 codes: BT.709 primaries (sRGB's), sRGB transfer, BT.601 matrix.
-const PRIMARIES_BT709: u32 = 1;
-const TRANSFER_SRGB: u32 = 13;
-const MATRIX_BT601: u32 = 6;
 
 const NAL_SPS: u8 = 7;
 
-/// `data` (Annex B) with each SPS rewritten to signal BT.601 in full or limited
-/// range, or `None` if there was no SPS this could rewrite.
-pub fn signal_bt601(data: &[u8], full_range: bool) -> Option<Vec<u8>> {
+/// `data` (Annex B) with each SPS rewritten to say its pixels are in `colour`, or `None`
+/// if there was no SPS this could rewrite.
+pub fn say(data: &[u8], colour: Colour) -> Option<Vec<u8>> {
     let nals = nal_spans(data);
     let mut out = Vec::with_capacity(data.len() + 8);
     let mut copied = 0;
@@ -36,7 +29,7 @@ pub fn signal_bt601(data: &[u8], full_range: bool) -> Option<Vec<u8>> {
         if data[start] & 0x1f != NAL_SPS {
             continue;
         }
-        let Some(sps) = rewrite_sps(&data[start..end], full_range) else { continue };
+        let Some(sps) = rewrite_sps(&data[start..end], colour) else { continue };
         out.extend_from_slice(&data[copied..start]);
         out.extend_from_slice(&sps);
         copied = end;
@@ -231,7 +224,7 @@ fn signal_type(rbsp: &[u8]) -> Option<(usize, usize)> {
 }
 
 /// One SPS NAL unit (header and escaped payload) with the video signal type set.
-fn rewrite_sps(nal: &[u8], full_range: bool) -> Option<Vec<u8>> {
+fn rewrite_sps(nal: &[u8], colour: Colour) -> Option<Vec<u8>> {
     let rbsp = unescape(&nal[1..]);
     let (flag, old) = signal_type(&rbsp)?;
     // The stop bit: the last 1. Everything after it is alignment, redone below.
@@ -242,11 +235,11 @@ fn rewrite_sps(nal: &[u8], full_range: bool) -> Option<Vec<u8>> {
     }
     w.bit(1); // video_signal_type_present_flag
     w.bits(VIDEO_FORMAT_UNSPECIFIED, 3);
-    w.bit(full_range as u32); // video_full_range_flag
+    w.bit(u32::from(colour.full_range)); // video_full_range_flag
     w.bit(1); // colour_description_present_flag
-    w.bits(PRIMARIES_BT709, 8);
-    w.bits(TRANSFER_SRGB, 8);
-    w.bits(MATRIX_BT601, 8);
+    for code in [colour.primaries, colour.transfer, colour.matrix] {
+        w.bits(u32::from(code), 8);
+    }
     for i in flag + old..stop {
         w.bit(Bits::at(&rbsp, i));
     }
@@ -262,6 +255,10 @@ fn rewrite_sps(nal: &[u8], full_range: bool) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What the compositor says of the ISP's pictures.
+    const FULL: Colour = Colour { full_range: true, primaries: 1, transfer: 13, matrix: 6 };
+    const LIMITED: Colour = Colour { full_range: false, ..FULL };
 
     /// The SPS bcm2835-codec wrote on a Pi 4 (6.12 kernel) for 1920x800 High 4.2,
     /// fed by the ISP.
@@ -315,7 +312,7 @@ mod tests {
         let rbsp = unescape(&sps[1..]);
         let (flag, old) = signal_type(&rbsp).expect("the Pi's SPS has a VUI");
         assert_eq!(old, 1, "no video signal type yet");
-        let new = rewrite_sps(&sps, true).unwrap();
+        let new = rewrite_sps(&sps, FULL).unwrap();
         let new_rbsp = unescape(&new[1..]);
         assert_eq!(signal_of(&new_rbsp), [Some(1), Some(5), Some(1), Some(1), Some(1), Some(13), Some(6)]);
         // Every bit after the inserted ones is the old SPS's, up to its stop bit.
@@ -325,7 +322,7 @@ mod tests {
         }
         assert_eq!(new_rbsp.len(), (old_stop + 29 + 1).div_ceil(8));
         // Doing it again changes nothing.
-        assert_eq!(rewrite_sps(&new, true).unwrap(), new);
+        assert_eq!(rewrite_sps(&new, FULL).unwrap(), new);
     }
 
     #[test]
@@ -336,7 +333,7 @@ mod tests {
         assert_eq!(signal_of(&rbsp), [Some(1), Some(5), Some(0), Some(1), Some(1), Some(1), Some(1)]);
         let (flag, old) = signal_type(&rbsp).unwrap();
         assert_eq!(old, 30);
-        let new = rewrite_sps(&sps, false).unwrap();
+        let new = rewrite_sps(&sps, LIMITED).unwrap();
         let new_rbsp = unescape(&new[1..]);
         assert_eq!(signal_of(&new_rbsp), [Some(1), Some(5), Some(0), Some(1), Some(1), Some(13), Some(6)]);
         // Same length, and only the transfer and matrix codes differ.
@@ -350,13 +347,13 @@ mod tests {
     fn rewrites_only_the_sps_in_a_keyframe() {
         let sps = hex(PI_SPS);
         let frame = annex_b(&[&sps, PPS, IDR]);
-        let out = signal_bt601(&frame, true).unwrap();
+        let out = say(&frame, FULL).unwrap();
         let spans = nal_spans(&out);
         assert_eq!(spans.len(), 3);
-        assert_eq!(&out[spans[0].0..spans[0].1], rewrite_sps(&sps, true).unwrap().as_slice());
+        assert_eq!(&out[spans[0].0..spans[0].1], rewrite_sps(&sps, FULL).unwrap().as_slice());
         assert_eq!(&out[spans[1].0..spans[1].1], PPS);
         assert_eq!(&out[spans[2].0..spans[2].1], IDR);
         // A P frame has no SPS: nothing to do.
-        assert_eq!(signal_bt601(&annex_b(&[&[0x21, 0x9a, 0x01]]), true), None);
+        assert_eq!(say(&annex_b(&[&[0x21, 0x9a, 0x01]]), FULL), None);
     }
 }

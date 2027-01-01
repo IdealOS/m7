@@ -23,10 +23,11 @@ use std::collections::HashMap;
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::time::{Duration, Instant};
 
+use h264_encoder::colour::{Colour, say};
+
 use super::v4l2::{
     self, BUF_TYPE_VIDEO_CAPTURE as CAPTURE, BUF_TYPE_VIDEO_OUTPUT as OUTPUT, Device, PixFormat,
 };
-use super::vui;
 
 /// The encoder's largest frame (H.264 level 4.2 at 1080p: 8,160 macroblocks).
 pub const ENCODER_MAX: (u32, u32) = (1920, 1080);
@@ -34,6 +35,19 @@ const ISP_BUFFERS: u32 = 3;
 const PACKET_BUFFERS: u32 = 4;
 /// Room for one coded frame. A keyframe of a busy 1080p desktop at high quality fits.
 const PACKET_BYTES: u32 = 2 << 20;
+
+/// What the pixels are. `bcm2835-codec` makes BT.601 YUV whichever way the RGB is
+/// converted, and says otherwise or nothing:
+///
+/// - The ISP writes full range (JFIF's), whatever colorimetry V4L2 asks it for, and the
+///   encoder's SPS then has no video signal type. A player assumes limited range and shows
+///   darks too dark and lights too bright.
+/// - When the encoder reads RGB itself (a screen that fits, no ISP), it converts to
+///   limited-range BT.601 but its SPS says BT.709, which shifts saturated colours.
+///
+/// Both were measured on a Pi 4 against the scanout buffer's own pixels. So: the BT.601
+/// matrix, and sRGB's primaries (BT.709's) and transfer.
+const BT601: Colour = Colour { full_range: false, primaries: 1, transfer: 13, matrix: 6 };
 
 /// What to encode and how.
 pub struct Config {
@@ -148,7 +162,7 @@ impl Pipeline {
                 // The ISP writes full-range BT.601 (JFIF's) whatever is asked for here:
                 // on the Pi 4 neither the colour space nor V4L2_PIX_FMT_FLAG_SET_CSC with
                 // limited range changed a pixel. So say JPEG, which is what it is, and
-                // let the stream say so too (vui.rs).
+                // let the stream say so too ([`BT601`]).
                 let out = isp.set_format(CAPTURE, raw(sw, sh, mid, 0, v4l2::COLORSPACE_JPEG))?;
                 if (out.width, out.height) != (sw, sh) {
                     return Err(format!("the ISP made {}x{}, not {sw}x{sh}", out.width, out.height));
@@ -318,7 +332,8 @@ impl Pipeline {
                 out.push(Packet {
                     seq: d.stamp,
                     // Full range from the ISP, limited from the encoder's own conversion.
-                    data: vui::signal_bt601(data, self.isp.is_some()).unwrap_or_else(|| data.to_vec()),
+                    data: say(data, Colour { full_range: self.isp.is_some(), ..BT601 })
+                        .unwrap_or_else(|| data.to_vec()),
                     keyframe: d.flags & v4l2::BUF_FLAG_KEYFRAME != 0,
                     latency: now - sent,
                     isp: isp_done.map_or(Duration::ZERO, |t| t - sent),

@@ -20,6 +20,7 @@ pub mod cover;
 pub mod cut;
 mod describe;
 pub mod hls;
+pub mod lay;
 pub mod player;
 pub mod poster;
 pub mod recode;

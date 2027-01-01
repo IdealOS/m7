@@ -10,14 +10,15 @@ use std::os::unix::fs::FileExt;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use h264_encoder::colour::say;
 use h264_encoder::{Config, Frame, Packet, Profile};
 use mp4::{Movie, Sample, Track, h264};
-use protocol::video::Cover;
 
 use crate::container::to_annex_b;
-use crate::cover::{self, Picture};
+use crate::cover::Picture;
+use crate::lay::{Drawn, Pen};
 use crate::poster::sync;
-use crate::source::{Layout, MakeSource, Polled};
+use crate::source::{Layout, MakeSource, Polled, coded_colour, sps};
 use crate::stop::{InUse, stopping};
 use crate::stream::{Demux, Mapped};
 
@@ -60,8 +61,13 @@ pub struct Group {
     pub samples: Range<usize>,
     /// Which of them are wanted, counted in the order they're shown.
     pub keep: Range<usize>,
-    /// The frame its keyframe is.
-    pub first: u32,
+    /// One in so many of those.
+    pub step: usize,
+    /// Its pictures go on from the last group's, with no keyframe.
+    pub goes_on: bool,
+    /// Which frames each of its pictures is, in the order they're shown: more than one if
+    /// some were left out of the film after it.
+    pub frames: Vec<Range<u32>>,
 }
 
 /// What an encoder is to make for `t`'s pictures, `width` x `height`.
@@ -99,7 +105,7 @@ fn shown(t: &Track, group: &Range<usize>) -> Vec<usize> {
     order
 }
 
-/// The wanted pictures of each of `groups`, coded again with `covers` on them and written to
+/// The wanted pictures of each of `groups`, with those that go on from it, coded again with what's `drawn` on them and written to
 /// `out`: where each is in it, and how long it's shown.
 #[allow(clippy::too_many_arguments)]
 pub fn recode(
@@ -109,15 +115,15 @@ pub fn recode(
     movie: &Movie,
     frame_rate: f64,
     groups: &[Group],
-    covers: &[Cover],
+    drawn: &Drawn,
     out: &mut File,
 ) -> Result<Vec<Vec<Sample>>, String> {
     let t = movie.picture().ok_or("it has no picture")?;
     // As they'll come from the encoder: how long each lasts, and which group's first.
     let mut made: Vec<Vec<Sample>> = Vec::new();
     // What the decoder's pictures are, in turn: for one that's wanted, whether it's to be
-    // a keyframe, and which frame it is.
-    let mut wanted: Vec<Option<(bool, u32)>> = Vec::new();
+    // a keyframe, and which frames it is.
+    let mut wanted: Vec<Option<(bool, Range<u32>)>> = Vec::new();
     for g in groups {
         let order = shown(t, &g.samples);
         let time = |rank: usize| {
@@ -131,32 +137,43 @@ pub fn recode(
             )
         };
         let after = t.samples[g.samples.start].after;
-        let want = |r: usize| g.keep.contains(&r).then_some((r == g.keep.start, g.first + r as u32));
+        let want =
+            |r: usize| g.keep.contains(&r).then_some((r == g.keep.start && !g.goes_on, g.frames[r].clone()));
+        let want = |r: usize| want(r).filter(|_| (r - g.keep.start).is_multiple_of(g.step));
         wanted.extend((0..order.len()).map(want));
-        made.push(
-            g.keep
-                .clone()
-                .map(|r| Sample {
-                    at: 0,
-                    size: 0,
-                    time: 0,
-                    ticks: u32::try_from(time(r + 1) - time(r)).unwrap_or(1),
-                    after,
-                    sync: false,
-                })
-                .collect(),
-        );
+        let new = g.keep.clone().step_by(g.step).map(|r| Sample {
+            at: 0,
+            size: 0,
+            time: 0,
+            ticks: u32::try_from(time(r + 1) - time(r)).unwrap_or(1),
+            after,
+            sync: false,
+        });
+        match made.last_mut() {
+            Some(last) if g.goes_on => last.extend(new),
+            _ => made.push(new.collect()),
+        }
     }
 
     let sets = h264::sets(&t.format.entry).ok_or("its parameter sets can't be told")?;
+    // The new pictures keep the film's colours, and say so as it does.
+    let said = sps(&{
+        let mut stream = Vec::new();
+        to_annex_b(&sets, LENGTH, &mut stream)?;
+        stream
+    })
+    .map(|s| s.vui.colour)
+    .unwrap_or_default();
+    let colour = coded_colour(said.transfer, said.matrix, said.full_range)?;
     let units: Vec<Sample> = groups.iter().flat_map(|g| t.samples[g.samples.clone()].to_vec()).collect();
     let file = film.try_clone().map_err(|e| e.to_string())?;
     let demux = Groups { file, units, next: 0, sets, frame_rate };
     let _in_use = InUse::new();
     let mut source = make(Box::new(demux))?;
     let mut ready: Option<(Layout, Vec<OwnedFd>, Box<dyn Encoder>)> = None;
-    let mut packets = Packets { out, at: 0, made: made.iter_mut().flatten().collect(), next: 0 };
+    let mut packets = Packets { out, at: 0, made: made.iter_mut().flatten().collect(), next: 0, said };
     let (mut pictures, mut coded) = (0, 0u64);
+    let mut pen = Pen::new(drawn, colour);
     let mut heard = Instant::now();
     loop {
         if stopping() {
@@ -173,23 +190,21 @@ pub fn recode(
             Polled::Frame { index } => {
                 let (layout, buffers, encoder) =
                     ready.as_mut().ok_or("a picture before the decoder was ready")?;
-                let wants = *wanted.get(pictures).ok_or("the decoder gave more pictures than there are")?;
+                let wants = wanted.get(pictures).ok_or("the decoder gave more pictures than there are")?;
                 pictures += 1;
-                if let Some((keyframe, number)) = wants {
+                if let &Some((keyframe, ref frames)) = wants {
                     let fd = buffers.get(index as usize).ok_or("a picture in no buffer")?;
-                    let new = if covers.is_empty() {
+                    let new = if drawn.is_empty() {
                         let rows = layout.chroma_offset / layout.stride.max(1);
                         let frame = Frame::DmaBuf { fd: fd.as_fd(), stride: layout.stride, rows };
                         encoder.encode(frame, coded, keyframe)?
                     } else {
-                        // An encoder takes either kind, so those with no cover are copied too.
+                        // An encoder takes either kind, so those with nothing on them are copied too.
                         let mut picture = copied(layout, fd)?;
                         let stride = layout.stride as usize;
                         let (luma, chroma) = picture.split_at_mut(layout.chroma_offset as usize);
-                        for c in covers.iter().filter(|c| (c.from..c.to).contains(&number)) {
-                            let (width, height) = (layout.width as usize, layout.height as usize);
-                            cover::hide(&mut Picture { width, height, stride, luma, chroma }, c);
-                        }
+                        let (width, height) = (layout.width as usize, layout.height as usize);
+                        pen.draw(frames, &mut Picture { width, height, stride, luma, chroma })?;
                         let frame = Frame::Nv12 { y: luma, y_stride: stride, uv: chroma, uv_stride: stride };
                         encoder.encode(frame, coded, keyframe)?
                     };
@@ -229,6 +244,12 @@ fn copied(layout: &Layout, fd: &OwnedFd) -> Result<Vec<u8>, String> {
     Ok(copy)
 }
 
+/// What a film says of its colours, for the encoder's crate to say.
+fn encoded(c: ::h264::params::Colour) -> h264_encoder::colour::Colour {
+    let ::h264::params::Colour { full_range, primaries, transfer, matrix } = c;
+    h264_encoder::colour::Colour { full_range, primaries, transfer, matrix }
+}
+
 /// Where the encoder's packets go.
 struct Packets<'a> {
     out: &'a mut File,
@@ -236,6 +257,7 @@ struct Packets<'a> {
     made: Vec<&'a mut Sample>,
     /// The picture the next packet is.
     next: usize,
+    said: ::h264::params::Colour,
 }
 
 impl Packets<'_> {
@@ -245,7 +267,8 @@ impl Packets<'_> {
                 return Err("the encoder left out a picture".into());
             }
             let s = self.made.get_mut(self.next).ok_or("the encoder gave a picture too many")?;
-            let data = h264::with_sets(&p.data);
+            let said = (self.said != Default::default()).then(|| say(&p.data, encoded(self.said))).flatten();
+            let data = h264::with_sets(said.as_deref().unwrap_or(&p.data));
             self.out.write_all(&data).map_err(|e| format!("writing the new pictures: {e}"))?;
             s.at = self.at;
             s.size = u32::try_from(data.len()).map_err(|_| "a picture over 4 GB")?;
@@ -338,6 +361,39 @@ pub mod fake {
         }
         fn finish(self: Box<Self>) -> Result<Vec<Packet>, String> {
             Ok(self.held.into_iter().collect())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_pictures_say_the_films_colours() {
+        // The Pi's encoder's SPS, which says nothing of them.
+        let sps_unit = [
+            0x27, 0x64, 0x00, 0x2a, 0xac, 0x2b, 0x40, 0x3c, 0x03, 0x2d, 0x08, 0x00, 0x03, 0x00, 0x08, 0x00,
+            0x00, 0x03, 0x01, 0xe7, 0x16, 0x00, 0x01, 0xe8, 0x48, 0x00, 0x03, 0xb9, 0xaf, 0x7b, 0xdc, 0x03,
+            0xc4, 0x89, 0xa8,
+        ];
+        let mut data = vec![0, 0, 0, 1];
+        data.extend(sps_unit);
+        data.extend([0, 0, 0, 1, 0x28, 0xee, 0x02, 0x5c, 0xb0, 0, 0, 0, 1, 0x25, 0x88, 0x80, 0x40]);
+        let film = ::h264::params::Colour { full_range: true, primaries: 1, transfer: 13, matrix: 6 };
+        for said in [film, Default::default()] {
+            let path = std::env::temp_dir().join(format!("videod-says-{}", std::process::id()));
+            let mut out =
+                File::options().read(true).write(true).create(true).truncate(true).open(&path).unwrap();
+            std::fs::remove_file(&path).unwrap();
+            let mut made = Sample { at: 0, size: 0, time: 0, ticks: 1, after: 0, sync: false };
+            let mut packets = Packets { out: &mut out, at: 0, made: vec![&mut made], next: 0, said };
+            packets.take(vec![Packet { data: data.clone(), at: 0, keyframe: true }]).unwrap();
+            let mut sample = vec![0; made.size as usize];
+            out.read_exact_at(&mut sample, 0).unwrap();
+            let mut stream = Vec::new();
+            to_annex_b(&sample, LENGTH, &mut stream).unwrap();
+            assert_eq!(sps(&stream).unwrap().vui.colour, said);
         }
     }
 }

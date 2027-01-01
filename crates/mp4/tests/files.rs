@@ -120,8 +120,12 @@ fn a_part_can_start_with_pictures_coded_anew_and_end_anywhere() {
     });
     let new = new.collect();
     let parts = [
-        Part { from: from.when(&from.samples[0]), runs: vec![Run::Copied(0..10)] },
-        Part { from: from.when(&from.samples[17]), runs: vec![Run::Made(new), Run::Copied(20..34)] },
+        Part { from: from.when(&from.samples[0]), runs: vec![Run::Copied(0..10)], silent: false },
+        Part {
+            from: from.when(&from.samples[17]),
+            runs: vec![Run::Made(new), Run::Copied(20..34)],
+            silent: false,
+        },
     ];
     let joined = join(&mut Cursor::new(&old), &was, &mut Cursor::new(&made), &parts, Cursor::new(Vec::new()));
     let joined = joined.unwrap().into_inner();
@@ -143,10 +147,37 @@ fn a_part_can_start_with_pictures_coded_anew_and_end_anywhere() {
 
     // A copied run can't start between keyframes, nor a new one without one.
     let not = |runs: Vec<Run>| {
-        let parts = [Part { from: 0, runs }];
+        let parts = [Part { from: 0, runs, silent: false }];
         join(&mut Cursor::new(&old), &was, &mut Cursor::new(&made), &parts, Cursor::new(Vec::new())).is_err()
     };
     assert!(not(vec![Run::Copied(5..10)]) && not(vec![Run::Made(Vec::new())]) && not(Vec::new()));
+}
+
+#[test]
+fn a_silent_part_keeps_its_time_and_the_sound_after_it_its_place() {
+    let old = film(LONG);
+    let was = read(&old);
+    let t = &was.tracks[0];
+    let part = |r: Range<usize>, silent| Part {
+        from: t.when(&t.samples[r.start]),
+        runs: vec![Run::Copied(r)],
+        silent,
+    };
+    let parts = [part(0..10, false), part(20..40, true), part(50..60, false)];
+    let made = &mut Cursor::new(Vec::new());
+    let new = join(&mut Cursor::new(&old), &was, made, &parts, Cursor::new(Vec::new())).unwrap().into_inner();
+    let now = read(&new);
+    let (sound, old_sound) = (&now.tracks[1], &was.tracks[1]);
+    assert!((seconds(&now.tracks[0]) - 40.0 / 30.0).abs() < 0.001);
+    let heard = |from: f64, to: f64| {
+        let when = |s: &Sample| sound.when(s) as f64 / 1e9;
+        sound.samples.iter().filter(|s| when(s) > from && when(s) < to).count()
+    };
+    assert_eq!(heard(0.36, 0.97), 0, "none in the silent part");
+    let third = sound.samples.iter().position(|s| sound.when(s) as f64 / 1e9 > 0.97).unwrap();
+    let was_at = |s: &Sample| old_sound.when(s) as f64 / 1e9;
+    let same = old_sound.samples.iter().position(|s| was_at(s) > 50.0 / 30.0 - 0.012).unwrap();
+    assert_eq!(bytes(&new, sound, third), bytes(&old, old_sound, same), "the third part starts with its own");
 }
 
 #[test]

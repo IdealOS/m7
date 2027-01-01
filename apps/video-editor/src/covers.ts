@@ -27,7 +27,7 @@ const LASTS = 5;
 export const MOST = 200;
 
 /** The ones over frame `at`. */
-export const over = (covers: Covers, at: number): Covers => covers.filter((c) => c.from <= at && at < c.to);
+export const over = <T extends Span>(all: readonly T[], at: number): readonly T[] => all.filter((c) => c.from <= at && at < c.to);
 
 /** A new one in the middle of the picture, from frame `at`: filled in, to be sure. */
 export function placed(film: Film, at: number, id: string): Cover {
@@ -35,13 +35,16 @@ export function placed(film: Film, at: number, id: string): Cover {
   return { id, from, to: Math.min(film.frames, from + Math.round(LASTS * film.frameRate)), x: 0.35, y: 0.4, w: 0.3, h: 0.2, kind: "fill" };
 }
 
-export const changed = (covers: Covers, id: string, change: Partial<Cover>): Covers => covers.map((c) => (c.id === id ? { ...c, ...change } : c));
+export const changed = <T extends { readonly id: string }>(all: readonly T[], id: string, change: Partial<T>): readonly T[] => all.map((c) => (c.id === id ? { ...c, ...change } : c));
+
+/** Frames `from` up to `to`: a cover's, or a caption's. */
+type Span = { readonly from: number; readonly to: number };
 
 /** `c` starting at frame `at`; if that's past its end, for as long as it was. */
-export const startingAt = (c: Cover, at: number, film: Film): Partial<Cover> => ({ from: at, to: at < c.to ? c.to : Math.min(film.frames, at + c.to - c.from) });
+export const startingAt = (c: Span, at: number, film: Film): Span => ({ from: at, to: at < c.to ? c.to : Math.min(film.frames, at + c.to - c.from) });
 
 /** `c` with `at` its last frame; if that's before its start, for as long as it was. */
-export const endingAt = (c: Cover, at: number): Partial<Cover> => ({ from: at >= c.from ? c.from : Math.max(0, at + 1 - (c.to - c.from)), to: at + 1 });
+export const endingAt = (c: Span, at: number): Span => ({ from: at >= c.from ? c.from : Math.max(0, at + 1 - (c.to - c.from)), to: at + 1 });
 
 /** Its box in a picture `size` big. */
 export const boxIn = (c: Cover, { w, h }: Size) => ({ x: c.x * w, y: c.y * h, w: c.w * w, h: c.h * h });

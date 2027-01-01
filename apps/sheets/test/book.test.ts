@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { areaOf, placeOf } from "../src/address.ts";
-import { added, allOf, type Book, bookChangeOf, bookData, bookPatch, type BookPuts, called, cutTo, deleted, idsOf, incoming, makeBook, movedIn, note, nothing, readBook, renamed, shuffled, wrongName } from "../src/book.ts";
+import { added, allOf, type Book, bookChangeOf, bookData, bookPatch, type BookPuts, called, copyOf, cutTo, deleted, idsOf, incoming, makeBook, movedIn, note, nothing, readBook, renamed, shuffled, wrongName } from "../src/book.ts";
 import { Calc, type Cell } from "../src/calc.ts";
 import { clipOf } from "../src/sheet.ts";
 import { isFault } from "../src/values.ts";
@@ -142,6 +142,23 @@ test("what's saved reads back, and only what changed is sent", () => {
   const all = nothing();
   note(all, allOf(b));
   assert.equal(bookPatch(b, all, readBook(doc)), null);
+});
+
+test("a copy is the same, and stays as it was", () => {
+  const b = readBook({ sheets: { main: { name: "A", order: 0, cells: { A1: 1 }, looks: { A1: { bold: true } }, widths: { A: 50 }, frozen: { rows: 1 } }, two: { name: "B", order: 1, cells: { A1: "=A!A1" } } } });
+  const was = copyOf(b);
+  assert.deepEqual(was, b);
+  const main = b.sheets.get("main")!;
+  main.cells.set("A1", 2);
+  main.looks.delete("A1");
+  main.widths.set("A", 60);
+  main.frozen.clear();
+  b.sheets.delete("two");
+  b.tabs.delete("two");
+  assert.deepEqual(was, readBook(bookData(was)));
+  assert.equal(was.sheets.get("main")!.cells.get("A1"), 1);
+  assert.deepEqual([...was.tabs.keys()], ["main", "two"]);
+  assert.equal(was.sheets.get("main")!.frozen.get("rows"), 1);
 });
 
 test("a document from before there were several, and what's left of a deleted one", () => {
