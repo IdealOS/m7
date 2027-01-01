@@ -270,13 +270,16 @@ export function latency(text: string): Metrics {
   if (bytes !== undefined) m["pi.db.newest50_bytes"] = bytes;
   const [peak] = numbers(text, /^KIB email200_peak (\d+)$/gm);
   if (peak !== undefined) m["pi.db.email200_peak_kib"] = peak;
-  // store-bench's table: | operation | count | p50 | p99 | ...
+  // store-bench's table: | operation | count | p50 | p99 | longest | ...
   for (const [row, name] of [["Create", "create"], ["Update (", "update"]]) {
     const line = text.split("\n").find((l) => l.startsWith(`| ${row}`));
-    const [p50, p99] = (line?.split("|").slice(3, 5) ?? []).map((c) => /^\s*([\d.]+)\s*(µs|ms|s)?\s*$/.exec(c)).map((c) => (c ? Number(c[1]) * (c[2] === "µs" ? 1e-3 : c[2] === "s" ? 1e3 : 1) : NaN));
+    const [p50, p99, worst] = (line?.split("|").slice(3, 6) ?? []).map((c) => /^\s*([\d.]+)\s*(µs|ms|s)?\s*$/.exec(c)).map((c) => (c ? Number(c[1]) * (c[2] === "µs" ? 1e-3 : c[2] === "s" ? 1e3 : 1) : NaN));
     if (Number.isFinite(p50) && Number.isFinite(p99)) {
       m[`pi.store.${name}_ms`] = round(p50);
       m[`pi.store.${name}_p99_ms`] = round(p99);
+      // The longest one: what a stalled save shows in (#1433). It has a pass
+      // mark in tools/pi-alert.ts, not a median.
+      if (Number.isFinite(worst)) m[`pi.store.${name}_worst_ms`] = round(worst);
     }
   }
   // The input part's drags, not the stress part's.

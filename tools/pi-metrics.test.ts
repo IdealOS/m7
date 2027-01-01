@@ -216,8 +216,10 @@ test("latency: each part's numbers, in ms", () => {
     "pi.db.email200_peak_kib": 131072,
     "pi.store.create_ms": 3.96,
     "pi.store.create_p99_ms": 9.1,
+    "pi.store.create_worst_ms": 410,
     "pi.store.update_ms": 5.37,
     "pi.store.update_p99_ms": 12.5,
+    "pi.store.update_worst_ms": 80,
     "pi.input.move_ms": 32,
     "pi.input.move_p99_ms": 55,
   });
