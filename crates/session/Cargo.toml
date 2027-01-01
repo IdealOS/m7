@@ -7,6 +7,8 @@ license.workspace = true
 
 [dependencies]
 libc = "0.2"
+# Checking the drive after a sleep.
+drive-guard = { path = "../drive-guard" }
 sandbox = { path = "../sandbox" }
 protocol.workspace = true
 serde.workspace = true

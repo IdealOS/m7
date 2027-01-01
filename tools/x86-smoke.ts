@@ -14,31 +14,27 @@
 // --only-restart goes straight to those. Everything runs on scratch copies.
 // On an Apple Silicon Mac the PC is emulated, so this takes several minutes. It can't
 // say anything about the laptop's own hardware: GPU, Wi-Fi, touchpad, sound or panel.
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
-  closeSync,
   constants,
   copyFileSync,
   createReadStream,
   existsSync,
-  mkdirSync,
   mkdtempSync,
-  openSync,
   readFileSync,
   rmSync,
   statSync,
   truncateSync,
   writeFileSync,
-  writeSync,
 } from "node:fs";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { qmp, screendump, suspended } from "./qmp.ts";
 import { runAsync } from "./run-async.ts";
 import { type Check, FIRST_FRAME, openedWindows, screenSize } from "./smoke-checks.ts";
+import { disk, fatImage, freePort, MB, OTHER, otherSystem } from "./x86-disks.ts";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = join(REPO, "image/output/x86_64");
@@ -47,8 +43,6 @@ const SERIAL = join(OUT, "smoke-serial.log");
 const BOOT_MS = 10 * 60_000;
 /** Apps opened to see that they run: plain ones, a WebAssembly one, and the browser. */
 const APPS = ["org.moxon-os.settings", "org.moxon-os.files", "org.moxon-os.notes", "org.moxon-os.web"];
-const MB = 1024 * 1024;
-const SECTOR = 512;
 
 const args = process.argv.slice(2);
 const value = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
@@ -72,51 +66,10 @@ if (!qemuShare) {
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const work = mkdtempSync(join(tmpdir(), "ix-"));
 
-function must(cmd: string, argv: string[]): string {
-  const r = spawnSync(cmd, argv, { encoding: "utf8" });
-  if (r.status !== 0) throw new Error(`${cmd} failed: ${r.stderr}`);
-  return r.stdout;
-}
-
-/** A 64 MB FAT filesystem called `label`, with what `fill` puts in it. */
-function fatImage(label: string, fill: (dir: string) => void): Buffer {
-  const fat = join(work, `${label}.fat`);
-  must("mkfile", ["-n", "64m", fat]);
-  const raw = ["-imagekey", "diskimage-class=CRawDiskImage"];
-  let dev = must("hdiutil", ["attach", "-nomount", ...raw, fat]).trim().split(/\s+/)[0];
-  must("newfs_msdos", ["-F", "32", "-v", label, dev]);
-  must("hdiutil", ["detach", dev]);
-  const at = join(work, label);
-  mkdirSync(at);
-  dev = must("hdiutil", ["attach", ...raw, "-nobrowse", "-mountpoint", at, fat]).trim().split(/\s+/)[0];
-  fill(at);
-  must("hdiutil", ["detach", dev]);
-  return readFileSync(fat);
-}
-
-/** A disk of `size` bytes: an MBR, and partitions of these types one after another. */
-function disk(path: string, size: number, contents: { type: number; bytes: Buffer }[]): void {
-  const mbr = Buffer.alloc(SECTOR);
-  const fd = openSync(path, "w");
-  let start = MB;
-  contents.forEach((p, i) => {
-    const e = 446 + i * 16;
-    mbr[e + 4] = p.type;
-    mbr.writeUInt32LE(start / SECTOR, e + 8);
-    mbr.writeUInt32LE(p.bytes.length / SECTOR, e + 12);
-    writeSync(fd, p.bytes, 0, p.bytes.length, start);
-    start += p.bytes.length;
-  });
-  mbr.writeUInt16LE(0xaa55, 510);
-  writeSync(fd, mbr, 0, SECTOR, 0);
-  closeSync(fd);
-  truncateSync(path, size);
-}
-
 /** The disk inside the PC: 64 MB of FAT with a wifi.txt, then the image's own empty data
  * partition, labelled data. 512 MB in all, with room to grow after it. */
 function internalDisk(path: string): void {
-  const fat = fatImage("SYSTEM", (dir) =>
+  const fat = fatImage(work, "SYSTEM", (dir) =>
     writeFileSync(join(dir, "wifi.txt"), "ssid=NotOurs\npassword=not-our-password\n"),
   );
   const data = readFileSync(join(OUT, "data.ext4"));
@@ -127,18 +80,6 @@ function internalDisk(path: string): void {
   ]);
 }
 
-/** What the other system says on the console once it's started. */
-const OTHER = "THE OTHER SYSTEM";
-/** A disk with another system on it: a GRUB that says so and does no more. */
-function otherSystem(path: string): void {
-  const fat = fatImage("OTHER", (dir) => {
-    mkdirSync(join(dir, "EFI/BOOT"), { recursive: true });
-    copyFileSync(join(OUT, "efi-part/EFI/BOOT/bootx64.efi"), join(dir, "EFI/BOOT/bootx64.efi"));
-    writeFileSync(join(dir, "EFI/BOOT/grub.cfg"), `echo "${OTHER}"\n`);
-  });
-  disk(path, 128 * MB, [{ type: 0xef, bytes: fat }]);
-}
-
 function sha256(path: string): Promise<string> {
   const hash = createHash("sha256");
   return new Promise((done, fail) => {
@@ -147,15 +88,6 @@ function sha256(path: string): Promise<string> {
       .on("end", () => done(hash.digest("hex")))
       .on("error", fail);
   });
-}
-
-async function freePort(): Promise<number> {
-  const srv = createServer();
-  await new Promise<void>((done) => srv.listen(0, "127.0.0.1", done));
-  const addr = srv.address();
-  await new Promise((done) => srv.close(done));
-  if (addr === null || typeof addr === "string") throw new Error("no port");
-  return addr.port;
 }
 
 /** A firmware table with a lid that's always open, which QEMU has none of: with it, the
@@ -180,7 +112,7 @@ truncateSync(stick, statSync(stick).size + 1024 * MB);
 const inside = join(work, "inside.img");
 internalDisk(inside);
 const other = join(work, "other.img");
-otherSystem(other);
+otherSystem(work, other, join(OUT, "efi-part/EFI/BOOT/bootx64.efi"));
 const before = await sha256(inside);
 const vars = join(work, "vars.fd");
 copyFileSync(join(qemuShare, "edk2-i386-vars.fd"), vars);

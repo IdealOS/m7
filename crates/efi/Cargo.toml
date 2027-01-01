@@ -1,0 +1,11 @@
+[package]
+name = "efi"
+description = "Having a PC's firmware start Moxon again next time, for osctl and drive-guard."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+libc = "0.2"

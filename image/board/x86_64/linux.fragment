@@ -156,6 +156,8 @@ CONFIG_VIRTIO_PCI=y
 CONFIG_VIRTIO_BLK=y
 CONFIG_VIRTIO_NET=y
 CONFIG_VIRTIO_INPUT=y
+# Its display: the firmware's framebuffer stays dark after a sleep, which only a driver ends.
+CONFIG_DRM_BOCHS=y
 CONFIG_E1000=y
 CONFIG_SERIAL_8250=y
 CONFIG_SERIAL_8250_CONSOLE=y

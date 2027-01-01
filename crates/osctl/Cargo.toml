@@ -12,6 +12,8 @@ serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 app-host = { path = "../app-host" }
+# Restarting into Moxon again (boot again).
+efi = { path = "../efi" }
 libc = "0.2"
 # Printing a Document (print): pdf-worker draws it, sandboxed.
 pdfd = { path = "../pdfd" }

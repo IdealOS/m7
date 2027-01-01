@@ -1081,6 +1081,10 @@ fn stop_bus_services(services: &mut [Service]) {
 }
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some(drive_guard::ARGUMENT) {
+        let compositor = std::env::args().nth(2).and_then(|pid| pid.parse().ok()).filter(|&pid| pid > 1);
+        return drive_guard::run(compositor);
+    }
     let path = std::env::args().nth(1).unwrap_or_else(|| DEFAULT_CONFIG.to_owned());
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
         say!("cannot read {path}: {e}; falling back to a shell");
@@ -1139,7 +1143,7 @@ fn main() {
     // Set by a `shutdown` or `restart` request: stop as for SIGTERM, then turn the
     // device off, or start it again.
     let mut ending: Option<Ending> = None;
-    let mut suspend = suspend::Suspend::new();
+    let mut suspend = suspend::Suspend::new(started_by_init());
     // A polling loop is enough for a handful of services.
     loop {
         if ending.is_some() || STOP.load(Ordering::Relaxed) {
@@ -1248,6 +1252,10 @@ fn main() {
                     _ => {}
                 }
                 if let Action::Suspend(params) = &action {
+                    suspend.compositor = services
+                        .iter()
+                        .find(|s| s.spec.name == COMPOSITOR)
+                        .and_then(|s| Some(s.child.as_ref()?.id()));
                     // Nothing else is done meanwhile: everything is asleep.
                     answer = match suspend.sleep(std::path::Path::new("/"), params) {
                         Ok(slept) => Ok(json!(slept)),
