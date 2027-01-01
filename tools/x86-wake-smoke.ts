@@ -77,7 +77,7 @@ const charger = (pluggedIn: boolean) => put(CHARGER, pluggedIn);
  *     Field (LMEM, ByteAcc, NoLock, Preserve) { LBYT, 8 }
  *     Method (_LID) { Return (LNotEqual (LBYT, 0xC5)) } }
  *   Device (ADP0) { the same with _HID "ACPI0003", 0x501 and
- *     Method (_PSR) { Return (LEqual (LBYT, 0xC5)) } } } */
+ *     Method (_PSR) { Return (And (LEqual (LBYT, 0xC5), 1)) } } } */
 function lidTable(path: string): void {
   const name = (s: string) => [...Buffer.from(s, "latin1")];
   // A package's length counts its own bytes: one, or two from 64 on.
@@ -92,7 +92,7 @@ function lidTable(path: string): void {
   const open = sized([0x14], [...name("_LID"), 0, 0xa4, 0x92, ...isYes]);
   const lid0 = sized([0x5b, 0x82], [...name("LID0"), ...hid, ...region(LID), ...field, ...open]);
   const acpi = [0x08, ...name("_HID"), 0x0d, ...name("ACPI0003"), 0];
-  const online = sized([0x14], [...name("_PSR"), 0, 0xa4, ...isYes]);
+  const online = sized([0x14], [...name("_PSR"), 0, 0xa4, 0x7b, ...isYes, 0x01, 0]);
   const adp0 = sized([0x5b, 0x82], [...name("ADP0"), ...acpi, ...region(CHARGER), ...field, ...online]);
   writeFileSync(path, Buffer.from(sized([0x10], [...name("\\_SB_"), ...lid0, ...adp0])));
 }
@@ -325,7 +325,7 @@ const cases: [string, () => Promise<void>][] = [
       charger(true);
       lid(true);
       const plugged = await guest("cat /proc/acpi/button/lid/*/state /sys/class/power_supply/*/online");
-      check(`${name}: both`, /closed[^]*1/.test(plugged), plugged || "neither");
+      check(`${name}: both`, /closed\n1$/.test(plugged), plugged || "neither");
       await fallAsleep('{"lid_closed": true, "wake_after": 40}');
       await pull();
       const dark = () => readFileSync(serial, "latin1").split("the screen is off").length - 1;

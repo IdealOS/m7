@@ -86,7 +86,8 @@ fn lid_closed(root: &Path) -> bool {
 fn charger(root: &Path) -> bool {
     each(&root.join("sys/class/power_supply"))
         .filter(|s| matches!(&*word(s, "type"), "Mains" | "USB") && word(s, "scope") != "Device")
-        .any(|s| word(&s, "online").parse::<u8>().is_ok_and(|n| n > 0))
+        // 2 is a USB charger that gives more. What isn't known doesn't count.
+        .any(|s| matches!(&*word(&s, "online"), "1" | "2"))
 }
 
 /// The charge in percent of the computer's own battery, if it's running from that.
