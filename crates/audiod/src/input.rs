@@ -168,14 +168,14 @@ fn run(heard: &mut Heard, rate: u32, pipe: OwnedFd, stop: &AtomicBool) -> Ended 
 const BLOCK: usize = 512;
 
 /// Whether the reader has closed its end.
-fn closed(pipe: &std::fs::File) -> bool {
+pub(crate) fn closed(pipe: &std::fs::File) -> bool {
     let mut p = libc::pollfd { fd: pipe.as_raw_fd(), events: 0, revents: 0 };
     // SAFETY: one valid pollfd, for the length given.
     let n = unsafe { libc::poll(&mut p, 1, 0) };
     n > 0 && p.revents & (libc::POLLERR | libc::POLLHUP | libc::POLLNVAL) != 0
 }
 
-fn nonblocking(fd: &OwnedFd) -> std::io::Result<()> {
+pub(crate) fn nonblocking(fd: &OwnedFd) -> std::io::Result<()> {
     // SAFETY: plain fcntl calls on a descriptor we own.
     let ok = unsafe {
         let flags = libc::fcntl(fd.as_raw_fd(), libc::F_GETFL);

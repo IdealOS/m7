@@ -548,6 +548,7 @@ dependencies = [
  "keyframes",
  "libc",
  "log",
+ "mp4",
  "protocol",
  "rtrb 0.4.1",
  "serde",

@@ -89,6 +89,7 @@ pub const INPUT_KEY: &str = "audio.input";
 /// | `samples`  | none, and the reading end of a pipe as a descriptor | streamed: one [`SamplesOpened`], then nothing until it ends |
 /// | `inputs`   | none              | [`InputsResult`]: the microphones there are now |
 /// | `record`   | [`RecordParams`], and the writing end of a pipe as a descriptor | streamed: one [`RecordOpened`], then nothing until it ends; apps need the `microphone` capability |
+/// | `tap`      | none, and the writing end of a pipe as a descriptor | streamed: one [`TapOpened`], then nothing until it ends; services only, not apps (the compositor, for recordings of the screen) |
 pub mod method {
     pub const STATUS: &str = "status";
     pub const WATCH: &str = "watch";
@@ -114,6 +115,7 @@ pub mod method {
     pub const SYNTH: &str = "synth";
     pub const SAMPLES: &str = "samples";
     pub const INPUTS: &str = "inputs";
+    pub const TAP: &str = "tap";
     pub const RECORD: &str = "record";
 }
 
@@ -128,7 +130,7 @@ pub mod code {
     pub const TOO_MANY: &str = "too_many";
     /// The file given to `sound` has no audio audiod can play.
     pub const NO_SOUND: &str = "no_sound";
-    /// A newer `sound` took over: this one's stream ends with it.
+    /// A newer `sound` (or `tap`) took over: this one's stream ends with it.
     pub const REPLACED: &str = "replaced";
     /// The sound output changed (and maybe its rate): a `synth` or `samples`
     /// stream ends, to be opened again.
@@ -194,6 +196,61 @@ pub struct RecordOpened {
     pub rate: u32,
     /// The microphone's name.
     pub input: String,
+}
+
+/// The rate `tap` gives, whatever the output's.
+pub const TAP_RATE: u32 = 48_000;
+
+/// The first part of `tap`'s stream. audiod writes what it's playing to the pipe given
+/// to `tap`: everything it mixes, as if the volume were all the way up, in
+/// [`TapBlock`]s. While the output is closed there are none, and one's time may be
+/// later than the last one's end. It never waits for the reader: blocks that don't fit
+/// in the pipe are dropped. It goes on when the output changes, and stops when the
+/// stream is cancelled, the pipe's other end is closed or a newer `tap` replaces it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct TapOpened {
+    /// [`TAP_RATE`].
+    pub rate: u32,
+}
+
+/// Some of what's playing. In the pipe it's [`tap_header`], and then the samples.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TapBlock {
+    /// When its first frame is heard, as [`monotonic_ns`] has it.
+    pub at: u64,
+    /// Stereo, at [`TAP_RATE`].
+    pub samples: Vec<f32>,
+}
+
+/// What's before a block's samples: its time and its frames, little-endian, as the
+/// samples are.
+pub fn tap_header(at: u64, frames: u32) -> [u8; 12] {
+    let mut head = [0; 12];
+    head[..8].copy_from_slice(&at.to_le_bytes());
+    head[8..].copy_from_slice(&frames.to_le_bytes());
+    head
+}
+
+impl TapBlock {
+    /// The next block from `pipe`, or `None` once it's closed.
+    pub fn read(pipe: &mut impl std::io::Read) -> std::io::Result<Option<TapBlock>> {
+        let mut head = [0; 12];
+        match pipe.read_exact(&mut head) {
+            Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(None),
+            r => r?,
+        }
+        let at = u64::from_le_bytes(head[..8].try_into().expect("eight bytes"));
+        let frames = u32::from_le_bytes(head[8..].try_into().expect("four bytes"));
+        // No more than a second comes at once.
+        if frames > TAP_RATE {
+            return Err(std::io::Error::other(format!("a block of {frames} frames")));
+        }
+        let mut bytes = vec![0; 8 * frames as usize];
+        pipe.read_exact(&mut bytes)?;
+        let samples = bytes.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
+        Ok(Some(TapBlock { at, samples }))
+    }
 }
 
 /// Now on the system's monotonic clock (`CLOCK_MONOTONIC`), in nanoseconds: the

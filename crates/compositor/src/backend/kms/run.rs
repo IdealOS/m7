@@ -115,7 +115,7 @@ fn sync_recorder(
     {
         desktop.recorded(r.finish(), over);
     } else if desktop.recording() && recorder.is_none() {
-        match Recording::start(display, target) {
+        match Recording::start(display, target, desktop.recorded_sound()) {
             Ok(r) => *recorder = Some(r),
             Err(e) => desktop.recording_failed(&e),
         }

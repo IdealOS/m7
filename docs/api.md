@@ -414,6 +414,14 @@ records, `recording` in the status says who. The microphone is open only then. T
 shows a microphone and the app's name meanwhile, which no app can cover, and a press opens
 Settings at Permissions. Over a full-screen window, a note says it as recording starts.
 
+A recording of the screen gets what's playing from `tap` (streamed, and refused to apps: the
+compositor asks). Its pipe gets everything audiod mixes, as if the volume were all the way up,
+in blocks: when the first frame is heard (`u64` nanoseconds of the monotonic clock), how many
+frames (`u32`), then stereo `f32` frames at 48000 Hz, all little-endian. The first part of the
+stream is `{rate}`. Blocks that don't fit in the pipe are dropped, and there are none while the
+output is closed: their times show the gaps. It goes on when the output changes, and ends when
+it's cancelled, the reading end closes or another `tap` takes over (`replaced`).
+
 Shorthands: `osctl audio status`, `watch`, `play ID... | --album NAME [--artist
 NAME] [--start N]`, `enqueue ID... [--next yes]`, `pause`, `resume`, `toggle`,
 `stop`, `next`, `previous`, `clear`, `jump N`, `remove N`, `seek SECS`, `volume V`,

@@ -87,6 +87,7 @@ pub mod sleep;
 pub mod snowburst;
 pub mod snowcap;
 pub mod snowfall;
+pub mod soundtrack;
 pub mod source;
 pub mod stats;
 pub use renderer::stills;

@@ -57,12 +57,14 @@ fn video_size((w, h): (u32, u32)) -> (u32, u32) {
 }
 
 impl Recorder {
-    /// Record a screen of `source` pixels, into a file in `dir`.
+    /// Record a screen of `source` pixels, into a file in `dir`, with the `sound` audiod
+    /// writes to a pipe.
     pub fn start(
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         source: (u32, u32),
         dir: &Path,
+        sound: Option<std::io::PipeReader>,
     ) -> Result<Recorder, String> {
         let (width, height) = video_size(source);
         let encoder = Encoder::open(&Config {
@@ -73,7 +75,7 @@ impl Recorder {
             keyframe_every: FPS,
             profile: Profile::High,
         })?;
-        let film = Film::start(dir, (width, height), FPS)?;
+        let film = Film::start(dir, (width, height), FPS, sound)?;
         let grabber = Grabber::new(device, (width, height));
         let (pictures, coming) = channel();
         let (back, spare) = channel();
@@ -233,6 +235,7 @@ impl Coder {
         let Ok(first) = self.coming.recv() else { return Ok(()) };
         self.fetch(first)?;
         let began = Instant::now();
+        self.film.begin();
         let (mut next, mut missed) = (0, 0);
         let mut more = true;
         while more && !self.film.is_over() {
@@ -327,7 +330,7 @@ mod tests {
         if !h264_encoder::available() {
             return eprintln!("no video encoder: skipped");
         }
-        let mut recorder = Recorder::start(device, queue, size, &std::env::temp_dir()).unwrap();
+        let mut recorder = Recorder::start(device, queue, size, &std::env::temp_dir(), None).unwrap();
         let screen = device.create_texture(&wgpu::TextureDescriptor {
             label: None,
             size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },

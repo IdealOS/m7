@@ -96,7 +96,8 @@ impl App {
             self.desktop.recorded(r.finish(), over);
         } else if wanted && self.recorder.is_none() {
             let size = (gpu.config.width, gpu.config.height);
-            match Recorder::start(&gpu.device, &gpu.queue, size, &crate::film::dir()) {
+            let (dir, sound) = (crate::film::dir(), self.desktop.recorded_sound());
+            match Recorder::start(&gpu.device, &gpu.queue, size, &dir, sound) {
                 Ok(r) => self.recorder = Some(r),
                 Err(e) => self.desktop.recording_failed(&e),
             }

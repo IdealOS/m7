@@ -561,6 +561,8 @@ pub enum Out {
     /// have importd keep it; what it says (a [`KeptShot`]) comes back as [`Call::Reply`]
     /// with `token`.
     KeepShot { token: u64, job: Box<shots::KeepJob> },
+    /// Have audiod write what it's playing to `pipe`, until the other end is closed.
+    TapSound { pipe: recording::SoundPipe },
     /// Have importd keep a recording of the screen, once the last of it is written; what it
     /// says comes back as [`Call::Reply`] with `token`.
     KeepFilm { token: u64, job: Box<recording::FilmJob> },

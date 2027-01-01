@@ -12,6 +12,7 @@
 
 mod boxes;
 mod cut;
+pub mod flac;
 pub mod h264;
 mod read;
 mod write;

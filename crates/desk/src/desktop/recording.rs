@@ -5,8 +5,13 @@
 //! machine codes video: `backend::kms::share::record` on the Pi, `crate::recorder` in a
 //! window.
 //!
+//! audiod is asked for what's playing meanwhile, through a pipe whose reading end the
+//! backend takes ([`Desktop::recorded_sound`]). Without it there's a picture alone.
+//!
 //! The pointer is drawn in the frames meanwhile, as the display's or the window's own
 //! cursor isn't in what's recorded.
+
+use std::io::{PipeReader, PipeWriter};
 
 use super::*;
 use crate::cursor::Shape;
@@ -24,8 +29,21 @@ pub(super) struct Recording {
     name: Option<String>,
     /// That of the one the backend is still to hand over.
     made: Option<String>,
+    /// What audiod writes the sound to, until the backend starts.
+    sound: Option<PipeReader>,
     /// Where the pointer was last drawn, and what it was.
     pointer: Option<((f32, f32), Shape)>,
+}
+
+/// Where audiod is to write what's playing.
+#[derive(Debug)]
+pub struct SoundPipe(pub PipeWriter);
+
+/// No two are the same.
+impl PartialEq for SoundPipe {
+    fn eq(&self, _: &SoundPipe) -> bool {
+        false
+    }
 }
 
 /// A recording made, for importd to keep.
@@ -59,6 +77,11 @@ impl Desktop {
         self.recording.name.is_some()
     }
 
+    /// The sound of the recording that's to start, for the backend to take.
+    pub fn recorded_sound(&mut self) -> Option<PipeReader> {
+        self.recording.sound.take()
+    }
+
     /// What the Apps menu has for it, where it's possible.
     pub(super) fn record_item(&self) -> Option<&'static str> {
         let label = if self.recording() { "Stop Recording" } else { "Record Screen" };
@@ -74,6 +97,13 @@ impl Desktop {
             return self.stop_recording();
         }
         log::info!("recording: starting");
+        match std::io::pipe() {
+            Ok((sound, pipe)) => {
+                self.recording.sound = Some(sound);
+                self.outbox.push(Out::TapSound { pipe: SoundPipe(pipe) });
+            }
+            Err(e) => log::warn!("recording: without sound: {e}"),
+        }
         self.recording.name = Some(format!("Screen Recording {}.mp4", self.file_time()));
         self.show_sharing();
         self.scene.mark_dirty();
@@ -90,6 +120,7 @@ impl Desktop {
         if let Some(name) = self.recording.name.take() {
             self.recording.made = Some(name);
         }
+        self.recording.sound = None;
         self.recording.pointer = None;
         self.show_sharing();
         self.scene.mark_dirty();

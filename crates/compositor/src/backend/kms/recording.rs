@@ -2,6 +2,7 @@
 //! the scanout buffers itself ([`Recorder`]); elsewhere the GPU converts each frame, and
 //! it's read back for an encoder that takes it from memory ([`crate::recorder`]).
 
+use std::io::PipeReader;
 use std::time::Instant;
 
 use super::display::Display;
@@ -25,12 +26,17 @@ pub fn grabs() -> bool {
 }
 
 impl Recording {
-    pub fn start(display: &Display, target: &Offscreen) -> Result<Recording, String> {
+    /// With the `sound` audiod writes to a pipe.
+    pub fn start(
+        display: &Display,
+        target: &Offscreen,
+        sound: Option<PipeReader>,
+    ) -> Result<Recording, String> {
         let dir = film::dir();
         if record::available() {
-            return Recorder::start(display, &dir).map(Recording::Scanout);
+            return Recorder::start(display, &dir, sound).map(Recording::Scanout);
         }
-        crate::recorder::Recorder::start(target.device(), target.queue(), display.size(), &dir)
+        crate::recorder::Recorder::start(target.device(), target.queue(), display.size(), &dir, sound)
             .map(Recording::Grabbed)
     }
 

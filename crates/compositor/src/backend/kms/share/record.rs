@@ -6,6 +6,7 @@
 //! drawn since the last: a still screen costs next to nothing coded, and what cuts the
 //! video can count on frames being evenly spaced.
 
+use std::io::PipeReader;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -35,8 +36,9 @@ pub fn available() -> bool {
 }
 
 impl Recorder {
-    /// Set up the video hardware for `display`'s scanout buffers, and a file in `dir`.
-    pub fn start(display: &Display, dir: &Path) -> Result<Recorder, String> {
+    /// Set up the video hardware for `display`'s scanout buffers, and a file in `dir` with
+    /// the `sound` audiod writes to a pipe.
+    pub fn start(display: &Display, dir: &Path, sound: Option<PipeReader>) -> Result<Recorder, String> {
         let source = display.size();
         let exported = display.export_buffers()?;
         let pitch = exported.first().ok_or("no scanout buffers")?.1;
@@ -54,7 +56,7 @@ impl Recorder {
         for warning in &pipe.warnings {
             log::warn!("recording: the encoder refused {warning}");
         }
-        let film = Film::start(dir, stream, FPS)?;
+        let film = Film::start(dir, stream, FPS, sound)?;
         log::info!("recording: {}x{} at {FPS} fps", stream.0, stream.1);
         Ok(Recorder { pipe, film, began: None, next: 0, missed: 0, drew: false })
     }
@@ -91,7 +93,10 @@ impl Recorder {
         let Some(front) = front.filter(|_| self.drew) else { return Ok(()) };
         let at = self.began.map_or(0, |began| tick(now.saturating_duration_since(began)));
         if at >= self.next && self.pipe.has_room(front) && self.pipe.submit(front, at)? {
-            self.began.get_or_insert(now);
+            if self.began.is_none() {
+                self.began = Some(now);
+                self.film.begin();
+            }
             self.missed += at - self.next;
             self.next = at + 1;
         }
