@@ -81,6 +81,7 @@ mod html;
 mod images;
 mod keymaps;
 mod keys;
+mod listening;
 mod lists;
 mod menus;
 mod objects;
@@ -695,6 +696,8 @@ enum Pending {
     Launcher { at: Option<(f32, f32)> },
     /// The installed app `app`, for window `window`'s About: its name and version.
     About { window: u64, app: String },
+    /// The installed app `app`, which is recording from the microphone: its name.
+    Listener { app: String },
     /// passwordsd's answer to the passphrase that `ask_passphrase` request `id` gave it.
     Passphrase { id: u64 },
     /// The vault's status, for the passphrase prompt of that request.
@@ -1238,6 +1241,8 @@ pub struct Desktop {
     next_token: u64,
     /// What audiod last said it's playing, for the media control and keys.
     audio: Option<Box<protocol::audio::AudioStatus>>,
+    /// Who is recording from the microphone, for the top bar's sign.
+    listening: listening::Listening,
     /// Whether the top bar says backups need looking at.
     backup_problem: bool,
     /// The disk documents are kept on is nearly full.
@@ -1557,6 +1562,7 @@ impl Desktop {
             asked_page: None,
             next_token: 1,
             audio: None,
+            listening: Default::default(),
             backup_problem: false,
             disk_low: false,
             battery: None,
@@ -1960,6 +1966,7 @@ impl Desktop {
         shell::set_backup_notice(&mut self.scene, self.backup_problem);
         shell::set_disk_notice(&mut self.scene, self.disk_low);
         shell::set_battery(&mut self.scene, w, self.battery);
+        self.show_listening();
         self.show_prompt();
     }
 
@@ -2655,6 +2662,7 @@ impl Desktop {
                 let name = field("name").or_else(|| self.window_title(window)).unwrap_or_else(|| app.clone());
                 self.ask(Ask::About { name, app: Some(app), version: field("version") });
             }
+            (Pending::Listener { app }, result) => self.listener_named(&app, result),
             (Pending::OldClips, Ok(found)) => self.old_clips(&found),
             (Pending::Kept, result) => self.kept_shot(result),
             (Pending::Filmed { cut_short }, result) => self.kept_film(cut_short, result),

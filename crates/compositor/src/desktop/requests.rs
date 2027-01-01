@@ -229,6 +229,7 @@ impl Desktop {
                     self.idle.restart(Instant::now());
                 }
                 shell::set_media(&mut self.scene, media::shown(self.audio.as_deref()).as_ref());
+                self.follow_listener();
             }
             Call::BackupProblem(problem) => {
                 self.backup_problem = problem;

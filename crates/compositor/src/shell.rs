@@ -7,7 +7,8 @@
 //! `SHOW_WORKSPACES`), the media control
 //! (previous, play or pause, next, and what's playing; see [`crate::media`]), the
 //! frame-time readout, the screen-sharing indicator (shown only while sharing is
-//! on; a press stops it; see [`crate::sharing`]), an entry for each window
+//! on; a press stops it; see [`crate::sharing`]), the microphone sign (shown only while
+//! something records from it, with its name; a press opens Settings at Permissions), an entry for each window
 //! minimized on the workspace shown (a press restores it), the battery on a device
 //! with one (see [`crate::battery`]), and a clock.
 
@@ -48,6 +49,10 @@ const DISK_W: f32 = 130.0;
 /// The battery, left of the clock. What's left of it moves over, only while it's there.
 const BATTERY: NodeId = 35;
 const BATTERY_W: f32 = 72.0;
+/// The sign that the microphone is on; next to the frame-time readout. What's left of it
+/// moves over, only while it's there.
+pub(crate) const LISTENING: NodeId = 36;
+const LISTENING_W: f32 = 150.0;
 /// The strip along the edge that leads back to the computer in control, and how wide.
 pub(crate) const WAY_BACK: NodeId = 33;
 pub(crate) const WAY_BACK_W: f32 = 4.0;
@@ -75,6 +80,8 @@ pub enum Action {
     Backup,
     /// Open Settings at Storage.
     Storage,
+    /// Open Settings at Permissions, which has who may use the microphone.
+    Permissions,
     /// Show more about the battery.
     Battery,
     /// Restore this minimized window (a root child).
@@ -165,6 +172,12 @@ pub fn install(scene: &mut Scene, w: f32, workspace: u32) {
         NodeKind::Button,
         json!({"x": w - 66.0 - BATTERY_W, "y": 3, "w": BATTERY_W, "h": 24, "label": "", "size": 13, "hidden": true}),
     );
+    add(
+        scene,
+        LISTENING,
+        NodeKind::Button,
+        json!({"y": 3, "w": LISTENING_W, "h": 24, "label": "", "icon": "mic", "size": 12, "class": "primary", "hidden": true}),
+    );
     place(scene, w);
     set_workspace(scene, workspace);
 }
@@ -174,11 +187,18 @@ fn battery_space(scene: &Scene) -> f32 {
     if shown(scene, BATTERY) { BATTERY_W + 4.0 } else { 0.0 }
 }
 
+/// How much of the bar the microphone sign takes.
+fn listening_space(scene: &Scene) -> f32 {
+    if shown(scene, LISTENING) { LISTENING_W + 4.0 } else { 0.0 }
+}
+
 /// Put what's left of the battery in its place, on a bar `w` wide.
 fn place(scene: &mut Scene, w: f32) {
-    let right = w - battery_space(scene);
+    let edge = w - battery_space(scene);
+    let right = edge - listening_space(scene);
     for (id, x) in [
-        (HUD, right - 390.0),
+        (HUD, edge - 390.0),
+        (LISTENING, edge - 400.0 - LISTENING_W),
         (SHARING, right - 400.0 - SHARING_W),
         (BACKUP, right - 404.0 - SHARING_W - BACKUP_W),
         (DISK, right - 408.0 - SHARING_W - BACKUP_W - DISK_W),
@@ -203,6 +223,22 @@ pub fn set_battery(scene: &mut Scene, w: f32, battery: Option<battery::Shown>) {
     };
     scene.apply(SceneOp::Set { id: BATTERY, props: props(p) });
     if was != battery.is_some() {
+        place(scene, w);
+    }
+}
+
+/// Show the microphone sign with `label`, on a bar `w` wide, or hide it with `None`.
+pub fn set_listening(scene: &mut Scene, w: f32, label: Option<&str>) {
+    if scene.node(LISTENING).is_none() {
+        return;
+    }
+    let was = shown(scene, LISTENING);
+    let p = match label {
+        Some(l) => json!({"hidden": false, "label": l}),
+        None => json!({"hidden": true}),
+    };
+    scene.apply(SceneOp::Set { id: LISTENING, props: props(p) });
+    if was != label.is_some() {
         place(scene, w);
     }
 }
@@ -300,7 +336,7 @@ pub fn set_minimized(scene: &mut Scene, w: f32, windows: &[(NodeId, String)]) {
     } else {
         0.0
     };
-    let right = w - battery_space(scene) - 404.0 - SHARING_W - notice;
+    let right = w - battery_space(scene) - listening_space(scene) - 404.0 - SHARING_W - notice;
     for (i, (frame, title)) in windows.iter().take(shown).enumerate() {
         let x = right - (shown - i) as f32 * (MINIMIZED_W + MINIMIZED_GAP);
         add(
@@ -337,6 +373,9 @@ pub fn press(scene: &Scene, x: f32, y: f32) -> Option<Action> {
     let shown = |id: NodeId| shown(scene, id);
     if shown(SHARING) && hit(SHARING) {
         return Some(Action::StopSharing);
+    }
+    if shown(LISTENING) && hit(LISTENING) {
+        return Some(Action::Permissions);
     }
     if shown(BACKUP) && hit(BACKUP) {
         return Some(Action::Backup);
