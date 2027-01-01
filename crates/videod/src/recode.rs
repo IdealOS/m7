@@ -33,11 +33,16 @@ const LENGTH: usize = 4;
 
 /// Codes pictures: [`h264_encoder::Encoder`], or in tests a stand-in.
 pub trait Encoder {
+    /// Whether it reads a decoder's buffers where they are; if not, it's given copies.
+    fn takes_dma_bufs(&self) -> bool;
     fn encode(&mut self, frame: Frame, at: u64, keyframe: bool) -> Result<Vec<Packet>, String>;
     fn finish(self: Box<Self>) -> Result<Vec<Packet>, String>;
 }
 
 impl Encoder for h264_encoder::Encoder {
+    fn takes_dma_bufs(&self) -> bool {
+        h264_encoder::Encoder::takes_dma_bufs(self)
+    }
     fn encode(&mut self, frame: Frame, at: u64, keyframe: bool) -> Result<Vec<Packet>, String> {
         h264_encoder::Encoder::encode(self, frame, at, keyframe)
     }
@@ -181,7 +186,7 @@ pub fn recode(
         }
         match source.poll(Duration::from_millis(20))? {
             Polled::Ready { layout, buffers } => {
-                if layout.tiled || layout.ten || layout.columns.is_some() {
+                if layout.ten || layout.columns.is_some() {
                     return Err("the encoder can't read this decoder's pictures".into());
                 }
                 let c = config(t, frame_rate, layout.width, layout.height);
@@ -194,15 +199,16 @@ pub fn recode(
                 pictures += 1;
                 if let &Some((keyframe, ref frames)) = wants {
                     let fd = buffers.get(index as usize).ok_or("a picture in no buffer")?;
-                    let new = if drawn.is_empty() {
+                    let in_place = !layout.tiled && encoder.takes_dma_bufs();
+                    let new = if drawn.is_empty() && in_place {
                         let rows = layout.chroma_offset / layout.stride.max(1);
                         let frame = Frame::DmaBuf { fd: fd.as_fd(), stride: layout.stride, rows };
                         encoder.encode(frame, coded, keyframe)?
                     } else {
                         // An encoder takes either kind, so those with nothing on them are copied too.
                         let mut picture = copied(layout, fd)?;
-                        let stride = layout.stride as usize;
-                        let (luma, chroma) = picture.split_at_mut(layout.chroma_offset as usize);
+                        let stride = picture.stride;
+                        let (luma, chroma) = picture.data.split_at_mut(picture.chroma);
                         let (width, height) = (layout.width as usize, layout.height as usize);
                         pen.draw(frames, &mut Picture { width, height, stride, luma, chroma })?;
                         let frame = Frame::Nv12 { y: luma, y_stride: stride, uv: chroma, uv_stride: stride };
@@ -233,15 +239,34 @@ pub fn recode(
     Ok(made)
 }
 
-/// Buffer `fd`'s picture, in memory. The buffer's own isn't cached: one copy of it all is
+/// A picture in memory, NV12 in rows `stride` bytes apart, the chroma from byte `chroma`.
+struct Copied {
+    data: Vec<u8>,
+    stride: usize,
+    chroma: usize,
+}
+
+/// Buffer `fd`'s picture, in memory, and in rows if it's in tiles. The buffer's own isn't cached: one copy of it all is
 /// far quicker than reading it here and there, and it's the decoder's to write in.
-fn copied(layout: &Layout, fd: &OwnedFd) -> Result<Vec<u8>, String> {
-    let len = layout.chroma_offset as usize + layout.stride as usize * (layout.height as usize / 2);
+fn copied(layout: &Layout, fd: &OwnedFd) -> Result<Copied, String> {
+    let (stride, chroma) = (layout.stride as usize, layout.chroma_offset as usize);
+    let (width, height) = (layout.width as usize, layout.height as usize);
+    // Whole rows of tiles.
+    let rows = if layout.tiled { (height / 2).next_multiple_of(32) } else { height / 2 };
+    let len = chroma + stride * rows;
     let map = Mapped::map(fd, len)?;
     sync(fd, true);
     let copy = map.to_vec();
     sync(fd, false);
-    Ok(copy)
+    if !layout.tiled {
+        return Ok(Copied { data: copy, stride, chroma });
+    }
+    let plane = |from: usize, rows| {
+        let tiles = copy.get(from..).unwrap_or_default();
+        va::tiles::rows(tiles, stride, width, rows).ok_or("the decoder's buffer is too small")
+    };
+    let data = [plane(0, height)?, plane(chroma, height / 2)?].concat();
+    Ok(Copied { data, stride: width, chroma: width * height })
 }
 
 /// What a film says of its colours, for the encoder's crate to say.
@@ -331,10 +356,16 @@ pub mod fake {
     struct Fake {
         /// The last picture is kept back, as an encoder may.
         held: Option<Packet>,
+        dma_bufs: bool,
     }
 
     pub fn make() -> MakeEncoder {
-        Arc::new(|_: &Config| Ok(Box::new(Fake { held: None }) as Box<dyn Encoder>))
+        Arc::new(|_: &Config| Ok(Box::new(Fake { held: None, dma_bufs: true }) as Box<dyn Encoder>))
+    }
+
+    /// One that only takes pictures in memory, as a PC's.
+    pub fn make_for_memory() -> MakeEncoder {
+        Arc::new(|_: &Config| Ok(Box::new(Fake { held: None, dma_bufs: false }) as Box<dyn Encoder>))
     }
 
     fn first(fd: BorrowedFd) -> Result<u8, String> {
@@ -345,9 +376,13 @@ pub mod fake {
     }
 
     impl Encoder for Fake {
+        fn takes_dma_bufs(&self) -> bool {
+            self.dma_bufs
+        }
         fn encode(&mut self, frame: Frame, at: u64, keyframe: bool) -> Result<Vec<Packet>, String> {
             let n = match frame {
-                Frame::DmaBuf { fd, .. } => first(fd)?,
+                Frame::DmaBuf { fd, .. } if self.dma_bufs => first(fd)?,
+                Frame::DmaBuf { .. } => return Err("a dma-buf isn't copied".into()),
                 Frame::Nv12 { y, .. } => y[0],
                 Frame::Planar { .. } => return Err("not NV12".into()),
             };
