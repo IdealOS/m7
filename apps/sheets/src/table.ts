@@ -6,7 +6,7 @@ import { type Area, COLUMNS, letters, nameOf, type Place, ROWS } from "./address
 import { blocksOf, entryOf, inside, meets } from "./blocks.ts";
 import { isFormula } from "./calc.ts";
 import { read, type Ref, rewritten, type Target } from "./formula.ts";
-import { extent, type Lines, type Puts, type Sheet, shown, shifted, shiftedBack, type Was } from "./sheet.ts";
+import { extent, type Lines, lookOf, type Puts, type Sheet, shown, shifted, shiftedBack, type Was } from "./sheet.ts";
 import { asTyped, compared, isFault, type Scalar } from "./values.ts";
 
 type Value = (name: string) => Scalar;
@@ -50,7 +50,7 @@ function headed(s: Sheet, value: Value, a: Area): boolean {
   const filled = across(a).filter((c) => s.cells.has(nameOf(a.top, c)));
   const isText = (c: number) => typeof s.cells.get(nameOf(a.top, c)) === "string" && !isFormula(s.cells.get(nameOf(a.top, c)));
   if (!filled.length || !filled.every(isText)) return false;
-  const bold = (row: number) => filled.every((c) => s.looks.get(nameOf(row, c))?.bold);
+  const bold = (row: number) => filled.every((c) => lookOf(s, nameOf(row, c))?.bold);
   if (bold(a.top) && !bold(a.top + 1)) return true;
   return filled.some((c) => {
     for (let r = a.top + 1; r <= a.bottom; r++) {
@@ -116,7 +116,7 @@ export function tableFor(s: Sheet, value: Value, a: Area, at: Place): Table | nu
 
 /** What column `col` is called: by its heading, or its letters. */
 export function columnName(s: Sheet, value: Value, heading: number | null, col: number): string {
-  const name = heading === null ? "" : shown(value(nameOf(heading, col)), s.looks.get(nameOf(heading, col))).trim();
+  const name = heading === null ? "" : shown(value(nameOf(heading, col)), lookOf(s, nameOf(heading, col))).trim();
   return name === "" ? `column ${letters(col)}` : `“${name}”`;
 }
 
@@ -245,7 +245,7 @@ export function filtered(s: Sheet, value: Value, at: Place, conditions: readonly
       const passed = conditions.every((c) => {
         const name = nameOf(r, c.col);
         const v = value(name);
-        return passes(c, v, shown(v, s.looks.get(name)));
+        return passes(c, v, shown(v, lookOf(s, name)));
       });
       if (!passed) hidden.add(r);
     }

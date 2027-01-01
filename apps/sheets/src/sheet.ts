@@ -2,7 +2,7 @@
 // view as it scrolls, each by its name. An edit is a `Change`: for each thing it changes, what was there and what is now.
 // That's what's saved, and what undoing puts back.
 
-import { type Area, COLUMNS, holds, letters, nameOf, type Place, placeOf, ROWS, sizeOf } from "./address.ts";
+import { type Area, columnOf, COLUMNS, holds, letters, nameOf, type Place, placeOf, ROWS, sizeOf } from "./address.ts";
 import { blocksOf, entryOf, inside, meets, readMerged } from "./blocks.ts";
 import { type Cell, isFormula } from "./calc.ts";
 import { copied, type Ref, rewritten, type Target } from "./formula.ts";
@@ -36,7 +36,11 @@ const LINE = /^[1-3](?: #[0-9a-f]{6})?$/i;
 export const lineOf = (line: string): { readonly width: number; readonly color: string | undefined } => ({ width: Number(line[0]), color: line.slice(2) || undefined });
 export interface Sheet {
   readonly cells: Map<string, Cell>;
+  /** Those that aren't as their columns are. One that's plain in a column that isn't has
+   * an empty look. */
   readonly looks: Map<string, Look>;
+  /** How whole columns look, by their letters. */
+  readonly columns: Map<string, Look>;
   /** Columns that aren't the usual width, by their letters. */
   readonly widths: Map<string, number>;
   /** How many `rows` and `cols`, from the first, stay in view while the rest scroll. */
@@ -44,7 +48,7 @@ export interface Sheet {
   /** The last cell of each block that's merged, by its first (see blocks.ts). */
   readonly merged: Map<string, string>;
 }
-export const PARTS = ["cells", "looks", "widths", "frozen", "merged"] as const;
+export const PARTS = ["cells", "looks", "columns", "widths", "frozen", "merged"] as const;
 export type Part = (typeof PARTS)[number];
 export type Was = Cell | Look | undefined;
 export type Change = { readonly [P in Part]?: ReadonlyMap<string, readonly [before: Was, after: Was]> };
@@ -54,8 +58,16 @@ export const MIN_WIDTH = 24;
 export const MAX_WIDTH = 800;
 export const MAX_PLACES = 10;
 
-export const empty = (): Sheet => ({ cells: new Map(), looks: new Map(), widths: new Map(), frozen: new Map(), merged: new Map() });
+export const empty = (): Sheet => ({ cells: new Map(), looks: new Map(), columns: new Map(), widths: new Map(), frozen: new Map(), merged: new Map() });
 export const widthOf = (s: Sheet, col: number): number => s.widths.get(letters(col)) ?? WIDTH;
+const lettersIn = (name: string) => name.replace(/\d+$/, "");
+/** How cell `name` looks: as its column does, unless it has a look of its own. */
+export const lookOf = (s: Sheet, name: string): Look | undefined => s.looks.get(name) ?? (s.columns.size ? s.columns.get(lettersIn(name)) : undefined);
+/** What to keep for a cell to have `look` in a column that has `column`: nothing, if it's the same. */
+const ownIn = (column: Look | undefined, look: Look | undefined): Look | undefined => (same(look ?? {}, column ?? {}) ? undefined : (look ?? {}));
+const own = (s: Sheet, name: string, look: Look | undefined) => ownIn(s.columns.get(lettersIn(name)), look);
+/** These cells' looks, to be put in `s`. */
+export const ownLooks = (s: Sheet, looks: Iterable<readonly [string, Was]>): (readonly [string, Was])[] => [...looks].map(([name, look]) => [name, own(s, name, look as Look | undefined)] as const);
 
 // --- Changes ----------------------------------------------------------------------------
 
@@ -85,7 +97,7 @@ function set(s: Sheet, part: Part, name: string, to: Was) {
 /** Make `c` in `s`, or take it back. What's been changed since by someone else is left
  * alone. Returns what was changed, by part. */
 export function make(s: Sheet, c: Change, back = false): Record<Part, string[]> {
-  const done: Record<Part, string[]> = { cells: [], looks: [], widths: [], frozen: [], merged: [] };
+  const done: Record<Part, string[]> = { cells: [], looks: [], columns: [], widths: [], frozen: [], merged: [] };
   for (const part of PARTS) {
     for (const [name, [before, after]] of c[part] ?? []) {
       const [from, to] = back ? [after, before] : [before, after];
@@ -130,8 +142,12 @@ export function readSheet(f: Fields): Sheet {
     const good = typeof v === "string" || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v));
     if (good && placeOf(name)) s.cells.set(name, v as Cell);
   }
+  for (const [name, v] of Object.entries(fields(f["columns"]))) {
+    const look = /^[A-Z]{1,3}$/.test(name) && columnOf(name) < COLUMNS ? readLook(v) : undefined;
+    if (look) s.columns.set(name, look);
+  }
   for (const [name, v] of Object.entries(fields(f["looks"]))) {
-    const look = placeOf(name) ? readLook(v) : undefined;
+    const look = placeOf(name) ? own(s, name, readLook(v)) : undefined;
     if (look) s.looks.set(name, look);
   }
   for (const [name, v] of Object.entries(fields(f["widths"]))) {
@@ -155,7 +171,7 @@ export function patchFor(s: Sheet, names: Record<Part, ReadonlySet<string>>, old
     for (const name of names[part]) {
       const [was, now] = [old[part].get(name), s[part].get(name)];
       if (same(was, now)) continue;
-      const gone = part === "looks" && was && now ? Object.fromEntries(Object.keys(was as Look).filter((k) => !(k in (now as Look))).map((k) => [k, null])) : null;
+      const gone = (part === "looks" || part === "columns") && was && now ? Object.fromEntries(Object.keys(was as Look).filter((k) => !(k in (now as Look))).map((k) => [k, null])) : null;
       changes[name] = now === undefined ? null : gone ? { ...gone, ...(now as Look) } : now;
     }
     if (Object.keys(changes).length) out[part] = changes;
@@ -184,7 +200,7 @@ export function typed(s: Sheet, name: string, text: string): Puts {
   const { value, format, symbol, places } = asTyped(text);
   if (value === null) return { cells: [[name, undefined]] };
   const cell = typeof value === "string" && value.startsWith("=") ? `'${value}` : value;
-  const look = s.looks.get(name);
+  const look = lookOf(s, name);
   // One with a format of its own keeps it.
   if (!format || look?.format) return { cells: [[name, cell]] };
   return { cells: [[name, cell]], looks: [[name, { ...look, format, ...(symbol ? { symbol } : {}), ...(places === undefined ? {} : { places }) }]] };
@@ -338,7 +354,7 @@ export function moved(s: Sheet, l: Lines, follow: (t: Target) => Target | null):
     if (first !== last) merged.set(first, last);
     // With its first line taken out, what it says is in the next.
     if (to(axis === "row" ? a.top : a.left) !== null) continue;
-    const [cell, look] = [s.cells.get(was), s.looks.get(was)];
+    const [cell, look] = [s.cells.get(was), lookOf(s, was)];
     cells.set(first, isFormula(cell) ? rewritten(cell, follow) : cell);
     looks.set(first, look);
   }
@@ -352,7 +368,14 @@ export function moved(s: Sheet, l: Lines, follow: (t: Target) => Target | null):
     const [w, n] = [s.widths.get(letters(c)), to(c)];
     if (w !== undefined && n !== null && n < COLUMNS) widths.set(letters(n), w);
   }
-  return { cells, looks, widths, frozen, merged };
+  const columns = new Map<string, Look | undefined>([...s.columns.keys()].map((k) => [k, undefined]));
+  for (const [name, look] of s.columns) {
+    const n = to(columnOf(name));
+    if (n !== null && n < COLUMNS) columns.set(letters(n), look);
+  }
+  const beside = count > 0 && at > 0 ? s.columns.get(letters(at - 1)) : undefined;
+  if (beside) for (let i = 0; i < count; i++) columns.set(letters(at + i), beside);
+  return { cells, looks, columns, widths, frozen, merged };
 }
 
 // --- Blocks of cells ----------------------------------------------------------------------
@@ -383,14 +406,19 @@ export function extent(s: Sheet): Area {
 
 export const cleared = (s: Sheet, a: Area, hidden = NONE): Puts => ({ cells: usedIn(s.cells, a, hidden).map((n) => [n, undefined] as const) });
 
+type Restyle = (l: Look) => { [K in keyof Look]: Look[K] | undefined };
+const tidy = (look: ReturnType<Restyle>) => Object.fromEntries(Object.entries(look).filter(([, v]) => v !== undefined)) as Look;
 /** Every cell of `a` that isn't hidden with its look changed by `to`. */
-export function restyled(s: Sheet, a: Area, to: (l: Look) => { [K in keyof Look]: Look[K] | undefined }, hidden = NONE): Puts {
-  return {
-    looks: [...namesIn(a, hidden)].map((name) => {
-      const look = Object.fromEntries(Object.entries(to(s.looks.get(name) ?? {})).filter(([, v]) => v !== undefined)) as Look;
-      return [name, Object.keys(look).length ? look : undefined] as const;
-    }),
-  };
+export const restyled = (s: Sheet, a: Area, to: Restyle, hidden = NONE): Puts => ({ looks: [...namesIn(a, hidden)].map((name) => [name, own(s, name, tidy(to(lookOf(s, name) ?? {})))] as const) });
+/** The same of whole columns, `from` one to another: what's put in them later looks so too. */
+export function restyledColumns(s: Sheet, from: number, last: number, to: Restyle): Puts {
+  const columns = new Map<string, Look>();
+  for (let c = from; c <= last; c++) columns.set(letters(c), tidy(to(s.columns.get(letters(c)) ?? {})));
+  const looks = [...s.looks].flatMap(([name, look]) => {
+    const column = columns.get(lettersIn(name));
+    return column ? [[name, ownIn(column, tidy(to(look)))] as const] : [];
+  });
+  return { columns: [...columns].map(([name, look]) => [name, Object.keys(look).length ? look : undefined] as const), looks };
 }
 
 const ACROSS: Readonly<Record<Side, readonly [rows: number, cols: number, its: Side]>> = { top: [-1, 0, "bottom"], right: [0, 1, "left"], bottom: [1, 0, "top"], left: [0, -1, "right"] };
@@ -402,7 +430,7 @@ export function lined(s: Sheet, a: Area, rows: readonly number[], where: Lined, 
   const put = (row: number, col: number, side: Side, to: string | undefined) => {
     if (row < 0 || col < 0 || row >= ROWS || col >= COLUMNS) return;
     const name = nameOf(row, col);
-    const was = looks.get(name) ?? s.looks.get(name);
+    const was = looks.get(name) ?? lookOf(s, name);
     if (!was?.[side] && !to) return;
     const { [side]: _, ...look } = was ?? {};
     looks.set(name, to ? { ...look, [side]: to } : look);
@@ -418,7 +446,7 @@ export function lined(s: Sheet, a: Area, rows: readonly number[], where: Lined, 
       }
     }
   });
-  return { looks: [...looks].map(([name, look]) => [name, Object.keys(look).length ? look : undefined] as const) };
+  return { looks: ownLooks(s, looks) };
 }
 
 // --- Merging --------------------------------------------------------------------------------
@@ -433,7 +461,7 @@ export function joined(s: Sheet, a: Area): { puts: Puts; lost: number } {
   return {
     puts: {
       cells: [...used.map((n) => [n, undefined] as const), ...(kept ? [[first, s.cells.get(kept)] as const] : [])],
-      looks: kept && kept !== first ? [[first, s.looks.get(kept)]] : [],
+      looks: kept && kept !== first ? ownLooks(s, [[first, lookOf(s, kept)]]) : [],
       merged: [...split(s, a).merged!, [first, last]],
     },
     lost: Math.max(0, used.length - 1),
@@ -442,10 +470,11 @@ export function joined(s: Sheet, a: Area): { puts: Puts; lost: number } {
 /** The blocks that some of is in `a` as separate cells again. */
 export const split = (s: Sheet, a: Area): Puts => ({ merged: blocksOf(s.merged).all.filter((b) => meets(a, b)).map((b) => [entryOf(b)[0], undefined] as const) });
 
-/** `puts`, which are of the cells of `to`, with the blocks they `bring`. Any that were there
+/** `given`, which are of the cells of `to`, with the blocks they `bring`. Any that were there
  * are separate cells again, so nothing put is out of sight. One cell brings none, and goes
  * in those there are. */
-export function over(s: Sheet, puts: Puts, to: Area, bring: readonly Area[] | null): Puts {
+export function over(s: Sheet, given: Puts, to: Area, bring: readonly Area[] | null): Puts {
+  const puts = { ...given, looks: ownLooks(s, given.looks ?? []) };
   if (bring) return { ...puts, merged: [...split(s, to).merged!, ...bring.map(entryOf)] };
   const blocks = blocksOf(s.merged);
   if (!blocks.all.length) return puts;
@@ -491,7 +520,14 @@ const rowsOfArea = (a: Area) => Array.from({ length: a.bottom - a.top + 1 }, (_,
 export function clipOf(s: Sheet, area: Area, cut: boolean, text: string, rows: readonly number[] = rowsOfArea(area)): Clip {
   const of = <T>(map: ReadonlyMap<string, T>) => new Map(usedIn(map, area).map((n) => [n, map.get(n)!]));
   const merged = blocksOf(s.merged).all.filter((b) => inside(b, area) && runs(rows.filter((r) => r >= b.top && r <= b.bottom)) && rows.includes(b.top) && rows.includes(b.bottom));
-  return { area, rows, cells: of(s.cells), looks: of(s.looks), merged, cut, text };
+  const looks = of(s.looks);
+  if (s.columns.size) {
+    for (const name of namesIn(area)) {
+      const look = lookOf(s, name);
+      if (look) looks.set(name, look);
+    }
+  }
+  return { area, rows, cells: of(s.cells), looks, merged, cut, text };
 }
 
 /** `from`'s cells pasted over the `rows` of `to`, again and again if it's larger. */

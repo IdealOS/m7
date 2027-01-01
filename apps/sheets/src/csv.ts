@@ -5,7 +5,7 @@
 import { COLUMNS, letters, nameOf, placeOf, ROWS } from "./address.ts";
 import { type Cell, isFormula } from "./calc.ts";
 import { read } from "./formula.ts";
-import { draftOf, empty, type Look, type Sheet, WIDTH } from "./sheet.ts";
+import { draftOf, empty, type Look, lookOf, type Sheet, WIDTH } from "./sheet.ts";
 import { asTyped, isFault, type Scalar } from "./values.ts";
 
 /** What may be between two cells, the likeliest first of those that would fit. */
@@ -142,7 +142,7 @@ export function toCsv(s: Sheet, value: (name: string) => Scalar): string {
   for (const name of s.cells.keys()) {
     const { row, col } = placeOf(name)!;
     const v = value(name);
-    const look = s.looks.get(name);
+    const look = lookOf(s, name);
     // 0.1 + 0.2 is written 0.3.
     const n = typeof v === "number" ? Number(v.toPrecision(15)) : v;
     // A date with a time in it has a day all the same.

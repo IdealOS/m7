@@ -84,7 +84,7 @@ export function fromExcel(data: Fields): { book: Book; answers: number } {
       if (good) cells.set(name, text);
       else answers++;
     }
-    return [id, { name: named.tabs.get(id)!.name, order, cells: Object.fromEntries(cells), looks: sheet["looks"], widths: sheet["widths"], frozen: sheet["frozen"], merged: sheet["merged"] }] as const;
+    return [id, { name: named.tabs.get(id)!.name, order, cells: Object.fromEntries(cells), looks: sheet["looks"], columns: sheet["columns"], widths: sheet["widths"], frozen: sheet["frozen"], merged: sheet["merged"] }] as const;
   });
   return { book: readBook({ sheets: Object.fromEntries(made) }), answers };
 }
@@ -102,8 +102,8 @@ export function toExcel(b: Book, value: (name: string, sheet: string) => Scalar)
       const v = value(name, id);
       return [name, { ...(v === null ? {} : { v: isFault(v) ? v.code : v }), f: cell }] as const;
     });
-    const looks = [...s.looks].map(([name, look]) => [name, inked(look)] as const);
-    return { name: b.tabs.get(id)!.name, cells: Object.fromEntries(cells), looks: Object.fromEntries(looks), widths: Object.fromEntries(s.widths), frozen: Object.fromEntries(s.frozen), merged: Object.fromEntries(s.merged) };
+    const ofAll = (looks: ReadonlyMap<string, Look>) => Object.fromEntries([...looks].map(([name, look]) => [name, inked(look)] as const));
+    return { name: b.tabs.get(id)!.name, cells: Object.fromEntries(cells), looks: ofAll(s.looks), columns: ofAll(s.columns), widths: Object.fromEntries(s.widths), frozen: Object.fromEntries(s.frozen), merged: Object.fromEntries(s.merged) };
   });
   return { sheets };
 }

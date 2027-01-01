@@ -3,7 +3,7 @@
 import { type Area, COLUMNS, letters, nameOf, type Place, placeOf, ROWS } from "./address.ts";
 import { blocksOf } from "./blocks.ts";
 import { FUNCTIONS } from "./functions.ts";
-import { before, extent, lineOf, type Look, type Sheet, shown, type Side, SIDES, WIDTH } from "./sheet.ts";
+import { before, extent, lineOf, type Look, lookOf, type Sheet, shown, type Side, SIDES, WIDTH } from "./sheet.ts";
 import { isFault, type Scalar } from "./values.ts";
 import { wrapped } from "./wrap.ts";
 
@@ -70,8 +70,11 @@ export function tallOf(s: Sheet, value: (name: string) => Scalar, edges: readonl
   const out = new Map<number, number>();
   const blocks = blocksOf(s.merged);
   const over: [Area, number][] = [];
-  for (const [name, look] of s.looks) {
-    if (!look.wrap || !s.cells.has(name)) continue;
+  // Cells are looked through only if a column of them wraps.
+  const inColumns = [...s.columns.values()].some((l) => l.wrap) ? [...s.cells.keys()].filter((name) => !s.looks.has(name)) : [];
+  for (const name of [...s.looks.keys(), ...inColumns]) {
+    const look = lookOf(s, name);
+    if (!look?.wrap || !s.cells.has(name)) continue;
     const { row, col } = placeOf(name)!;
     const block = blocks.at(row, col);
     if (block && (block.top !== row || block.left !== col)) continue;
@@ -170,7 +173,7 @@ export function drawn(s: Sheet, value: (name: string) => Scalar, edges: readonly
   const flat = { align: "left", bold: false, italic: false } as const;
   const one = (row: number, col: number, x: number, y: number, w: number, h: number, merged: boolean) => {
     const name = nameOf(row, col);
-    const look: Look | undefined = s.looks.get(name);
+    const look: Look | undefined = lookOf(s, name);
     if (look?.fill) fills.push({ ...flat, key: `f${name}`, text: null, x, y, w: w + 1, h: h + 1, color: look.fill });
     else if (merged) fills.push({ ...flat, key: `m${name}`, text: null, x: x + 1, y: y + 1, w: w - 1, h: h - 1, color: "$surface" });
     if (!s.cells.has(name) || (field?.row === row && col >= field.col && x < field.to)) return;
@@ -194,7 +197,7 @@ export function drawn(s: Sheet, value: (name: string) => Scalar, edges: readonly
     const row = rows.at(i);
     for (let col = a.left; col <= a.right; col++) {
       const name = nameOf(row, col);
-      const look = s.looks.get(name);
+      const look = lookOf(s, name);
       const block = blocks.at(row, col);
       const [x, y] = [edges[col]!, rows.top(i)];
       const [w, h] = [edges[col + 1]! - x, rows.top(i + 1) - y];
