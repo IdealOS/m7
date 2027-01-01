@@ -97,6 +97,51 @@ fn plays_through_audiod() {
     });
 }
 
+/// #1806: with nothing playing synthd's timer is off, so an idle synthd never
+/// wakes; it runs while a sound plays, lets the engine go, and stops again.
+#[test]
+fn ticks_only_while_something_plays() {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let local = tokio::task::LocalSet::new();
+    local.block_on(&runtime, async {
+        let dir = std::env::temp_dir().join(format!("synthd-idle-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let socket = dir.join("bus.sock");
+        tokio::spawn(busd::serve(UnixListener::bind(&socket).unwrap(), Box::new(busd::AllowAll), None));
+        let audio_bus = Client::connect(&socket).await.unwrap();
+        audio_bus.claim(protocol::audio::SERVICE).await.unwrap();
+        let config = audiod::Config { silent: true, ..audiod::Config::default() };
+        tokio::spawn(audiod::serve(audio_bus, audiod::Engine::start(&config)));
+        let synth_bus = Client::connect(&socket).await.unwrap();
+        synth_bus.claim(SERVICE).await.unwrap();
+        let synthd = Rc::new(RefCell::new(Synthd::new()));
+        tokio::task::spawn_local(synthd::serve(synth_bus, synthd.clone()));
+        let c = Client::connect(&socket).await.unwrap();
+
+        // Linked to audiod and idle for several ticks' time: not one tick.
+        tokio::time::sleep(Duration::from_millis(1200)).await;
+        assert_eq!(synthd.borrow().ticks(), 0, "an idle synthd does not tick");
+
+        // A sound by name starts off the request loop, which must wake for it.
+        let v = c.request(SERVICE, "play", json!({"name": "click"})).await.unwrap();
+        assert!(v["duration"].as_f64().unwrap() < 0.1);
+        let deadline = std::time::Instant::now() + synthd::engine::IDLE + Duration::from_secs(5);
+        while synthd.borrow().engine().is_some() && std::time::Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert!(synthd.borrow().engine().is_none(), "the engine is let go of once idle");
+        let ticked = synthd.borrow().ticks();
+        assert!(ticked > 0, "it ticked while the sound played");
+
+        // And with the engine gone it is quiet again.
+        tokio::time::sleep(Duration::from_millis(800)).await;
+        assert_eq!(synthd.borrow().ticks(), ticked, "no ticks once idle again");
+        let _ = std::fs::remove_dir_all(&dir);
+    });
+}
+
 #[test]
 fn plays_saved_sounds_by_name() {
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
