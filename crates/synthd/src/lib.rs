@@ -32,6 +32,8 @@ const RETRY: Duration = Duration::from_secs(1);
 #[derive(Default)]
 pub struct Synthd {
     engine: Option<Engine>,
+    /// How many times [`Synthd::tick`] has run: none while nothing plays.
+    ticks: u64,
     rate: Option<u32>,
     sink: Sink,
     /// The last sound's id. Kept here, not in the engine, so ids aren't used
@@ -60,6 +62,11 @@ impl Synthd {
 
     pub fn engine(&self) -> Option<&Engine> {
         self.engine.as_ref()
+    }
+
+    /// How many times [`Synthd::tick`] has run.
+    pub fn ticks(&self) -> u64 {
+        self.ticks
     }
 
     /// Answer `method` with `params`. A `play` by name finds only the starter
@@ -108,6 +115,7 @@ impl Synthd {
 
     /// Let go of ended sounds, and of the engine once it has been idle.
     pub fn tick(&mut self) {
+        self.ticks += 1;
         if self.engine.as_mut().is_some_and(|e| e.tick()) {
             let e = self.engine.take().expect("checked");
             let (sent, dropped) = (e.stats.sent.load(Relaxed), e.stats.dropped.load(Relaxed));
@@ -206,16 +214,23 @@ pub async fn serve(bus: Client, synthd: Rc<RefCell<Synthd>>) -> Result<(), Strin
     tokio::task::spawn_local(link(bus.clone(), synthd.clone()));
     let mut tick = tokio::time::interval(TICK);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    // A sound looked up by name starts off this loop, which may be waiting
+    // with its tick off: this wakes it to look again.
+    let started = Rc::new(tokio::sync::Notify::new());
     loop {
+        // With no engine there is nothing to let go of, so no tick: an idle
+        // synthd sleeps until a request comes (#1806).
+        let live = synthd.borrow().engine.is_some();
         tokio::select! {
             incoming = requests.next() => match incoming {
                 Some(Incoming::Request { id, method, params, .. }) => match by_name(&method, &params) {
                     // Looking a name up waits on db: off the request loop.
                     Some((name, alarm)) => {
-                        let (bus, synthd) = (bus.clone(), synthd.clone());
+                        let (bus, synthd, started) = (bus.clone(), synthd.clone(), started.clone());
                         tokio::task::spawn_local(async move {
                             let found = library::find(&bus, &name).await;
                             let answer = found.and_then(|n| synthd.borrow_mut().play(&n.what, alarm || n.alarm));
+                            started.notify_one();
                             let _ = bus.respond(id, answer).await;
                         });
                     }
@@ -227,7 +242,8 @@ pub async fn serve(bus: Client, synthd: Rc<RefCell<Synthd>>) -> Result<(), Strin
                 Some(Incoming::Cancel { .. }) => {}
                 None => break,
             },
-            _ = tick.tick() => synthd.borrow_mut().tick(),
+            _ = started.notified() => {}
+            _ = tick.tick(), if live => synthd.borrow_mut().tick(),
         }
     }
     Ok(())
