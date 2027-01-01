@@ -135,13 +135,20 @@ const drawnMark = (m: Mark, by: Tool) => {
 // --- Pictures in ----------------------------------------------------------------------------
 
 const use = (p: Picture, name = "") => {
+  const marked = untrack(edit).marks.length > 0;
   batch(() => {
     setTool("select");
     setSelection([]);
     change(() => opened(p, name));
-    say(Math.max(p.w, p.h) > MOST_PX ? `This picture is ${p.w} × ${p.h}. Crop it to ${MOST_PX} pixels a side or less to save it.` : "");
+    say(Math.max(p.w, p.h) > MOST_PX ? `This picture is ${p.w} × ${p.h}. Crop it to ${MOST_PX} pixels a side or less to save it.` : marked ? "Undo brings back the picture you were marking up." : "");
   });
 };
+const step = (way: () => void) => () => {
+  setTold("");
+  way();
+};
+const undo = step(store.undo);
+const redo = step(store.redo);
 const paste = (e: PasteEvent) => {
   if (e.image) use({ blob: e.image.blob, w: e.image.width, h: e.image.height, turn: 0 });
   else if (e.files?.length) say("Copy the picture itself, from Photos say, and paste that.");
@@ -239,8 +246,8 @@ const zoomBy = (k: number) => setView((v) => zoomed(v, v.zoom * k, untrack(room)
 const some = () => selected().length > 0;
 const has = () => picture() !== null;
 const actions = (): AppAction[] => [
-  { id: "undo", enabled: store.canUndo(), run: store.undo },
-  { id: "redo", enabled: store.canRedo(), run: store.redo },
+  { id: "undo", enabled: store.canUndo(), run: undo },
+  { id: "redo", enabled: store.canRedo(), run: redo },
   { id: "select-all", enabled: has(), run: () => (choose("select"), select(untrack(edit).marks.map((m) => m.id))) },
   { id: "zoom-in", run: () => zoomBy(1.25) },
   { id: "zoom-out", run: () => zoomBy(0.8) },
@@ -293,8 +300,8 @@ const main = await openWindow(
       { gap: 2, padding: [6, 10], align: "center", class: "bar" },
       ...TOOLS.map((t) => button({ icon: t.icon, class: () => (tool() === t.tool && has() ? "tool on" : "tool"), onClick: () => choose(t.tool) })),
       label({ text: "", grow: 1 }),
-      plain("undo-2", store.undo),
-      plain("redo-2", store.redo),
+      plain("undo-2", undo),
+      plain("redo-2", redo),
       plain("zoom-out", () => zoomBy(0.8)),
       label({ text: () => `${Math.round(view().zoom * 100)}%`, w: 42, align: "center", size: 12 }),
       plain("zoom-in", () => zoomBy(1.25)),
