@@ -5,7 +5,7 @@
 // Enter, Tab or going elsewhere puts it in.
 
 import {
-  type ColorPicker, canvas, canvasControl, canvasEach, type Clipboard, effect, hstack, type KeyEvent, label, memo, type PasteEvent, rect, setClipboard, signal, textControl, textField, type TrackEvent, type UiNode, untrack, vstack,
+  batch, type ColorPicker, canvas, canvasControl, canvasEach, type Clipboard, effect, hstack, type KeyEvent, label, memo, type PasteEvent, rect, setClipboard, signal, textControl, textField, type TrackEvent, type UiNode, untrack, vstack,
 } from "moxonkit";
 import { type Area, areaName, areaOf, COLUMNS, letters, nameOf, type Place, ROWS, sizeOf } from "./address.ts";
 import { type Book, type BookPuts, called, cutTo, movedIn } from "./book.ts";
@@ -116,6 +116,8 @@ export function grid(o: GridOptions): Grid {
   const [active, setActive] = signal<Place>({ row: 0, col: 0 });
   const [corner, setCorner] = signal<Place>({ row: 0, col: 0 });
   const area = memo(() => areaOf(active(), corner()), equalArea);
+  /** Select from `at` to `to`. Both change as one: what's selected on the way would be added up. */
+  const select = (at: Place, to: Place) => batch(() => (setActive(at), setCorner(to)));
   const activeName = () => nameOf(active().row, active().col);
   /** The column Enter goes back to after Tab has gone along a row. */
   let home: number | null = null;
@@ -154,8 +156,7 @@ export function grid(o: GridOptions): Grid {
     showing = tab;
     home = null;
     const [at, to] = left.get(tab) ?? [{ row: 0, col: 0 }, { row: 0, col: 0 }];
-    setActive(at);
-    setCorner(to);
+    select(at, to);
     show(at);
   };
 
@@ -183,15 +184,13 @@ export function grid(o: GridOptions): Grid {
     const place = onSheet(to);
     const seen = untrack(rows);
     const at = { ...place, row: seen.at(seen.place(place.row)) };
-    if (!extend) setActive(at);
-    setCorner(at);
+    select(extend ? untrack(active) : at, at);
     show(at);
   };
   const selectArea = (a: Area) => {
     const seen = untrack(rows);
     const at = { row: seen.at(seen.place(a.top)), col: a.left };
-    setActive(at);
-    setCorner({ row: Math.max(at.row, a.bottom), col: a.right });
+    select(at, { row: Math.max(at.row, a.bottom), col: a.right });
     show(at);
   };
 
@@ -219,19 +218,39 @@ export function grid(o: GridOptions): Grid {
   const typing = () => draft() !== null;
   /** Whether it's typed in the bar, not in the cell. */
   let inTheBar = false;
+  /** Whether it's typed over the cell, with the keyboard left where it was: every key then
+   * comes the one way, in order, however quickly they're typed. The field gets the keyboard
+   * to change what's there (F2, a double click, or a press in it). */
+  let quick = false;
+  /** What the field held when it was put in, until the keyboard has left it: what's typed
+   * after that is for the next cell. */
+  let held: string | null = null;
   /** The draft before the cells being pointed at, while they are. */
   let pointed: { before: string; from: Place } | null = null;
 
   const begin = (text: string) => {
-    inTheBar = false;
-    pointed = null;
+    [inTheBar, quick, held, pointed] = [false, false, null, null];
     setDraft(text);
     show(untrack(active));
+    edit();
+  };
+  /** Give the field the keyboard, `back` from its end. */
+  const edit = (back = 0) => {
+    quick = false;
     inCell().focus();
-    inCell().select(text.length * 2);
+    inCell().select([...untrack(draft)!].length - back);
+  };
+  /** Have `text` be what's typed over the cell so far. */
+  const typeOver = (text: string) => {
+    if (!untrack(typing)) show(untrack(active));
+    [inTheBar, quick, pointed] = [false, true, null];
+    setDraft(text);
+    // Its end stays in sight.
+    inCell().select([...text].length);
   };
   const open = () => begin(draftOf(untrack(s.sheet).cells.get(untrack(activeName)), untrack(s.sheet).looks.get(untrack(activeName))));
   const cancel = () => {
+    held = quick || inTheBar ? null : untrack(draft);
     setDraft(null);
     pointed = null;
     cells.focus();
@@ -240,6 +259,7 @@ export function grid(o: GridOptions): Grid {
     const text = untrack(draft);
     if (text === null) return;
     const [sheet, name] = [untrack(s.sheet), untrack(activeName)];
+    held = quick || inTheBar ? null : text;
     setDraft(null);
     pointed = null;
     // Left as it was, it stays just what it was.
@@ -371,6 +391,7 @@ export function grid(o: GridOptions): Grid {
     if (cut) put(() => ({ ...cleared(sheet, a), looks: usedIn(sheet.looks, a).map((n) => [n, undefined] as const) }), 0);
   };
   const paste = (e: PasteEvent) => {
+    if (quick && untrack(typing)) return typeOver(untrack(draft)! + e.text.trim().replace(/\s*\n\s*/g, " "));
     commit();
     const sheet = untrack(s.sheet);
     const last = clip?.text === e.text ? clip : null;
@@ -406,15 +427,27 @@ export function grid(o: GridOptions): Grid {
   };
   const onKey = (e: KeyEvent) => {
     const arrow = ARROWS[e.key];
+    held = null;
     if (e.key === "Tab") return enter(0, e.mods.shift ? -1 : 1);
+    const letter = [...e.key].length === 1 && !e.mods.logo && !e.mods.ctrl;
     if (untrack(typing)) {
       if (e.key === "Escape") cancel();
       else if (e.key === "Enter") enter(e.mods.shift ? -1 : 1, 0);
-      else if (arrow && arrow[0] !== 0) enter(arrow[0], 0);
-      // Typed before the field had the keyboard.
-      else if ([...e.key].length === 1 && !e.mods.logo && !e.mods.ctrl) {
-        setDraft(untrack(draft)! + e.key);
-        inCell().select(untrack(draft)!.length * 2);
+      else if (!quick) {
+        if (arrow && arrow[0] !== 0) enter(arrow[0], 0);
+        // Typed before the field had the keyboard.
+        else if (letter) {
+          setDraft(untrack(draft)! + e.key);
+          inCell().select([...untrack(draft)!].length);
+        }
+      } else if (letter) typeOver(untrack(draft)! + e.key);
+      else if (e.key === "Backspace") typeOver([...untrack(draft)!].slice(0, -1).join(""));
+      else if (e.key === "F2") edit();
+      // Back into a formula, to change it.
+      else if (e.key === "ArrowLeft" && untrack(draft)!.startsWith("=")) edit(1);
+      else if (arrow) {
+        commit();
+        move(...arrow, e);
       }
       return;
     }
@@ -429,7 +462,7 @@ export function grid(o: GridOptions): Grid {
       const used = within(untrack(s.sheet), { top: 0, left: 0, bottom: ROWS - 1, right: COLUMNS - 1 });
       go({ row: e.mods.logo || e.mods.ctrl ? used.bottom : at.row, col: used.right }, e.mods.shift);
     } else if (e.key === "Escape") go(untrack(active));
-    else if ([...e.key].length === 1 && !e.mods.logo && !e.mods.ctrl) begin(e.key);
+    else if (letter) typeOver(e.key);
   };
 
   // --- The pointer --------------------------------------------------------------------
@@ -464,6 +497,7 @@ export function grid(o: GridOptions): Grid {
     if (pointed && untrack(typing)) {
       if (e.phase !== "cancel") setDraft(pointed.before + areaName(areaOf(pointed.from, at)));
       if (e.phase === "move") return;
+      if (quick) return cells.focus();
       const typedIn = inTheBar ? inBar : inCell();
       typedIn.focus();
       typedIn.select(untrack(draft)!.length * 2);
@@ -500,8 +534,7 @@ export function grid(o: GridOptions): Grid {
       if (width !== w) put(() => ({ widths: cols.map((c) => [letters(c), width] as const) }), 0);
       return;
     }
-    setActive({ row: 0, col: line });
-    setCorner({ row: ROWS - 1, col: at });
+    select({ row: 0, col: line }, { row: ROWS - 1, col: at });
   };
   const onNumbers = (still: boolean) => (e: TrackEvent) => {
     const at = rowAt(placeAt("y", still, e.y), untrack(rows));
@@ -510,13 +543,11 @@ export function grid(o: GridOptions): Grid {
       cells.focus();
       line = e.add_to_selection ? untrack(active).row : at;
     }
-    setActive({ row: line, col: 0 });
-    setCorner({ row: at, col: COLUMNS - 1 });
+    select({ row: line, col: 0 }, { row: at, col: COLUMNS - 1 });
   };
   const selectAll = () => {
     commit();
-    setActive({ row: 0, col: 0 });
-    setCorner({ row: ROWS - 1, col: COLUMNS - 1 });
+    select({ row: 0, col: 0 }, { row: ROWS - 1, col: COLUMNS - 1 });
     cells.focus();
   };
 
@@ -585,8 +616,9 @@ export function grid(o: GridOptions): Grid {
           textField({
             x: () => boxOf(edges(), one()).x - from.x(), y: () => boxOf(edges(), one(), rows()).y - from.y(), w: wide, h: ROW + 1, size: SIZE, class: "field", hidden: () => !typing() || inPane() !== index, value: () => draft() ?? "", control: inCells[index]!,
             onChange: (v) => {
+              if (held !== null) return v.startsWith(held) ? typeOver(v.slice(held.length)) : undefined;
               if (!untrack(typing)) return;
-              [inTheBar, pointed] = [false, null];
+              [inTheBar, quick, pointed] = [false, false, null];
               setDraft(v);
             },
             onSubmit: () => enter(1, 0),
@@ -688,7 +720,7 @@ export function grid(o: GridOptions): Grid {
     textField({
       grow: 1, value: nowTyped, control: inBar, class: "formula", placeholder: "Text, a number, or = and a formula",
       onChange: (v) => {
-        [inTheBar, pointed] = [true, null];
+        [inTheBar, quick, held, pointed] = [true, false, null, null];
         setDraft(v);
       },
       onSubmit: () => enter(1, 0),
