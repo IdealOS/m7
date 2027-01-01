@@ -124,3 +124,43 @@ async fn only_an_app_granted_remote_login_turns_ssh_on() {
     assert_eq!(settings.request("net", "ssh_status", json!(null)).await.unwrap()["state"], "off");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// #1806: netd asks the network for its status on a timer only while
+/// something watches; with nobody watching it sleeps.
+#[tokio::test]
+async fn polls_only_while_watched() {
+    use std::sync::atomic::Ordering;
+    let dir = std::env::temp_dir().join(format!("netd-poll-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let bus = TestBus::start(&dir.join("bus.sock"), Box::new(busd::AllowAll)).await;
+    let svc = bus.system().await;
+    svc.claim("net").await.unwrap();
+    let fake = netd::fake::Fake::default();
+    let reads = fake.reads();
+    let poll = Duration::from_millis(20);
+    tokio::spawn(netd::serve_every(svc, netd::Backend::Fake(fake), netd::ssh::Ssh::None, poll));
+    let settings = bus.app("org.moxon-os.settings").await;
+    // Up, and answering.
+    settings.request("net", "status", json!(null)).await.unwrap();
+
+    // Many polls' time with nobody watching: not one read.
+    let idle = reads.load(Ordering::Relaxed);
+    tokio::time::sleep(poll * 15).await;
+    assert_eq!(reads.load(Ordering::Relaxed), idle, "no polling with nobody watching");
+
+    // Watched, it polls.
+    let mut watch = settings.request_stream("net", "watch", json!(null)).await.unwrap();
+    watch.next().await.unwrap().unwrap();
+    let watched = reads.load(Ordering::Relaxed);
+    tokio::time::sleep(poll * 15).await;
+    assert!(reads.load(Ordering::Relaxed) >= watched + 5, "polls while watched");
+
+    // The watcher gone, it stops again.
+    drop(watch);
+    tokio::time::sleep(poll * 5).await;
+    let after = reads.load(Ordering::Relaxed);
+    tokio::time::sleep(poll * 15).await;
+    assert_eq!(reads.load(Ordering::Relaxed), after, "no polling once the watcher is gone");
+    let _ = std::fs::remove_dir_all(&dir);
+}
