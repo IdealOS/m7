@@ -1261,8 +1261,9 @@ most 5,000 of them, of 4,096 bytes each; other links, and those to a place in th
 are left out.
 
 `table` is a spreadsheet's, in place of `html` and `text`, with no `heading`: `{columns,
-rows, rowHeight, textSize, headRows?, headColumns?, fitWidth?, sideways?, cells}`.
-`columns` are their widths, and lengths are CSS pixels. A cell is `{row, column, text?,
+rows, rowHeight, tallRows?, textSize, headRows?, headColumns?, fitWidth?, sideways?, cells}`.
+`columns` are their widths, and lengths are CSS pixels. `tallRows` are those of another
+height, `{row, height}`, for text with a `\n` between its lines. A cell is `{row, column, text?,
 span?, align?, bold?, italic?, color?, fill?, borders?}`; its text may go across `span` columns.
 Its pages go down, then across, with the first `headRows` and `headColumns` on each
 (unless those would take half a page). `fitWidth` makes a wide one smaller instead, and

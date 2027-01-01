@@ -42,7 +42,7 @@ fn a_sheet_comes_back_as_it_was() {
             "B1": {"format": "money", "symbol": "£", "places": 2}, "B2": {"format": "money", "symbol": "£", "places": 2},
             "A2": {"format": "percent", "places": 1}, "A10": {"format": "number", "places": 0}, "Z9": {"fill": "#ffcc00"},
             "E2": {"format": "date"}, "C1": {"places": 3},
-            "D4": {"top": "1", "right": "2 #c92a2a", "bottom": "3", "left": "1 #1971c2"}, "D5": {"bottom": "2"},
+            "D4": {"top": "1", "right": "2 #c92a2a", "bottom": "3", "left": "1 #1971c2"}, "D5": {"bottom": "2"}, "C2": {"wrap": true}, "D1": {"wrap": true, "align": "right"},
         },
         "widths": {"B": 145, "AB": 60},
         "frozen": {"rows": 3, "cols": 1},

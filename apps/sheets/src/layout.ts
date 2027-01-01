@@ -1,12 +1,14 @@
 // Where cells are drawn and what's drawn in them, and where the keyboard goes among them.
 
-import { type Area, COLUMNS, letters, nameOf, type Place, ROWS } from "./address.ts";
+import { type Area, COLUMNS, letters, nameOf, type Place, placeOf, ROWS } from "./address.ts";
 import { FUNCTIONS } from "./functions.ts";
 import { before, extent, lineOf, type Look, type Sheet, shown, type Side, SIDES, WIDTH } from "./sheet.ts";
 import { isFault, type Scalar } from "./values.ts";
+import { wrapped } from "./wrap.ts";
 
-/** A row's height, in px. */
+/** A row's height, in px, and what each line of text after the first adds to it. */
 export const ROW = 24;
+export const LINE = 17;
 /** The room beside a cell's text. */
 const PAD = 5;
 export const SIZE = 13;
@@ -37,33 +39,62 @@ export interface Rows {
   at(i: number): number;
   /** How far down row `row` is, or if it's hidden, the next that isn't. */
   place(row: number): number;
+  /** Where the one that's `i` down starts, in px, and after the last, where it ends. */
+  top(i: number): number;
+  /** How far down the row at `y` is: the first or last if it's off that end. */
+  down(y: number): number;
 }
-export const ALL: Rows = { count: ROWS, at: (i) => Math.max(0, Math.min(ROWS - 1, i)), place: (row) => row };
-export function without(hidden: ReadonlySet<number>): Rows {
-  if (!hidden.size || hidden.size >= ROWS) return ALL;
-  const rows = ALL_ROWS.filter((r) => !hidden.has(r));
-  return { count: rows.length, at: (i) => rows[Math.max(0, Math.min(rows.length - 1, i))]!, place: (row) => before(rows, row) };
+/** The rows `all` names, first to last, of which those in `tall` aren't the usual height. */
+export function rowsOf(all: readonly number[], tall: ReadonlyMap<number, number> = new Map()): Rows {
+  const clamp = (i: number) => Math.max(0, Math.min(all.length - 1, i));
+  const order = { count: all.length, at: (i: number) => all[clamp(i)]!, place: (row: number) => before(all, row) };
+  if (!tall.size) return { ...order, top: (i) => i * ROW, down: (y) => clamp(Math.floor(y / ROW)) };
+  const tops = [0];
+  for (const row of all) tops.push(tops.at(-1)! + (tall.get(row) ?? ROW));
+  return { ...order, top: (i) => tops[i]!, down: (y) => clamp(before(tops, y + 1e-6) - 1) };
 }
 const ALL_ROWS = Array.from({ length: ROWS }, (_, r) => r);
+export const ALL: Rows = { ...rowsOf(ALL_ROWS), place: (row) => row };
+export function without(hidden: ReadonlySet<number>, tall: ReadonlyMap<number, number> = new Map()): Rows {
+  if (hidden.size && hidden.size < ROWS) return rowsOf(ALL_ROWS.filter((r) => !hidden.has(r)), tall);
+  return tall.size ? rowsOf(ALL_ROWS, tall) : ALL;
+}
+
+/** The lines the text of a cell goes on, or null if it isn't to be wrapped. */
+function linesOf(v: Scalar, look: Look | undefined, w: number): string[] | null {
+  return look?.wrap && typeof v === "string" && v ? wrapped(v, w - 2 * PAD, look.bold) : null;
+}
+/** How tall each row is that isn't the usual height. */
+export function tallOf(s: Sheet, value: (name: string) => Scalar, edges: readonly number[]): Map<number, number> {
+  const out = new Map<number, number>();
+  for (const [name, look] of s.looks) {
+    if (!look.wrap || !s.cells.has(name)) continue;
+    const { row, col } = placeOf(name)!;
+    const lines = linesOf(value(name), look, edges[col + 1]! - edges[col]!)?.length ?? 1;
+    const h = ROW + (lines - 1) * LINE;
+    if (h > (out.get(row) ?? ROW)) out.set(row, h);
+  }
+  return out;
+}
 /** Those of `a`'s rows that are in sight. */
 export const rowsIn = (rows: Rows, a: Area): number[] => Array.from({ length: rows.place(a.bottom + 1) - rows.place(a.top) }, (_, i) => rows.at(rows.place(a.top) + i));
 
-export const rowAt = (y: number, rows = ALL): number => rows.at(Math.floor(y / ROW));
+export const rowAt = (y: number, rows = ALL): number => rows.at(rows.down(y));
 export const boxOf = (edges: readonly number[], a: Area, rows = ALL) => {
-  const top = rows.place(a.top);
-  return { x: edges[a.left]!, y: top * ROW, w: edges[a.right + 1]! - edges[a.left]!, h: (rows.place(a.bottom + 1) - top) * ROW };
+  const top = rows.top(rows.place(a.top));
+  return { x: edges[a.left]!, y: top, w: edges[a.right + 1]! - edges[a.left]!, h: rows.top(rows.place(a.bottom + 1)) - top };
 };
 
 /** The cells to have ready for a view at `x`, `y` in a window this large: more than it
  * shows, and the same ones until it's moved a good way, so scrolling seldom makes any. Its
- * rows are by how far down they are, of `count`. */
-export function around(edges: readonly number[], x: number, y: number, w: number, h: number, count = ROWS): Area {
+ * rows are by how far down they are. */
+export function around(edges: readonly number[], x: number, y: number, w: number, h: number, seen = ALL): Area {
   const [rows, cols] = [16, 4];
-  const top = Math.max(0, Math.floor(Math.min(y / ROW, count - 1) / rows) - 1) * rows;
+  const top = Math.max(0, Math.floor(seen.down(y) / rows) - 1) * rows;
   const left = Math.max(0, Math.floor(colAt(edges, x) / cols) - 1) * cols;
-  const bottom = (Math.ceil((y + h) / ROW / rows) + 1) * rows - 1;
+  const bottom = (Math.ceil((seen.down(y + h) + 1) / rows) + 1) * rows - 1;
   const right = (Math.floor(colAt(edges, x + w) / cols) + 2) * cols - 1;
-  return { top, left, bottom: Math.min(count - 1, bottom), right: Math.min(COLUMNS - 1, right) };
+  return { top, left, bottom: Math.min(seen.count - 1, bottom), right: Math.min(COLUMNS - 1, right) };
 }
 
 /** Where the part that scrolls starts: `rows` down and `cols` across, after those kept in view. */
@@ -77,7 +108,9 @@ export function keptOf(edges: readonly number[], rows: number, cols: number, roo
   const [w, h] = [room.width * 0.8 - 240, room.height - 340];
   let across = 0;
   while (across < cols && edges[across + 1]! <= w) across++;
-  return { rows: Math.max(0, Math.min(seen.place(rows), Math.floor(h / ROW))), cols: across };
+  let down = 0;
+  while (down < seen.place(rows) && seen.top(down + 1) <= h) down++;
+  return { rows: down, cols: across };
 }
 /** The part of `a`, as `around` has it, that one pane draws: of the rows, those `kept` or
  * those that scroll, and the same of the columns. It may have nothing in it. */
@@ -86,15 +119,14 @@ export const paneOf = (a: Area, k: Kept, top: boolean, left: boolean): Area => (
   ...(left ? { left: 0, right: k.cols - 1 } : { left: Math.max(a.left, k.cols), right: a.right }),
 });
 
-/** Something drawn for a cell: its fill, a line at its side, or its text. */
+/** Something drawn for a cell: its fill, a line at its side, or a line of its text. */
 export interface Drawn {
   readonly key: string;
   readonly text: string | null;
   readonly x: number;
   readonly y: number;
   readonly w: number;
-  /** Only a line has one of its own. */
-  readonly h?: number;
+  readonly h: number;
   readonly color: string;
   readonly align: "left" | "center" | "right";
   readonly bold: boolean;
@@ -108,10 +140,10 @@ export function inkOn(fill: string): string {
 }
 
 /** Where the line at a side of a cell is: on the edge, over the faint one that's there. */
-function sideOf({ width, color = "$text" }: ReturnType<typeof lineOf>, side: Side, x: number, y: number, w: number) {
+function sideOf({ width, color = "$text" }: ReturnType<typeof lineOf>, side: Side, x: number, y: number, w: number, h: number) {
   const before = Math.floor(width / 2);
-  const [left, top] = [Math.max(0, x - before + (side === "right" ? w : 0)), Math.max(0, y - before + (side === "bottom" ? ROW : 0))];
-  return side === "top" || side === "bottom" ? { x: left, y: top, w: w + width, h: width, color } : { x: left, y: top, w: width, h: ROW + width, color };
+  const [left, top] = [Math.max(0, x - before + (side === "right" ? w : 0)), Math.max(0, y - before + (side === "bottom" ? h : 0))];
+  return side === "top" || side === "bottom" ? { x: left, y: top, w: w + width, h: width, color } : { x: left, y: top, w: width, h: h + width, color };
 }
 
 /** What's drawn for the cells in `a`, as `around` has it: fills first, then lines, then text over them. Text runs on over
@@ -127,11 +159,13 @@ export function drawn(s: Sheet, value: (name: string) => Scalar, edges: readonly
       const name = nameOf(row, col);
       const look: Look | undefined = s.looks.get(name);
       const [x, w] = [edges[col]!, edges[col + 1]! - edges[col]!];
-      const at = { y: i * ROW, align: "left", bold: false, italic: false } as const;
-      if (look?.fill) fills.push({ ...at, key: `f${name}`, text: null, x, w, color: look.fill });
-      if (look) for (const side of SIDES) if (look[side]) sides.push({ ...at, ...sideOf(lineOf(look[side]), side, x, at.y, w), key: `${side[0]!.toUpperCase()}${name}`, text: null });
+      const h = rows.top(i + 1) - rows.top(i);
+      const at = { y: rows.top(i), h, align: "left", bold: false, italic: false } as const;
+      if (look?.fill) fills.push({ ...at, key: `f${name}`, text: null, x, w: w + 1, h: h + 1, color: look.fill });
+      if (look) for (const side of SIDES) if (look[side]) sides.push({ ...at, ...sideOf(lineOf(look[side]), side, x, at.y, w, h), key: `${side[0]!.toUpperCase()}${name}`, text: null });
       if (!s.cells.has(name) || (field?.row === row && col >= field.col && x < field.to)) continue;
       const v = value(name);
+      const lines = linesOf(v, look, w);
       let text = shown(v, look);
       if (text === "") continue;
       const align = look?.align ?? (typeof v === "number" ? "right" : typeof v === "boolean" || isFault(v) ? "center" : "left");
@@ -139,12 +173,12 @@ export function drawn(s: Sheet, value: (name: string) => Scalar, edges: readonly
       if (typeof v === "number") {
         const fits = Math.max(1, Math.floor((w - 2 * PAD) / DIGIT));
         if (text.replace(/[.,]/g, "").length + text.replace(/[^.,]/g, "").length / 2 > fits) text = "#".repeat(fits);
-      } else if (align === "left") {
+      } else if (align === "left" && !lines) {
         const wants = text.length * LETTER + 2 * PAD;
         for (let c = col + 1; room < wants && c < COLUMNS && !s.cells.has(nameOf(row, c)) && !(field?.row === row && field.col === c); c++) room += edges[c + 1]! - edges[c]!;
       }
       const color = look?.color ?? (look?.fill ? inkOn(look.fill) : isFault(v) ? "$danger" : "$text");
-      texts.push({ key: `t${name}`, text: text.replace(/\s*\n\s*/g, " "), x: x + PAD, y: i * ROW, w: Math.max(1, room - 2 * PAD), color, align, bold: look?.bold ?? false, italic: look?.italic ?? false });
+      (lines ?? [text.replace(/\s*\n\s*/g, " ")]).forEach((text, n) => text && texts.push({ key: n ? `t${name}:${n}` : `t${name}`, text, x: x + PAD, y: at.y + n * LINE, h: ROW, w: Math.max(1, room - 2 * PAD), color, align, bold: look?.bold ?? false, italic: look?.italic ?? false }));
     }
   }
   return [...fills, ...sides, ...texts];

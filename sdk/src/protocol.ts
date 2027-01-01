@@ -3960,7 +3960,7 @@ export type PrintCell = {
   italic?: boolean;
   /** How many columns the text may go across, this one and those after it; 1 if left out. */
   span?: number | null;
-  /** One line of text. */
+  /** Its text, with a `\n` between lines. None are broken here. */
   text?: string;
 };
 
@@ -4043,6 +4043,13 @@ export type PrintParams = {
 /** `print`'s answer: the `id` to look for in `watch`. */
 export type PrintResult = { job: number };
 
+/** How tall a row of a `PrintTable` is. */
+export type PrintRow = {
+  /** From 0. */
+  row: number;
+  height: number;
+};
+
 /** Which sides of the paper to print on. */
 export type PrintSides =
   | "one"
@@ -4064,7 +4071,7 @@ export type PrintState =
   | "cancelling";
 
 /**
- * A table to print: cells on rows that are all as tall, over as many pages down and then
+ * A table to print: cells in rows and columns, over as many pages down and then
  * across as they need. Lengths are in CSS pixels, 96 to the inch.
  */
 export type PrintTable = {
@@ -4085,6 +4092,8 @@ export type PrintTable = {
   headRows?: number;
   /** Print it with the paper on its side. */
   sideways?: boolean;
+  /** The rows that are of another height than `row_height`. */
+  tallRows?: PrintRow[];
 };
 
 /** What a printer can do, and how it is: `printer`'s answer. */

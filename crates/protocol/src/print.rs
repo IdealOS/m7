@@ -232,7 +232,7 @@ pub struct PrintPage {
     pub table: Option<PrintTable>,
 }
 
-/// A table to print: cells on rows that are all as tall, over as many pages down and then
+/// A table to print: cells in rows and columns, over as many pages down and then
 /// across as they need. Lengths are in CSS pixels, 96 to the inch.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -243,6 +243,9 @@ pub struct PrintTable {
     /// How many rows there are.
     pub rows: u32,
     pub row_height: f32,
+    /// The rows that are of another height than `row_height`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tall_rows: Vec<PrintRow>,
     /// How big the text is.
     pub text_size: f32,
     /// How many of the first rows are at the top of every page.
@@ -261,6 +264,15 @@ pub struct PrintTable {
     pub cells: Vec<PrintCell>,
 }
 
+/// How tall a row of a [`PrintTable`] is.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PrintRow {
+    /// From 0.
+    pub row: u32,
+    pub height: f32,
+}
+
 /// A cell of a [`PrintTable`].
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -269,7 +281,7 @@ pub struct PrintCell {
     pub row: u32,
     /// From 0.
     pub column: u32,
-    /// One line of text.
+    /// Its text, with a `\n` between lines. None are broken here.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub text: String,
     /// How many columns the text may go across, this one and those after it; 1 if left out.

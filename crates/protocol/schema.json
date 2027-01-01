@@ -9397,7 +9397,7 @@
           ]
         },
         "text": {
-          "description": "One line of text.",
+          "description": "Its text, with a `\\n` between lines. None are broken here.",
           "type": "string"
         }
       },
@@ -9664,6 +9664,26 @@
       ],
       "type": "object"
     },
+    "PrintRow": {
+      "description": "How tall a row of a `PrintTable` is.",
+      "properties": {
+        "height": {
+          "format": "float",
+          "type": "number"
+        },
+        "row": {
+          "description": "From 0.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "row",
+        "height"
+      ],
+      "type": "object"
+    },
     "PrintSides": {
       "description": "Which sides of the paper to print on.",
       "oneOf": [
@@ -9719,7 +9739,7 @@
       ]
     },
     "PrintTable": {
-      "description": "A table to print: cells on rows that are all as tall, over as many pages down and then\nacross as they need. Lengths are in CSS pixels, 96 to the inch.",
+      "description": "A table to print: cells in rows and columns, over as many pages down and then\nacross as they need. Lengths are in CSS pixels, 96 to the inch.",
       "properties": {
         "cells": {
           "description": "Those with something in them, in any order.",
@@ -9769,6 +9789,13 @@
           "default": false,
           "description": "Print it with the paper on its side.",
           "type": "boolean"
+        },
+        "tallRows": {
+          "description": "The rows that are of another height than `row_height`.",
+          "items": {
+            "$ref": "#/$defs/PrintRow"
+          },
+          "type": "array"
         },
         "textSize": {
           "description": "How big the text is.",
