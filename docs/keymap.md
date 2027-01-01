@@ -389,7 +389,7 @@ The compositor's. A keyboard's media keys aren't chords, and need no binding.
 While a screenshot is being chosen, a drag takes that area, a click the window under the
 pointer, and Enter or a click on the desktop the whole screen. Escape takes nothing. The
 picture has no cursor in it and is in the desktop's own colours, even at night. It goes to
-Photos and on the clipboard.
+Photos and on the clipboard, and opens in a Markup window of its own to crop, draw on or blur.
 
 A recording is of the whole screen, the pointer with it, without sound. The top bar says
 "Recording" meanwhile, and a click there stops it too. It goes to Videos. It looks as

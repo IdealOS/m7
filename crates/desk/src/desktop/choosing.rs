@@ -5,7 +5,8 @@
 //! takes no clicks and changes no app. A drag takes that area, a click the window under
 //! the pointer, and Enter (or a click on the desktop) the whole screen; Escape takes
 //! nothing. The picture is taken once a frame without that layer has been drawn. Then
-//! importd makes an `Image` of it, which Photos shows, and it goes on the clipboard.
+//! importd makes an `Image` of it, which Photos shows, it goes on the clipboard, and
+//! Markup opens with it.
 
 use protocol::import::SavedCapture;
 use protocol::keymap::Standard;
@@ -17,6 +18,8 @@ use crate::scene::{Layer, Node, QuadItem, Rgba};
 
 /// The layer's key, and the ids of its text; no scene node has them.
 const OVERLAY: NodeId = (1 << 41) + 1000;
+/// The app a screenshot opens in.
+const MARKUP: &str = "org.moxon-os.markup";
 /// How far the pointer moves before a click is a drag.
 const SLOP: f32 = 4.0;
 /// Over what isn't taken.
@@ -202,18 +205,26 @@ impl Desktop {
                     height: k.height,
                 };
                 let clip = protocol::scene::Clipboard {
-                    doc: Some(k.saved.doc),
+                    doc: Some(k.saved.doc.clone()),
                     image: Some(image),
                     ..Default::default()
                 };
                 self.copy(clip, None);
                 self.show_note("Screenshot saved in Photos and copied");
+                self.mark_up(k.saved.doc);
             }
             Err(e) => {
                 log::warn!("screenshot: not saved: {e}");
                 self.show_note("The screenshot couldn\u{2019}t be saved");
             }
         }
+    }
+
+    /// Open screenshot `doc` in Markup, in a window of its own. Without Markup it's in Photos all the same.
+    fn mark_up(&mut self, doc: String) {
+        use protocol::session::{OpenInAppParams, SERVICE, method};
+        let params = OpenInAppParams { doc, at: None, app: Some(MARKUP.into()) };
+        self.request(None, SERVICE, method::OPEN, json!(params));
     }
 
     /// The layer that shows what would be taken, while that's being chosen.
