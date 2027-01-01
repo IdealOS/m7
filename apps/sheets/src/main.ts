@@ -9,15 +9,17 @@
 
 import style from "./style.css";
 import {
-  agoText, button, colorPicker, db, dialog, each, effect, hstack, icon, installedPalettes, label, listStatus, memo, menu, onCleanup, opens, openWindow, request, select, signal, split, textField, untrack, virtualList, vstack, windowsKept,
+  agoText, button, checkbox, colorPicker, db, dialog, each, effect, hstack, icon, installedPalettes, label, listStatus, memo, menu, onCleanup, opens, openWindow, printing, request, select, signal, split, textField, untrack, virtualList, vstack, windowsKept,
   type AppAction, type Doc,
 } from "moxonkit";
+import { sizeOf } from "./address.ts";
 import { bookData, bookOf } from "./book.ts";
 import { toCsv } from "./csv.ts";
 import { toExcel } from "./excel.ts";
 import { type FilterBar, filterBar } from "./filter.ts";
 import { type Grid, grid } from "./grid.ts";
 import { empty } from "./sheet.ts";
+import { type How, howFor, type Printed, tableOf, toPrint } from "./print.ts";
 import { SPREADSHEET, type Store, store } from "./store.ts";
 import { type Tabs, tabs } from "./tabs.ts";
 import type { Format } from "./values.ts";
@@ -26,6 +28,9 @@ const WIDTH = 1180;
 const HEIGHT = 780;
 /** The list's share of the window. */
 const LIST = 0.17;
+
+/** The most characters of it that go to be printed: a message holds 4 MB. */
+const MOST_PRINTED = 3_500_000;
 
 /** How a number can be shown, by what the menu calls it. */
 const FORMATS: readonly { name: string; format?: Format; symbol?: string }[] = [
@@ -68,7 +73,7 @@ const main = await openWindow(
     height: HEIGHT,
     style,
     keep: () => openId() ?? undefined,
-    menu: [{ action: "new-document" }, { action: "sheets.total" }, { action: "sheets.fill-down" }, { action: "sheets.fill-right" }, { action: "sheets.sort-up" }, { action: "sheets.sort-down" }, { action: "sheets.filter" }, { action: "sheets.show-all" }, { action: "sheets.row-above" }, { action: "sheets.row-below" }, { action: "sheets.column-left" }, { action: "sheets.column-right" }, { action: "sheets.delete-rows" }, { action: "sheets.delete-columns" }, { action: "sheets.freeze-rows" }, { action: "sheets.freeze-columns" }, { action: "sheets.unfreeze" }, { action: "sheets.plain" }, { action: "sheets.new-sheet" }, { action: "sheets.rename-sheet" }, { action: "sheets.delete-sheet" }, { action: "sheets.save-excel" }, { action: "sheets.save-csv" }, { action: "sheets.delete" }],
+    menu: [{ action: "new-document" }, { action: "sheets.total" }, { action: "sheets.fill-down" }, { action: "sheets.fill-right" }, { action: "sheets.sort-up" }, { action: "sheets.sort-down" }, { action: "sheets.filter" }, { action: "sheets.show-all" }, { action: "sheets.row-above" }, { action: "sheets.row-below" }, { action: "sheets.column-left" }, { action: "sheets.column-right" }, { action: "sheets.delete-rows" }, { action: "sheets.delete-columns" }, { action: "sheets.freeze-rows" }, { action: "sheets.freeze-columns" }, { action: "sheets.unfreeze" }, { action: "sheets.plain" }, { action: "sheets.new-sheet" }, { action: "sheets.rename-sheet" }, { action: "sheets.delete-sheet" }, { action: "sheets.save-excel" }, { action: "sheets.save-csv" }, { action: "print" }, { action: "sheets.delete" }],
     actions: () => [...actions(), ...editing()],
     onClose: () => {
       const e = now();
@@ -122,10 +127,36 @@ const main = await openWindow(
         setProblem(`Couldn't save it as ${kind}: ${(e as Error).message}`);
       }
     };
+    /** What's about to be printed, and how, while that's being chosen. */
+    const [printed, setPrinted] = signal<{ what: Printed; how: How; part: boolean } | null>(null);
+    const askPrint = () => {
+      const { store: s, grid: g } = untrack(now)!;
+      g.commit();
+      const { area, rows } = untrack(g.selected);
+      const what = untrack(() => toPrint(s.sheet(), s.value, area, rows));
+      if (!what) return setProblem("There's nothing here to print.");
+      setProblem("");
+      setPrinted({ what, how: untrack(() => howFor(s.sheet(), what)), part: sizeOf(area) > 1 });
+    };
+    const print = async () => {
+      const [p, e] = [untrack(printed), untrack(now)];
+      setPrinted(null);
+      if (!p || !e) return;
+      const { store: s } = e;
+      const [title, book] = [titleOf(untrack(current)?.data ?? {}), untrack(s.book)];
+      const page = { title: book.tabs.size > 1 ? `${title}: ${book.tabs.get(untrack(s.tab))!.name}` : title, table: untrack(() => tableOf(s.sheet(), s.value, p.what, p.how)) };
+      if (JSON.stringify(page).length > MOST_PRINTED) return setProblem("That's too much to print at once. Select some of it, and print that.");
+      try {
+        await printing.print(page);
+      } catch (err) {
+        if ((err as { code?: string }).code !== "limit_exceeded") setProblem(`Couldn't print it: ${(err as Error).message}`);
+      }
+    };
     actions = () => [
       { id: "new-document", label: "New Spreadsheet", run: () => void create().catch(fail) },
       { id: "sheets.save-excel", label: "Save as Excel", enabled: now() !== null, run: () => void saveAs("Excel") },
       { id: "sheets.save-csv", label: "Save as CSV", enabled: now() !== null, run: () => void saveAs("CSV") },
+      { id: "print", enabled: now() !== null, run: askPrint },
       { id: "sheets.delete", label: "Delete Spreadsheet…", enabled: current() !== undefined, run: () => setConfirming(true) },
     ];
 
@@ -268,7 +299,26 @@ const main = await openWindow(
         button({ label: "Delete", class: "danger", onClick: () => void remove().catch(fail) }),
       ),
     );
-    return vstack({ grow: 1 }, split({ ratio: LIST, grow: 1 }, list, right), confirm, picker.node);
+    const setHow = (to: Partial<How>) => setPrinted((p) => p && { ...p, how: { ...p.how, ...to } });
+    const heads = () => {
+      const { headRows, headCols } = printed()?.what ?? { headRows: 0, headCols: 0 };
+      const all = [headRows && lines(headRows, "row"), headCols && lines(headCols, "column")].filter(Boolean).join(" and ");
+      return all && `The ${all} you’ve frozen ${headRows + headCols === 1 ? "is" : "are"} on every page.`;
+    };
+    const printDialog = dialog(
+      { hidden: () => !printed(), onCancel: () => setPrinted(null), gap: 12, padding: 20, w: 420 },
+      label({ text: () => (printed()?.part ? "Print the Cells Selected" : "Print the Sheet"), size: 18, weight: "bold" }),
+      checkbox({ label: "Shrink it to fit the page’s width", checked: () => printed()?.how.fit === true, onChange: (fit) => setHow({ fit }) }),
+      checkbox({ label: "Turn the page sideways", checked: () => printed()?.how.sideways === true, onChange: (sideways) => setHow({ sideways }) }),
+      label({ text: heads, color: "$muted", hidden: () => !heads() }),
+      label({ text: "To print only some of it, select those cells first.", color: "$muted", hidden: () => printed()?.part !== false }),
+      hstack(
+        { gap: 8, justify: "end" },
+        button({ label: "Cancel", onClick: () => setPrinted(null) }),
+        button({ label: "Continue…", class: "primary", onClick: () => void print() }),
+      ),
+    );
+    return vstack({ grow: 1 }, split({ ratio: LIST, grow: 1 }, list, right), printing.status(), confirm, printDialog, picker.node);
   },
 );
 effect(() => setRoom(main.size()));

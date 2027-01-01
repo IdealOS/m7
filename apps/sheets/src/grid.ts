@@ -9,7 +9,7 @@ import {
 } from "moxonkit";
 import { type Area, areaName, areaOf, COLUMNS, letters, nameOf, type Place, ROWS, sizeOf } from "./address.ts";
 import { type Book, type BookPuts, called, cutTo, movedIn } from "./book.ts";
-import { around, boxOf, colAt, type Drawn, drawn, edgesOf, jump, keptOf, onSheet, paneOf, ROW, rowAt, rowsIn, SIZE, summed, toSum, usageFor, wantsCell, within, without } from "./layout.ts";
+import { around, boxOf, colAt, type Drawn, drawn, edgesOf, jump, keptOf, onSheet, paneOf, ROW, rowAt, type Rows, rowsIn, SIZE, summed, toSum, usageFor, wantsCell, within, without } from "./layout.ts";
 import { type Axis, cleared, type Clip, clipOf, draftOf, filled, frozenOf, KEPT, type Lines, type Look, MAX_PLACES, MAX_WIDTH, MIN_WIDTH, pasteArea, pasted, pastedText, type Puts, restyled, rowsOf, type Sheet, shown, textOfRows, typed, usedIn, widthOf } from "./sheet.ts";
 import type { Store } from "./store.ts";
 import { columnName, type Condition, type Filter, filtered, followedBy, NONE, sorted, tableAt, tableFor } from "./table.ts";
@@ -46,6 +46,8 @@ export interface Grid {
   hint: () => string;
   /** What the numbers selected come to. */
   totals: () => string;
+  /** What's selected, and the rows in sight. */
+  selected: () => { area: Area; rows: Rows };
   /** How many rows and columns are selected. */
   counts: () => { rows: number; cols: number };
   focus: () => void;
@@ -766,6 +768,7 @@ export function grid(o: GridOptions): Grid {
     look: () => s.sheet().looks.get(activeName()) ?? {},
     hint,
     totals,
+    selected: () => ({ area: area(), rows: rows() }),
     counts: () => ({ rows: rowsIn(rows(), area()).length, cols: area().right - area().left + 1 }),
     focus: () => cells.focus(),
     commit,
