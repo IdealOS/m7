@@ -4,7 +4,8 @@
 //! bands, and the others on 2.4 GHz only.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 
 use protocol::net::{BandSignal, Connection, NetState, NetStatus, WifiBand, WifiNetwork};
 
@@ -12,6 +13,8 @@ use crate::Error;
 
 pub struct Fake {
     state: Mutex<State>,
+    /// How many times the status has been read, for tests of when netd reads it.
+    reads: Arc<AtomicU64>,
 }
 
 struct State {
@@ -42,6 +45,7 @@ impl Default for Fake {
                 known: HashSet::new(),
                 bands: HashMap::new(),
             }),
+            reads: Arc::default(),
         }
     }
 }
@@ -54,7 +58,13 @@ impl Fake {
         fake
     }
 
+    /// The count of status reads, to keep once the fake is netd's.
+    pub fn reads(&self) -> Arc<AtomicU64> {
+        self.reads.clone()
+    }
+
     pub fn status(&self) -> NetStatus {
+        self.reads.fetch_add(1, Ordering::Relaxed);
         let s = self.state.lock().unwrap();
         let mut connections = vec![Connection {
             name: "Wired connection 1".into(),

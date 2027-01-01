@@ -207,6 +207,11 @@ async fn call_ssh(
 
 /// Serve `backend` and `ssh` on `bus`, which must already have claimed `net`.
 pub async fn serve(bus: Client, backend: Backend, ssh: ssh::Ssh) -> Result<(), String> {
+    serve_every(bus, backend, ssh, POLL).await
+}
+
+/// [`serve`], looking for changes every `poll` while something watches.
+pub async fn serve_every(bus: Client, backend: Backend, ssh: ssh::Ssh, poll: Duration) -> Result<(), String> {
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };
     let backend = Arc::new(backend);
     // One at a time: turning it on and off at once would leave it half done.
@@ -222,8 +227,13 @@ pub async fn serve(bus: Client, backend: Backend, ssh: ssh::Ssh) -> Result<(), S
         tokio::spawn(async move {
             let mut last: Option<NetStatus> = backend.status().await.ok();
             loop {
+                // Reading the status is some twenty calls to NetworkManager.
+                // With nobody watching there is nobody to tell, so no poll:
+                // netd sleeps until a watcher comes or a request changes
+                // something (#1806).
+                let watched = !watchers.lock().await.is_empty();
                 tokio::select! {
-                    _ = tokio::time::sleep(POLL) => {}
+                    _ = tokio::time::sleep(poll), if watched => {}
                     _ = changed.notified() => {}
                 }
                 let Ok(now) = backend.status().await else { continue };
@@ -245,6 +255,8 @@ pub async fn serve(bus: Client, backend: Backend, ssh: ssh::Ssh) -> Result<(), S
                     Ok(v) => {
                         let _ = bus.stream(id, v).await;
                         watchers.lock().await.push(id);
+                        // Start the poll, if this is the first.
+                        changed.notify_one();
                     }
                     Err(e) => {
                         let _ = bus.respond(id, Err(e.into())).await;
