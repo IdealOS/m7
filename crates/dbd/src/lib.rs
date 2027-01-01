@@ -676,6 +676,8 @@ enum Job {
     /// Erase a batch of mail deleted more than [`KEEP_DELETED_MAIL`] ago, from just
     /// after cursor `after`.
     Purge { after: i64, done: oneshot::Sender<db::Result<db::Purged>> },
+    /// Thin the history of the next batch of documents after row `after`.
+    Thin { after: i64, done: oneshot::Sender<db::Result<db::Thinned>> },
     /// The daily history compaction.
     Compact,
     /// Record a blob whose file was just written.
@@ -845,7 +847,14 @@ pub async fn serve(bus: Client, mut store: Store, config: Config) -> Result<(), 
         let bodies = bodies.clone();
         let load = load.clone();
         std::thread::spawn(move || {
-            work(Worker { store, points, blobs, readers, bodies }, queue, parts_tx, &flush, &writes, &load);
+            work(
+                Worker { store, points, blobs, readers, bodies, thinned: 0 },
+                queue,
+                parts_tx,
+                &flush,
+                &writes,
+                &load,
+            );
             writes.end();
         })
     };
@@ -944,6 +953,7 @@ pub async fn serve(bus: Client, mut store: Store, config: Config) -> Result<(), 
         loop {
             every.tick().await;
             purge(&weak_jobs).await;
+            thin(&weak_jobs).await;
             let Some(jobs) = weak_jobs.upgrade() else { break };
             if jobs.send(Job::Compact).await.is_err() {
                 break;
@@ -1050,7 +1060,8 @@ pub async fn serve(bus: Client, mut store: Store, config: Config) -> Result<(), 
                 let _ = bus.respond(id, Ok(to_value(load.so_far(waiting)))).await;
                 continue;
             }
-            // As the daily compaction: old deleted mail goes first, in batches.
+            // As the daily compaction: old deleted mail goes first, then history is
+            // thinned, both in batches.
             (Incoming::Request { id, method, params, .. }, caller @ Caller::System(_))
                 if method == method::COMPACT =>
             {
@@ -1058,6 +1069,7 @@ pub async fn serve(bus: Client, mut store: Store, config: Config) -> Result<(), 
                 let weak_jobs = jobs.downgrade();
                 tokio::spawn(async move {
                     purge(&weak_jobs).await;
+                    thin(&weak_jobs).await;
                     if let Some(jobs) = weak_jobs.upgrade() {
                         let _ = jobs.send(Job::Call { caller, method, params, reply }).await;
                     }
@@ -1236,6 +1248,8 @@ struct Worker {
     readers: Option<Arc<Readers>>,
     /// Told when documents' bodies are to be moved.
     bodies: Arc<Notify>,
+    /// Versions thinned out by [`Job::Thin`] since the last compaction's report.
+    thinned: u64,
 }
 
 impl Worker {
@@ -1308,7 +1322,17 @@ impl Worker {
         self.store.purge_deleted(&ERASED_WHEN_DELETED, before, after, PURGE_BATCH)
     }
 
-    /// Thin history out and delete the blobs nothing needs, logging what went.
+    /// Thin the history of the next batch of documents after row `after` (see
+    /// [`thin`]), counting what went for [`Worker::compact`] to report.
+    fn thin(&mut self, after: i64) -> db::Result<db::Thinned> {
+        let thinned = self.store.thin_versions(now_ms(), &db::Retention::default(), after, db::THIN_ROWS)?;
+        self.thinned += thinned.versions;
+        Ok(thinned)
+    }
+
+    /// The end of a compaction, after [`thin`] has thinned history: drop the change
+    /// sets left with no versions and delete the blobs nothing needs, logging what
+    /// went.
     fn compact(&mut self) -> db::Result<db::Compacted> {
         // Failing to read them fails the compaction, rather than lose a file they need.
         let held = match &self.points {
@@ -1319,8 +1343,9 @@ impl Worker {
         if referred > 0 {
             log::info!("dbd: the desktop background now keeps {referred} of its pictures");
         }
-        let done =
-            db::compact_history(&mut self.store, &self.blobs, now_ms(), &db::Retention::default(), &held)?;
+        let mut done =
+            db::finish_compaction(&mut self.store, &self.blobs, now_ms(), &db::Retention::default(), &held)?;
+        done.versions = std::mem::take(&mut self.thinned);
         if done != db::Compacted::default() {
             log::info!(
                 "dbd: compacted history: {} versions, {} change sets, {} blobs ({} bytes)",
@@ -1673,6 +1698,32 @@ async fn purge(jobs: &WeakJobs) {
     }
 }
 
+/// Thin history out, a batch of documents at a time, so other requests are
+/// answered in between: in one go it held dbd for 5 s on the Pi, twice a day
+/// (2027-01-01). [`Job::Compact`] finishes the compaction after it.
+async fn thin(jobs: &WeakJobs) {
+    let mut after = 0;
+    loop {
+        let Some(jobs) = jobs.upgrade() else { return };
+        let (done, answer) = oneshot::channel();
+        if jobs.send(Job::Thin { after, done }).await.is_err() {
+            return;
+        }
+        drop(jobs);
+        match answer.await {
+            Ok(Ok(db::Thinned { next: Some(next), .. })) => after = next,
+            Ok(Ok(_)) => return,
+            // What's left goes another day.
+            Ok(Err(e)) => {
+                log::error!("dbd: thinning history: {e}");
+                return;
+            }
+            Err(_) => return,
+        }
+        tokio::time::sleep(PURGE_PAUSE).await;
+    }
+}
+
 /// Logs the job it was started for if that took longer than [`SLOW_JOB`] or
 /// [`LATE_JOB`].
 struct SlowJob {
@@ -1700,6 +1751,7 @@ impl SlowJob {
             Job::Flush(_) => "refreshing live queries".into(),
             Job::Check => "hourly check".into(),
             Job::Purge { .. } => "erasing deleted mail".into(),
+            Job::Thin { .. } => "thinning history".into(),
             Job::Compact => "compact".into(),
             Job::AddBlob { .. } => "add blob".into(),
             Job::GetBlob { .. } => "get blob".into(),
@@ -1829,6 +1881,9 @@ fn work(
             }
             Job::Purge { after, done } => {
                 let _ = done.send(w.purge(after));
+            }
+            Job::Thin { after, done } => {
+                let _ = done.send(w.thin(after));
             }
             Job::Compact => {
                 if let Err(e) = w.compact() {
