@@ -14,7 +14,7 @@
 .here { border: 2px solid var(--text); }
 /* A title card among them. */
 .title-card { background: #000000; border: 1px solid var(--muted); }
-.title-card.here { border: 2px solid var(--accent); }
+.title-picked { background: #000000; border: 2px solid var(--accent); }
 .title-words { color: #ffffff; }
 .playhead { background: var(--text); }
 .err { color: var(--danger); }

@@ -76,7 +76,7 @@ export function timeline({ film, pieces, titles, place, bars, selected, onBar, w
         const at = { x: () => px(s().from) + GAP / 2, y: 4, w: () => Math.max(1, px(s().to) - px(s().from) - GAP), h: PIECES };
         return group(
           at,
-          rect({ ...at, x: 0, y: 0, radius: 5, class: () => `title-card${s().id === selected() ? " here" : ""}` }),
+          rect({ ...at, x: 0, y: 0, radius: 5, class: () => (s().id === selected() ? "title-picked" : "title-card") }),
           label({ x: 4, y: (PIECES - 18) / 2, w: () => Math.max(0, at.w() - 8), h: 18, text: () => s().title.text.trim() || "Title", size: 12, align: "center", truncate: true, class: "title-words", hidden: () => at.w() < 30 }),
         );
       },

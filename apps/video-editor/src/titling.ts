@@ -1,6 +1,6 @@
 // Title cards' part of the editor: adding one, and what can be done with the one chosen.
 
-import { button, buttonGroup, each, hstack, textControl, textField, type UiNode } from "moxonkit";
+import { buttonGroup, each, hstack, textControl, textField, type UiNode } from "moxonkit";
 import { newId } from "../../../sdk/src/shapes.ts";
 import { changed } from "./covers.ts";
 import type { Film } from "./pieces.ts";
@@ -61,10 +61,9 @@ export function titling(film: Film, store: Store, p: Player, choice: Choice): Ti
           textField({ grow: 3, value: () => titleCard()?.text ?? "", placeholder: "Title", control: heading, onChange: (text) => retitle({ text: text.slice(0, LETTERS) }, `title ${id()}`) }),
           textField({ grow: 2, value: () => titleCard()?.more ?? "", placeholder: "Smaller line", onChange: (more) => retitle({ more: more.slice(0, LETTERS) }, `more ${id()}`) }),
         ),
-      { grow: 1, ...titling },
+      { grow: 1, ...unchosen },
     ),
     buttonGroup(unchosen, ...LENGTHS.map((s) => ({ label: `${s} s`, class: () => (titleCard()?.frames === Math.round(s * film.frameRate) ? "on" : ""), onClick: () => retitle({ frames: Math.round(s * film.frameRate) }) }))),
-    button({ icon: "trash-2", label: "Remove", ...titling, onClick: untitle }),
   ];
   return { title: titleCard, add: addTitle, remove: untitle, tools };
 }

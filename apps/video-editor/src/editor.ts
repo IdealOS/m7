@@ -191,7 +191,11 @@ export function editor({ doc, film, store, title, poster, size, window }: Editor
     button({ icon: "scissors", label: "Split", onClick: () => edit(split(pieces(), at())) }),
     button({ label: "Start Here", onClick: () => edit(startHere(pieces(), at())) }),
     button({ label: "End Here", onClick: () => edit(endHere(pieces(), at())) }),
-    button({ icon: () => (here()?.kept ? "trash-2" : "undo-2"), label: () => (here()?.kept ? "Remove Piece" : "Put Back"), onClick: remove }),
+    button({
+      icon: () => (naming.title() || here()?.kept ? "trash-2" : "undo-2"),
+      label: () => (naming.title() ? "Remove Title" : here()?.kept ? "Remove Piece" : "Put Back"),
+      onClick: () => (naming.title() ? naming.remove() : remove()),
+    }),
     flat("undo-2", store.undo, store.canUndo),
     flat("redo-2", store.redo, store.canRedo),
     label({
@@ -210,8 +214,8 @@ export function editor({ doc, film, store, title, poster, size, window }: Editor
   const nothing = { hidden: () => chosenOne() !== undefined || naming.title() !== undefined || !here()?.kept };
   const hiding = toolbar(
     { align: "center", h: BAR, hidden: !film.exact },
-    button({ icon: "eye-off", label: "Hide an Area", onClick: addCover }),
-    button({ icon: "captions", label: "Add Caption", onClick: addCaption }),
+    button({ icon: "eye-off", label: "Hide an Area", onClick: addCover, hidden: () => naming.title() !== undefined }),
+    button({ icon: "captions", label: "Add Caption", onClick: addCaption, hidden: () => naming.title() !== undefined }),
     button({ icon: "type", label: "Add Title", onClick: naming.add }),
     label({ text: "Speed of this piece", color: "$muted", ...nothing }),
     buttonGroup(nothing, ...SPEEDS.map((s) => ({ label: `${s}×`, class: () => (speed() === s ? "on" : ""), onClick: () => speedUp(s) }))),
