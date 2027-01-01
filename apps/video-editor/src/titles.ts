@@ -3,8 +3,9 @@
 // the timeline is longer by them: a place on it is a frame of the video, or some way into
 // a card. What one looks like is worked out here in the video's own pixels, as captions are.
 
+import type { CutPart } from "../../../sdk/src/protocol.ts";
 import { ROW, wrap } from "../../../sdk/src/shapes.ts";
-import { type Film, type Part, parts, type Pieces, split } from "./pieces.ts";
+import { type Film, type Part, parts, type Pieces, split, within } from "./pieces.ts";
 
 export interface Title {
   readonly id: string;
@@ -15,6 +16,9 @@ export interface Title {
   readonly text: string;
   /** A smaller line under that, or "". */
   readonly more: string;
+  /** As pieces have them. */
+  readonly fadeIn?: number;
+  readonly fadeOut?: number;
 }
 
 /** In order; those at one place too. */
@@ -28,7 +32,7 @@ export const MOST = 100;
 export const LETTERS = 120;
 
 /** What's shown, in order, cut up by the cards between. */
-export type Item = ({ readonly kind: "part" } & Required<Part>) | { readonly kind: "card"; readonly title: Title };
+export type Item = ({ readonly kind: "part"; readonly speed: number } & Readonly<Part>) | { readonly kind: "card"; readonly title: Title };
 
 export function reel(pieces: Pieces, titles: Titles): Item[] {
   const out: Item[] = [];
@@ -36,33 +40,53 @@ export function reel(pieces: Pieces, titles: Titles): Item[] {
   const cards = (until: number) => {
     for (; next < titles.length && titles[next]!.at <= until; next++) out.push({ kind: "card", title: titles[next]! });
   };
-  for (const { from, to, speed = 1 } of parts(pieces)) {
+  for (const { from, to, speed = 1, fadeIn, fadeOut } of parts(pieces)) {
     cards(from);
     let at = from;
     while (next < titles.length && titles[next]!.at < to) {
       const cut = titles[next]!.at;
-      out.push({ kind: "part", from: at, to: cut, speed });
+      out.push({ kind: "part", from: at, to: cut, speed, ...(at === from && fadeIn ? { fadeIn } : {}) });
       at = cut;
       cards(cut);
     }
-    out.push({ kind: "part", from: at, to, speed });
+    out.push({ kind: "part", from: at, to, speed, ...(at === from && fadeIn ? { fadeIn } : {}), ...(fadeOut ? { fadeOut } : {}) });
   }
   cards(Infinity);
   return out;
 }
 
 /** What videod is to make the video of: its parts, and which of them each card's before. */
-export function plan(items: readonly Item[]): { parts: Part[]; cards: { before: number; title: Title }[] } {
-  const [out, cards]: [Part[], { before: number; title: Title }[]] = [[], []];
+export function plan(items: readonly Item[]): { parts: CutPart[]; cards: { before: number; title: Title }[] } {
+  const [out, cards]: [CutPart[], { before: number; title: Title }[]] = [[], []];
   for (const i of items) {
     if (i.kind === "card") cards.push({ before: out.length, title: i.title });
-    else out.push(i.speed === 1 ? { from: i.from, to: i.to } : { from: i.from, to: i.to, speed: i.speed });
+    else out.push({ from: i.from, to: i.to, ...(i.speed === 1 ? {} : { speed: i.speed }), ...fades(i) });
   }
   return { parts: out, cards };
 }
 
+const frames = (i: Item): number => (i.kind === "card" ? i.title.frames : Math.ceil((i.to - i.from) / i.speed));
+
 /** How many frames that is. */
-export const length = (items: readonly Item[]): number => items.reduce((n, i) => n + (i.kind === "card" ? i.title.frames : Math.ceil((i.to - i.from) / i.speed)), 0);
+export const length = (items: readonly Item[]): number => items.reduce((n, i) => n + frames(i), 0);
+
+/** Its fades, as videod has them. */
+export function fades(i: Item): { fade_in?: number; fade_out?: number } {
+  const { fadeIn, fadeOut } = i.kind === "card" ? i.title : i;
+  const [fade_in, fade_out] = [within(fadeIn, frames(i)), within(fadeOut, frames(i))];
+  return { ...(fade_in > 0 ? { fade_in } : {}), ...(fade_out > 0 ? { fade_out } : {}) };
+}
+
+/** How much is left of the picture at a place, from 0 for black to 1: as videod will have it. */
+export function level(items: readonly Item[], { frame, card }: Place): number {
+  const i = items.find((o) => (o.kind === "card" ? o.title.id === card?.id : !card && o.from <= frame && frame < o.to));
+  if (!i) return 1;
+  const all = frames(i);
+  const at = Math.max(0, Math.min(all - 1, i.kind === "card" ? card!.into : (frame - i.from) / i.speed));
+  const { fade_in = 0, fade_out = 0 } = fades(i);
+  const part = (from: number, over: number) => (from < over ? from / over : 1);
+  return part(at, fade_in) * part(all - 1 - at, fade_out);
+}
 
 /** Where a new one goes, with the playhead at `frame`: before that, but after the last frame
  * of a part. */
@@ -152,6 +176,14 @@ export function readTitles(data: unknown, film: Film): Titles {
   return (data as (Partial<Title> | null)[])
     .filter((t): t is Title => !!t && typeof t.id === "string" && whole(t.at, 0, film.frames) && whole(t.frames, 1, longest) && typeof t.text === "string" && typeof t.more === "string")
     .slice(0, MOST)
-    .map(({ id, at, frames, text, more }) => ({ id, at, frames, text: text.slice(0, LETTERS), more: more.slice(0, LETTERS) }))
+    .map(({ id, at, frames, text, more, fadeIn, fadeOut }) => ({
+      id,
+      at,
+      frames,
+      text: text.slice(0, LETTERS),
+      more: more.slice(0, LETTERS),
+      ...(whole(fadeIn, 1, longest) ? { fadeIn } : {}),
+      ...(whole(fadeOut, 1, longest) ? { fadeOut } : {}),
+    }))
     .toSorted((a, b) => a.at - b.at);
 }

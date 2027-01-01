@@ -1699,6 +1699,17 @@
           "description": "The hash of a PNG the app may read, as big as the video's picture: a smaller one is\nin the middle, on black.",
           "type": "string"
         },
+        "fade_in": {
+          "description": "How many frames, as the new video has them, it takes to come up from black, and to\ngo to black at its end. Together at most all there are.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fade_out": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
         "frames": {
           "description": "How long it's shown, in frames of the video's rate.",
           "format": "uint32",
@@ -3091,6 +3102,17 @@
     "CutPart": {
       "description": "Frames `from` up to, not including, `to`: each a cut point, or `to` the end; or any\nframe, if the cut points say `exact`.",
       "properties": {
+        "fade_in": {
+          "description": "How many frames, as the new video has them, it takes to come up from black, and to\ngo to black at its end. Together at most all there are. Any\nbut 0 takes a `Video` whose cut points say `exact`. Its sound isn't faded.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fade_out": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
         "from": {
           "format": "uint32",
           "minimum": 0,

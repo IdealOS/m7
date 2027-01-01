@@ -337,6 +337,12 @@ pub struct Card {
     /// The hash of a PNG the app may read, as big as the video's picture: a smaller one is
     /// in the middle, on black.
     pub blob: String,
+    /// How many frames, as the new video has them, it takes to come up from black, and to
+    /// go to black at its end. Together at most all there are.
+    #[serde(default, skip_serializing_if = "is_none")]
+    pub fade_in: u32,
+    #[serde(default, skip_serializing_if = "is_none")]
+    pub fade_out: u32,
 }
 
 /// How a box is hidden.
@@ -361,6 +367,13 @@ pub struct CutPart {
     /// kept, and it has no sound. Any but 1 takes a `Video` whose cut points say `exact`.
     #[serde(default = "as_it_is", skip_serializing_if = "is_as_it_is")]
     pub speed: u32,
+    /// How many frames, as the new video has them, it takes to come up from black, and to
+    /// go to black at its end. Together at most all there are. Any
+    /// but 0 takes a `Video` whose cut points say `exact`. Its sound isn't faded.
+    #[serde(default, skip_serializing_if = "is_none")]
+    pub fade_in: u32,
+    #[serde(default, skip_serializing_if = "is_none")]
+    pub fade_out: u32,
 }
 
 /// The fastest a part can be made.
@@ -372,6 +385,10 @@ fn as_it_is() -> u32 {
 
 fn is_as_it_is(speed: &u32) -> bool {
     *speed == 1
+}
+
+fn is_none(frames: &u32) -> bool {
+    *frames == 0
 }
 
 /// The new `Video`.

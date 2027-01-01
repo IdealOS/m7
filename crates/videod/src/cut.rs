@@ -25,7 +25,7 @@ use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::container::Container;
-use crate::lay::Drawn;
+use crate::lay::{Drawn, Fade};
 use crate::recode::{self, Group, MakeEncoder};
 use crate::source::MakeSource;
 use crate::stream::Demux;
@@ -118,9 +118,19 @@ impl Film {
         if !drawn.overlays.iter().all(|(o, _)| fine(o)) {
             return Err(bad("overlays each go over some frames"));
         }
-        let fine = |c: &Card| c.before as usize <= parts.len() && (1..=MAX_CARD_FRAMES).contains(&c.frames);
+        let fades = |a: u32, b: u32, all: u32| u64::from(a) + u64::from(b) <= u64::from(all);
+        if !parts.iter().all(|p| fades(p.fade_in, p.fade_out, (p.to - p.from).div_ceil(p.speed))) {
+            return Err(bad("a part's fades are no longer than it is"));
+        }
+        let fine = |c: &Card| {
+            c.before as usize <= parts.len()
+                && (1..=MAX_CARD_FRAMES).contains(&c.frames)
+                && fades(c.fade_in, c.fade_out, c.frames)
+        };
         if drawn.cards.len() > MAX_CARDS || !drawn.cards.iter().all(|(c, _)| fine(c)) {
-            return Err(bad("cards are at most a hundred, each by a part, and for some frames"));
+            return Err(bad(
+                "cards are at most a hundred, each by a part, for some frames, its fades no longer",
+            ));
         }
         let groups = self.groups();
         let plan: Vec<Vec<Piece>> = parts.iter().map(|p| self.pieces(&groups, p, drawn)).collect();
@@ -339,9 +349,9 @@ pub async fn cut(bus: &Client, who: &str, params: Value, tools: Tools) -> Result
     let mut room = MAX_OVERLAY_BYTES;
     let overlays = pictures(bus, who, p.overlays, |o| &o.blob, &mut room).await?;
     let cards = pictures(bus, who, p.cards, |c| &c.blob, &mut room).await?;
-    let drawn = Drawn { covers: p.covers, overlays, cards };
+    let mut drawn = Drawn { covers: p.covers, overlays, cards, ..Default::default() };
     let parts = p.parts;
-    let mut new = blocking(move || write(Film::fetched(fetched)?, &parts, &drawn, &tools)).await?;
+    let mut new = blocking(move || write(Film::fetched(fetched)?, &parts, &mut drawn, &tools)).await?;
 
     // videod's own `probe` says what it is and makes its poster, if a decoder's free.
     let copy = new.try_clone().map_err(|e| error(code::UNREADABLE, e.to_string()))?;
@@ -411,12 +421,28 @@ async fn pictures<T>(
 }
 
 /// `parts` of the MP4 file `file` as a new one, which has no name.
-pub fn cut_file(file: File, parts: &[CutPart], drawn: &Drawn, tools: &Tools) -> Result<File, BusError> {
+pub fn cut_file(file: File, parts: &[CutPart], drawn: &mut Drawn, tools: &Tools) -> Result<File, BusError> {
     write(Film::open(file)?, parts, drawn, tools)
 }
 
+/// The frames of the film that `part` fades in and out over. Of a faster one's, the last that's
+/// shown is black.
+fn fades(part: &CutPart) -> impl Iterator<Item = Fade> + use<> {
+    let CutPart { from, to, speed, fade_in, fade_out } = *part;
+    // One that isn't a part at all is refused later.
+    let speed = speed.max(1);
+    let last = from + to.saturating_sub(from + 1) / speed * speed;
+    let over = |frames: u32| frames.saturating_mul(speed);
+    let rise = Fade { from, to: from.saturating_add(over(fade_in)).min(to), dark: from, over: over(fade_in) };
+    let fall =
+        Fade { from: (last + speed).saturating_sub(over(fade_out)), to, dark: last, over: over(fade_out) };
+    [(fade_in, rise), (fade_out, fall)].into_iter().filter(|(frames, _)| *frames > 0).map(|(_, f)| f)
+}
+
 /// Write the new file, and leave it at its start.
-fn write(mut film: Film, parts: &[CutPart], drawn: &Drawn, tools: &Tools) -> Result<File, BusError> {
+fn write(mut film: Film, parts: &[CutPart], drawn: &mut Drawn, tools: &Tools) -> Result<File, BusError> {
+    drawn.fades = parts.iter().flat_map(fades).collect();
+    let drawn = &*drawn;
     let plan = film.plan(parts, drawn)?;
     let scratch = &tools.scratch;
     let failed = |e: std::io::Error| error(code::UNREADABLE, format!("writing the new video: {e}"));
@@ -511,7 +537,7 @@ mod tests {
             }],
             ..Default::default()
         };
-        let part = CutPart { from: 0, to: 120, speed: 1 };
+        let part = CutPart { from: 0, to: 120, speed: 1, fade_in: 0, fade_out: 0 };
         let Some(Piece::Coded(g)) =
             film.pieces(&groups, &part, &drawn).into_iter().find(|p| matches!(p, Piece::Coded(_)))
         else {
@@ -531,5 +557,14 @@ mod tests {
         });
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
         std::fs::remove_dir(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_faster_parts_last_picture_is_the_black_one() {
+        // It shows 0, 4 and 8, and the next part starts at 10.
+        let part = CutPart { from: 0, to: 10, speed: 4, fade_in: 1, fade_out: 2 };
+        let fades: Vec<Fade> = fades(&part).collect();
+        let fall = Fade { from: 4, to: 10, dark: 8, over: 8 };
+        assert_eq!(fades, [Fade { from: 0, to: 4, dark: 0, over: 4 }, fall]);
     }
 }

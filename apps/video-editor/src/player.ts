@@ -13,6 +13,8 @@ export interface Player {
   session: () => video.VideoSession | null;
   /** The frame showing, or, with no decoder, the one that would be. */
   frame: () => number;
+  /** The same, and between what videod says while a part with a fade plays: smoothly. */
+  closely: () => number;
   /** The title card that's shown in its place, and how many frames of it have been. */
   card: () => Place["card"] | null;
   playing: () => boolean;
@@ -36,6 +38,8 @@ export interface Player {
 /** How often a faster part's picture is moved on, in ms, and from which speed only
  * keyframes are shown of it: decoding all there is between takes too long. */
 const STRIDE = 100;
+/** How often a card or a fade's moved on, in ms. */
+const SMOOTH = 40;
 const HURRIED = 8;
 
 /** How long a seek is waited for before where videod says it is counts again, in ms. */
@@ -82,6 +86,9 @@ export function player(doc: string, film: Film, pieces: () => Pieces, titles: ()
   let until: number | undefined;
   /** A card being shown: when it's to move on. */
   let showing: ReturnType<typeof setTimeout> | undefined;
+  /** Where playing is by the clock, in a part that fades, and when that's to move on. */
+  const [clocked, setClocked] = signal<number | null>(null);
+  let beat: ReturnType<typeof setTimeout> | undefined;
   /** A faster part being shown: from which frame, since when, and to where. */
   let race: { from: number; since: number; to: number; speed: number; timer: ReturnType<typeof setTimeout> } | undefined;
   const stay = () => {
@@ -91,6 +98,18 @@ export function player(doc: string, film: Film, pieces: () => Pieces, titles: ()
     turn = undefined;
     if (showing !== undefined) clearTimeout(showing);
     showing = undefined;
+    if (beat !== undefined) clearTimeout(beat);
+    beat = undefined;
+    setClocked(null);
+  };
+  /** In a part up to `to`, from `at` now: count on. */
+  const count = (at: number, to: number) => {
+    const since = Date.now();
+    const on = () => {
+      setClocked(Math.min(to - 1, at + Math.floor(((Date.now() - since) / 1000) * film.frameRate)));
+      beat = setTimeout(on, SMOOTH);
+    };
+    on();
   };
 
   const seek = (to: number, passing = false) => {
@@ -156,7 +175,7 @@ export function player(doc: string, film: Film, pieces: () => Pieces, titles: ()
       const at = into + Math.floor(((Date.now() - since) / 1000) * film.frameRate);
       if (at < now.title.frames) {
         setCard({ id: title.id, into: at });
-        showing = setTimeout(on, STRIDE);
+        showing = setTimeout(on, SMOOTH);
         return;
       }
       const next = all[i + 1];
@@ -165,7 +184,7 @@ export function player(doc: string, film: Film, pieces: () => Pieces, titles: ()
       setCard({ id: title.id, into: now.title.frames - 1 });
       pause();
     };
-    showing = setTimeout(on, STRIDE);
+    showing = setTimeout(on, SMOOTH);
   };
   /** Go on to `next`, with videod playing, or `paused`. */
   const go = (next: Item, paused: boolean) => {
@@ -194,6 +213,7 @@ export function player(doc: string, film: Film, pieces: () => Pieces, titles: ()
     if (!isPart(next) || at < next.from || at >= next.to) return go(next, false);
     if (next.speed > 1) return hurry(at, next.to, next.speed);
     until = next.to;
+    if (next.fadeIn || next.fadeOut) count(at, next.to);
     // Past the last frame there's nothing to stop for, unless there's a card: videod does.
     if (next.to < s.frames || after(next.to)) turn = setTimeout(() => follow(next.to), ((next.to - at) / s.frameRate) * 1000);
   };
@@ -252,6 +272,7 @@ export function player(doc: string, film: Film, pieces: () => Pieces, titles: ()
   return {
     session,
     frame,
+    closely: () => clocked() ?? frame(),
     card,
     playing,
     problem,

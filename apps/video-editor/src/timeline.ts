@@ -21,6 +21,8 @@ const BAR = 6;
 /** The room between pieces, and the least between marks. */
 const GAP = 2;
 const LEAST = 6;
+/** The least of a fade's mark there is to see. */
+const SEEN = 14;
 
 /** A bar's frames, and its row. */
 export interface Bar {
@@ -53,6 +55,21 @@ export function timeline({ film, pieces, titles, place, bars, selected, onBar, w
   const here = () => (place().card ? -1 : indexAt(pieces(), place().frame));
   const playhead = () => px(toLine(titles(), place()));
   const marks = () => (!film.exact && width() / film.points.length >= LEAST ? [...film.points] : []);
+  /** What fades, where on the timeline: a piece or a card's start or end. */
+  const ends = () => {
+    const all = [
+      ...pieces().filter((p) => p.kept).map((p) => ({ ...p, id: `p${p.from}`, class: "fade", x: start(p.from), right: end(p.to), speed: p.speed ?? 1 })),
+      ...spots(titles()).map((s) => ({ ...s.title, class: "title-fade", x: px(s.from), right: px(s.to), speed: 1 })),
+    ];
+    return all.flatMap((o) => {
+      const wide = (fade: number) => Math.min((o.right - o.x - GAP) / 2, Math.max(SEEN, px(fade * o.speed)));
+      const [left, right] = [o.x + GAP / 2, o.right - GAP / 2];
+      return [
+        ...(o.fadeIn ? [{ id: `${o.id} in`, class: `${o.class}-in`, x: left, w: wide(o.fadeIn) }] : []),
+        ...(o.fadeOut ? [{ id: `${o.id} out`, class: `${o.class}-out`, x: right - wide(o.fadeOut), w: wide(o.fadeOut) }] : []),
+      ];
+    });
+  };
   return group(
     { w: width, h: HEIGHT },
     layers(
@@ -80,6 +97,12 @@ export function timeline({ film, pieces, titles, place, bars, selected, onBar, w
           label({ x: 4, y: (PIECES - 18) / 2, w: () => Math.max(0, at.w() - 8), h: 18, text: () => s().title.text.trim() || "Title", size: 12, align: "center", truncate: true, class: "title-words", hidden: () => at.w() < 30 }),
         );
       },
+      { x: 0, y: 0, w: width, h: HEIGHT },
+    ),
+    layers(
+      ends,
+      (e) => e.id,
+      (e) => rect({ x: () => e().x, y: 4, w: () => e().w, h: PIECES, radius: 5, class: () => e().class }),
       { x: 0, y: 0, w: width, h: HEIGHT },
     ),
     // How fast, on those that are faster and have the room to say.
