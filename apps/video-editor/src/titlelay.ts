@@ -4,7 +4,7 @@
 import { type AppWindow, canvas, each, group, label, layers, rect, type UiNode, untrack } from "moxonkit";
 import type { Card } from "../../../sdk/src/protocol.ts";
 import { ROW } from "../../../sdk/src/shapes.ts";
-import { lines, type Title, type Titles } from "./titles.ts";
+import { fades, lines, type Title, type Titles } from "./titles.ts";
 
 type Size = { readonly w: number; readonly h: number };
 
@@ -66,7 +66,7 @@ export async function exported(window: AppWindow, titles: readonly { before: num
   const out: Card[] = [];
   for (const { before, title } of titles) {
     const { blob } = await window.exportCanvas(made.get(title.id)!, { format: "png" });
-    out.push({ before, frames: title.frames, blob });
+    out.push({ before, frames: title.frames, blob, ...fades({ kind: "card", title }) });
   }
   return out;
 }

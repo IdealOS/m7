@@ -1,19 +1,19 @@
 // One video being edited: its picture, the timeline under it, and what can be done.
 
-import { type AppAction, type AppWindow, button, buttonGroup, each, effect, group, hstack, image, label, onCleanup, signal, surface, textControl, textField, toolbar, untrack, vstack, type UiNode } from "moxonkit";
+import { type AppAction, type AppWindow, button, buttonGroup, each, effect, group, hstack, image, label, onCleanup, rect, signal, surface, textControl, textField, toolbar, untrack, vstack, type UiNode } from "moxonkit";
 import { newId } from "../../../sdk/src/shapes.ts";
 import { fitted } from "../../videos/src/videos.ts";
 import { type Caption, captioned, LETTERS, MOST as MOST_CAPTIONS, said } from "./captions.ts";
 import { captionAt, captionlay, exported, sheets } from "./captionlay.ts";
 import { changed, type Cover, endingAt, MOST, over, placed, startingAt } from "./covers.ts";
 import { coverlay } from "./coverlay.ts";
-import { clock, endHere, type Film, indexAt, last, nearest, second, type Pieces, SPEEDS, sped, split, startHere, step, toggled, untouched } from "./pieces.ts";
+import { clock, endHere, faded, type Film, indexAt, last, nearest, second, type Pieces, SPEEDS, sped, split, startHere, step, toggled, untouched } from "./pieces.ts";
 import { player } from "./player.ts";
 import { saving } from "./save.ts";
 import type { Store } from "./store.ts";
 import { type Bar, HEIGHT, timeline } from "./timeline.ts";
 import { cards, exported as exportedCards, titlelay } from "./titlelay.ts";
-import { fromLine, length, type Place, plan, reel, span, spots, startOf, toLine } from "./titles.ts";
+import { fromLine, length, level, type Place, plan, reel, span, spots, startOf, toLine } from "./titles.ts";
 import { titling } from "./titling.ts";
 
 /** Room round the timeline, and what's under and over it. */
@@ -139,6 +139,14 @@ export function editor({ doc, film, store, title, poster, size, window }: Editor
   const speed = () => here()?.speed ?? 1;
   const speedUp = (to: number) => film.exact && edit(sped(pieces(), indexAt(pieces(), p.frame()), to));
 
+  const fade = (end: "fadeIn" | "fadeOut") => film.exact && (naming.title() ? naming.fade(end) : here()?.kept && edit(faded(film, pieces(), indexAt(pieces(), p.frame()), end)));
+  const fading = (end: "fadeIn" | "fadeOut") => (naming.title() ?? here())?.[end] !== undefined;
+
+  /** How much there is to see where it fades. A title that isn't playing is there to read. */
+  const bright = () => (p.card() && !p.playing() ? 1 : level(items(), { ...place(), frame: p.closely() }));
+  /** Over the picture: all black behind a title, which isn't to show it as it fades. */
+  const dark = () => `#000000${Math.round(255 * (p.card() ? 1 : 1 - bright())).toString(16).padStart(2, "0")}`;
+
   const box = () => ({ w: Math.max(1, size().w - 2 * PAD), h: Math.max(1, size().h - HEIGHT - (film.exact ? 3 : 2) * BAR - 3 * PAD) });
   const shown = () => {
     const s = p.session();
@@ -154,7 +162,15 @@ export function editor({ doc, film, store, title, poster, size, window }: Editor
           { w: () => shown().w, h: () => shown().h },
           surface({ service: "video", id: id(), x: 0, y: 0, w: () => shown().w, h: () => shown().h, input: false }),
           ...(film.exact
-            ? [titlelay(() => titles().find((t) => t.id === p.card()?.id), own, shown), captionlay(() => (p.card() ? [] : over(captions(), p.frame())), own, shown), coverlay({
+            ? [
+                rect({ x: 0, y: 0, w: () => shown().w, h: () => shown().h, color: dark }),
+                // Words are drawn over every rect there is, so they're dimmed themselves.
+                group(
+                  { x: 0, y: 0, w: () => shown().w, h: () => shown().h, opacity: bright },
+                  captionlay(() => (p.card() ? [] : over(captions(), p.frame())), own, shown),
+                  titlelay(() => titles().find((t) => t.id === p.card()?.id), own, shown),
+                ),
+                coverlay({
                 covers: () => (p.card() ? [] : covers()),
                 frame: p.frame,
                 size: shown,
@@ -219,6 +235,11 @@ export function editor({ doc, film, store, title, poster, size, window }: Editor
     button({ icon: "type", label: "Add Title", onClick: naming.add }),
     label({ text: "Speed of this piece", color: "$muted", ...nothing }),
     buttonGroup(nothing, ...SPEEDS.map((s) => ({ label: `${s}×`, class: () => (speed() === s ? "on" : ""), onClick: () => speedUp(s) }))),
+    buttonGroup(
+      { hidden: () => chosenOne() !== undefined || (!naming.title() && !here()?.kept) },
+      { label: "Fade In", class: () => (fading("fadeIn") ? "on" : ""), onClick: () => fade("fadeIn") },
+      { label: "Fade Out", class: () => (fading("fadeOut") ? "on" : ""), onClick: () => fade("fadeOut") },
+    ),
     label({ text: () => (speed() > 1 ? "Saved with no sound" : ""), color: "$muted", ...nothing }),
     each(
       () => (caption() ? [caption()!.id] : []),
@@ -286,6 +307,8 @@ export function editor({ doc, film, store, title, poster, size, window }: Editor
       { id: "videos-editor.hide-area", label: "Hide an Area", enabled: film.exact, run: addCover },
       { id: "videos-editor.caption", label: "Add Caption", enabled: film.exact && p.session() !== null, run: addCaption },
       { id: "videos-editor.title", label: "Add Title", enabled: film.exact && p.session() !== null, run: naming.add },
+      { id: "videos-editor.fade-in", label: "Fade In", enabled: film.exact, run: () => fade("fadeIn") },
+      { id: "videos-editor.fade-out", label: "Fade Out", enabled: film.exact, run: () => fade("fadeOut") },
       { id: "videos-editor.faster", label: "Faster", enabled: film.exact && here()?.kept === true && speed() < SPEEDS.at(-1)!, run: () => speedUp(SPEEDS[SPEEDS.indexOf(speed()) + 1] ?? speed()) },
       { id: "videos-editor.slower", label: "Slower", enabled: film.exact && here()?.kept === true && speed() > 1, run: () => speedUp(SPEEDS[SPEEDS.indexOf(speed()) - 1] ?? 1) },
       { id: "videos-editor.save", label: "Save as New Video…", enabled: pieces().some((q) => q.kept), run: save.ask },

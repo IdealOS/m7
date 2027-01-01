@@ -16,6 +16,11 @@
 .title-card { background: #000000; border: 1px solid var(--muted); }
 .title-picked { background: #000000; border: 2px solid var(--accent); }
 .title-words { color: #ffffff; }
+/* A faded end of a piece, and of a title. */
+.fade-in { background: linear-gradient(to right, #000000d0, #00000000); }
+.fade-out { background: linear-gradient(to left, #000000d0, #00000000); }
+.title-fade-in { background: linear-gradient(to right, #ffffff70, #ffffff00); }
+.title-fade-out { background: linear-gradient(to left, #ffffff70, #ffffff00); }
 .playhead { background: var(--text); }
 .err { color: var(--danger); }
 /* What hides part of the picture, over it and under the timeline. A blur is only worked

@@ -263,12 +263,20 @@ pub fn cards(
     let (width, height) = (width as usize, height as usize);
     let mut coded = 0;
     for (c, png) in cards {
-        let data = lay::card(png, width, height, colour)?;
-        let (y, uv) = data.split_at(width * height);
+        let whole = lay::card(png, width, height, colour)?;
+        let mut data = whole.clone();
         for i in 0..c.frames {
             if stopping() {
                 return Err("videod is stopping".into());
             }
+            let level = card_level(c, i);
+            data.copy_from_slice(&whole);
+            let (luma, chroma) = data.split_at_mut(width * height);
+            if level < 1.0 {
+                let mut picture = Picture { width, height, stride: width, luma, chroma };
+                lay::darken(&mut picture, level, colour.full_range);
+            }
+            let (y, uv) = data.split_at(width * height);
             let frame = Frame::Nv12 { y, y_stride: width, uv, uv_stride: width };
             packets.take(encoder.encode(frame, coded, i == 0)?)?;
             coded += 1;
@@ -278,6 +286,12 @@ pub fn cards(
     packets.all()?;
     starts_well(&made)?;
     Ok(made)
+}
+
+/// How much is left of `card`'s picture `i`: as with parts, it starts or ends all black.
+fn card_level(card: &Card, i: u32) -> f32 {
+    let part = |at: u32, of: u32| if at < of { at as f32 / of as f32 } else { 1.0 };
+    part(i, card.fade_in) * part(card.frames - 1 - i, card.fade_out)
 }
 
 /// Whether each of `made` can be decoded without those before it.
@@ -487,5 +501,12 @@ mod tests {
             to_annex_b(&sample, LENGTH, &mut stream).unwrap();
             assert_eq!(sps(&stream).unwrap().vui.colour, said);
         }
+    }
+
+    #[test]
+    fn a_card_fades_as_parts_do() {
+        let card = Card { before: 0, frames: 8, blob: String::new(), fade_in: 2, fade_out: 4 };
+        let levels: Vec<f32> = (0..8).map(|i| card_level(&card, i)).collect();
+        assert_eq!(levels, [0.0, 0.5, 1.0, 1.0, 0.75, 0.5, 0.25, 0.0]);
     }
 }

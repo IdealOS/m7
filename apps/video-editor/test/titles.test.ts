@@ -5,8 +5,8 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { mock, test } from "node:test";
 
-import { type Film, type Pieces, split, sped, toggled, whole } from "../src/pieces.ts";
-import { fromLine, length, lines, parted, placeFor, plan, readTitles, reel, span, type Titles, titled, toLine } from "../src/titles.ts";
+import { faded, type Film, type Pieces, read, split, sped, toggled, untouched, whole, written } from "../src/pieces.ts";
+import { fromLine, length, level, lines, parted, placeFor, plan, readTitles, reel, span, type Titles, titled, toLine } from "../src/titles.ts";
 
 const sdkUrl = new URL("../../../sdk/src/index.ts", import.meta.url).href;
 registerHooks({ resolve: (specifier, context, next) => next(specifier === "moxonkit" ? sdkUrl : specifier, context) });
@@ -64,6 +64,31 @@ test("what isn't a title is left out of a document's", () => {
   const bad = [null, { ...good, at: 101 }, { ...good, frames: 0 }, { ...good, frames: 1e6 }, { ...good, text: 3 }, { id: "x" }];
   assert.deepEqual(readTitles([good, ...bad, card("b", 0)], film).map((t) => t.id), ["b", "a"]);
   assert.deepEqual(readTitles("no", film), []);
+});
+
+test("a piece fades at its own ends, however it's split and whatever's put in it", () => {
+  const all = faded(film, faded(film, whole(100), 0, "fadeIn"), 0, "fadeOut");
+  assert.deepEqual(all, [{ from: 0, to: 100, kept: true, fadeIn: 15, fadeOut: 15 }]);
+  assert.equal(untouched(all), false);
+  assert.deepEqual(read(JSON.parse(JSON.stringify(written(all))), film), all);
+  assert.deepEqual(faded(film, faded(film, all, 0, "fadeIn"), 0, "fadeOut"), whole(100));
+
+  assert.deepEqual(plan(reel(split(all, 40), [])).parts, [{ from: 0, to: 100, fade_in: 15, fade_out: 15 }]);
+  const between = plan(reel(all, [{ ...card("a", 40, 20), fadeIn: 15 }]));
+  assert.deepEqual(between.parts, [{ from: 0, to: 40, fade_in: 15 }, { from: 40, to: 100, fade_out: 15 }]);
+  // Pieces that meet are apart where one fades, and a short one's fades are shorter.
+  const two = faded(film, split(whole(100), 20), 0, "fadeOut");
+  assert.deepEqual(plan(reel(two, [])).parts, [{ from: 0, to: 20, fade_out: 10 }, { from: 20, to: 100 }]);
+  assert.deepEqual(plan(reel(sped(two, 0, 4), [])).parts[0], { from: 0, to: 20, speed: 4, fade_out: 2 });
+});
+
+test("the picture's as dark as it will be", () => {
+  const items = reel(faded(film, faded(film, whole(100), 0, "fadeIn"), 0, "fadeOut"), [{ ...card("a", 100, 10), fadeOut: 5 }]);
+  const at = (frame: number) => level(items, { frame });
+  assert.deepEqual([0, 3, 15, 50, 85, 96, 99].map(at), [0, 0.2, 1, 1, 14 / 15, 0.2, 0]);
+  const on = (into: number) => level(items, { frame: 99, card: { id: "a", into } });
+  assert.deepEqual([0, 4, 5, 9].map(on), [1, 1, 0.8, 0]);
+  assert.equal(level(reel(gap, []), { frame: 45 }), 1);
 });
 
 /** A videod whose picture is where it was last asked to be, and which says so when told to. */
@@ -166,6 +191,24 @@ test("pausing on a card stays there, and seeking leaves it", async () => {
     titles = [];
     p.changed();
     assert.equal(p.card(), null);
+    p.close();
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test("in a part that fades, where playing is is counted between what videod says", async () => {
+  mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  try {
+    videod();
+    const p = player("v", film, () => faded(film, whole(100), 0, "fadeIn"));
+    await settle();
+    p.toggle();
+    await pass(300);
+    assert.equal(p.frame(), 0);
+    assert.ok(p.closely() >= 7 && p.closely() <= 9, String(p.closely()));
+    p.toggle();
+    assert.equal(p.closely(), p.frame());
     p.close();
   } finally {
     mock.timers.reset();
