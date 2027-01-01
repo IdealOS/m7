@@ -87,12 +87,26 @@ export const STRESS_INPUT_MS = 250;
 /** The share of refreshes a drag may miss under any of the loads. */
 export const STRESS_MISSED_PCT = 25;
 
-/** The stress numbers over their pass marks tonight, however few nights there are
+/** The longest save in store-bench (`pi.store.*_worst_ms`) has a pass mark too:
+ * it is one save in thousands, so it swings from night to night (84 to 1,002 ms
+ * over four runs, one commit waiting on the SD card), and what matters is that
+ * none stalls for seconds as they did before #1458 (3 to 5 s). */
+const STORE_WORST = /^pi\.store\.\w+_worst_ms$/;
+/** The longest a save may take, in ms. */
+export const STORE_SAVE_MS = 2000;
+
+/** The numbers over their pass marks tonight, however few nights there are
  * ("median" is the mark). */
 export function overMarks(tonight: Metrics): Moved[] {
   const out: Moved[] = [];
   for (const [key, value] of Object.entries(tonight)) {
-    const mark = /^pi\.stress\.\w+\.input_p99_ms$/.test(key) ? STRESS_INPUT_MS : /^pi\.stress\.\w+\.missed_pct$/.test(key) ? STRESS_MISSED_PCT : undefined;
+    const mark = /^pi\.stress\.\w+\.input_p99_ms$/.test(key)
+      ? STRESS_INPUT_MS
+      : /^pi\.stress\.\w+\.missed_pct$/.test(key)
+        ? STRESS_MISSED_PCT
+        : STORE_WORST.test(key)
+          ? STORE_SAVE_MS
+          : undefined;
     if (mark !== undefined && value > mark) out.push({ key, tonight: value, median: mark, change: value / mark - 1 });
   }
   return out.sort((a, b) => b.change - a.change);
@@ -103,7 +117,7 @@ export function overMarks(tonight: Metrics): Moved[] {
 export function moved(tonight: Metrics, before: Metrics[], limit = LIMIT, count = NIGHTS): Moved[] {
   const out: Moved[] = [];
   for (const [key, value] of Object.entries(tonight)) {
-    if (THREADS.test(key) || FOLLOWS_USE.test(key) || STRESS.test(key)) continue;
+    if (THREADS.test(key) || FOLLOWS_USE.test(key) || STRESS.test(key) || STORE_WORST.test(key)) continue;
     const past = before.map((m) => m[key]).filter((v): v is number => Number.isFinite(v));
     if (past.length < count) continue;
     const mid = median(past.slice(-count));
@@ -131,7 +145,9 @@ export function fewerThreads(tonight: Metrics, before: Metrics[]): Moved[] {
 export function report(list: Moved[], runUrl = "", threads: Moved[] = [], stress: Moved[] = []): string {
   const failed = stress.length
     ? [
-        `${stress.length} of the stress tests' numbers are over their pass marks${runUrl ? ` (${runUrl})` : ""}: the desktop didn't stay responsive under that load (latency.txt's "Stress" part; tools/pi-latency HOST stress runs it again).`,
+        stress.every((m) => STRESS.test(m.key))
+          ? `${stress.length} of the stress tests' numbers are over their pass marks${runUrl ? ` (${runUrl})` : ""}: the desktop didn't stay responsive under that load (latency.txt's "Stress" part; tools/pi-latency HOST stress runs it again).`
+          : `${stress.length} of the numbers with pass marks are over them${runUrl ? ` (${runUrl})` : ""}. A \`pi.store\` one is a save that stalled (latency.txt's store table and its "Slowest" lines say where the time went); a \`pi.stress\` one is the desktop not staying responsive under that load (latency.txt's "Stress" part).`,
         "",
         "| number | tonight | pass mark |",
         "|---|---:|---:|",

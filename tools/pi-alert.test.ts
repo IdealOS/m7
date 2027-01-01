@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { fewerThreads, moved, nights, overMarks, parseMetrics, report } from "./pi-alert.ts";
+import { STORE_SAVE_MS, fewerThreads, moved, nights, overMarks, parseMetrics, report } from "./pi-alert.ts";
 
 const record = (source: string, recorded: string, metrics: Record<string, number>) =>
   JSON.stringify({ schema: 1, sha: "x", date: recorded, recorded, source, subject: "s", metrics });
@@ -100,4 +100,21 @@ test("the stress tests have pass marks, whatever the nights before were", () => 
   assert.match(text, /^2 of the stress tests' numbers are over their pass marks/);
   assert.match(text, /\| `pi\.stress\.flood\.input_p99_ms` \| 20000 \| 250 \|/);
   assert.equal(report([], "", [], []), "");
+});
+
+test("the longest save has a pass mark, and is never a move from a median (#1433)", () => {
+  // One save in thousands: 84 to 1,002 ms over four nights is what the card does.
+  const seven = Array.from({ length: 7 }, () => ({ "pi.store.update_worst_ms": 120, "pi.store.create_worst_ms": 130 }));
+  const fine = { "pi.store.update_worst_ms": 1001.73, "pi.store.create_worst_ms": 336.66 };
+  assert.deepEqual(overMarks(fine), []);
+  assert.deepEqual(moved(fine, seven), []);
+  // A stall of seconds, as before #1458, is over the mark on its first night.
+  const stalled = { "pi.store.update_worst_ms": 4200, "pi.store.create_worst_ms": 336.66 };
+  assert.deepEqual(
+    overMarks(stalled).map((m) => [m.key, m.tonight, m.median]),
+    [["pi.store.update_worst_ms", 4200, STORE_SAVE_MS]],
+  );
+  const text = report([], "", [], overMarks(stalled));
+  assert.match(text, /^1 of the numbers with pass marks are over them/);
+  assert.match(text, /\| `pi\.store\.update_worst_ms` \| 4200 \| 2000 \|/);
 });
