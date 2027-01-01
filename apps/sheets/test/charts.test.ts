@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { areaOf, placeOf, ROWS } from "../src/address.ts";
+import { areaName, areaOf, placeOf, ROWS } from "../src/address.ts";
 import { bookOf, copyOf, cutTo, movedIn } from "../src/book.ts";
 import { type Cell, MAIN } from "../src/calc.ts";
 import { type ChartData, KINDS, laidOut, type Laid, type Mark, slicesOf, ticksFor, wide } from "../src/chart.ts";
-import { dataOf, kindFor, layChart, titleOf } from "../src/charts.ts";
+import { areaTyped, dataOf, kindFor, layChart, titleOf } from "../src/charts.ts";
 import { ALL, without } from "../src/layout.ts";
 import { asData, type Chart, changeOf, clipOf, empty, type Look, make, patchFor, readSheet, type Sheet } from "../src/sheet.ts";
 import type { Scalar } from "../src/values.ts";
@@ -165,4 +165,9 @@ test("one with no numbers says so, and a large one is quick", () => {
   console.log(`measured in ${took.toFixed(1)} ms`);
   assert.ok(took < 500);
   assert.ok(wide("WWW", 13) > wide("iii", 13));
+});
+
+test("the cells for a chart can be typed", () => {
+  const named = (text: string) => { const a = areaTyped(text); return a && areaName(a); };
+  assert.deepEqual(["A3:E10", " a3 : e10 ", "$E$10:$A$3", "b2", "", "A3:", "A:C", "A1:B2:C3", "A99999"].map(named), ["A3:E10", "A3:E10", "A3:E10", "B2", null, null, null, null, null]);
 });

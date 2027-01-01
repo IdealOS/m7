@@ -13,7 +13,7 @@ import { type Book, type BookPuts, called, cutTo, movedIn } from "./book.ts";
 import { around, boxOf, colAt, type Drawn, drawn, edgesOf, jump, keptOf, onSheet, paneOf, partsOn, ROW, rowAt, type Rows, rowsIn, SIZE, summed, tallOf, toSum, usageFor, wantsCell, within, without } from "./layout.ts";
 import type { Laid } from "./chart.ts";
 import { type Box, chartHold, chartNode } from "./chartview.ts";
-import { dataOf, kindFor, layChart, MOST_POINTS, titleOf } from "./charts.ts";
+import { areaTyped, dataOf, kindFor, layChart, MOST_POINTS, titleOf } from "./charts.ts";
 import { type Axis, type Chart, LARGEST, areaNamed, brought, cleared, type Clip, clipOf, draftOf, filled, frozenOf, joined, KEPT, lined, type Lined, type Lines, type Look, lookOf, MAX_HEIGHT, MAX_PLACES, MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH, over as putOver, pasteArea, pasted, pastedText, type Puts, restyled, restyledColumns, rowsOf, type Sheet, shown, SMALLEST, split, textOfRows, typed, usedIn, widthOf } from "./sheet.ts";
 import type { Store } from "./store.ts";
 import { columnName, type Condition, type Filter, filtered, followedBy, held as heldTogether, NONE, sorted, tableAt, tableFor } from "./table.ts";
@@ -75,6 +75,13 @@ export interface Grid {
   chart: () => Chart | null;
   setChart: (to: { [K in keyof Chart]?: Chart[K] | undefined }) => void;
   removeChart: () => void;
+  /** The cells it's of, as they're named. */
+  chartCells: () => string;
+  /** Have it be of those typed. */
+  setChartCells: (text: string) => void;
+  /** Have it be of the next ones dragged over, or not after all. */
+  chooseCells: () => void;
+  choosing: () => boolean;
   /** What it's called if it isn't given a title. */
   chartTitle: () => string;
   /** What of its cells it leaves out. */
@@ -155,7 +162,7 @@ export function grid(o: GridOptions): Grid {
   /** What `a` is called: merged cells go by the first. */
   const naming = (a: Area) => (sameArea(a, cellAt({ row: a.top, col: a.left })) ? nameOf(a.top, a.left) : areaName(a));
   /** Select from `at` to `to`. Both change as one: what's selected on the way would be added up. */
-  const select = (at: Place, to: Place) => batch(() => (setPicked(null), setActive(at), setCorner(to)));
+  const select = (at: Place, to: Place) => batch(() => (setPicked(null), setChoosing(null), setActive(at), setCorner(to)));
   const activeName = () => nameOf(active().row, active().col);
   /** The column Enter goes back to after Tab has gone along a row. */
   let home: number | null = null;
@@ -249,6 +256,11 @@ export function grid(o: GridOptions): Grid {
   /** The chart that's selected. The keyboard's keys are for it until a cell is. */
   const [picked, setPicked] = signal<string | null>(null);
   const chart = memo(() => (picked() === null ? null : (s.sheet().charts.get(picked()!) ?? null)));
+  /** The chart whose cells are to be dragged over, and those that have been. */
+  const [choosing, setChoosing] = signal<{ id: string; area: Area | null } | null>(null);
+  const chosen = () => (choosing()?.id === picked() ? choosing() : null);
+  /** The cells the chart selected is of, or those being dragged over for it. */
+  const chartCells = memo(() => chosen()?.area ?? (chart() && areaNamed(chart()!.of)), (a, b) => a === b || (!!a && !!b && sameArea(a, b)));
   /** Where the one being dragged is. */
   const [dragged, setDragged] = signal<{ id: string; x: number; y: number; w: number; h: number } | null>(null);
   /** The part of one that's pointed at. */
@@ -385,16 +397,21 @@ export function grid(o: GridOptions): Grid {
     const [col, row] = [colAt(all, x), rowAt(y, seen)];
     return { at: nameOf(row, col), x: Math.round(x - all[col]!), y: Math.round(y - seen.top(seen.place(row))) };
   };
+  /** What a chart of `a` is of, and what that comes to: null if it has no numbers. */
+  const charting = (a: Area) => {
+    // One cell stands for the table it's in.
+    const at = { row: a.top, col: a.left };
+    const found = sameArea(a, cellAt(at)) ? table((sh, value) => tableAt(sh, value, at)) : null;
+    const of = found ? { ...found.area, top: found.heading ?? found.area.top } : within(untrack(s.sheet), a);
+    const data = table((sh, value) => dataOf(sh, value, of, rows()));
+    return data && { of, data };
+  };
   const addChart = () => {
     commit();
     const sheet = untrack(s.sheet);
-    const a = untrack(area);
-    // One cell stands for the table it's in.
-    const of = sameArea(a, untrack(one)) ? (table((sh, value) => tableAt(sh, value, untrack(active)))?.area ?? a) : within(sheet, a);
-    const head = of !== a && of.top > 0 && sameArea(a, untrack(one)) ? table((sh, value) => tableAt(sh, value, untrack(active)))?.heading : null;
-    const all = typeof head === "number" ? { ...of, top: head } : of;
-    const data = table((sh, value) => dataOf(sh, value, all, rows()));
-    if (!data) return o.onProblem("There are no numbers here to chart. Select the cells with them, and the names beside them.");
+    const found = charting(untrack(area));
+    if (!found) return o.onProblem("There are no numbers here to chart. Select the cells with them, and the names beside them.");
+    const { of: all, data } = found;
     const box = boxOf(untrack(edges), all, untrack(rows));
     const size = { w: 480, h: 300 };
     const end = untrack(edges).at(-1)!;
@@ -421,6 +438,11 @@ export function grid(o: GridOptions): Grid {
     // A title's typed as one edit.
     putChart(id, next, "title" in to ? `title ${id}` : undefined);
   };
+  const chartOf = (a: Area) => {
+    const found = charting(a);
+    if (!found) return o.onProblem(`There are no numbers in ${areaName(a)} to chart.`);
+    setChart({ of: areaName(found.of) });
+  };
   const removeChart = () => {
     const id = untrack(picked);
     setPicked(null);
@@ -433,7 +455,7 @@ export function grid(o: GridOptions): Grid {
     if (!c) return;
     if (e.phase === "start") {
       commit();
-      setPicked(id);
+      batch(() => (setPicked(id), setChoosing(null)));
       cells.focus();
       hold = { x: e.x, y: e.y };
       return;
@@ -595,7 +617,8 @@ export function grid(o: GridOptions): Grid {
         setChart(anchored(Math.max(0, b.x + arrow[1] * by), Math.max(0, b.y + arrow[0] * by)));
         return reveal(mine);
       }
-      setPicked(null);
+      if (e.key === "Escape" && untrack(chosen)) return void setChoosing(null);
+      batch(() => (setPicked(null), setChoosing(null)));
       if (e.key === "Escape") return;
     }
     if (untrack(typing)) {
@@ -643,8 +666,22 @@ export function grid(o: GridOptions): Grid {
     const from = untrack(past[axis]);
     return !still ? at + from : at < from ? at : at + untrack(view)[axis];
   };
+  /** The cell a drag over those for a chart began in. */
+  let choseFrom: Place | null = null;
   const onTrack = (p: Pane) => (e: TrackEvent) => {
     const at = { row: rowAt(placeAt("y", p.top, e.y), untrack(rows)), col: colAt(untrack(edges), placeAt("x", p.left, e.x)) };
+    const forChart = untrack(chosen);
+    if (e.phase === "start") choseFrom = forChart ? at : null;
+    if (choseFrom) {
+      if (!forChart) return;
+      const a = areaOf(choseFrom, at);
+      if (e.phase === "start" || e.phase === "move") return setChoosing({ id: forChart.id, area: a });
+      batch(() => {
+        if (e.phase === "end") chartOf(a);
+        setChoosing(null);
+      });
+      return;
+    }
     if (e.phase === "start") {
       const text = untrack(draft);
       if (text !== null && (wantsCell(text) || pointed)) {
@@ -819,6 +856,7 @@ export function grid(o: GridOptions): Grid {
       ...(p.top ? [{ key: "foot", make: () => rect({ x: 0, y: past.y, w: () => size.w() + 1, h: 1, class: "edge" }) }] : []),
       { key: "selected", make: () => block(area, { class: "selected", hidden: () => sameArea(area(), one()) }) },
       { key: "active", make: () => block(one, { class: "active" }) },
+      { key: "charted", make: () => block(() => chartCells() ?? one(), { class: "charted", hidden: () => !chartCells() }) },
       { key: "pointer", make: () => rect({ x: 0, y: 0, w: size.w, h: size.h, color: "transparent", onTrack: onTrack(p) }) },
       {
         key: "field",
@@ -1053,6 +1091,19 @@ export function grid(o: GridOptions): Grid {
     setChart,
     removeChart,
     chartTitle: () => (chart() ? titleOf({ ...chart()!, title: undefined } as Chart, charted()) : ""),
+    chartCells: () => (chartCells() ? areaName(chartCells()!) : ""),
+    setChartCells: (text) => {
+      const a = areaTyped(text);
+      if (!a) return o.onProblem("Type the first and last of its cells, such as A3:E10.");
+      chartOf(a);
+      cells.focus();
+    },
+    chooseCells: () => {
+      const id = untrack(picked);
+      setChoosing(untrack(chosen) || !id ? null : { id, area: null });
+      cells.focus();
+    },
+    choosing: () => chosen() !== null,
     chartNote: () => {
       const [c, d] = [chart(), charted()];
       if (!c || !d) return "";

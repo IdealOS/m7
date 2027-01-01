@@ -27,6 +27,8 @@
 /* The cell with the border says where the keyboard is. */
 .cells:focus { outline: none; }
 .active { border: 2px solid var(--accent); }
+/* The cells the chart that's selected is of. */
+.charted { border: 2px solid var(--series-1); }
 .field { border: 2px solid var(--accent); border-radius: 0; padding: 0 4px; background: var(--surface); }
 .field:focus { outline: none; border-color: var(--accent); }
 .head { background: var(--surface-alt); }
