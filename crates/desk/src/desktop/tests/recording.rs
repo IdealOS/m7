@@ -1,7 +1,7 @@
 //! Recording the screen: turning it on and off, and what the desktop shows meanwhile.
 
 use super::*;
-use crate::film::{Film, Finishing};
+use crate::film::{Area, Film, Finishing, Shown};
 use crate::shell::SHARING;
 
 const NONE: Mods = Mods { logo: false, ctrl: false, alt: false, shift: false };
@@ -152,4 +152,117 @@ fn the_pointer_is_drawn_in_what_is_recorded_and_follows_the_mouse() {
     d.input(Input::Key { key: Key::Escape, mods: NONE });
     d.toggle_recording();
     assert_eq!(pointer(&mut d), None);
+}
+
+const RECORD: Mods = Mods { logo: true, ctrl: true, alt: false, shift: false };
+
+fn press(d: &mut Desktop, mods: Mods) {
+    d.input(Input::Key { key: Key::Char('r'), mods });
+}
+
+fn drag(d: &mut Desktop, from: (f32, f32), to: (f32, f32)) {
+    d.input(Input::MotionTo { x: from.0, y: from.1 });
+    d.input(Input::Button { pressed: true });
+    d.input(Input::MotionTo { x: to.0, y: to.1 });
+    d.input(Input::Button { pressed: false });
+}
+
+/// One that records the window of app 1, and its frame.
+fn recording_window() -> (Desktop, NodeId) {
+    let mut d = able();
+    let window = open(&mut d, 1, widgets());
+    let frame = d.apps.frame_of(window).unwrap();
+    d.scene.apply(SceneOp::Set { id: frame, props: props(json!({"x": 100.0, "y": 80.0})) });
+    d.relayout();
+    d.choose_recording();
+    click(&mut d, (130.0, 90.0));
+    assert!(d.recording() && d.choosing.is_none());
+    (d, frame)
+}
+
+fn part(d: &mut Desktop) -> Area {
+    let Shown::Part(area) = d.recorded_part() else { panic!("a part") };
+    area
+}
+
+#[test]
+fn an_area_is_dragged_out_and_recorded_with_a_line_around_it_outside() {
+    let mut d = able();
+    d.choose_recording();
+    assert!(d.choosing.is_some() && !d.recording());
+    drag(&mut d, (500.0, 300.0), (200.0, 100.0));
+    assert!(d.choosing.is_none() && d.recording());
+    let scale = d.pixel_scale;
+    let px = |v: f32| (v * scale) as u32;
+    let area = Area { x: px(200.0), y: px(100.0), w: px(300.0), h: px(200.0) };
+    assert_eq!(d.recording_to_start(), Some(Some(area)));
+    let line = d.recorded_edge_layer().unwrap().quads[0].clone();
+    let inside = line.rect.x + line.border_width;
+    assert!(inside < 200.0 && line.rect.y + line.border_width < 100.0, "{:?}", line.rect);
+    d.choose_recording();
+    assert!(!d.recording() && d.choosing.is_none(), "the same again stops it");
+    assert!(d.recorded_edge_layer().is_none());
+    assert_eq!(d.recording_to_start(), None);
+}
+
+#[test]
+fn a_window_is_followed_held_while_its_away_and_ends_it_by_closing() {
+    let (mut d, frame) = recording_window();
+    assert!(d.recorded_edge_layer().is_none());
+    let (scale, first) = (d.pixel_scale, part(&mut d));
+    assert_eq!((first.x, first.y), ((100.0 * scale) as u32, (80.0 * scale) as u32));
+    d.scene.apply(SceneOp::Set { id: frame, props: props(json!({"x": 160.0, "y": 90.0})) });
+    let moved = part(&mut d);
+    assert_eq!((moved.x, moved.w, moved.h), ((160.0 * scale) as u32, first.w, first.h));
+    d.scene.apply(SceneOp::Set { id: frame, props: props(json!({"x": -40.0})) });
+    let partly = part(&mut d);
+    assert_eq!((partly.x, partly.w), (0, first.w - (40.0 * scale) as u32), "what's on the screen");
+
+    d.scene.apply(SceneOp::Set { id: frame, props: props(json!({"hidden": true})) });
+    assert_eq!(d.recorded_part(), Shown::Nothing);
+    assert!(d.recording(), "it may come back");
+    assert_eq!(d.recording_to_start(), None, "one that hasn't started waits for it");
+    d.scene.apply(SceneOp::Set { id: frame, props: props(json!({"hidden": false})) });
+    assert_eq!(part(&mut d), partly);
+
+    d.scene.apply(SceneOp::Destroy { id: frame });
+    assert_eq!(d.recorded_part(), Shown::Nothing);
+    assert!(!d.recording());
+    d.recorded(film(), false);
+    assert_eq!(kept(&mut d).len(), 1);
+}
+
+#[test]
+fn the_whole_screen_is_recorded_by_enter_a_click_on_the_desktop_or_its_own_keys() {
+    let starts: [&dyn Fn(&mut Desktop); 3] = [
+        &|d| {
+            d.choose_recording();
+            key(d, Key::Enter);
+        },
+        &|d| {
+            d.choose_recording();
+            click(d, (640.0, 500.0));
+        },
+        &|d| press(d, Mods { shift: true, ..RECORD }),
+    ];
+    for start in starts {
+        let mut d = able();
+        start(&mut d);
+        assert_eq!(d.recording_to_start(), Some(None));
+        assert_eq!(d.recorded_part(), Shown::Screen);
+    }
+}
+
+#[test]
+fn the_keys_choose_what_to_record_and_escape_records_nothing() {
+    let mut d = able();
+    press(&mut d, RECORD);
+    assert!(d.choosing.is_some());
+    press(&mut d, RECORD);
+    assert!(d.choosing.is_none() && !d.recording(), "the same keys again");
+    press(&mut d, RECORD);
+    key(&mut d, Key::Escape);
+    assert!(d.choosing.is_none() && !d.recording());
+    d.draw_list();
+    assert!(d.take_shots().is_empty());
 }

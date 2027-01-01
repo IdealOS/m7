@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use super::display::Display;
 use super::share::record::{self, Recorder};
-use crate::film::{self, Finishing};
+use crate::film::{self, Area, Finishing, Shown};
 use crate::headless::Offscreen;
 
 pub enum Recording {
@@ -26,17 +26,18 @@ pub fn grabs() -> bool {
 }
 
 impl Recording {
-    /// With the `sound` audiod writes to a pipe.
+    /// Of the `part` of the screen, or all, with the `sound` audiod writes to a pipe.
     pub fn start(
         display: &Display,
         target: &Offscreen,
+        part: Option<Area>,
         sound: Option<PipeReader>,
     ) -> Result<Recording, String> {
         let dir = film::dir();
         if record::available() {
-            return Recorder::start(display, &dir, sound).map(Recording::Scanout);
+            return Recorder::start(display, part, &dir, sound).map(Recording::Scanout);
         }
-        crate::recorder::Recorder::start(target.device(), target.queue(), display.size(), &dir, sound)
+        crate::recorder::Recorder::start(target.device(), target.queue(), display.size(), part, &dir, sound)
             .map(Recording::Grabbed)
     }
 
@@ -49,16 +50,18 @@ impl Recording {
         }
     }
 
-    /// A frame was drawn into scanout buffer `frame` and flipped.
-    pub fn drew(&mut self, frame: Option<&wgpu::TextureView>) {
+    /// A frame was drawn into scanout buffer `frame` and flipped; the recording is to have
+    /// what's `shown` of it.
+    pub fn drew(&mut self, frame: Option<&wgpu::TextureView>, shown: Shown) -> Result<(), String> {
         match self {
-            Recording::Scanout(r) => r.drew(),
+            Recording::Scanout(r) => return r.drew(shown),
             Recording::Grabbed(r) => {
                 if let Some(frame) = frame {
-                    r.drawn(frame.texture());
+                    r.drawn(frame.texture(), shown);
                 }
             }
         }
+        Ok(())
     }
 
     pub fn poll_fds(&self) -> Vec<libc::pollfd> {

@@ -133,12 +133,21 @@ impl Grabber {
         })
     }
 
-    /// Convert the frame drawn in `source`, which can be sampled.
-    pub fn convert(&self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder, source: &wgpu::Texture) {
-        let from = (source.width(), source.height());
-        let [x, y, w, h] = place(from, self.size);
+    /// Convert `part` (x, y, width and height) of the frame drawn in `source`, which can be
+    /// sampled.
+    pub fn convert(
+        &self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        source: &wgpu::Texture,
+        part: [u32; 4],
+    ) {
+        let [px, py, pw, ph] = part;
+        let [x, y, w, h] = place((pw, ph), self.size);
         let linear = f32::from(u8::from(source.format().is_srgb()));
-        let values = [x, y, w, h, from.0 as f32, from.1 as f32, linear, 0.0];
+        let [px, py, pw, ph] = [px, py, pw, ph].map(|v| v as f32);
+        let (across, down) = (source.width() as f32, source.height() as f32);
+        let values = [x, y, w, h, px, py, pw, ph, across, down, linear, 0.0];
         let uniform = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("grab"),
             contents: &values.iter().flat_map(|v| v.to_ne_bytes()).collect::<Vec<u8>>(),
@@ -238,11 +247,21 @@ mod tests {
 
     /// What a video of `size` gets of `source`: the luma, and the chroma, without padding.
     fn grabbed(gpu: &Offscreen, source: &wgpu::Texture, size: (u32, u32)) -> (Vec<u8>, Vec<u8>) {
+        grabbed_part(gpu, source, [0, 0, source.width(), source.height()], size)
+    }
+
+    /// The same of `part` of it.
+    fn grabbed_part(
+        gpu: &Offscreen,
+        source: &wgpu::Texture,
+        part: [u32; 4],
+        size: (u32, u32),
+    ) -> (Vec<u8>, Vec<u8>) {
         let (device, queue) = (gpu.device(), gpu.queue());
         let grabber = Grabber::new(device, size);
         let buffer = grabber.buffer(device);
         let mut encoder = device.create_command_encoder(&Default::default());
-        grabber.convert(device, &mut encoder, source);
+        grabber.convert(device, &mut encoder, source, part);
         grabber.read(&mut encoder, &buffer);
         queue.submit([encoder.finish()]);
         buffer.slice(..).map_async(wgpu::MapMode::Read, |r| r.unwrap());
@@ -272,6 +291,28 @@ mod tests {
                 assert!(near(c[0], u) && near(c[1], v), "{format:?}, column {x}: {c:?} for {u} {v}");
             }
         }
+    }
+
+    #[test]
+    fn a_part_of_a_frame_is_that_part_pixel_for_pixel() {
+        let Ok(gpu) = Offscreen::new(4, 4, wgpu::TextureFormat::Rgba8Unorm) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        // Each pixel a grey of its own.
+        let source = frame(&gpu, wgpu::TextureFormat::Rgba8Unorm, (16, 12), |x, y| {
+            let v = (x + y * 16) as u8;
+            [v, v, v, 255]
+        });
+        let (luma, _) = grabbed_part(&gpu, &source, [5, 3, 8, 6], (8, 6));
+        for (i, &got) in luma.iter().enumerate() {
+            let v = (5 + i % 8 + (3 + i / 8) * 16) as f32;
+            let want = 16.0 + 219.0 * v / 255.0;
+            assert!((f32::from(got) - want).abs() <= 1.0, "pixel {i}: {got}, not {want}");
+        }
+        // Twice as large, in the same video.
+        let (luma, _) = grabbed_part(&gpu, &source, [0, 0, 16, 12], (8, 6));
+        let want = 16.0 + 219.0 * 8.5 / 255.0;
+        assert!((f32::from(luma[0]) - want).abs() <= 1.0, "the average of four: {}", luma[0]);
     }
 
     #[test]

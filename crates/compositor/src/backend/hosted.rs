@@ -94,10 +94,12 @@ impl App {
             && let Some(r) = self.recorder.take()
         {
             self.desktop.recorded(r.finish(), over);
-        } else if wanted && self.recorder.is_none() {
+        } else if self.recorder.is_none()
+            && let Some(part) = self.desktop.recording_to_start()
+        {
             let size = (gpu.config.width, gpu.config.height);
             let (dir, sound) = (crate::film::dir(), self.desktop.recorded_sound());
-            match Recorder::start(&gpu.device, &gpu.queue, size, &dir, sound) {
+            match Recorder::start(&gpu.device, &gpu.queue, size, part, &dir, sound) {
                 Ok(r) => self.recorder = Some(r),
                 Err(e) => self.desktop.recording_failed(&e),
             }
@@ -222,7 +224,7 @@ impl App {
             self.desktop.set_buffer_bytes(gpu.renderer.buffer_bytes_by_root());
         }
         if let Some(r) = &mut self.recorder {
-            r.drew(&mut encoder, &frame.texture);
+            r.drew(&mut encoder, &frame.texture, self.desktop.recorded_part());
         }
         gpu.queue.submit(Some(encoder.finish()));
         gpu.window.pre_present_notify();

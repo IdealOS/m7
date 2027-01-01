@@ -57,6 +57,53 @@ pub fn fit(screen: (u32, u32), limit: (u32, u32)) -> (u32, u32) {
     (w, h)
 }
 
+/// A part of the screen, in its pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Area {
+    pub x: u32,
+    pub y: u32,
+    pub w: u32,
+    pub h: u32,
+}
+
+/// What of the screen a recording shows just now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shown {
+    Screen,
+    Part(Area),
+    /// Its window isn't on the screen: the last picture stays.
+    Nothing,
+}
+
+/// The least of the screen a recording shows, each way.
+const LEAST: u32 = 64;
+
+/// What a recording of `part` starts with: that, with even sides (as the chroma is at half
+/// the size) no shorter than [`LEAST`], kept on the `screen`.
+pub fn first(part: Area, screen: (u32, u32)) -> Area {
+    let side = |len: u32, all: u32| len.max(LEAST).next_multiple_of(2).min(all / 2 * 2);
+    around(part, (side(part.w, screen.0), side(part.h, screen.1)), screen)
+}
+
+/// The area a recording that began with one of `size` shows for `part`: as large, or larger
+/// in the same shape when `part` has outgrown it, as a video's size can't change.
+pub fn framed(part: Area, size: (u32, u32), screen: (u32, u32)) -> Area {
+    let ratio = |a: u32, b: u32| f64::from(a) / f64::from(b);
+    let grown = ratio(part.w, size.0).max(ratio(part.h, size.1)).max(1.0);
+    let scale = grown.min(ratio(screen.0, size.0)).min(ratio(screen.1, size.1));
+    let side = |len: u32, all: u32| ((f64::from(len) * scale).round() as u32).min(all);
+    around(part, (side(size.0, screen.0), side(size.1, screen.1)), screen)
+}
+
+/// The area of `size` whose middle is `part`'s, or as near as the `screen` lets it be.
+fn around(part: Area, (w, h): (u32, u32), screen: (u32, u32)) -> Area {
+    let start = |at: u32, len: u32, size: u32, all: u32| {
+        (i64::from(at) + (i64::from(len) - i64::from(size)) / 2).clamp(0, i64::from(all.saturating_sub(size)))
+            as u32
+    };
+    Area { x: start(part.x, part.w, w, screen.0), y: start(part.y, part.h, h, screen.1), w, h }
+}
+
 /// Where a recording is written until it's kept: beside the documents, as memory hasn't
 /// the room.
 pub fn dir() -> PathBuf {
@@ -245,6 +292,24 @@ mod tests {
         let unit = |b: &[u8]| [&[0, 0, 0, 1], b].concat();
         let (sps, pps) = (unit(&[0x67, 0x64, 0, 0x2a, 0xac]), unit(&[0x68, 0xee, 1]));
         if keyframe { [sps, pps, unit(&[0x65, 0x88, n])].concat() } else { unit(&[0x41, 0x9a, n]) }
+    }
+
+    #[test]
+    fn a_part_is_followed_at_one_size_and_in_one_shape() {
+        let screen = (1920, 1080);
+        let area = |x, y, w, h| Area { x, y, w, h };
+        let start = first(area(100, 50, 641, 481), screen);
+        assert_eq!(start, area(100, 50, 642, 482), "even");
+        assert_eq!(first(area(0, 1079, 1, 1), screen), area(0, 1016, 64, 64), "not too small");
+        assert_eq!(first(area(0, 0, 1367, 767), (1367, 767)), area(0, 0, 1366, 766), "all there is");
+        let size = (start.w, start.h);
+        assert_eq!(framed(area(300, 90, 641, 481), size, screen), area(300, 90, 642, 482), "moved");
+        assert_eq!(framed(area(1500, 90, 420, 481), size, screen), area(1278, 90, 642, 482), "partly off");
+        assert_eq!(framed(area(300, 90, 241, 281), size, screen), area(100, 0, 642, 482), "smaller");
+        let larger = framed(area(300, 90, 1284, 482), size, screen);
+        assert_eq!(larger, area(300, 0, 1284, 964), "larger");
+        let all = framed(area(0, 0, 1920, 1080), size, screen);
+        assert_eq!((all.w, all.h), (1439, 1080), "as much as the shape allows");
     }
 
     #[test]
