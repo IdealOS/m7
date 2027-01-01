@@ -22,6 +22,10 @@ impl Encoder {
         }
     }
 
+    pub fn takes_dma_bufs(&self) -> bool {
+        matches!(self, Encoder::Pi(_))
+    }
+
     pub fn encode(&mut self, frame: Frame, at: u64, keyframe: bool) -> Result<Vec<Packet>, String> {
         match self {
             Encoder::Pi(e) => e.encode(frame, at, keyframe),
