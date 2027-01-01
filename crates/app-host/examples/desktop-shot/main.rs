@@ -34,6 +34,7 @@
 //! device a battery (sysmon's, with its other fields if wanted).
 //! `"pointer": [x, y]` leaves the pointer there, not out of the way in the top bar.
 //! `"controlled": [x, y]` has another computer in control, whose pointer came in there.
+//! `"listening": "org.moxon-os.notes"` has that app recording from the microphone.
 //! `"backlight": 70` makes it a laptop: its screen has a backlight, at 70%, and a gamma
 //! table, and it can sleep.
 //!
@@ -170,6 +171,8 @@ struct SceneFile {
     battery: Option<protocol::sysmon::Battery>,
     /// Where the pointer of another computer in control came in.
     controlled: Option<(f32, f32)>,
+    /// The app recording from the microphone.
+    listening: Option<String>,
     docs: Vec<(Value, PathBuf)>,
     windows: Vec<Win>,
     focus: Option<usize>,
@@ -366,6 +369,7 @@ impl SceneFile {
                 .map(|v| point(v, "controlled"))
                 .transpose()
                 .map_err(|e| at(&e))?,
+            listening: file.get("listening").and_then(Value::as_str).map(str::to_owned),
             docs,
             windows,
             focus: file.get("focus").and_then(Value::as_u64).map(|n| n as usize),
@@ -552,6 +556,12 @@ fn capture(
     }
     if let Some(at) = scene.controlled {
         control(&mut desktop, at);
+    }
+    if let Some(app) = &scene.listening {
+        let status = serde_json::json!({"state": "stopped", "queue": [], "position": 0, "at": 0, "volume": 0.5,
+            "shuffle": false, "repeat": "off", "recording": app});
+        let status = serde_json::from_value(status).expect("audiod's status");
+        bridge.send(desktop.call(Call::Audio(Some(Box::new(status)))));
     }
     serve_for(&mut desktop, &bridge, Duration::from_millis(100));
     if video.frames == 0 {

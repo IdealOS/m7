@@ -410,7 +410,9 @@ cancelled or the pipe's reading end closes. audiod never waits for the reader: s
 doesn't fit in the pipe is dropped. One caller records at a time (`busy`); with no microphone, or
 one unplugged while recording, the error is `no_input`. An app needs the `microphone`
 capability as well as `service:audio`, and losing it stops a recording at once. While something
-records, `recording` in the status says who. The microphone is open only then.
+records, `recording` in the status says who. The microphone is open only then. The top bar
+shows a microphone and the app's name meanwhile, which no app can cover, and a press opens
+Settings at Permissions. Over a full-screen window, a note says it as recording starts.
 
 Shorthands: `osctl audio status`, `watch`, `play ID... | --album NAME [--artist
 NAME] [--start N]`, `enqueue ID... [--next yes]`, `pause`, `resume`, `toggle`,

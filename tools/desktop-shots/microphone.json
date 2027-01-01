@@ -1,0 +1,5 @@
+{
+  "size": [1280, 760],
+  "listening": "org.moxon-os.notes",
+  "windows": [{"app": "notes", "x": 200, "y": 90, "w": 880, "h": 600}]
+}

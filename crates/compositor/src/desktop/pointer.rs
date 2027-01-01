@@ -231,6 +231,10 @@ impl Desktop {
                     let url = json!({"url": "settings:storage"});
                     self.request(None, "session", protocol::session::method::OPEN_URL, url);
                 }
+                shell::Action::Permissions => {
+                    let url = json!({"url": "settings:permissions"});
+                    self.request(None, "session", protocol::session::method::OPEN_URL, url);
+                }
                 shell::Action::Battery => self.open_app(crate::battery::APP),
                 shell::Action::Restore(frame) => self.restore(frame),
                 shell::Action::Media(media::Action::Open) => self.open_app(media::MUSIC_APP),
