@@ -377,8 +377,10 @@ function editing(): AppAction[] {
   ];
 }
 
-opens.onOpen((doc, type) => {
+const stop = opens.onOpen((doc, type) => {
   if (type !== SPREADSHEET) return;
   open(doc);
   void main.raise();
 });
+// Still listening, it would go on with no window, and show what it was sent nowhere.
+void main.closed.then(stop);

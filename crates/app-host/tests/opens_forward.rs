@@ -3,10 +3,14 @@
 //! bring it forward. So each app that says it opens things (its manifest's `opens` and
 //! `schemes`) is run and sent one, and has to ask the compositor to raise its window.
 //! Settings didn't: Mail's Settings… changed its section behind Mail, unseen.
+//!
+//! Then its windows are closed, and it has to end. One that goes on listening with no
+//! window is sent the next thing opened too, and shows it nowhere: Edit in Photos did
+//! nothing once Markup had been closed.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use app_host::modules::App;
@@ -57,8 +61,15 @@ fn opened(app: &Path) -> Vec<(String, Option<(String, Value)>)> {
 }
 
 /// Run `app`, send it `what` (with `doc` in the database), and wait for it to ask
-/// for its window to come forward.
-async fn comes_forward(app: PathBuf, what: String, doc: Option<(String, Value)>, dir: PathBuf) -> bool {
+/// for its window to come forward, then close its windows and wait for it to end.
+/// What it didn't do, if anything.
+async fn goes_wrong(
+    app: PathBuf,
+    what: String,
+    doc: Option<(String, Value)>,
+    dir: PathBuf,
+) -> Option<&'static str> {
+    let app_reopens = app.ends_with("editor");
     std::fs::create_dir_all(&dir).unwrap();
     let socket = dir.join("bus.sock");
     tokio::spawn(busd::serve(UnixListener::bind(&socket).unwrap(), Box::new(busd::AllowAll), None));
@@ -88,17 +99,19 @@ async fn comes_forward(app: PathBuf, what: String, doc: Option<(String, Value)>,
     };
     tokio::spawn(dbd::serve(claim(protocol::db::SERVICE).await, store, config));
 
-    // Session, which only passes on what's opened.
+    let raised = Arc::new(AtomicBool::new(false));
+    // Session, which only passes on what's opened, until the app has come forward.
     let session = claim(protocol::session::SERVICE).await;
+    let heard = raised.clone();
     tokio::spawn(async move {
         let mut requests = session.take_requests().unwrap();
         let session = Arc::new(session);
         while let Some(incoming) = requests.next().await {
             let Incoming::Request { id, method, .. } = incoming else { continue };
             if method == protocol::session::method::OPENS {
-                let (session, part) = (session.clone(), part.clone());
+                let (session, part, heard) = (session.clone(), part.clone(), heard.clone());
                 tokio::spawn(async move {
-                    while session.stream(id, part.clone()).await.is_ok() {
+                    while !heard.load(Ordering::Relaxed) && session.stream(id, part.clone()).await.is_ok() {
                         tokio::time::sleep(AGAIN).await;
                     }
                 });
@@ -122,10 +135,10 @@ async fn comes_forward(app: PathBuf, what: String, doc: Option<(String, Value)>,
     });
 
     // The compositor, which opens windows and hears which come forward.
-    let raised = Arc::new(AtomicBool::new(false));
-    let compositor = claim(protocol::scene::SERVICE).await;
+    let compositor = Arc::new(claim(protocol::scene::SERVICE).await);
+    let open: Arc<Mutex<Vec<u64>>> = Arc::default();
     tokio::spawn({
-        let raised = raised.clone();
+        let (raised, open, compositor) = (raised.clone(), open.clone(), compositor.clone());
         async move {
             let windows = AtomicU64::new(1);
             let mut requests = compositor.take_requests().unwrap();
@@ -135,6 +148,7 @@ async fn comes_forward(app: PathBuf, what: String, doc: Option<(String, Value)>,
                     let window = windows.fetch_add(1, Ordering::Relaxed);
                     let part = json!({"kind": "opened", "window": window, "width": 900, "height": 600});
                     let _ = compositor.stream(id, part).await;
+                    open.lock().unwrap().push(id);
                 } else if method == protocol::scene::method::RAISE_WINDOW {
                     raised.store(true, Ordering::Relaxed);
                     let _ = compositor.respond(id, Ok(json!({"raised": true}))).await;
@@ -145,7 +159,9 @@ async fn comes_forward(app: PathBuf, what: String, doc: Option<(String, Value)>,
         }
     });
 
-    // The app, on a thread of its own, which is left running: some never end.
+    // The app, on a thread of its own, which is left running if it doesn't end.
+    let ended = Arc::new(AtomicBool::new(false));
+    let end = ended.clone();
     std::thread::spawn(move || {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         tokio::task::LocalSet::new().block_on(&rt, async move {
@@ -154,17 +170,33 @@ async fn comes_forward(app: PathBuf, what: String, doc: Option<(String, Value)>,
             if let Err(e) = runtime::run_program(bus, program, None).await {
                 eprintln!("{} ended: {e}", app.display());
             }
+            end.store(true, Ordering::Relaxed);
         })
     });
+    if !within(&raised).await {
+        return Some("stayed behind");
+    }
+    // What it's been sent already may still open a window.
+    tokio::time::sleep(AGAIN).await;
+    let windows = std::mem::take(&mut *open.lock().unwrap());
+    for id in windows {
+        let _ = compositor.stream(id, json!({"kind": "close"})).await;
+    }
+    // The Editor may go on: it opens another window for what it's sent.
+    (!app_reopens && !within(&ended).await).then_some("went on with no window")
+}
+
+/// Whether `done` comes true in time.
+async fn within(done: &AtomicBool) -> bool {
     let until = Instant::now() + LONGEST;
-    while !raised.load(Ordering::Relaxed) && Instant::now() < until {
+    while !done.load(Ordering::Relaxed) && Instant::now() < until {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    raised.load(Ordering::Relaxed)
+    done.load(Ordering::Relaxed)
 }
 
 #[tokio::test]
-async fn apps_come_forward_with_whats_opened_in_them() {
+async fn apps_come_forward_with_whats_opened_in_them_and_end_with_their_windows() {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let dir = std::env::temp_dir().join(format!("ah-opens-{}", std::process::id()));
     let mut asked = Vec::new();
@@ -172,16 +204,16 @@ async fn apps_come_forward_with_whats_opened_in_them() {
         for (what, doc) in opened(&app) {
             let name = format!("{} with {what}", app.file_name().unwrap().to_string_lossy());
             let own = dir.join(asked.len().to_string());
-            asked.push((name, tokio::spawn(comes_forward(app.clone(), what, doc, own))));
+            asked.push((name, tokio::spawn(goes_wrong(app.clone(), what, doc, own))));
         }
     }
     assert!(asked.len() >= 14, "{}", asked.len());
-    let mut behind = Vec::new();
+    let mut wrong = Vec::new();
     for (name, app) in asked {
-        if !app.await.unwrap() {
-            behind.push(name);
+        if let Some(why) = app.await.unwrap() {
+            wrong.push(format!("{name} {why}"));
         }
     }
     let _ = std::fs::remove_dir_all(&dir);
-    assert!(behind.is_empty(), "stayed behind: {behind:#?}");
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }

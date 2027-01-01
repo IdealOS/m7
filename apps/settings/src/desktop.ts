@@ -66,6 +66,7 @@ import {
   type Photo,
 } from "./background.ts";
 import { PIE_MENU_KEY } from "./display.ts";
+import { live } from "./live.ts";
 
 /** How long after the last change a slider's value is saved. */
 const SAVE_AFTER_MS = 150;
@@ -128,7 +129,7 @@ function colorField(picker: ColorPicker, value: () => string, onChange: (c: stri
 }
 
 export function desktopSection(shown: () => boolean): UiNode {
-  const settings = db.live({ type: "Setting", where: { key: BACKGROUND_KEY } });
+  const settings = live({ type: "Setting", where: { key: BACKGROUND_KEY } });
   const [message, setMessage] = signal("");
   // What's shown and edited: the setting, or a change not saved yet.
   const [bg, setBg] = signal<Background>({ kind: "theme" });
@@ -144,7 +145,7 @@ export function desktopSection(shown: () => boolean): UiNode {
   });
 
   // Grain: its own setting, kept as the kind changes.
-  const grainSettings = db.live({ type: "Setting", where: { key: GRAIN_KEY } });
+  const grainSettings = live({ type: "Setting", where: { key: GRAIN_KEY } });
   const [grain, setGrain] = signal(0);
   let grainPending: ReturnType<typeof setTimeout> | null = null;
   effect(() => {
@@ -177,7 +178,7 @@ export function desktopSection(shown: () => boolean): UiNode {
   };
 
   // Whether the Apps menu is a pie menu.
-  const menuSettings = db.live({ type: "Setting", where: { key: PIE_MENU_KEY } });
+  const menuSettings = live({ type: "Setting", where: { key: PIE_MENU_KEY } });
   const savePieMenu = async (value: boolean) => {
     try {
       const doc = menuSettings()[0];
@@ -243,7 +244,7 @@ export function desktopSection(shown: () => boolean): UiNode {
   };
 
   // The photo picker: the newest photos' thumbnails, from the library.
-  const photos = db.live({ type: "Image", fields: ["blob", "display", "thumb", "taken"], orderBy: [["taken", "desc"]], limit: PHOTOS });
+  const photos = live({ type: "Image", fields: ["blob", "display", "thumb", "taken"], orderBy: [["taken", "desc"]], limit: PHOTOS });
   const [picking, setPicking] = signal(false);
   const pick = (blob: string) => {
     const b = bg();

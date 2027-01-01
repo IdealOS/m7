@@ -12,6 +12,7 @@ import {
   opens,
   request,
   signal,
+  onCleanup,
   stream,
   textField,
   vstack,
@@ -23,6 +24,7 @@ import {
 import { accountLine, canAdd, EMPTY_SIGN_IN, fieldsFor, kindName, KINDS, listed, signInFailed, signInParams, unverified, type SignInForm, USUAL_SERVER } from "./chat-text.ts";
 import { verifyDialog } from "./chat-verify.ts";
 import { messagesPart } from "./computers-part.ts";
+import { live } from "./live.ts";
 
 /** How long until a chat service that isn't running is asked for again. */
 const ASK_AGAIN = 5000;
@@ -32,17 +34,26 @@ const problemLabel = (text: () => string) => label({ text, color: "$danger", siz
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function chatSection(shown: () => boolean): UiNode {
-  const docs = db.live({ type: "ChatAccount", limit: 100 });
+  const docs = live({ type: "ChatAccount", limit: 100 });
   const accounts = () => listed(docs());
   // Each service that's running, by kind.
   const [services, setServices] = signal<Readonly<Record<string, ChatStatus>>>({});
+  const stops = new Map<string, () => void>();
+  let here = true;
   const follow = (kind: string): void => {
-    stream<ChatStatus>(CHAT_SERVICE_PREFIX + kind, "watch", null, (s) => setServices({ ...services(), [kind]: s }), () => {
+    const stop = stream<ChatStatus>(CHAT_SERVICE_PREFIX + kind, "watch", null, (s) => setServices({ ...services(), [kind]: s }), () => {
+      if (!here) return;
       const { [kind]: _, ...rest } = services();
       if (kind in services()) setServices(rest);
-      setTimeout(() => follow(kind), ASK_AGAIN);
+      const again = setTimeout(() => follow(kind), ASK_AGAIN);
+      stops.set(kind, () => clearTimeout(again));
     });
+    stops.set(kind, stop);
   };
+  onCleanup(() => {
+    here = false;
+    stops.forEach((stop) => stop());
+  });
   Object.keys(KINDS).forEach(follow);
   const [problem, setProblem] = signal("");
 

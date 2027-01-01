@@ -22,6 +22,7 @@ import {
   type UiNode,
 } from "moxonkit";
 import { aboutLine, jobsShown, missingLine, stateLine, summary, type Checked } from "./printers-text.ts";
+import { live } from "./live.ts";
 
 export function printersSection(shown: () => boolean): UiNode {
   const [found, setFound] = signal<PrintersResult | null>(null);
@@ -29,7 +30,7 @@ export function printersSection(shown: () => boolean): UiNode {
   const [message, setMessage] = signal("");
   // What each printer says of itself, by id, as it answers.
   const [checked, setChecked] = signal<ReadonlyMap<string, Checked>>(new Map());
-  const setting = db.live({ type: "Setting", where: { key: PRINT_DEFAULT_KEY } });
+  const setting = live({ type: "Setting", where: { key: PRINT_DEFAULT_KEY } });
   const jobs = printing.watchJobs();
 
   const check = async (p: PrinterInfo) => {

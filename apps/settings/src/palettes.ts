@@ -21,6 +21,7 @@ import {
   type UiNode,
 } from "moxonkit";
 import { countOf, stripOf } from "./palettes-text.ts";
+import { live } from "./live.ts";
 
 /** A palette in the list, and its document (Open Color has none). */
 interface Listed {
@@ -31,7 +32,7 @@ interface Listed {
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function coloursSection(shown: () => boolean): UiNode {
-  const docs = db.live({ type: PALETTE_TYPE });
+  const docs = live({ type: PALETTE_TYPE });
   const listed = (): Listed[] => [
     { id: null, palette: OPEN_COLOR },
     ...docs()

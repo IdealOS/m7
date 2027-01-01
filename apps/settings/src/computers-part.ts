@@ -11,6 +11,7 @@ import {
   label,
   request,
   signal,
+  onCleanup,
   stream,
   toggle,
   vstack,
@@ -29,7 +30,7 @@ const muted = (text: string | (() => string)) => label({ text, color: "$muted", 
 function computers() {
   const [status, setStatus] = signal<ComputersStatus | null>(null);
   const [message, setMessage] = signal("");
-  stream<ComputersStatus>(COMPUTERS_SERVICE, "watch", null, setStatus, (e) => e && setMessage(errorText(e)));
+  onCleanup(stream<ComputersStatus>(COMPUTERS_SERVICE, "watch", null, setStatus, (e) => e && setMessage(errorText(e))));
   const ask = async (method: string, params: unknown) => {
     setMessage("");
     try {

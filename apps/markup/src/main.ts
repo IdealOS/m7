@@ -368,9 +368,11 @@ const main = await openWindow(
 );
 effect(() => setSize(main.size()));
 windowReady();
-opens.onOpen((id, type) => {
+const stop = opens.onOpen((id, type) => {
   if (type !== "Image") return;
   void openDoc(id).catch(fail);
   // It may be behind Photos, or whatever else it was opened from.
   void main.raise();
 });
+// Still listening, it would go on with no window, and show what it was sent nowhere.
+void main.closed.then(stop);
