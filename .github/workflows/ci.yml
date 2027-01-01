@@ -15,11 +15,12 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      # The runner starts with about 14 GB free, and a debug build of every
-      # target in the workspace with its tests nearly fills it: a backupd test
-      # that wants 528 MB to restore into once found 525 MB. These come with the
-      # runner's image and nothing here uses them (.NET, the Android SDK,
-      # Haskell, CodeQL); removing them gives back some 20 GB in a few seconds.
+      # The runner starts with about 86 GB free, and a debug build of every
+      # target in the workspace with its tests is 84 GB (January 2027): a
+      # backupd test that wants 528 MB to restore into once found 525 MB. These
+      # come with the runner's image and nothing here uses them (.NET, the
+      # Android SDK, Haskell, CodeQL); removing them gives back 23 GB in a few
+      # seconds. "Disk left" below says how close each run came.
       - name: Free the runner's disk
         run: |
           df -h /
