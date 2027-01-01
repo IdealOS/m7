@@ -30,6 +30,10 @@ test("a row's set height wins over its text's, which is cut off at whole lines",
   assert.ok(tall.get(1)! > 60);
   const lines = (row: number) => drawn(s, value(s), edgesOf(s.widths), { top: 0, left: 0, bottom: 2, right: 0 }, null, without(new Set(), tall)).filter((d) => d.text !== null && d.key.startsWith(`tA${row}`)).length;
   assert.equal(lines(1), 2);
+  for (const [h, n] of [[30, 1], [40, 2], [60, 3]] as const) {
+    tall.set(0, h);
+    assert.equal(lines(1), n, `${h} px, as Excel has it for ${n}`);
+  }
   assert.ok(lines(2) > 3);
 });
 

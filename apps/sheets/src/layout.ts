@@ -65,8 +65,9 @@ export function without(hidden: ReadonlySet<number>, tall: ReadonlyMap<number, n
 function linesOf(v: Scalar, look: Look | undefined, w: number): string[] | null {
   return look?.wrap && typeof v === "string" && v ? wrapped(v, w - 2 * PAD, look.bold) : null;
 }
-/** How many lines of text go in a cell `h` tall. */
-const linesIn = (h: number): number => Math.max(1, Math.floor((h - ROW) / LINE) + 1);
+/** How many lines of text go in a cell `h` tall. The last can have less room under it than
+ * usual: Excel's rows for two lines are 40 px. */
+const linesIn = (h: number): number => Math.max(1, Math.floor((h - ROW + 3) / LINE) + 1);
 /** How tall each row is that isn't the usual height: as it's set, or as its text needs. */
 export function tallOf(s: Sheet, value: (name: string) => Scalar, edges: readonly number[]): Map<number, number> {
   const out = new Map([...s.heights].map(([name, h]) => [Number(name) - 1, h] as const));
