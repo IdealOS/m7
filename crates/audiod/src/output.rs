@@ -704,12 +704,12 @@ pub(crate) fn describe(dev: &cpal::Device) -> Option<OutputDevice> {
 }
 
 /// Whether ALSA card `card` is a USB device (ALSA gives those a `usbid`).
-fn usb_card(card: &str) -> bool {
+pub(crate) fn usb_card(card: &str) -> bool {
     std::path::Path::new("/proc/asound").join(card).join("usbid").exists()
 }
 
 /// What sort of thing output `id` plays through, asking `is_usb` about an ALSA card.
-fn kind_of(id: &str, is_usb: impl Fn(&str) -> bool) -> OutputKind {
+pub(crate) fn kind_of(id: &str, is_usb: impl Fn(&str) -> bool) -> OutputKind {
     if crate::bluetooth::is_headset(id) {
         return OutputKind::Bluetooth;
     }
@@ -752,7 +752,7 @@ fn per_card(all: &[OutputDevice], card_id: impl Fn(&str) -> Option<String>) -> V
 }
 
 /// The id of ALSA card number `n`: `Headphones` for `0`.
-fn card_id(n: &str) -> Option<String> {
+pub(crate) fn card_id(n: &str) -> Option<String> {
     let id = std::fs::read_to_string(format!("/proc/asound/card{n}/id")).ok()?;
     Some(id.trim().to_owned())
 }

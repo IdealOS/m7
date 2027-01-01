@@ -215,7 +215,7 @@ fn open_device(id: &str) -> Result<Heard, String> {
     let dev = cpal::default_host()
         .input_devices()
         .map_err(|e| e.to_string())?
-        .find(|d| d.id().is_ok_and(|i| i.id() == id))
+        .find(|d| d.id().is_ok_and(|i| steady(i.id(), output::card_id) == id))
         .ok_or_else(|| format!("no microphone {id:?}"))?;
     let name = output::describe(&dev).map_or_else(|| "microphone".into(), |d| d.name);
     let fail = |e: cpal::Error| format!("{name}: {e}");
@@ -324,23 +324,40 @@ pub fn inputs() -> Vec<InputDevice> {
         .map(|ds| ds.filter_map(|d| output::describe(&d)).collect::<Vec<_>>())
         .unwrap_or_default()
         .into_iter()
-        .map(|d| InputDevice { id: d.id, name: d.name, kind: d.kind })
+        .map(|d| {
+            let id = steady(&d.id, output::card_id);
+            // Asked of the card's id, as it's known by its number only here.
+            let kind = output::kind_of(&id, output::usb_card);
+            InputDevice { id, name: d.name, kind }
+        })
         .collect();
     let mut picked =
         if all.iter().any(|d| output::alsa_card(&d.id).is_some()) { hardware(&all, records) } else { all };
-    picked.sort_by(|a, b| a.name.cmp(&b.name));
+    picked.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
+    picked.dedup_by(|a, b| a.id == b.id);
     picked
+}
+
+/// An ALSA device's id with its card's own id in place of a number:
+/// `hw:CARD=USB,DEV=0` for `hw:CARD=3,DEV=0`. ALSA lists the hardware by number
+/// only, and numbers go by the order cards turn up in, so a microphone chosen
+/// by one could be another's after a restart.
+fn steady(id: &str, card_id: impl Fn(&str) -> Option<String>) -> String {
+    match output::alsa_card(id) {
+        Some((_, n)) if output::is_number(&n) => match card_id(&n) {
+            Some(card) => id.replacen(&format!("CARD={n}"), &format!("CARD={card}"), 1),
+            None => id.to_owned(),
+        },
+        _ => id.to_owned(),
+    }
 }
 
 /// Of ALSA's many names for each card, the hardware itself (`hw:CARD=USB,DEV=0`),
 /// so audiod does the converting; and only cards that `records`: the list also
-/// has cards that just play. cpal's names by number are the same cards again.
+/// has cards that just play.
 fn hardware(all: &[InputDevice], records: impl Fn(&str) -> bool) -> Vec<InputDevice> {
     all.iter()
-        .filter(|d| {
-            output::alsa_card(&d.id)
-                .is_some_and(|(kind, card)| kind == "hw" && !output::is_number(&card) && records(&card))
-        })
+        .filter(|d| output::alsa_card(&d.id).is_some_and(|(kind, card)| kind == "hw" && records(&card)))
         .cloned()
         .collect()
 }
@@ -389,16 +406,22 @@ mod tests {
 
     #[test]
     fn offers_the_hardware_of_each_card_that_records() {
-        // As a Pi 4 with a USB headset lists them.
+        // As a Pi 4 with a USB headset lists them: the hardware by number only.
+        let card = |n: &str| {
+            ["Headphones", "vc4hdmi0", "vc4hdmi1", "USB"].get(n.parse::<usize>().ok()?).map(|s| s.to_string())
+        };
+        let mic = |id: &str, name: &str| mic(&steady(id, card), name);
         let all = [
             mic("sysdefault:CARD=Headphones", "Headphones"),
-            mic("hw:CARD=Headphones,DEV=0", "Headphones"),
-            mic("hw:CARD=USB,DEV=0", "Plantronics .Audio 648 USB"),
-            mic("plughw:CARD=USB,DEV=0", "Plantronics .Audio 648 USB"),
-            mic("sysdefault:CARD=USB", "Plantronics .Audio 648 USB"),
+            mic("hw:CARD=0,DEV=0", "Headphones"),
             mic("hw:CARD=3,DEV=0", "Plantronics .Audio 648 USB"),
+            mic("plughw:CARD=3,DEV=0", "Plantronics .Audio 648 USB"),
+            mic("sysdefault:CARD=USB", "Plantronics .Audio 648 USB"),
         ];
-        assert_eq!(hardware(&all, |card| card == "USB"), [all[2].clone()]);
+        let found = hardware(&all, |card| card == "USB");
+        assert_eq!(found, [InputDevice { id: "hw:CARD=USB,DEV=0".into(), ..all[2].clone() }]);
+        // A card that has just gone keeps the number it was listed by.
+        assert_eq!(steady("hw:CARD=7,DEV=0", card), "hw:CARD=7,DEV=0");
     }
 
     #[test]
