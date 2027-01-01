@@ -4,22 +4,21 @@
 //!
 //! The thread reads only while the ring holds less than [`QUEUED`] of sound,
 //! so little waits between the writer and the speaker: when audiod is behind,
-//! the pipe fills and the writer waits. It checks every [`POLL`] whether it
-//! has been asked to stop, and gives the ring back when it ends (the pipe
-//! closed, or it was stopped), for the next stream to use.
+//! the pipe fills and the writer waits. With nothing in the pipe it sleeps
+//! until there is, or until it is asked to stop, which a second pipe tells it
+//! (#1806: it used to wake every 50 ms to look). It gives the ring back when
+//! it ends (the pipe closed, or it was stopped), for the next stream to use.
 
 use std::io::Read;
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
 /// The most sound the ring holds before the thread stops reading,
 /// in seconds.
 pub const QUEUED: f64 = 0.06;
-/// How long the thread waits for the pipe before looking at `stop` again.
-const POLL: Duration = Duration::from_millis(50);
 /// How long it waits for the ring to drain when it holds [`QUEUED`].
 const DRAIN: Duration = Duration::from_millis(2);
 
@@ -27,6 +26,11 @@ const DRAIN: Duration = Duration::from_millis(2);
 pub struct Link {
     pub stream: u64,
     stop: Arc<AtomicBool>,
+    /// The writing end of the pipe the thread waits on beside the sound's:
+    /// closing it wakes the thread, to see `stop`.
+    wake: OwnedFd,
+    /// How many times the thread has woken from waiting for the pipe.
+    woken: Arc<AtomicU64>,
     thread: JoinHandle<rtrb::Producer<f32>>,
 }
 
@@ -35,11 +39,20 @@ impl Link {
     pub fn spawn(stream: u64, pipe: OwnedFd, ring: rtrb::Producer<f32>, samples: u32) -> Link {
         let stop = Arc::new(AtomicBool::new(false));
         let flag = stop.clone();
+        let (asleep, wake) = wake_pipe();
+        let woken = Arc::new(AtomicU64::new(0));
+        let count = woken.clone();
         let thread = std::thread::Builder::new()
             .name("sound-pipe".into())
-            .spawn(move || read(pipe, ring, samples, &flag))
+            .spawn(move || read(pipe, asleep, ring, samples, &flag, &count))
             .expect("start a sound pipe's thread");
-        Link { stream, stop, thread }
+        Link { stream, stop, wake, woken, thread }
+    }
+
+    /// How many times the thread has woken from waiting for the pipe: not
+    /// once while nothing is written.
+    pub fn woken(&self) -> u64 {
+        self.woken.load(Ordering::Relaxed)
     }
 
     /// Whether the thread has ended by itself (the pipe closed).
@@ -50,23 +63,40 @@ impl Link {
     /// Stop the thread and have its ring back.
     pub fn stop(self) -> rtrb::Producer<f32> {
         self.stop.store(true, Ordering::Relaxed);
+        drop(self.wake);
         self.thread.join().expect("a sound pipe's thread doesn't panic")
     }
 }
 
-/// Wait up to `timeout` for `fd` to be readable (or closed).
-fn readable(fd: &OwnedFd, timeout: Duration) -> bool {
-    let mut p = libc::pollfd { fd: fd.as_raw_fd(), events: libc::POLLIN, revents: 0 };
-    // SAFETY: one valid pollfd, for the length given.
-    let n = unsafe { libc::poll(&mut p, 1, timeout.as_millis() as libc::c_int) };
-    n > 0
+/// A pipe to wake the thread with: the end it waits on, and the end whose
+/// closing wakes it.
+fn wake_pipe() -> (OwnedFd, OwnedFd) {
+    use std::os::fd::FromRawFd;
+    let mut fds = [0; 2];
+    // SAFETY: two ints for pipe(2) to fill.
+    let made = unsafe { libc::pipe(fds.as_mut_ptr()) };
+    assert_eq!(made, 0, "a pipe to wake a sound pipe's thread");
+    // SAFETY: pipe(2) just made both, and nothing else owns them.
+    unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) }
+}
+
+/// Sleep until `fd` is readable (or closed), or `wake`'s other end closes.
+fn wait(fd: &OwnedFd, wake: &OwnedFd) {
+    let mut p = [
+        libc::pollfd { fd: fd.as_raw_fd(), events: libc::POLLIN, revents: 0 },
+        libc::pollfd { fd: wake.as_raw_fd(), events: libc::POLLIN, revents: 0 },
+    ];
+    // SAFETY: two valid pollfds, for the length given.
+    unsafe { libc::poll(p.as_mut_ptr(), 2, -1) };
 }
 
 fn read(
     pipe: OwnedFd,
+    wake: OwnedFd,
     mut ring: rtrb::Producer<f32>,
     samples: u32,
     stop: &AtomicBool,
+    woken: &AtomicU64,
 ) -> rtrb::Producer<f32> {
     let most = (samples as f64 * QUEUED) as usize;
     let capacity = ring.buffer().capacity();
@@ -79,8 +109,12 @@ fn read(
             std::thread::sleep(DRAIN);
             continue;
         }
-        if !readable(&pipe, POLL) {
-            continue;
+        // Either there is sound to read, the pipe closed (read says so), or
+        // it's time to stop (the loop sees it).
+        wait(&pipe, &wake);
+        woken.fetch_add(1, Ordering::Relaxed);
+        if stop.load(Ordering::Relaxed) {
+            break;
         }
         let n = match file.read(&mut buf[have..]) {
             Ok(0) => break,
@@ -139,6 +173,21 @@ mod tests {
         let _ring = link.stop();
         let got: Vec<f32> = std::iter::from_fn(|| consumer.pop().ok()).collect();
         assert_eq!(got, samples);
+    }
+
+    /// #1806: with nothing written the thread sleeps, and still stops at once.
+    #[test]
+    fn sleeps_while_nothing_is_written_and_still_stops() {
+        let (r, w) = pipe();
+        let (producer, _consumer) = rtrb::RingBuffer::new(48_000);
+        let link = Link::spawn(3, r, producer, 4 * 48_000);
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(link.woken(), 0, "an idle pipe's thread does not wake");
+        assert!(!link.ended());
+        let asked = std::time::Instant::now();
+        let _ring = link.stop();
+        assert!(asked.elapsed() < Duration::from_millis(40), "stopped after {:?}", asked.elapsed());
+        drop(w);
     }
 
     #[test]
