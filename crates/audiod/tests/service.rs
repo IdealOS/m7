@@ -562,7 +562,7 @@ async fn records_for_one_caller_at_a_time() {
     };
     assert_eq!(status(&c).await.recording, None);
     let (s, mut read, first) = record(Value::Null).await;
-    assert_eq!(first.unwrap(), json!({"rate": 16_000, "input": "Test tone"}));
+    assert_eq!(first.unwrap(), json!({"rate": 16_000, "input": "USB Headset"}));
     let heard = tokio::task::spawn_blocking(move || {
         let mut bytes = vec![0; 4 * 4000];
         std::io::Read::read_exact(&mut read, &mut bytes).unwrap();
@@ -684,22 +684,27 @@ async fn apps_need_a_grant_to_record() {
     tokio::spawn(audiod::serve(audio, audiod::Engine::start(&config)));
 
     let app = bus.app(APP).await;
-    let record = async || {
+    // A service recording for the app, as speechd does.
+    let speech = bus.system().await;
+    speech.claim(protocol::speech::SERVICE).await.unwrap();
+    let record_by = async |by: &Client, params: Value| {
         let (read, write) = std::io::pipe().unwrap();
-        let mut s = app
-            .request_stream_with(protocol::audio::SERVICE, "record", Value::Null, vec![write.into()])
+        let mut s = by
+            .request_stream_with(protocol::audio::SERVICE, "record", params, vec![write.into()])
             .await
             .unwrap();
         let first = tokio::time::timeout(Duration::from_secs(5), s.next()).await.unwrap().unwrap();
         (s, read, first)
     };
     let denied = protocol::bus::code::PERMISSION_DENIED;
+    let record = async || record_by(&app, Value::Null).await;
     assert_eq!(code_of(record().await.2.unwrap_err()), denied);
+    assert_eq!(code_of(record_by(&speech, json!({"for_app": APP})).await.2.unwrap_err()), denied);
 
     let grants = |version: i64, grants: Value| json!({"version": version, "grants": grants});
     let one = json!([{"id": 1, "app": APP, "capability": "microphone", "granted": 0, "by": "t"}]);
     let mut version = 0;
-    let (mut s, _read) = loop {
+    let (s, read) = loop {
         // Published again until audiod has subscribed and heard it.
         version += 1;
         assert!(version < 250, "the grant is heard");
@@ -711,7 +716,20 @@ async fn apps_need_a_grant_to_record() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     };
     assert_eq!(status(&app).await.recording.as_deref(), Some(APP));
+    drop((s, read));
+    until(&app, "it stops", |s| s.recording.is_none()).await;
+    // An app can't record as another.
+    let (s, read, first) = record_by(&app, json!({"for_app": "org.example.other"})).await;
+    first.unwrap();
+    assert_eq!(status(&app).await.recording.as_deref(), Some(APP));
+    drop((s, read));
+    until(&app, "it stops", |s| s.recording.is_none()).await;
 
+    // For the app, the service's recording is the app's: shown as its, and ended
+    // with its grant.
+    let (mut s, _read, first) = record_by(&speech, json!({"for_app": APP})).await;
+    first.unwrap();
+    assert_eq!(status(&app).await.recording.as_deref(), Some(APP));
     perm.publish(protocol::perm::GRANTS_TOPIC, grants(version + 1, json!([]))).await.unwrap();
     let e = tokio::time::timeout(Duration::from_secs(5), s.next()).await.unwrap().unwrap().unwrap_err();
     assert_eq!(code_of(e), denied);

@@ -20,10 +20,18 @@
 //! (as a video's does), so music pauses while it's heard.
 //!
 //! It also turns speech into text, with a [`Recognizer`] (Moonshine) run by the
-//! same runtime. There is no microphone yet, so `listen` hears either a sample
-//! [`Clip`] from the voices directory or speech it makes itself from text (a
-//! round trip, to test a voice and a recognizer together). A `listen` is one of
-//! the utterances: it stops the one before, and a `speak` or `stop` stops it.
+//! same runtime. `listen` hears the microphone, a sample [`Clip`] from the
+//! voices directory, or speech it makes itself from text (a round trip, to test
+//! a voice and a recognizer together). A `listen` is one of the utterances: it
+//! stops the one before, and a `speak` or `stop` stops it.
+//!
+//! Listening to the microphone goes on until it's stopped, and must be streamed:
+//! each utterance comes as a [`ListenPart::Heard`] soon after it's said. An app
+//! that asks for it must hold the `microphone` grant too, and is the one the top
+//! bar says is listening. `stop` closes the microphone and the answer comes once
+//! the last words are recognized; a second `stop`, or cancelling the request,
+//! ends it at once. The sound goes from audiod to the recognizer, and is kept
+//! nowhere.
 
 use serde::{Deserialize, Serialize};
 
@@ -39,7 +47,7 @@ pub const MAX_TEXT: usize = 2_000;
 /// |----------|-----------------|--------|
 /// | `voices` | none            | [`VoicesResult`] |
 /// | `speak`  | [`SpeakParams`] | [`SpeakResult`] once it has been heard; streamed, [`SpeakPart`]s first |
-/// | `stop`   | none            | null: the utterance under way, if any, stops |
+/// | `stop`   | none            | null: the utterance under way, if any, stops (listening to the microphone finishes what was said) |
 /// | `recognizers` | none       | [`RecognizersResult`] |
 /// | `listen` | [`ListenParams`] | [`ListenResult`]; streamed, [`ListenPart`]s first |
 /// | `install` | none           | null once the voices, recognizers and runtime are in; streamed, [`crate::progress::Part`]s first |
@@ -222,6 +230,8 @@ pub enum ListenSource {
     Clip { id: String },
     /// Speech made from `text` with a [`Voice`] (not played): a round trip.
     Speech { voice: String, text: String },
+    /// The microphone audiod has chosen, until it's stopped.
+    Microphone,
 }
 
 /// `listen`'s params.
@@ -239,6 +249,7 @@ pub struct ListenParams {
 #[serde(rename_all = "camelCase")]
 pub struct RecognitionTiming {
     /// From starting the runtime to having the text, loading the model included.
+    /// For an utterance from the microphone, from its end: the same as `decode`.
     pub total: f64,
     /// Recognizing, without loading the model.
     pub decode: f64,
@@ -262,13 +273,21 @@ pub enum ListenPart {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         speech: Option<Timing>,
     },
+    /// Loading the recognizer; the microphone isn't on yet (the microphone only,
+    /// as are the two below).
+    Loading,
+    /// The microphone, called `input`, is on. Said again as someone starts and
+    /// stops speaking.
+    Listening { input: String, speaking: bool },
+    /// What was just said, up to a pause.
+    Heard { text: String, timing: RecognitionTiming },
 }
 
 /// `listen`'s answer.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ListenResult {
-    /// What the recognizer heard.
+    /// What the recognizer heard: from the microphone, every utterance.
     pub text: String,
     pub timing: RecognitionTiming,
     /// How long making the speech took (a round trip only).
@@ -320,6 +339,13 @@ mod tests {
         )
         .unwrap();
         assert_eq!(p.source, ListenSource::Speech { voice: "v".into(), text: "hi".into() });
+        let p: ListenParams =
+            serde_json::from_value(json!({"recognizer": "r", "source": {"kind": "microphone"}})).unwrap();
+        assert_eq!(p.source, ListenSource::Microphone);
+        assert_eq!(
+            serde_json::to_value(ListenPart::Listening { input: "USB".into(), speaking: true }).unwrap(),
+            json!({"state": "listening", "input": "USB", "speaking": true})
+        );
         assert_eq!(
             serde_json::to_value(ListenPart::Recognizing { speech: None }).unwrap(),
             json!({"state": "recognizing"})

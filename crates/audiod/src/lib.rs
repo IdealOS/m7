@@ -291,16 +291,19 @@ struct Listener {
     /// The `record` stream.
     stream: u64,
     from: Option<Sender>,
+    /// The app it's for, which must hold `microphone`: the one asking, or the
+    /// one a service asks for.
+    app: Option<String>,
     recording: input::Recording,
 }
 
 impl Listener {
     /// Who it is, as `status` says.
     fn who(&self) -> String {
-        match &self.from {
-            Some(Sender::App { app, .. }) => app.clone(),
-            Some(Sender::Service(name)) => name.clone(),
-            Some(Sender::Conn(_)) | None => "tool".into(),
+        match (&self.app, &self.from) {
+            (Some(app), _) | (None, Some(Sender::App { app, .. })) => app.clone(),
+            (None, Some(Sender::Service(name))) => name.clone(),
+            (None, Some(Sender::Conn(_)) | None) => "tool".into(),
         }
     }
 }
@@ -1356,9 +1359,12 @@ impl Service {
         params: Value,
         fds: Vec<std::os::fd::OwnedFd>,
     ) -> Result<(), BusError> {
-        if let Some(Sender::App { app, .. }) = &from
-            && !self.listeners.contains(app)
-        {
+        let p: RecordParams = if params.is_null() { RecordParams::default() } else { parse(params)? };
+        let app = match &from {
+            Some(Sender::App { app, .. }) => Some(app.clone()),
+            _ => p.for_app,
+        };
+        if app.as_ref().is_some_and(|a| !self.listeners.contains(a)) {
             return Err(error(
                 bus_code::PERMISSION_DENIED,
                 "only apps holding `microphone` may listen with the microphone",
@@ -1367,7 +1373,6 @@ impl Service {
         if !stream {
             return Err(bad_request("record must be sent as a streamed request"));
         }
-        let p: RecordParams = if params.is_null() { RecordParams::default() } else { parse(params)? };
         let rate = p.rate.unwrap_or(RECORD_RATE);
         let (low, high) = RECORD_RATES;
         if !(low..=high).contains(&rate) {
@@ -1400,7 +1405,7 @@ impl Service {
         };
         let opened = RecordOpened { rate, input: recording.name.clone() };
         let _ = self.bus.stream(id, to_value(opened)).await;
-        let listener = Listener { stream: id, from, recording };
+        let listener = Listener { stream: id, from, app, recording };
         log::info!("audiod: {} started recording", listener.who());
         self.recording = Some(listener);
         self.dirty = true;
@@ -1426,9 +1431,7 @@ impl Service {
 
     /// The grants changed: an app that no longer holds `microphone` stops listening now.
     async fn stop_ungranted(&mut self) {
-        let Some(Sender::App { app, .. }) = self.recording.as_ref().and_then(|r| r.from.as_ref()) else {
-            return;
-        };
+        let Some(app) = self.recording.as_ref().and_then(|r| r.app.as_ref()) else { return };
         if self.listeners.contains(app) {
             return;
         }

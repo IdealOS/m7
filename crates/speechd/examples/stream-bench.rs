@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use speechd::synth::{Runtime, Synth};
-use speechd::{NoParts, Player, Speechd};
+use speechd::{Microphone, NoParts, Player, Speechd};
 
 const TEXT: &str = "Good afternoon. You have three new messages, and your backup finished at two fifteen. \
     The weather today is sunny with a high of sixty two degrees, and a light wind from the west. \
@@ -25,6 +25,17 @@ const TEXT: &str = "Good afternoon. You have three new messages, and your backup
 /// Waits as long as the WAV lasts, noting when each starts and ends.
 #[derive(Clone, Default)]
 struct Wait(Rc<RefCell<Vec<(Instant, Instant)>>>);
+
+impl Microphone for Wait {
+    async fn record(
+        &self,
+        _: Option<String>,
+        _: std::os::fd::OwnedFd,
+        _: tokio::sync::oneshot::Sender<String>,
+    ) -> Result<(), protocol::BusError> {
+        unreachable!("nothing listens")
+    }
+}
 
 impl Player for Wait {
     async fn play(&self, mut wav: File) -> Result<(), String> {
@@ -62,7 +73,7 @@ fn main() {
         let started = Instant::now();
         let params = json!({ "voice": voice, "text": TEXT, "stream": stream });
         let answer: Value =
-            tokio::task::LocalSet::new().block_on(&rt, s.handle(1, "speak", params, &NoParts)).unwrap();
+            tokio::task::LocalSet::new().block_on(&rt, s.handle(1, None, "speak", params, &NoParts)).unwrap();
         let pauses: Vec<String> =
             player.0.borrow().windows(2).map(|w| format!("{:.2}", (w[1].0 - w[0].1).as_secs_f64())).collect();
         println!(

@@ -12,6 +12,7 @@
 //! ```
 
 use std::fs::File;
+use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
@@ -21,7 +22,7 @@ use protocol::speech::{Clip, Recognizer};
 use crate::synth::{Failed, Runtime, fresh_dir, last_lines};
 
 /// Threads a recognizer hears with: two are enough to hear faster than it was said.
-const THREADS: u32 = 2;
+pub(crate) const THREADS: u32 = 2;
 
 /// The recognizer, under the voices directory.
 pub const RUNTIME: &str = "runtime/sherpa-onnx-offline";
@@ -91,10 +92,18 @@ pub fn find_clip(id: &str) -> Option<&'static KnownClip> {
 impl KnownRecognizer {
     /// The files it needs, under `voices`.
     pub fn files(&self, voices: &Path) -> Vec<PathBuf> {
-        let d = voices.join(self.id);
-        let mut files = vec![voices.join(RUNTIME), voices.join(crate::voices::ONNX_LIBRARY)];
-        files.extend(MODEL_FILES.iter().map(|f| d.join(f)));
+        let mut files = vec![
+            voices.join(RUNTIME),
+            voices.join(crate::voices::LIBRARY),
+            voices.join(crate::voices::ONNX_LIBRARY),
+        ];
+        files.extend(self.model_files(voices));
         files
+    }
+
+    /// Its [`MODEL_FILES`], under `voices`.
+    pub(crate) fn model_files(&self, voices: &Path) -> [PathBuf; 3] {
+        MODEL_FILES.map(|f| voices.join(self.id).join(f))
     }
 
     /// Whether everything it needs is under `voices`.
@@ -155,6 +164,17 @@ pub struct Heard {
     pub audio: f64,
 }
 
+/// What happens while sound is followed.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Hearing {
+    /// The recognizer is loaded: sound sent from now on is heard.
+    Ready,
+    /// Someone started, or stopped, speaking.
+    Speaking(bool),
+    /// An utterance, `audio` seconds of speech recognized in `decode`.
+    Heard { text: String, decode: f64, audio: f64 },
+}
+
 /// Hears speech. A trait so tests can hear it without the runtime.
 pub trait Listener: Send + Sync {
     /// What `recognizer` hears in the WAV `input`, giving up as soon as `stop`
@@ -165,6 +185,17 @@ pub trait Listener: Send + Sync {
         input: &mut File,
         stop: &AtomicBool,
     ) -> Result<Heard, Failed>;
+
+    /// Hear `sound` (mono `f32` at [`crate::hearing::RATE`]) as it comes, telling
+    /// `tell` each utterance soon after it's said, until `sound` closes and the
+    /// last is told, or `stop` is set.
+    fn follow(
+        &self,
+        recognizer: &KnownRecognizer,
+        sound: OwnedFd,
+        stop: &AtomicBool,
+        tell: &mut dyn FnMut(Hearing),
+    ) -> Result<(), Failed>;
 }
 
 impl Listener for Runtime {
@@ -199,6 +230,23 @@ impl Listener for Runtime {
             Failed::Runtime(format!("the runtime heard nothing: {}", last_lines(&ran.err, 3)))
         })?;
         Ok(Heard { text, total: ran.total, decode, audio })
+    }
+
+    fn follow(
+        &self,
+        recognizer: &KnownRecognizer,
+        sound: OwnedFd,
+        stop: &AtomicBool,
+        tell: &mut dyn FnMut(Hearing),
+    ) -> Result<(), Failed> {
+        let vad = self.scratch().join("vad");
+        let start = crate::hearing::Start {
+            program: self.program(),
+            voices: self.voices(),
+            vad: &vad,
+            sandboxed: self.sandboxed(),
+        };
+        crate::hearing::follow(&start, recognizer, sound, stop, tell)
     }
 }
 
@@ -249,6 +297,34 @@ impl Listener for FakeListener {
             std::thread::sleep(Duration::from_millis(5));
         }
         Ok(Heard { text: self.text.clone(), total: self.total, decode: self.decode, audio: self.audio })
+    }
+
+    /// Hears `text` once, as soon as there's any sound.
+    fn follow(
+        &self,
+        recognizer: &KnownRecognizer,
+        sound: OwnedFd,
+        stop: &AtomicBool,
+        tell: &mut dyn FnMut(Hearing),
+    ) -> Result<(), Failed> {
+        use std::io::Read;
+        tell(Hearing::Ready);
+        let mut sound = File::from(sound);
+        let mut buf = [0; 4096];
+        let mut heard = false;
+        while sound.read(&mut buf).is_ok_and(|n| n > 0) {
+            if !heard {
+                tell(Hearing::Speaking(true));
+                let h = self.hear(recognizer, &mut sound, stop)?;
+                tell(Hearing::Speaking(false));
+                tell(Hearing::Heard { text: h.text, decode: h.decode, audio: h.audio });
+                heard = true;
+            }
+            if stop.load(std::sync::atomic::Ordering::Relaxed) {
+                return Err(Failed::Stopped);
+            }
+        }
+        Ok(())
     }
 }
 

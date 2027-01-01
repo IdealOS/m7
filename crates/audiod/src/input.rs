@@ -308,7 +308,7 @@ fn tone() -> Heard {
         }
     });
     Heard {
-        name: "Test tone".into(),
+        name: stand_in().name,
         rate: TONE_RATE,
         ring: heard,
         failed: Arc::new(AtomicBool::new(false)),

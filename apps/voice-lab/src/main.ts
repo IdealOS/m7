@@ -12,7 +12,8 @@
 // Recognize: pick a recognizer and what it hears, a sample clip or speech made
 // from the text with the chosen voice (a round trip, not played), and Listen.
 // The lab shows what it heard, how many words it got wrong against what was
-// said, and how long hearing it took.
+// said, and how long hearing it took. Or it hears the microphone: each thing said
+// is added to the transcript after a short pause, until Stop.
 //
 // Heart is built into speechd. The other voices and the recognizers aren't in the
 // image: while any is missing, a bar
@@ -52,6 +53,7 @@ import {
   type VoicesResult,
 } from "moxonkit";
 import {
+  addHeard,
   addListenRun,
   anyMissing,
   addRun,
@@ -64,6 +66,8 @@ import {
   installText,
   listenPhaseText,
   listenRunText,
+  MICROPHONE,
+  microphoneErrorText,
   onListenPart,
   onPart,
   phaseText,
@@ -171,24 +175,36 @@ function recognize() {
   const clip = clipFor(clips(), source());
   const voice = voiceId();
   const said = text();
-  if (!recognizer || (!clip && (!voice || !said.trim()))) return;
+  const live = microphone();
+  if (!recognizer || (!clip && !live && (!voice || !said.trim()))) return;
   cancel?.();
   const n = ++count;
-  const base = { n, recognizer, source: clip ? clip.name : `${voiceName(voice)}'s speech`, expected: clip ? clip.text : said };
-  setListenPhase({ kind: clip ? "recognizing" : "synthesizing" });
+  const base: ListenRun = live
+    ? { n, recognizer, source: "the microphone", expected: "" }
+    : { n, recognizer, source: clip ? clip.name : `${voiceName(voice)}'s speech`, expected: clip ? clip.text : said };
+  let transcript = "";
+  if (live) setLast(undefined);
+  setListenPhase({ kind: live ? "loading" : clip ? "recognizing" : "synthesizing" });
   cancel = stream<ListenPart, ListenResult>(
     "speech",
     "listen",
-    { recognizer, source: clip ? { kind: "clip", id: clip.id } : { kind: "speech", voice, text: said } },
-    (part) => setListenPhase(onListenPart(part)),
+    { recognizer, source: live ? { kind: "microphone" } : clip ? { kind: "clip", id: clip.id } : { kind: "speech", voice, text: said } },
+    (part) => {
+      if (n !== count) return;
+      setListenPhase((p) => onListenPart(p, part));
+      if (part.state === "heard") {
+        transcript = addHeard(transcript, part.text);
+        setLast({ ...base, heard: transcript });
+      }
+    },
     (error, result) => {
       if (n !== count) return;
       cancel = undefined;
       let run: ListenRun;
       if (error || !result) {
-        const message = errorText(error?.code, error?.message);
+        const message = (live ? microphoneErrorText : errorText)(error?.code, error?.message);
         setListenPhase(error?.code === "stopped" ? { kind: "idle" } : { kind: "failed", message });
-        run = { ...base, error: message };
+        run = { ...base, heard: transcript || undefined, error: message };
       } else {
         setListenPhase({ kind: "idle" });
         run = { ...base, heard: result.text, timing: result.timing, speech: result.speech ?? undefined };
@@ -228,6 +244,8 @@ function cancelInstall() {
 }
 
 function stop() {
+  // The microphone closes, and the last words come.
+  setListenPhase((p) => (p.kind === "listening" ? { kind: "finishing" } : p));
   void request("speech", "stop").catch(() => {});
 }
 
@@ -240,7 +258,8 @@ const voiceMenu = () =>
     onChange: (l) => setVoiceId(voiceFor(voices(), l)?.id ?? voiceId()),
   });
 
-const roundTrip = () => clipFor(clips(), source()) === undefined;
+const microphone = () => source() === MICROPHONE;
+const roundTrip = () => source() === ROUND_TRIP;
 const speaking = () => tab() === "speak";
 
 // The text box is shared: what's typed to speak is also what a round trip says.
@@ -285,9 +304,10 @@ const recognizeHead = () =>
       label({ text: "spoken by", hidden: () => !roundTrip() }),
       hstack({ hidden: () => !roundTrip() }, voiceMenu()),
     ),
+    label({ class: "note", hidden: () => !microphone(), text: "Choose the microphone in Settings, Sound. What you say stays on this device, and isn't kept." }),
     label({
       class: "note",
-      hidden: roundTrip,
+      hidden: () => roundTrip() || microphone(),
       text: () => {
         const c = clipFor(clips(), source());
         return c ? `Said: “${c.text}”` : "";
@@ -357,8 +377,8 @@ const recognizeResults = () =>
       { gap: 4, hidden: () => last()?.heard === undefined },
       label({ class: "heading", text: "Heard" }),
       label({ class: "heard", text: () => last()?.heard || "(nothing)" }),
-      label({ class: "speed", text: () => errorsText(last()?.expected ?? "", last()?.heard ?? "") }),
-      label({ class: "note", text: () => (last()?.timing ? recognitionText(last()!.timing!) : "") }),
+      label({ class: "speed", hidden: () => !last()?.expected, text: () => errorsText(last()?.expected ?? "", last()?.heard ?? "") }),
+      label({ class: "note", hidden: () => !last()?.timing, text: () => (last()?.timing ? recognitionText(last()!.timing!) : "") }),
       label({ class: "note", hidden: () => !last()?.speech, text: () => (last()?.speech ? `Speech: ${timingText(last()!.speech!)}` : "") }),
     ),
     label({ class: "heading", text: "Runs" }),
