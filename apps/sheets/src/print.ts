@@ -1,0 +1,110 @@
+// What's printed of a sheet: the cells selected, or all that's in it, as they're shown.
+// The system splits it into pages (see `PrintTable`), with what's frozen on each.
+
+import type { printing } from "moxonkit";
+import { type Area, placeOf, sizeOf } from "./address.ts";
+import { colAt, type Drawn, drawn, edgesOf, ROW, type Rows, rowsIn, SIZE } from "./layout.ts";
+import { extent, frozenOf, type Sheet } from "./sheet.ts";
+import type { Scalar } from "./values.ts";
+
+/** How wide a page is inside its margins, upright and on its side, whichever of the usual
+ * papers it is: A4's width, and Letter's height. */
+const PAGE = { upright: 650, sideways: 912 };
+/** How much smaller it's made to fit, unless it's asked for, and to stay upright. */
+const SMALLEST = 0.5;
+const SMALLER = 0.8;
+/** The space beside a cell's text, as it's drawn. */
+const PAD = 5;
+const DANGER = "#b3261e";
+
+export interface How {
+  /** Smaller, so that all the columns are on each page. */
+  readonly fit: boolean;
+  readonly sideways: boolean;
+}
+
+/** What to print: the lines of it, by their numbers on the sheet, and how many of the first
+ * are those frozen, for each page. */
+export interface Printed {
+  readonly rows: readonly number[];
+  readonly cols: readonly number[];
+  readonly headRows: number;
+  readonly headCols: number;
+}
+
+const range = (from: number, to: number) => Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i);
+
+/** All there is to see of `s`: what's in its cells, behind them, and where text goes on past
+ * the last of them. */
+export function seen(s: Sheet, value: (name: string) => Scalar): Area | null {
+  const filled = [...s.looks].filter(([, l]) => l.fill).map(([name]) => placeOf(name)!);
+  if (!s.cells.size && !filled.length) return null;
+  const used = extent(s);
+  const all = filled.reduce((a, p) => ({ ...a, bottom: Math.max(a.bottom, p.row), right: Math.max(a.right, p.col) }), used);
+  const edges = edgesOf(s.widths, null);
+  const end = drawn(s, value, edges, all).reduce((x, d) => (d.text === null ? x : Math.max(x, d.x + d.w + PAD)), edges[all.right + 1]!);
+  return { ...all, right: Math.max(all.right, colAt(edges, end - 1)) };
+}
+
+/** What's printed with `a` selected: what there is in that, or the whole sheet if it's one
+ * cell, with what's frozen before it, and without the rows out of sight. Null if there's
+ * nothing. */
+export function toPrint(s: Sheet, value: (name: string) => Scalar, a: Area, inSight: Rows): Printed | null {
+  const all = seen(s, value);
+  if (!all) return null;
+  const area = sizeOf(a) > 1 ? { ...a, bottom: Math.min(a.bottom, all.bottom), right: Math.min(a.right, all.right) } : all;
+  if (area.top > area.bottom || area.left > area.right) return null;
+  const heads = (axis: "row" | "col", first: number) => range(0, Math.min(frozenOf(s, axis), first) - 1);
+  const before = heads("row", area.top).filter((r) => rowsIn(inSight, { ...area, top: r, bottom: r }).length > 0);
+  const rows = [...before, ...rowsIn(inSight, area)];
+  const cols = [...heads("col", area.left), ...range(area.left, area.right)];
+  if (!rows.length) return null;
+  return { rows, cols, headRows: rows.filter((r) => r < frozenOf(s, "row")).length, headCols: cols.filter((c) => c < frozenOf(s, "col")).length };
+}
+
+const widthsOf = (s: Sheet, p: Printed) => {
+  const edges = edgesOf(s.widths, null);
+  return p.cols.map((c) => edges[c + 1]! - edges[c]!);
+};
+
+/** How it's best printed, to begin with: made to fit unless it'd be too small to read, and
+ * on its side if that's what it takes. */
+export function howFor(s: Sheet, p: Printed): How {
+  const wide = widthsOf(s, p).reduce((sum, w) => sum + w, 0);
+  return { fit: wide * SMALLEST <= PAGE.sideways, sideways: wide * SMALLER > PAGE.upright };
+}
+
+/** It as the system prints it. */
+export function tableOf(s: Sheet, value: (name: string) => Scalar, p: Printed, how: How): printing.PrintTable {
+  const edges = edgesOf(s.widths, null);
+  const rows: Rows = { count: p.rows.length, at: (i) => p.rows[i]!, place: (r) => p.rows.indexOf(r) };
+  const cells: printing.PrintCell[] = [];
+  /** `last` is the last column of those side by side with its own. */
+  const put = (d: Drawn, last: number) => {
+    // `t` or `f`, then its name.
+    const col = placeOf(d.key.slice(1))!.col;
+    const at = { row: Math.round(d.y / ROW), column: p.cols.indexOf(col) };
+    if (d.text === null) return cells.push({ ...at, fill: d.color });
+    const reach = edges[col]! + d.w + 2 * PAD - 1;
+    let span = 1;
+    while (col + span <= last && edges[col + span]! < reach) span++;
+    const color = d.color === "$danger" ? DANGER : d.color.startsWith("#") ? d.color : undefined;
+    return cells.push({
+      ...at,
+      text: d.text,
+      ...(span > 1 ? { span } : {}),
+      ...(d.align === "left" ? {} : { align: d.align }),
+      ...(d.bold ? { bold: true } : {}),
+      ...(d.italic ? { italic: true } : {}),
+      ...(color ? { color } : {}),
+    });
+  };
+  // Each run of columns that are side by side on the sheet.
+  let from = 0;
+  p.cols.forEach((c, i) => {
+    if (p.cols[i + 1] === c + 1) return;
+    drawn(s, value, edges, { top: 0, bottom: p.rows.length - 1, left: p.cols[from]!, right: c }, null, rows).forEach((d) => put(d, c));
+    from = i + 1;
+  });
+  return { columns: widthsOf(s, p), rows: p.rows.length, rowHeight: ROW, textSize: SIZE, headRows: p.headRows, headColumns: p.headCols, fitWidth: how.fit, sideways: how.sideways, cells };
+}

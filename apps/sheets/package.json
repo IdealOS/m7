@@ -27,6 +27,9 @@
       },
       {
         "capability": "service:import"
+      },
+      {
+        "capability": "service:print"
       }
     ],
     "opens": [
