@@ -23,7 +23,7 @@ jobs:
   pi:
     # By id, not name, so moving or renaming the repository doesn't stop it.
     if: github.repository_id == '1467795219'
-    runs-on: [self-hosted, idealos-pi]
+    runs-on: [self-hosted, moxon-pi]
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4

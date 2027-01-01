@@ -1,6 +1,6 @@
 # The cross-toolchain every board's image is built with: GCC 15, glibc and Linux
 # 6.12 headers. tools/build-toolchain builds it once (make sdk) and installs it in
-# the build VM at ~/toolchains/idealos-aarch64; each board config points at it as an
+# the build VM at ~/toolchains/moxon-aarch64; each board config points at it as an
 # external toolchain, so board builds don't each build GCC again (~7 GB of build
 # tree apiece). Nothing here is an image: no init, shell or packages.
 BR2_aarch64=y

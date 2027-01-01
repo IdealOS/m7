@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs inside the idealos-build VM; see tools/check-defconfigs.
+# Runs inside the moxon-build VM; see tools/check-defconfigs.
 set -eu
 cd "$HOME"
 br="buildroot-$BUILDROOT_VERSION"
@@ -8,7 +8,7 @@ if [ ! -d "$br" ]; then
 	tar xf "$br.tar.gz"
 fi
 
-src="${VM_IMAGE_SRC:-idealos}"
+src="${VM_IMAGE_SRC:-moxon}"
 failed=0
 for defconfig in "$src"/image/configs/*_defconfig; do
 	name=$(basename "$defconfig")

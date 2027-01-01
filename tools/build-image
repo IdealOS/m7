@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build a device image in the idealos-build VM (on Linux, on this machine: see
+# Build a device image in the moxon-build VM (on Linux, on this machine: see
 # tools/_vm.sh) and copy it to image/output/<board>.
 # Usage: [DEMO=1] [RELEASE=VERSION] tools/build-image qemu|rpi3|rpi4|x86_64 [buildroot make args...]
 # x86_64 is a 64-bit PC (an IdeaPad 130S), started from a USB drive: tools/flash-usb.
@@ -73,7 +73,7 @@ fi
 vm_require
 # Every board builds with its architecture's shared cross-toolchain; make it first if
 # it's missing.
-vm_run "[ -x ~/toolchains/idealos-$ARCH/bin/$ARCH-buildroot-linux-gnu-gcc ]" || "$REPO/tools/build-toolchain" "$ARCH"
+vm_run "[ -x ~/toolchains/moxon-$ARCH/bin/$ARCH-buildroot-linux-gnu-gcc ]" || "$REPO/tools/build-toolchain" "$ARCH"
 vm_sync
 # Servo's browser-host builds natively in the VM; post-build.sh installs it. For x86_64
 # it's cross-built instead, against libraries in the board's own tree, so those first.
@@ -112,7 +112,7 @@ vm_run "set -e
 	make -C \$HOME/out/$BOARD olddefconfig
 	make -C \$HOME/out/$BOARD moxon-userspace-dirclean dropbear-dirclean skeleton-init-common-dirclean
 	make -C \$HOME/out/$BOARD $*"
-# ~/idealos is shared: another checkout's build-image (or a later one from this
+# ~/moxon is shared: another checkout's build-image (or a later one from this
 # checkout) may have synced its own source over it mid-build, and the image would
 # be a mix of the two (once, without the dev key). The stamp names the sync.
 if [ "$(vm_run "cat ~/$VM_IMAGE_SRC/build-stamp.env")" != "$(cat "$REPO/build-stamp.env")" ]; then

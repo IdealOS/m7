@@ -110,7 +110,7 @@ fi
 # tools/build-image puts the public half of image/output/dev-key here, so
 # tools/deploy-to-pi can log in as root. It is not in git. A dev image without it
 # can't be reached once it boots: refuse to make one. (It went missing when another
-# checkout synced ~/idealos mid-build: #732.) A release has neither the key nor an SSH
+# checkout synced ~/moxon mid-build: #732.) A release has neither the key nor an SSH
 # server; the program stays, since it's the ssh and scp commands too.
 rm -rf "$TARGET_DIR/root/.ssh"
 if [ -n "$RELEASE" ]; then

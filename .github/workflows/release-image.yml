@@ -37,7 +37,7 @@ concurrency:
 env:
   # tools/_vm.sh builds here. The same path in every job: the toolchain has it in its
   # files.
-  MOXON_BUILD_HOME: /home/runner/idealos-build
+  MOXON_BUILD_HOME: /home/runner/moxon-build
 
 jobs:
   version:

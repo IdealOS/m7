@@ -1,4 +1,4 @@
-# Day-to-day entry points. Device builds run in the idealos-build Lima VM.
+# Day-to-day entry points. Device builds run in the moxon-build Lima VM.
 .PHONY: smoke-kms web browser-test hosted mac demo demo-content mac-default-bus bench text-bench html-bench html-replay html-compare bench-html slug-bench scroll-bench drag-bench bus bus-bench db audio load-bench mail-bench db-bench spike-db spike-js spike-kms spike-pdf pdf-bench screenshot gallery-shot app-shots desktop-shots demo-videos test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 image-rpi4-demo image-x86_64 smoke-x86_64 smoke-x86_64-wake qemu smoke-qemu smoke-deploy smoke-report device-bins deploy deploy-one pi-state pi-shot pi-report sdk sdk-pack widget-docs apps apps-check app-host protocol tools-check lint-sh style-watch style-export arch-diagrams css-conformance
 
 hosted:            ## Compositor demo in a window on this Mac

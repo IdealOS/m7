@@ -1,15 +1,15 @@
-# Shared helpers for scripts that drive the idealos-build VM. Source, do not run.
+# Shared helpers for scripts that drive the moxon-build VM. Source, do not run.
 # On Linux there is no VM: the same commands run on this machine, with a folder of
 # their own ($BUILD_HOME) standing in for the VM's home (tools/setup-build-linux
 # installs what they need). So far the image scripts work that way (build-image,
 # build-toolchain, build-browser-host, build-device-bins); the rest still need Lima.
 # shellcheck shell=sh
-VM=idealos-build
+VM=moxon-build
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 SSH_CONFIG="$HOME/.lima/$VM/ssh.config"
 LOCAL=
 [ "$(uname -s)" = Linux ] && LOCAL=1
-BUILD_HOME="${MOXON_BUILD_HOME:-$HOME/idealos-build}"
+BUILD_HOME="${MOXON_BUILD_HOME:-$HOME/moxon-build}"
 # 2026.08 or newer: the 2026.02 LTS branch ships Rust 1.88, older than the workspace needs.
 BUILDROOT_VERSION="${BUILDROOT_VERSION:-2026.08.2}"
 
@@ -27,10 +27,10 @@ vm_require() {
 }
 
 # The copy of the repo Buildroot builds from in the VM. Every checkout shares
-# ~/idealos, so a sync from another one during a build mixes the two; set
+# ~/moxon, so a sync from another one during a build mixes the two; set
 # VM_IMAGE_SRC to a folder of its own for a long build (one path, no spaces). An
 # output tree remembers the folder it was configured from.
-VM_IMAGE_SRC="${VM_IMAGE_SRC:-idealos}"
+VM_IMAGE_SRC="${VM_IMAGE_SRC:-moxon}"
 
 # Stop unless $REPO is a checkout of this repo. It's worked out from $0, the script that
 # sourced this. Sourced any other way (sh -c '. tools/_vm.sh') it can be the folder all
@@ -62,7 +62,7 @@ vm_sync() {
 # own, ~/src/<checkout folder name>, so agents working in several worktrees at once
 # don't overwrite each other's source. They all share one target directory,
 # ~/lint-target, so the dependencies are built once (see vm_cargo_shared). (Buildroot
-# builds use ~/idealos, which its configuration names, through vm_sync.)
+# builds use ~/moxon, which its configuration names, through vm_sync.)
 VM_SRC="src/$(basename "$REPO")"
 # shellcheck disable=SC2034,SC2016 # used by the scripts that source this; expanded in the VM
 VM_TARGET='$HOME/lint-target'
