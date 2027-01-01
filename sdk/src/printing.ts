@@ -15,12 +15,12 @@ import { request, stream } from "./bus.ts";
 import { after, logError } from "./env.ts";
 import { progressBar } from "./progress.ts";
 import { MAX_COPIES, PRINT_SERVICE } from "./protocol.ts";
-import type { AskToPrintParams, AskToPrintResult, PrintJob, PrintJobs, PrintPage, PrintSides } from "./protocol.ts";
+import type { AskToPrintParams, AskToPrintResult, PrintCell, PrintJob, PrintJobs, PrintPage, PrintSides, PrintTable } from "./protocol.ts";
 import { effect, onCleanup, signal, untrack } from "./signals.ts";
 import { button, each, hstack, isCommand, label, vstack, type KeyEvent, type UiNode } from "./ui.ts";
 
 export { MAX_COPIES };
-export type { PrintPage, PrintSides };
+export type { PrintCell, PrintPage, PrintSides, PrintTable };
 
 /** How long the dialog may wait for the user (as long as printd waits). */
 const DIALOG_TIMEOUT_MS = 10 * 60 * 1000;
@@ -46,6 +46,8 @@ const AGAIN_AFTER_MS = 5_000;
  * tree, with its `images` and `firstParty`, as an `html` node takes it) or plain
  * `text`; the system splits it into pages of the paper chosen, between lines, pictures
  * and table rows. With a `heading`, its title and those lines are printed above it.
+ * A spreadsheet is a `table` instead: cells in rows and columns, with the first of them on
+ * every page if you like.
  *
  * `sides` is what the dialog starts with, for something made to be printed on both:
  * `"long"` if the paper turns over its long edge, `"short"` if over its short one. The

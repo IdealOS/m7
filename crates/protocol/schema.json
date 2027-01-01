@@ -9283,6 +9283,73 @@
         }
       ]
     },
+    "PrintAlign": {
+      "enum": [
+        "left",
+        "center",
+        "right"
+      ],
+      "type": "string"
+    },
+    "PrintCell": {
+      "description": "A cell of a `PrintTable`.",
+      "properties": {
+        "align": {
+          "$ref": "#/$defs/PrintAlign",
+          "default": "left"
+        },
+        "bold": {
+          "type": "boolean"
+        },
+        "color": {
+          "description": "The text's colour, as `#rrggbb`; black if left out.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "column": {
+          "description": "From 0.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fill": {
+          "description": "What's behind this cell, as `#rrggbb`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "italic": {
+          "type": "boolean"
+        },
+        "row": {
+          "description": "From 0.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "span": {
+          "description": "How many columns the text may go across, this one and those after it; 1 if left out.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "text": {
+          "description": "One line of text.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "row",
+        "column"
+      ],
+      "type": "object"
+    },
     "PrintJob": {
       "description": "A print job.",
       "properties": {
@@ -9401,6 +9468,17 @@
           },
           "description": "Its `images`: blobs' hashes, by the name the tree gives a picture. The app must\nbe able to read them; one it can't is left out.",
           "type": "object"
+        },
+        "table": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PrintTable"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A table, such as a spreadsheet's, in place of `html` and `text`. It has no `heading`."
         },
         "text": {
           "description": "Plain text, its spaces and line breaks kept.",
@@ -9562,6 +9640,73 @@
           "type": "string"
         }
       ]
+    },
+    "PrintTable": {
+      "description": "A table to print: cells on rows that are all as tall, over as many pages down and then\nacross as they need. Lengths are in CSS pixels, 96 to the inch.",
+      "properties": {
+        "cells": {
+          "description": "Those with something in them, in any order.",
+          "items": {
+            "$ref": "#/$defs/PrintCell"
+          },
+          "type": "array"
+        },
+        "columns": {
+          "description": "How wide each column is.",
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "fitWidth": {
+          "default": false,
+          "description": "Make it smaller, if it's too wide, so that all its columns are on each page.",
+          "type": "boolean"
+        },
+        "headColumns": {
+          "default": 0,
+          "description": "How many of the first columns are at the left of every page.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "headRows": {
+          "default": 0,
+          "description": "How many of the first rows are at the top of every page.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rowHeight": {
+          "format": "float",
+          "type": "number"
+        },
+        "rows": {
+          "description": "How many rows there are.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sideways": {
+          "default": false,
+          "description": "Print it with the paper on its side.",
+          "type": "boolean"
+        },
+        "textSize": {
+          "description": "How big the text is.",
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "columns",
+        "rows",
+        "rowHeight",
+        "textSize",
+        "cells"
+      ],
+      "type": "object"
     },
     "PrinterDetails": {
       "description": "What a printer can do, and how it is: `printer`'s answer.",

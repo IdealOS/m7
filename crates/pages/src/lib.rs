@@ -4,6 +4,7 @@
 //! laid out by the same engine and fonts as on screen ([`text`]), as wide as the paper
 //! inside its margins, split where nothing is cut through ([`breaks`]), and written
 //! as a PDF whose text is text ([`draw`]) and whose links can be clicked ([`links`]).
+//! A spreadsheet is a [`table`] instead: cells, with no HTML to lay out.
 //!
 //! The tree and its pictures are whatever an email said, so this runs in a sandboxed
 //! `page-worker` ([`worker`]); the PDF it makes is drawn by a `pdf-worker`, as any is.
@@ -11,6 +12,7 @@
 pub mod breaks;
 mod draw;
 mod links;
+pub mod table;
 mod text;
 pub mod worker;
 
@@ -39,6 +41,11 @@ pub struct Paper {
 
 impl Paper {
     pub const LETTER: Paper = Paper { width: 612.0, height: 792.0 };
+
+    /// On its side.
+    fn turned(&self) -> Paper {
+        Paper { width: self.height, height: self.width }
+    }
 
     /// What's inside the margins.
     fn room(&self) -> (f32, f32) {
@@ -79,6 +86,16 @@ pub fn make(
         return Err("the paper is too small or too big".into());
     }
     let mut measure = text::Measurer::new(fonts);
+    if let Some(t) = &page.table {
+        if page.html.is_some() || page.text.is_some() || page.heading.is_some() {
+            return Err("a table is printed by itself".into());
+        }
+        let paper = if t.sideways { paper.turned() } else { paper };
+        let split = table::split(t, paper.room())?;
+        let pages = split.pages().count() as u32;
+        let pdf = draw::table(t, &split, paper, &page.title, measure)?;
+        return Ok(Made { pdf, pages });
+    }
     let mut parts = Vec::new();
     let mut top = 0.0;
     let heading = heading(&page);
@@ -182,7 +199,7 @@ fn body(
             }
             doc
         }
-        _ => return Err("a page to print is html or text".into()),
+        _ => return Err("a page to print is html, text or a table".into()),
     };
     Ok(doc)
 }
@@ -203,7 +220,7 @@ fn parts_marks(parts: &[Part], page: f32) -> breaks::Marks {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use protocol::print::PageLine;
+    use protocol::print::{PageLine, PrintAlign, PrintCell, PrintTable};
 
     fn made(page: PrintPage, pictures: &Pictures) -> (u32, pdf::Document) {
         let made = make(page, pictures, Paper::LETTER, &mut osfonts::ui_only()).unwrap();
@@ -425,5 +442,135 @@ mod tests {
         no(PrintPage { text: Some("a".into()), ..html("b") });
         no(PrintPage { html: Some(serde_json::json!({"nodes": 3})), ..PrintPage::default() });
         no(PrintPage { text: Some("a\n".repeat(60_000)), ..PrintPage::default() });
+    }
+
+    /// `rows` by `columns`, each cell saying where it is: `r3c1`.
+    fn grid(rows: u32, columns: u32, more: PrintTable) -> PrintPage {
+        let cell = |i| {
+            let (row, column) = (i / columns, i % columns);
+            PrintCell { row, column, text: format!("r{row}c{column}"), ..PrintCell::default() }
+        };
+        let cells = (0..rows * columns).map(cell).collect();
+        let (row_height, text_size) = (22.0, 13.0);
+        let columns = vec![100.0; columns as usize];
+        let t = PrintTable { columns, rows, row_height, text_size, cells, ..more };
+        PrintPage { title: "Grid".into(), table: Some(t), ..PrintPage::default() }
+    }
+
+    fn words(doc: &pdf::Document, page: usize) -> Vec<String> {
+        doc.page_text(page).unwrap().split_whitespace().map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn a_table_goes_down_then_across_with_its_head_on_each_page() {
+        let more = PrintTable { head_rows: 2, head_columns: 1, ..PrintTable::default() };
+        let (pages, doc) = made(grid(60, 8, more), &Pictures::new());
+        // 672 by 912 pixels: 41 rows, and 6 columns.
+        assert_eq!(pages, 4);
+        for (page, rows, columns) in
+            [(0, 2..41, 1..6), (1, 41..60, 1..6), (2, 2..41, 6..8), (3, 41..60, 6..8)]
+        {
+            let mut want: Vec<String> = (0..2)
+                .chain(rows)
+                .flat_map(|r| std::iter::once(0).chain(columns.clone()).map(move |c| format!("r{r}c{c}")))
+                .chain(["of", "4", &(page + 1).to_string()].map(str::to_owned))
+                .collect();
+            let mut got = words(&doc, page);
+            want.sort();
+            got.sort();
+            assert_eq!(got, want, "page {page}");
+        }
+    }
+
+    #[test]
+    fn a_table_can_fit_the_width_and_lie_sideways() {
+        let fit = PrintTable { fit_width: true, ..PrintTable::default() };
+        assert_eq!(made(grid(10, 20, fit), &Pictures::new()).0, 1);
+        let (pages, doc) =
+            made(grid(10, 9, PrintTable { sideways: true, ..PrintTable::default() }), &Pictures::new());
+        assert_eq!((pages, doc.page_size(0)), (1, Some((792.0, 612.0))));
+    }
+
+    #[test]
+    fn a_cells_colours_and_sides_are_as_the_app_says() {
+        let cell = |column, text: &str, align, color: &str, fill: Option<&str>| PrintCell {
+            column,
+            text: text.into(),
+            align,
+            color: Some(color.into()),
+            fill: fill.map(str::to_owned),
+            ..PrintCell::default()
+        };
+        let t = PrintTable {
+            columns: vec![200.0; 3],
+            rows: 1,
+            row_height: 40.0,
+            text_size: 20.0,
+            cells: vec![
+                cell(0, "", PrintAlign::Left, "", Some("#1971c2")),
+                cell(1, "mm", PrintAlign::Right, "#d00000", None),
+                cell(2, "mm", PrintAlign::Left, "red", Some("not a colour")),
+            ],
+            ..PrintTable::default()
+        };
+        let page = PrintPage { table: Some(t), ..PrintPage::default() };
+        let (w, h, rgba) = made(page, &Pictures::new()).1.render(0, 612, 792).unwrap();
+        let at = |x: u32, y: u32| -> [u8; 3] {
+            let i = ((y * w + x) * 4) as usize;
+            [rgba[i], rgba[i + 1], rgba[i + 2]]
+        };
+        assert_eq!(at(60, 60), [0x19, 0x71, 0xc2]);
+        // How far across there's any of it, in points: a column is 150.
+        let inked = |from: u32, to: u32, like: &dyn Fn([u8; 3]) -> bool| {
+            let on: Vec<u32> = (from..to).filter(|&x| (54..h.min(84)).any(|y| like(at(x, y)))).collect();
+            (on[0], on[on.len() - 1])
+        };
+        let (from, to) = inked(204, 354, &|[r, g, _]| r > 150 && g < 100);
+        assert!(from > 300 && (345..=352).contains(&to), "red, at the right: {from} {to}");
+        let (from, _) = inked(354, 504, &|[r, g, b]| r < 100 && g < 100 && b < 100);
+        assert!((355..362).contains(&from), "black, at the left: {from}");
+    }
+
+    #[test]
+    fn text_goes_over_the_cells_it_may_and_on_to_the_next_page() {
+        let long = "abcdefghij klmnopqrst uvwxyz ".repeat(6);
+        let page = |span| {
+            let text = long.clone();
+            let cells = vec![PrintCell { text, span, ..PrintCell::default() }];
+            let t = PrintTable {
+                columns: vec![300.0; 4],
+                rows: 1,
+                row_height: 22.0,
+                text_size: 13.0,
+                cells,
+                ..PrintTable::default()
+            };
+            PrintPage { table: Some(t), ..PrintPage::default() }
+        };
+        // The ink in the first 20 points down, by how far across.
+        let reach = |span, page_number| {
+            let doc = made(page(span), &Pictures::new()).1;
+            let (w, _, rgba) = doc.render(page_number, 612, 792).unwrap();
+            (0..w).filter(|x| (54..72).any(|y| rgba[((y * w + x) * 4) as usize] < 128)).max()
+        };
+        assert!(reach(None, 0).unwrap() <= 54 + 225);
+        assert_eq!(reach(None, 1), None);
+        assert!(reach(Some(4), 0).unwrap() > 54 + 430);
+        assert!(reach(Some(4), 1).unwrap() > 54 + 100);
+    }
+
+    #[test]
+    fn a_table_is_printed_by_itself() {
+        let both = PrintPage { text: Some("a".into()), ..grid(1, 1, PrintTable::default()) };
+        make(both, &Pictures::new(), Paper::LETTER, &mut osfonts::ui_only()).unwrap_err();
+    }
+
+    /// As many as a big spreadsheet has: in far less than a worker's given.
+    #[test]
+    fn a_big_table_is_made_in_time() {
+        let from = std::time::Instant::now();
+        let (pages, _) = made(grid(5_000, 7, PrintTable::default()), &Pictures::new());
+        eprintln!("{pages} pages in {:?}", from.elapsed());
+        assert!(pages > 100);
     }
 }

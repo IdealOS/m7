@@ -3933,6 +3933,27 @@ export type Presence =
  */
 export type PresenceEvent = { presence: UserPresence } | { typing: Typing };
 
+export type PrintAlign = "left" | "center" | "right";
+
+/** A cell of a `PrintTable`. */
+export type PrintCell = {
+  /** From 0. */
+  row: number;
+  /** From 0. */
+  column: number;
+  align?: PrintAlign;
+  bold?: boolean;
+  /** The text's colour, as `#rrggbb`; black if left out. */
+  color?: string | null;
+  /** What's behind this cell, as `#rrggbb`. */
+  fill?: string | null;
+  italic?: boolean;
+  /** How many columns the text may go across, this one and those after it; 1 if left out. */
+  span?: number | null;
+  /** One line of text. */
+  text?: string;
+};
+
 /** A print job. */
 export type PrintJob = {
   id: number;
@@ -3978,6 +3999,8 @@ export type PrintPage = {
    * be able to read them; one it can't is left out.
    */
   images?: Record<string, string>;
+  /** A table, such as a spreadsheet's, in place of `html` and `text`. It has no `heading`. */
+  table?: PrintTable | null;
   /** Plain text, its spaces and line breaks kept. */
   text?: string | null;
 };
@@ -4022,6 +4045,30 @@ export type PrintState =
   | "printing"
   /** Being cancelled: a sheet or two may still come out. */
   | "cancelling";
+
+/**
+ * A table to print: cells on rows that are all as tall, over as many pages down and then
+ * across as they need. Lengths are in CSS pixels, 96 to the inch.
+ */
+export type PrintTable = {
+  /** How wide each column is. */
+  columns: number[];
+  /** How many rows there are. */
+  rows: number;
+  rowHeight: number;
+  /** How big the text is. */
+  textSize: number;
+  /** Those with something in them, in any order. */
+  cells: PrintCell[];
+  /** Make it smaller, if it's too wide, so that all its columns are on each page. */
+  fitWidth?: boolean;
+  /** How many of the first columns are at the left of every page. */
+  headColumns?: number;
+  /** How many of the first rows are at the top of every page. */
+  headRows?: number;
+  /** Print it with the paper on its side. */
+  sideways?: boolean;
+};
 
 /** What a printer can do, and how it is: `printer`'s answer. */
 export type PrinterDetails = {

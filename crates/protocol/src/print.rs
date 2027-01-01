@@ -227,6 +227,76 @@ pub struct PrintPage {
     /// What plain text is set in.
     #[serde(default)]
     pub font: PageFont,
+    /// A table, such as a spreadsheet's, in place of `html` and `text`. It has no `heading`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub table: Option<PrintTable>,
+}
+
+/// A table to print: cells on rows that are all as tall, over as many pages down and then
+/// across as they need. Lengths are in CSS pixels, 96 to the inch.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PrintTable {
+    /// How wide each column is.
+    pub columns: Vec<f32>,
+    /// How many rows there are.
+    pub rows: u32,
+    pub row_height: f32,
+    /// How big the text is.
+    pub text_size: f32,
+    /// How many of the first rows are at the top of every page.
+    #[serde(default)]
+    pub head_rows: u32,
+    /// How many of the first columns are at the left of every page.
+    #[serde(default)]
+    pub head_columns: u32,
+    /// Make it smaller, if it's too wide, so that all its columns are on each page.
+    #[serde(default)]
+    pub fit_width: bool,
+    /// Print it with the paper on its side.
+    #[serde(default)]
+    pub sideways: bool,
+    /// Those with something in them, in any order.
+    pub cells: Vec<PrintCell>,
+}
+
+/// A cell of a [`PrintTable`].
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PrintCell {
+    /// From 0.
+    pub row: u32,
+    /// From 0.
+    pub column: u32,
+    /// One line of text.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub text: String,
+    /// How many columns the text may go across, this one and those after it; 1 if left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub span: Option<u32>,
+    #[serde(default)]
+    pub align: PrintAlign,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub bold: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub italic: bool,
+    /// The text's colour, as `#rrggbb`; black if left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    /// What's behind this cell, as `#rrggbb`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum PrintAlign {
+    #[default]
+    Left,
+    Center,
+    Right,
 }
 
 /// A line of a [`PrintPage`]'s heading.
