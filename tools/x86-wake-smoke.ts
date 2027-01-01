@@ -208,6 +208,19 @@ async function message(name: string, woke: number): Promise<string> {
   return at;
 }
 
+const darkened = () => readFileSync(serial, "latin1").split("the screen is off").length - 1;
+/** Wait for the alarm to wake it with the lid closed, and for the message that nobody can
+ * see yet: `before` is how often the screen had gone off for one. Returns when it woke. */
+async function waitsInTheDark(name: string, before: number): Promise<number> {
+  const awake = await until(async () => String(await suspended(monitor)), (s) => s === "false", 90_000, 300);
+  check(`${name}: the alarm wakes it`, awake === "false", awake === "false" ? "awake" : "asleep");
+  const woke = Date.now();
+  const told = await until(async () => String(darkened()), (s) => Number(s) > before, 90_000, 500);
+  check(`${name}: the message waits`, Number(told) > before, "the kernel's log says the screen is off");
+  check(`${name}: and isn't on the screen`, (await button()) === "", "dark");
+  return woke;
+}
+
 const press = (qcode: string) =>
   qmp(monitor, [{ execute: "send-key", arguments: { keys: [{ type: "qcode", data: qcode }] } }]);
 async function click(at: string): Promise<void> {
@@ -328,12 +341,7 @@ const cases: [string, () => Promise<void>][] = [
       check(`${name}: both`, /closed\n1$/.test(plugged), plugged || "neither");
       await fallAsleep('{"lid_closed": true, "wake_after": 40}');
       await pull();
-      const dark = () => readFileSync(serial, "latin1").split("the screen is off").length - 1;
-      const before = dark();
-      await until(async () => String(await suspended(monitor)), (s) => s === "false", 90_000, 300);
-      const told = await until(async () => String(dark()), (s) => Number(s) > before, 90_000, 500);
-      check(`${name}: the message waits, the screen off`, Number(told) > before, "in the kernel's log");
-      const since = Date.now();
+      const since = await waitsInTheDark(name, darkened());
       // In another port, as someone trying that would.
       await sleep(20_000);
       await putBack("4");
@@ -363,10 +371,7 @@ const cases: [string, () => Promise<void>][] = [
       // The sleep the desktop asks for, to look at the battery after a while.
       await fallAsleep('{"lid_closed": true, "wake_after": 40}');
       await pull();
-      const awake = await until(async () => String(await suspended(monitor)), (s) => s === "false", 90_000, 300);
-      check(`${name}: the alarm wakes it`, awake === "false", awake === "false" ? "awake" : "asleep");
-      const woke = Date.now();
-      await message(name, woke);
+      const woke = await waitsInTheDark(name, darkened());
       await until(async () => "", () => exited, 6 * 60_000, 500);
       const after = Math.round((Date.now() - woke) / 1000);
       check(`${name}: it turns off after 3 minutes`, exited && after >= 180 && after < 240, exited ? `after ${after} s` : "still on");
