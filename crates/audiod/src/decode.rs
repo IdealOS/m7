@@ -261,6 +261,47 @@ pub mod tests {
         assert!(frames.chunks(2).skip(10).take(100).all(|f| f[0] == -f[1]));
     }
 
+    /// A recording's sound is coded as FLAC by `mp4::flac`.
+    #[test]
+    fn a_recordings_sound_comes_back_as_it_was() {
+        use mp4::flac::{BLOCK, Encoder, format};
+        use std::io::Seek;
+        // A tone in both ears, in one, noise, the loudest there is, silence, and a short end.
+        let mut seed = 1u32;
+        let mut noise = || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 16) as i16
+        };
+        let tone = |i: usize| ((i as f64 * 0.05).sin() * 9000.0) as i16;
+        let sound: Vec<[i16; 2]> = (0..6 * BLOCK + 777)
+            .map(|i| match i / BLOCK {
+                0 => [tone(i), tone(i) / 2],
+                1 => [tone(i), 0],
+                2 => [noise(), noise()],
+                3 => [
+                    if i % 2 == 0 { i16::MIN } else { i16::MAX },
+                    if i % 2 == 0 { i16::MAX } else { i16::MIN },
+                ],
+                4 => [0; 2],
+                _ => [noise() / 64, tone(i)],
+            })
+            .collect();
+        let mut film = mp4::Writer::new(tempfile(), vec![format(48_000)]).unwrap();
+        let mut encoder = Encoder::new();
+        for block in sound.chunks(BLOCK) {
+            film.add(0, &encoder.encode(block), block.len() as u32, 0, true).unwrap();
+        }
+        let mut file = film.finish().unwrap();
+        file.rewind().unwrap();
+        let mut t = Track::open(file).unwrap();
+        assert_eq!(t.rate(), 48_000);
+        let heard = all_frames(&mut t);
+        let heard: Vec<[i16; 2]> =
+            heard.as_chunks::<2>().0.iter().map(|f| f.map(|s| (s * 32_768.0) as i16)).collect();
+        assert_eq!(heard.len(), sound.len());
+        assert_eq!(heard.iter().zip(&sound).position(|(a, b)| a != b), None, "the first that differs");
+    }
+
     #[test]
     fn seeking_lands_on_the_frame() {
         let mut t = Track::open(wav(8000, 1, 2.0)).unwrap();

@@ -26,6 +26,7 @@ alsa = "0.11"
 zbus = { version = "6.9", default-features = false, features = ["tokio", "proxy"] }
 
 [dev-dependencies]
+mp4.workspace = true
 busd = { path = "../busd" }
 dbd = { path = "../dbd" }
 db = { path = "../db" }

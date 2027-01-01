@@ -254,6 +254,25 @@ pub fn connect_with(
                                 });
                                 Ok(())
                             }
+                            Out::TapSound { pipe } => {
+                                let bus = sender.clone();
+                                tokio::spawn(async move {
+                                    use protocol::audio::{SERVICE, method::TAP};
+                                    let (params, fds) = (serde_json::Value::Null, vec![pipe.0.into()]);
+                                    let mut parts =
+                                        match bus.request_stream_with(SERVICE, TAP, params, fds).await {
+                                            Ok(parts) => parts,
+                                            Err(e) => return log::warn!("recording: without sound: {e}"),
+                                        };
+                                    // It ends when the recorder closes its end of the pipe.
+                                    while let Some(part) = parts.next().await {
+                                        if let Err(e) = part {
+                                            log::warn!("recording: no more sound: {e}");
+                                        }
+                                    }
+                                });
+                                Ok(())
+                            }
                             Out::ReadSource { id, app, file } => {
                                 let bus = sender.clone();
                                 tokio::spawn(async move {

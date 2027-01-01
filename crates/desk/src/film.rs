@@ -4,19 +4,23 @@
 //!
 //! Every picture comes with the tick it's of, ticks being the recording's frames: it lasts
 //! until the next one's, so a tick the video hardware had no room for doesn't make what
-//! follows early.
+//! follows early. What's playing comes as a track of its own ([`crate::soundtrack`]).
 //!
 //! The file has no name from the moment it's open, so whatever happens, nothing is left
 //! behind.
 
 use std::fs::File;
-use std::io::{BufWriter, Seek, SeekFrom};
+use std::io::{BufWriter, PipeReader, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::Duration;
+
+use protocol::audio::monotonic_ns;
+
+use crate::soundtrack::{self, Soundtrack};
 
 /// High enough to keep text sharp at 1080p, as sharing's is.
 pub const BITRATE: u32 = 8_000_000;
@@ -69,32 +73,47 @@ struct Picture {
 /// A recording being made.
 pub struct Film {
     pictures: Sender<Picture>,
+    /// When tick 0 was, as [`monotonic_ns`] has it; 0 before then.
+    began: Arc<AtomicU64>,
     over: Arc<AtomicBool>,
     writer: JoinHandle<Result<File, String>>,
 }
 
 impl Film {
-    /// Start one of `width` by `height` pictures, `fps` a second, in a file in `dir`.
-    pub fn start(dir: &Path, (width, height): (u32, u32), fps: u32) -> Result<Film, String> {
+    /// Start one of `width` by `height` pictures, `fps` a second, in a file in `dir`, with
+    /// the `sound` audiod writes to a pipe.
+    pub fn start(
+        dir: &Path,
+        (width, height): (u32, u32),
+        fps: u32,
+        sound: Option<PipeReader>,
+    ) -> Result<Film, String> {
         let size = u16::try_from(width).ok().zip(u16::try_from(height).ok());
         let size = size.ok_or_else(|| format!("{width}x{height} is too big to record"))?;
         if !has_room(dir, 0) {
             return Err("there isn't enough space on the disk".into());
         }
         let file = nameless(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        let sound = sound.map(Soundtrack::new).transpose().map_err(|e| e.to_string())?;
         let (pictures, coming) = channel();
+        let began = Arc::new(AtomicU64::new(0));
         let over = Arc::new(AtomicBool::new(false));
-        let (dir, end) = (dir.to_owned(), over.clone());
+        let (dir, start, end) = (dir.to_owned(), began.clone(), over.clone());
         let writer = std::thread::Builder::new()
             .name("recording".into())
             .spawn(move || {
-                let written = write(file, &dir, size, fps, &coming, &end);
+                let written = write(file, &dir, (size, fps), &coming, sound, &start, &end);
                 // Nothing more is any use, if it failed.
                 end.store(true, Ordering::Relaxed);
                 written
             })
             .map_err(|e| e.to_string())?;
-        Ok(Film { pictures, over, writer })
+        Ok(Film { pictures, began, over, writer })
+    }
+
+    /// Tick 0 is now: sound heard from here on goes with it.
+    pub fn begin(&self) {
+        self.began.store(monotonic_ns(), Ordering::Relaxed);
     }
 
     /// Add the picture of `tick`, which is later than the last one's.
@@ -148,9 +167,10 @@ fn has_room(dir: &Path, written: u64) -> bool {
 fn write(
     file: File,
     dir: &Path,
-    (width, height): (u16, u16),
-    fps: u32,
+    ((width, height), fps): ((u16, u16), u32),
     coming: &Receiver<Picture>,
+    mut sound: Option<Soundtrack>,
+    began: &AtomicU64,
     over: &AtomicBool,
 ) -> Result<File, String> {
     let failed = |e: std::io::Error| format!("writing it: {e}");
@@ -174,7 +194,7 @@ fn write(
                 matrix: None,
             };
             let out = out.take().ok_or("it was started twice")?;
-            film = Some(mp4::Writer::new(out, vec![track]).map_err(failed)?);
+            film = Some(mp4::Writer::new(out, vec![track, soundtrack::format()]).map_err(failed)?);
         }
         let Some(film) = &mut film else { continue };
         if picture.keyframe && !over.load(Ordering::Relaxed) && !has_room(dir, written) {
@@ -185,12 +205,35 @@ fn write(
             let ticks = u32::try_from(tick.saturating_sub(from)).unwrap_or(u32::MAX).max(1);
             film.add(0, &p.data, ticks, 0, p.keyframe).map_err(failed)?;
         }
+        if let Some(sound) = &mut sound {
+            let packets = sound.until(at(tick, fps), began.load(Ordering::Relaxed));
+            written += keep(film, packets).map_err(failed)?;
+        }
     }
-    let (Some(mut film), Some((p, _))) = (film, last) else { return Err("it has no pictures".into()) };
+    let (Some(mut film), Some((p, tick))) = (film, last) else { return Err("it has no pictures".into()) };
     film.add(0, &p.data, 1, 0, p.keyframe).map_err(failed)?;
+    if let Some(sound) = sound {
+        let packets = sound.finish(at(tick + 1, fps), began.load(Ordering::Relaxed));
+        keep(&mut film, packets).map_err(failed)?;
+    }
     let mut file = film.finish().map_err(failed)?.into_inner().map_err(|e| failed(e.into_error()))?;
     file.seek(SeekFrom::Start(0)).map_err(failed)?;
     Ok(file)
+}
+
+/// When tick `n` of `fps` a second starts, from the start.
+fn at(n: u64, fps: u32) -> Duration {
+    Duration::from_nanos(n * 1_000_000_000 / u64::from(fps))
+}
+
+/// Write `packets` of sound: how many bytes.
+fn keep(film: &mut mp4::Writer<BufWriter<File>>, packets: Vec<soundtrack::Packet>) -> std::io::Result<u64> {
+    let mut written = 0;
+    for (data, ticks) in packets {
+        film.add(1, &data, ticks, 0, true)?;
+        written += data.len() as u64;
+    }
+    Ok(written)
 }
 
 #[cfg(test)]
@@ -207,7 +250,7 @@ mod tests {
     #[test]
     fn a_skipped_tick_makes_the_picture_before_it_last_longer() {
         let dir = std::env::temp_dir();
-        let film = Film::start(&dir, (1920, 1080), 30).unwrap();
+        let film = Film::start(&dir, (1920, 1080), 30, None).unwrap();
         film.add(coded(false, 9), 0); // nothing can show it before a keyframe
         for (n, tick) in [1, 2, 5, 6].into_iter().enumerate() {
             film.add(coded(n == 0 || n == 3, n as u8 + 1), tick);
@@ -223,11 +266,11 @@ mod tests {
 
     #[test]
     fn one_with_no_pictures_is_an_error() {
-        let film = Film::start(&std::env::temp_dir(), (640, 480), 30).unwrap();
+        let film = Film::start(&std::env::temp_dir(), (640, 480), 30, None).unwrap();
         assert!(!film.is_over());
         film.finish().wait().unwrap_err();
-        assert!(Film::start(Path::new("/no/such/dir"), (640, 480), 30).is_err());
-        assert!(Film::start(&std::env::temp_dir(), (70_000, 480), 30).is_err());
+        assert!(Film::start(Path::new("/no/such/dir"), (640, 480), 30, None).is_err());
+        assert!(Film::start(&std::env::temp_dir(), (70_000, 480), 30, None).is_err());
     }
 
     #[test]

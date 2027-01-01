@@ -391,8 +391,9 @@ pointer, and Enter or a click on the desktop the whole screen. Escape takes noth
 picture has no cursor in it and is in the desktop's own colours, even at night. It goes to
 Photos and on the clipboard, and opens in a Markup window of its own to crop, draw on or blur.
 
-A recording is of the whole screen, the pointer with it, without sound. The top bar says
-"Recording" meanwhile, and a click there stops it too. It goes to Videos. It looks as
+A recording is of the whole screen, the pointer with it, and has the sound of whatever the
+computer plays, at full volume however low the speakers are turned; the microphone isn't in
+it. The top bar says "Recording" meanwhile, and a click there stops it too. It goes to Videos. It looks as
 the screen does, so Night Shift's tint is in it. Turning the
 screen off stops it, and so does a nearly full disk. The Raspberry Pi
 can record, and so can the desktop in a window on a Mac and a PC with Intel graphics (in an

@@ -19,7 +19,7 @@ fn mark(d: &Desktop) -> Option<String> {
 }
 
 fn film() -> Finishing {
-    Film::start(&std::env::temp_dir(), (640, 480), 30).unwrap().finish()
+    Film::start(&std::env::temp_dir(), (640, 480), 30, None).unwrap().finish()
 }
 
 /// What it asks importd to keep: the request's token and the file's name.
@@ -73,6 +73,28 @@ fn a_recording_is_marked_in_the_top_bar_and_stops_with_a_click_there() {
     assert!(name.starts_with("Screen Recording ") && name.ends_with(".mp4"), "{name}");
     d.call(Call::Reply { token: *token, result: Ok(json!({"doc": "v1", "blob": "ab"})) });
     assert!(kept(&mut d).is_empty());
+}
+
+#[test]
+fn audiod_is_asked_for_what_plays_until_the_recording_ends() {
+    use std::io::Write;
+    let mut d = able();
+    d.toggle_recording();
+    let pipe = d.take_outs().into_iter().find_map(|o| match o {
+        Out::TapSound { pipe } => Some(pipe.0),
+        _ => None,
+    });
+    let mut pipe = pipe.expect("it's asked");
+    let sound = d.recorded_sound();
+    assert!(sound.is_some() && d.recorded_sound().is_none(), "the backend's");
+    pipe.write_all(&[0]).unwrap();
+    drop(sound);
+    pipe.write_all(&[0]).unwrap_err();
+    // Stopped before the backend took it: nothing's left listening.
+    d.toggle_recording();
+    d.toggle_recording();
+    d.toggle_recording();
+    assert!(d.recorded_sound().is_none());
 }
 
 #[test]

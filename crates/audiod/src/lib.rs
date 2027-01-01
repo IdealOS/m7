@@ -8,7 +8,8 @@
 //!   ([`resample`]) and fills a ring buffer;
 //! - the output ([`output`]): the sound device's callback mixes from the ring.
 //!
-//! It also records from a microphone ([`input`]), while something asks it to.
+//! It also records from a microphone ([`input`]), while something asks it to, and gives
+//! recordings of the screen a copy of what it's playing ([`tap`]).
 //!
 //! The decoder says at which output frame each track begins; the mixer counts the
 //! frames it plays. Comparing the two, the service knows which track is audible
@@ -28,6 +29,7 @@ pub mod priority;
 pub mod queue;
 pub mod resample;
 pub mod sound;
+pub mod tap;
 
 use std::collections::{HashSet, VecDeque};
 use std::fs::File;
@@ -100,6 +102,7 @@ pub struct Engine {
     synth: rtrb::Producer<f32>,
     /// Where apps' own sound is written, a ring for each stream of it.
     apps: Vec<rtrb::Producer<f32>>,
+    tap: tap::Reader,
     config: Config,
     /// The output asked for (`config.device`) couldn't be opened, so this is
     /// another one.
@@ -166,7 +169,7 @@ impl Engine {
                 }
             }
         };
-        let output::Producers { music: producer, sound: sound_producer, chime, synth, apps } =
+        let output::Producers { music: producer, sound: sound_producer, chime, synth, apps, tap } =
             ring.lock().unwrap().take().expect("the output made the rings");
         let (cmds, cmd_rx) = std::sync::mpsc::channel();
         let (event_tx, events) = tokio::sync::mpsc::unbounded_channel();
@@ -188,6 +191,7 @@ impl Engine {
             chime,
             synth,
             apps,
+            tap,
             config: config.clone(),
             fallback,
         })
@@ -273,6 +277,11 @@ struct Service {
     /// The apps holding the `microphone` capability. None until permd's grants
     /// are known.
     listeners: HashSet<String>,
+    /// The reading end of the copy a `tap` gives out, of the output open now.
+    played: tap::Slot,
+    /// The `tap` stream, and where its thread says it has ended.
+    tap: Option<tap::Tap>,
+    tap_ended: tokio::sync::mpsc::UnboundedSender<u64>,
     /// What's being recorded, and for whom.
     recording: Option<Listener>,
 }
@@ -312,11 +321,13 @@ const HEADSETS_EVERY: Duration = Duration::from_secs(2);
 /// Serve `engine` on `bus`, which must already have claimed `audio`.
 pub async fn serve(bus: Client, engine: Engine) -> Result<(), String> {
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };
-    let Engine { output, shared, cmds, events, sound, sound_events, chime, synth, apps, config, .. } = engine;
+    let Engine { output, shared, cmds, events, sound, sound_events, chime, synth, apps, tap, config, .. } =
+        engine;
     let mut events = Events { music: events, sound: sound_events };
     let (settings_tx, mut settings) = tokio::sync::mpsc::unbounded_channel();
     tokio::spawn(follow_settings(bus.clone(), settings_tx.clone()));
     tokio::spawn(follow_grants(bus.clone(), settings_tx));
+    let (tap_ended, mut taps) = tokio::sync::mpsc::unbounded_channel();
     let seed =
         std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
     let mut s = Service {
@@ -361,6 +372,9 @@ pub async fn serve(bus: Client, engine: Engine) -> Result<(), String> {
         apps: Vec::new(),
         chosen_input: None,
         listeners: HashSet::new(),
+        played: Arc::new(Mutex::new(tap)),
+        tap: None,
+        tap_ended,
         recording: None,
     };
     let mut output = Some(output);
@@ -378,11 +392,13 @@ pub async fn serve(bus: Client, engine: Engine) -> Result<(), String> {
                     s.synth_cancelled(id).await;
                     s.samples_cancelled(id).await;
                     s.record_cancelled(id).await;
+                    s.end_tap(id, None).await;
                 }
                 None => break,
             },
             Some(event) = events.music.recv() => s.event(event).await,
             Some(event) = events.sound.recv() => s.sound_event(event),
+            Some(id) = taps.recv() => s.end_tap(id, Some(Ok(Value::Null))).await,
             Some(change) = settings.recv() => match change {
                 Setting::Leveling(l) => s.set_leveling(l).await,
                 Setting::AutoSwitch(on) => s.auto_switch = on,
@@ -460,6 +476,12 @@ impl Service {
         }
         if method == method::RECORD {
             if let Err(e) = self.open_record(id, from, stream, params, fds).await {
+                let _ = self.bus.respond(id, Err(e)).await;
+            }
+            return;
+        }
+        if method == method::TAP {
+            if let Err(e) = self.open_tap(id, from.as_ref(), stream, fds).await {
                 let _ = self.bus.respond(id, Err(e)).await;
             }
             return;
@@ -852,6 +874,7 @@ impl Service {
         }
         *self.synth_ring.lock().unwrap() = Some(engine.synth);
         *self.app_rings.lock().unwrap() = engine.apps;
+        *self.played.lock().unwrap() = engine.tap;
         if let (Some(s), Some(at)) = (&mut self.sound, sound_at) {
             s.moved(at, &self.voice);
         }
@@ -1420,6 +1443,46 @@ impl Service {
             input::Ended::Lost => Err(error(code::NO_INPUT, "the microphone went away")),
         };
         let _ = self.bus.respond(stream, result).await;
+    }
+
+    /// `tap`: write a copy of what's playing to the pipe in `fds`.
+    async fn open_tap(
+        &mut self,
+        id: u64,
+        from: Option<&Sender>,
+        stream: bool,
+        fds: Vec<std::os::fd::OwnedFd>,
+    ) -> Result<(), BusError> {
+        if !stream {
+            return Err(bad_request("tap must be sent as a streamed request"));
+        }
+        if matches!(from, Some(Sender::App { .. })) {
+            return Err(error(bus_code::PERMISSION_DENIED, "apps may not listen to what others play"));
+        }
+        let Ok([pipe]) = <[_; 1]>::try_from(fds) else {
+            return Err(bad_request("tap takes one descriptor: the pipe"));
+        };
+        if let Some(old) = self.tap.as_ref().map(|t| t.stream) {
+            self.end_tap(old, Some(Err(error(code::REPLACED, "another tap took over")))).await;
+        }
+        let tap = tap::Tap::start(id, self.played.clone(), pipe, self.tap_ended.clone())
+            .map_err(|e| bad_request(format!("the pipe: {e}")))?;
+        let opened = protocol::audio::TapOpened { rate: protocol::audio::TAP_RATE };
+        let _ = self.bus.stream(id, to_value(opened)).await;
+        log::info!("audiod: what's playing is being recorded");
+        self.tap = Some(tap);
+        Ok(())
+    }
+
+    /// The `tap` stream `id` is over, if it's the one there is: say `result`, unless
+    /// its caller was the one to end it.
+    async fn end_tap(&mut self, id: u64, result: Option<Result<Value, BusError>>) {
+        let Some(tap) = self.tap.take_if(|t| t.stream == id) else { return };
+        let _ = tokio::task::spawn_blocking(move || drop(tap)).await;
+        log::info!("audiod: what's playing is no longer recorded");
+        if let Some(result) = result {
+            let _ = self.bus.respond(id, result).await;
+        }
     }
 
     /// `sound_set`: play or pause the video's sound from a position.

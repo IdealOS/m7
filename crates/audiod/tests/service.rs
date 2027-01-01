@@ -588,6 +588,81 @@ async fn records_for_one_caller_at_a_time() {
     assert_eq!(code_of(e), protocol::bus::code::BAD_REQUEST);
 }
 
+/// A recording of the screen hears what's playing, on through a change of output.
+#[tokio::test]
+async fn whats_playing_can_be_tapped() {
+    use protocol::audio::TapBlock;
+    let dir = TempDir::new("tap");
+    let (c, unplug) = start_unpluggable(&dir.0, 1.0).await;
+    let tap = async |c: &Client| {
+        let (read, write) = std::io::pipe().unwrap();
+        let mut s = c
+            .request_stream_with(protocol::audio::SERVICE, "tap", Value::Null, vec![write.into()])
+            .await
+            .unwrap();
+        let first = tokio::time::timeout(Duration::from_secs(5), s.next()).await.unwrap().unwrap();
+        (s, read, first)
+    };
+    let block = async |mut read: std::io::PipeReader| {
+        let next = tokio::task::spawn_blocking(move || (TapBlock::read(&mut read).unwrap().unwrap(), read));
+        tokio::time::timeout(Duration::from_secs(10), next).await.unwrap().unwrap()
+    };
+    let (mut old, read, first) = tap(&c).await;
+    assert_eq!(first.unwrap(), json!({"rate": 48_000}));
+    let (silence, _read) = block(read).await;
+    assert!(silence.samples.iter().all(|&s| s == 0.0));
+
+    // A newer one takes over.
+    let (mut s, mut read, first) = tap(&c).await;
+    first.unwrap();
+    let e = tokio::time::timeout(Duration::from_secs(5), old.next()).await.unwrap().unwrap().unwrap_err();
+    assert_eq!(code_of(e), code::REPLACED);
+
+    unplug.store(true, Ordering::Relaxed);
+    let (samples, write) = std::io::pipe().unwrap();
+    // Sound an app makes once audiod has another output.
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let _playing = c
+        .request_stream_with(protocol::audio::SERVICE, "samples", Value::Null, vec![samples.into()])
+        .await
+        .unwrap();
+    let half: Vec<u8> = std::iter::repeat_n(0.5f32.to_le_bytes(), 8000).flatten().collect();
+    let mut write = write;
+    write.write_all(&half).unwrap();
+    let heard = loop {
+        let (b, r) = block(read).await;
+        read = r;
+        if b.samples.contains(&0.5) {
+            break b;
+        }
+    };
+    let now = protocol::audio::monotonic_ns();
+    assert!(now.abs_diff(heard.at) < 2_000_000_000, "{} at {now}", heard.at);
+
+    drop(read);
+    let end = tokio::time::timeout(Duration::from_secs(5), s.next()).await.unwrap();
+    assert!(end.is_none_or(|r| r.is_ok()));
+}
+
+/// Apps can't tap what others play.
+#[tokio::test]
+async fn apps_cant_tap_whats_playing() {
+    let dir = TempDir::new("tap-app");
+    let bus = busd::testing::TestBus::start(&dir.0.join("bus.sock"), Box::new(busd::AllowAll)).await;
+    let audio = bus.system().await;
+    audio.claim(protocol::audio::SERVICE).await.unwrap();
+    let config = audiod::Config { silent: true, ..audiod::Config::default() };
+    tokio::spawn(audiod::serve(audio, audiod::Engine::start(&config)));
+    let (_read, write) = std::io::pipe().unwrap();
+    let app = bus.app("org.example.listener").await;
+    let mut s = app
+        .request_stream_with(protocol::audio::SERVICE, "tap", Value::Null, vec![write.into()])
+        .await
+        .unwrap();
+    let first = tokio::time::timeout(Duration::from_secs(5), s.next()).await.unwrap().unwrap();
+    assert_eq!(code_of(first.unwrap_err()), protocol::bus::code::PERMISSION_DENIED);
+}
+
 /// An app needs the `microphone` grant to listen, and stops hearing as soon as it's taken back.
 #[tokio::test]
 async fn apps_need_a_grant_to_record() {
