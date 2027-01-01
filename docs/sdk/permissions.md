@@ -39,6 +39,7 @@ A **capability** covers something else:
 | `printers` | seeing and cancelling every app's print jobs (Settings) |
 | `wakeups` | seeing every app's wakeups, without their notes (the Activity Monitor) |
 | `history` | seeing every change to every document, deleted ones too, and undoing it (History) |
+| `microphone` | listening with the microphone, through `service:audio`'s `record` |
 
 ## Services
 

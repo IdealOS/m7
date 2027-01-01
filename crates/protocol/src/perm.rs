@@ -97,6 +97,9 @@ pub mod capability {
     /// Seeing every change any app or service made to any document, deleted ones
     /// too, and undoing it: the History app.
     pub const HISTORY: &str = "history";
+    /// Recording from the microphone with audiod's `record` (which also takes
+    /// `service:audio` to reach).
+    pub const MICROPHONE: &str = "microphone";
     /// `service:NAME`: sending requests to the system service `NAME`. Apps may
     /// always use `db`, `compositor`, `perm` and `secrets`, which check requests
     /// themselves.
@@ -193,6 +196,7 @@ impl Rule {
                     capability::PRINTERS,
                     capability::WAKEUPS,
                     capability::HISTORY,
+                    capability::MICROPHONE,
                 ];
                 let service = c
                     .capability
@@ -224,6 +228,7 @@ impl Rule {
                 capability::PRINTERS => "see and cancel what every app prints".into(),
                 capability::WAKEUPS => "see when every app has asked to be woken".into(),
                 capability::HISTORY => "see and undo every change made in any app".into(),
+                capability::MICROPHONE => "listen with your microphone".into(),
                 other => match other.strip_prefix(capability::SERVICE_PREFIX) {
                     // A shell is outside every sandbox: say what that means.
                     Some("pty") => "run commands with full access to this device".into(),

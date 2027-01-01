@@ -716,6 +716,13 @@
           },
           "type": "array"
         },
+        "recording": {
+          "description": "Who is recording from the microphone, if anyone: an app's id, a\nservice's name, or `tool`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "repeat": {
           "$ref": "#/$defs/Repeat"
         },
@@ -5166,6 +5173,29 @@
       ],
       "type": "object"
     },
+    "InputDevice2": {
+      "description": "A microphone audiod can record from.",
+      "properties": {
+        "id": {
+          "description": "What the `audio.input` setting holds to choose it.",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/OutputKind",
+          "default": "other",
+          "description": "What sort of thing it is, to show an icon for."
+        },
+        "name": {
+          "description": "What to show: a USB headset's name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
+    },
     "InputEvent": {
       "description": "One event of `inspect_input`. Points are on screen, in logical pixels.",
       "oneOf": [
@@ -5434,6 +5464,28 @@
       "required": [
         "id",
         "event"
+      ],
+      "type": "object"
+    },
+    "InputsResult": {
+      "description": "Result of `inputs`.",
+      "properties": {
+        "current": {
+          "description": "The id of the one `record` would use now, if there's one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "inputs": {
+          "items": {
+            "$ref": "#/$defs/InputDevice2"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "inputs"
       ],
       "type": "object"
     },
@@ -10242,6 +10294,40 @@
         "recognizers",
         "clips"
       ],
+      "type": "object"
+    },
+    "RecordOpened": {
+      "description": "The first part of `record`'s stream. audiod writes mono `f32` samples,\nlittle-endian, at `rate` Hz to the pipe given to `record`, as they're\nheard, whatever the microphone's own rate and channels. It never waits for\nthe reader: sound that doesn't fit in the pipe is dropped. Recording stops when\nthe stream is cancelled or the pipe's other end is closed, and the stream ends\nwith `NO_INPUT` if the microphone goes away.",
+      "properties": {
+        "input": {
+          "description": "The microphone's name.",
+          "type": "string"
+        },
+        "rate": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "rate",
+        "input"
+      ],
+      "type": "object"
+    },
+    "RecordParams": {
+      "description": "Params of `record`.",
+      "properties": {
+        "rate": {
+          "description": "Samples a second, within `RECORD_RATES` (default `RECORD_RATE`).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
       "type": "object"
     },
     "RefusedLogin": {
@@ -16099,6 +16185,10 @@
     "AUDIO_AUTO_SWITCH_KEY": {
       "description": "The Setting that says whether audiod plays to a Bluetooth headset as it connects: true (the default) or false.",
       "value": "audio.auto_switch"
+    },
+    "AUDIO_INPUT_KEY": {
+      "description": "The Setting that picks the microphone audiod records from: an id from `inputs`, or null for the first there is.",
+      "value": "audio.input"
     },
     "AUDIO_LEVELING_KEY": {
       "description": "The Setting that picks how audiod levels loudness: off, track or album.",

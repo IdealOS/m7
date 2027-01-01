@@ -8,6 +8,8 @@
 //!   ([`resample`]) and fills a ring buffer;
 //! - the output ([`output`]): the sound device's callback mixes from the ring.
 //!
+//! It also records from a microphone ([`input`]), while something asks it to.
+//!
 //! The decoder says at which output frame each track begins; the mixer counts the
 //! frames it plays. Comparing the two, the service knows which track is audible
 //! and where in it, and that's what `status` and `watch` report. When a track is
@@ -18,6 +20,7 @@ pub mod bluetooth;
 pub mod chime;
 pub mod decode;
 pub mod gain;
+pub mod input;
 pub mod output;
 pub mod pipe;
 pub mod player;
@@ -26,7 +29,7 @@ pub mod queue;
 pub mod resample;
 pub mod sound;
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::fs::File;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -34,12 +37,14 @@ use std::time::{Duration, Instant};
 
 use bus_client::{CallError, Client, Incoming};
 use protocol::audio::{
-    ALARMS_AT_ZERO_KEY, AUTO_SWITCH_KEY, AudioStatus, EnqueueParams, IndexParams, LEVELING_KEY, Leveling,
-    MAX_QUEUE, OUTPUT_KEY, OutputsResult, PlayParams, PlayState, QueueItem, Repeat, RepeatParams, SeekParams,
-    ShuffleParams, SoundEvent, SoundFileParams, SoundParams, SoundSetParams, VolumeParams, code, method,
+    ALARMS_AT_ZERO_KEY, AUTO_SWITCH_KEY, AudioStatus, EnqueueParams, INPUT_KEY, IndexParams, InputsResult,
+    LEVELING_KEY, Leveling, MAX_QUEUE, OUTPUT_KEY, OutputsResult, PlayParams, PlayState, QueueItem,
+    RECORD_RATE, RECORD_RATES, RecordOpened, RecordParams, Repeat, RepeatParams, SeekParams, ShuffleParams,
+    SoundEvent, SoundFileParams, SoundParams, SoundSetParams, VolumeParams, code, method,
 };
 use protocol::bus::code as bus_code;
 use protocol::db::{self, DocsResult};
+use protocol::perm;
 use protocol::{BusError, Sender};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -67,6 +72,8 @@ pub struct Config {
     /// Play to nowhere, keeping time (no sound device; for tests and machines
     /// without sound).
     pub silent: bool,
+    /// Record a test tone in place of a microphone. For tests.
+    pub tone_input: bool,
     /// How fast silent output runs: 1 is real time.
     pub speed: f64,
     pub volume: f32,
@@ -74,7 +81,7 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Config {
-        Config { device: None, silent: false, speed: 1.0, volume: 0.8 }
+        Config { device: None, silent: false, tone_input: false, speed: 1.0, volume: 0.8 }
     }
 }
 
@@ -261,6 +268,32 @@ struct Service {
     app_rings: Mutex<Vec<rtrb::Producer<f32>>>,
     /// The `samples` streams, and the threads reading their pipes.
     apps: Vec<pipe::Link>,
+    /// The `audio.input` setting: the microphone chosen.
+    chosen_input: Option<String>,
+    /// The apps holding the `microphone` capability. None until permd's grants
+    /// are known.
+    listeners: HashSet<String>,
+    /// What's being recorded, and for whom.
+    recording: Option<Listener>,
+}
+
+/// Someone recording from the microphone.
+struct Listener {
+    /// The `record` stream.
+    stream: u64,
+    from: Option<Sender>,
+    recording: input::Recording,
+}
+
+impl Listener {
+    /// Who it is, as `status` says.
+    fn who(&self) -> String {
+        match &self.from {
+            Some(Sender::App { app, .. }) => app.clone(),
+            Some(Sender::Service(name)) => name.clone(),
+            Some(Sender::Conn(_)) | None => "tool".into(),
+        }
+    }
 }
 
 /// What the decoder threads say: the music's, and the video sound's.
@@ -282,7 +315,8 @@ pub async fn serve(bus: Client, engine: Engine) -> Result<(), String> {
     let Engine { output, shared, cmds, events, sound, sound_events, chime, synth, apps, config, .. } = engine;
     let mut events = Events { music: events, sound: sound_events };
     let (settings_tx, mut settings) = tokio::sync::mpsc::unbounded_channel();
-    tokio::spawn(follow_settings(bus.clone(), settings_tx));
+    tokio::spawn(follow_settings(bus.clone(), settings_tx.clone()));
+    tokio::spawn(follow_grants(bus.clone(), settings_tx));
     let seed =
         std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
     let mut s = Service {
@@ -325,6 +359,9 @@ pub async fn serve(bus: Client, engine: Engine) -> Result<(), String> {
         synth: None,
         app_rings: Mutex::new(apps),
         apps: Vec::new(),
+        chosen_input: None,
+        listeners: HashSet::new(),
+        recording: None,
     };
     let mut output = Some(output);
     let mut tick = tokio::time::interval(TICK);
@@ -340,6 +377,7 @@ pub async fn serve(bus: Client, engine: Engine) -> Result<(), String> {
                     s.sound_cancelled(id);
                     s.synth_cancelled(id).await;
                     s.samples_cancelled(id).await;
+                    s.record_cancelled(id).await;
                 }
                 None => break,
             },
@@ -349,6 +387,11 @@ pub async fn serve(bus: Client, engine: Engine) -> Result<(), String> {
                 Setting::Leveling(l) => s.set_leveling(l).await,
                 Setting::AutoSwitch(on) => s.auto_switch = on,
                 Setting::AlarmsAtZero(on) => s.shared.alarms_at_zero.store(on, Ordering::Relaxed),
+                Setting::Input(id) => s.chosen_input = id,
+                Setting::Listeners(apps) => {
+                    s.listeners = apps;
+                    s.stop_ungranted().await;
+                }
                 Setting::Output(id) => {
                     // With no setting at first, stay on the output audiod started with.
                     let started = s.chosen.is_none() && id.is_none();
@@ -368,6 +411,7 @@ pub async fn serve(bus: Client, engine: Engine) -> Result<(), String> {
             _ = tick.tick() => {
                 s.sync();
                 s.sound_tick().await;
+                s.record_tick().await;
                 s.watch_output(&mut output, &mut events).await;
                 s.watch_headsets(&mut output, &mut events).await;
             }
@@ -412,6 +456,25 @@ impl Service {
             if let Err(e) = self.open_samples(id, stream, fds).await {
                 let _ = self.bus.respond(id, Err(e)).await;
             }
+            return;
+        }
+        if method == method::RECORD {
+            if let Err(e) = self.open_record(id, from, stream, params, fds).await {
+                let _ = self.bus.respond(id, Err(e)).await;
+            }
+            return;
+        }
+        if method == method::INPUTS {
+            let chosen = self.chosen_input.clone();
+            let found = tokio::task::spawn_blocking(move || {
+                let inputs = input::inputs();
+                let default = input::default_input();
+                let current =
+                    input::pick(&inputs, chosen.as_deref(), default.as_deref()).map(|i| i.id.clone());
+                InputsResult { inputs, current }
+            });
+            let result = found.await.unwrap_or(InputsResult { inputs: Vec::new(), current: None });
+            let _ = self.bus.respond(id, Ok(to_value(result))).await;
             return;
         }
         if method == method::SOUND_SET {
@@ -1109,6 +1172,7 @@ impl Service {
             repeat: self.repeat,
             output: self.output.clone(),
             headset: self.output_id.as_deref().is_some_and(bluetooth::is_headset),
+            recording: self.recording.as_ref().map(Listener::who),
             error: self.error.clone(),
         }
     }
@@ -1256,6 +1320,108 @@ impl Service {
         }
     }
 
+    /// `record`: write what the microphone hears to the pipe in `fds`.
+    async fn open_record(
+        &mut self,
+        id: u64,
+        from: Option<Sender>,
+        stream: bool,
+        params: Value,
+        fds: Vec<std::os::fd::OwnedFd>,
+    ) -> Result<(), BusError> {
+        if let Some(Sender::App { app, .. }) = &from
+            && !self.listeners.contains(app)
+        {
+            return Err(error(
+                bus_code::PERMISSION_DENIED,
+                "only apps holding `microphone` may listen with the microphone",
+            ));
+        }
+        if !stream {
+            return Err(bad_request("record must be sent as a streamed request"));
+        }
+        let p: RecordParams = if params.is_null() { RecordParams::default() } else { parse(params)? };
+        let rate = p.rate.unwrap_or(RECORD_RATE);
+        let (low, high) = RECORD_RATES;
+        if !(low..=high).contains(&rate) {
+            return Err(bad_request(format!("record's rate is from {low} to {high} Hz, not {rate}")));
+        }
+        let Ok([pipe]) = <[_; 1]>::try_from(fds) else {
+            return Err(bad_request("record takes one descriptor: the pipe"));
+        };
+        if let Some(r) = &self.recording {
+            return Err(error(code::BUSY, format!("{} is recording", r.who())));
+        }
+        let (tone, chosen) = (self.config.tone_input, self.chosen_input.clone());
+        let opening = tokio::task::spawn_blocking(move || {
+            let source = if tone {
+                input::Source::Tone
+            } else {
+                let inputs = input::inputs();
+                let default = input::default_input();
+                match input::pick(&inputs, chosen.as_deref(), default.as_deref()) {
+                    Some(i) => input::Source::Device(i.id.clone()),
+                    None if chosen.is_some() => return Err("the microphone chosen isn't connected".into()),
+                    None => return Err("there's no microphone".to_owned()),
+                }
+            };
+            input::Recording::start(source, rate, pipe)
+        });
+        let recording = match opening.await {
+            Ok(r) => r.map_err(|e| error(code::NO_INPUT, e))?,
+            Err(_) => return Err(error(code::NO_INPUT, "the microphone couldn't be opened")),
+        };
+        let opened = RecordOpened { rate, input: recording.name.clone() };
+        let _ = self.bus.stream(id, to_value(opened)).await;
+        let listener = Listener { stream: id, from, recording };
+        log::info!("audiod: {} started recording", listener.who());
+        self.recording = Some(listener);
+        self.dirty = true;
+        Ok(())
+    }
+
+    /// Close the microphone: whoever was recording, if anyone.
+    async fn stop_recording(&mut self) -> Option<u64> {
+        let listener = self.recording.take()?;
+        log::info!("audiod: {} stopped recording", listener.who());
+        self.dirty = true;
+        let stream = listener.stream;
+        let _ = tokio::task::spawn_blocking(move || drop(listener)).await;
+        Some(stream)
+    }
+
+    /// The `record` stream was cancelled, or its caller ended.
+    async fn record_cancelled(&mut self, id: u64) {
+        if self.recording.as_ref().is_some_and(|r| r.stream == id) {
+            self.stop_recording().await;
+        }
+    }
+
+    /// The grants changed: an app that no longer holds `microphone` stops listening now.
+    async fn stop_ungranted(&mut self) {
+        let Some(Sender::App { app, .. }) = self.recording.as_ref().and_then(|r| r.from.as_ref()) else {
+            return;
+        };
+        if self.listeners.contains(app) {
+            return;
+        }
+        if let Some(stream) = self.stop_recording().await {
+            let e = error(bus_code::PERMISSION_DENIED, "the app may no longer use the microphone");
+            let _ = self.bus.respond(stream, Err(e)).await;
+        }
+    }
+
+    /// Notice a recording that has ended by itself. Runs every tick.
+    async fn record_tick(&mut self) {
+        let Some(ended) = self.recording.as_mut().and_then(|r| r.recording.ended()) else { return };
+        let Some(stream) = self.stop_recording().await else { return };
+        let result = match ended {
+            input::Ended::Closed => Ok(Value::Null),
+            input::Ended::Lost => Err(error(code::NO_INPUT, "the microphone went away")),
+        };
+        let _ = self.bus.respond(stream, result).await;
+    }
+
     /// `sound_set`: play or pause the video's sound from a position.
     fn set_sound(&mut self, params: Value) -> Result<(), BusError> {
         let p: SoundSetParams = parse(params)?;
@@ -1332,21 +1498,54 @@ enum Setting {
     Leveling(Leveling),
     AutoSwitch(bool),
     AlarmsAtZero(bool),
+    Input(Option<String>),
+    /// Not a setting but permd's grants: the apps that may use the microphone.
+    Listeners(HashSet<String>),
 }
 
-/// Follow the `audio.output`, `audio.leveling`, `audio.auto_switch` and
+/// Keep up with which apps hold `microphone`. Until the grants are known, none do.
+async fn follow_grants(bus: Client, changes: tokio::sync::mpsc::UnboundedSender<Setting>) {
+    let mut sub = match bus.subscribe(perm::GRANTS_TOPIC).await {
+        Ok(sub) => sub,
+        Err(e) => return log::error!("audiod: can't follow grants: {}", message(e)),
+    };
+    let mut newest = -1;
+    let mut take = |table: Value| match serde_json::from_value::<perm::GrantsResult>(table) {
+        Ok(table) if table.version < newest => {}
+        Ok(table) => {
+            newest = table.version;
+            let rule = perm::Rule::capability(perm::capability::MICROPHONE);
+            let apps = table.grants.into_iter().filter(|g| g.rule == rule).map(|g| g.app);
+            let _ = changes.send(Setting::Listeners(apps.collect()));
+        }
+        Err(e) => log::warn!("audiod: ignored grants that make no sense: {e}"),
+    };
+    match bus.request(perm::SERVICE, perm::method::GRANTS, json!({})).await {
+        Ok(table) => take(table),
+        Err(e) => log::warn!("audiod: can't read the grants yet: {}", message(e)),
+    }
+    while let Some(p) = sub.next().await {
+        if p.from == Some(Sender::Service(perm::SERVICE.into())) {
+            take(p.data);
+        }
+    }
+}
+
+/// Follow the `audio.output`, `audio.input`, `audio.leveling`, `audio.auto_switch` and
 /// `audio.alarms_at_zero` settings with a live query,
 /// sending each change (the output also when there's no setting, so the first
 /// report says so). If dbd isn't there (yet, or any more), try again a little
 /// later.
 async fn follow_settings(bus: Client, changes: tokio::sync::mpsc::UnboundedSender<Setting>) {
     use std::ops::ControlFlow;
-    let query = json!({"type": "Setting", "where": {"key": {"$in": [OUTPUT_KEY, LEVELING_KEY, AUTO_SWITCH_KEY, ALARMS_AT_ZERO_KEY]}}});
+    let query = json!({"type": "Setting", "where": {"key": {"$in": [OUTPUT_KEY, INPUT_KEY, LEVELING_KEY, AUTO_SWITCH_KEY, ALARMS_AT_ZERO_KEY]}}});
     let mut last: (Option<Option<String>>, Option<Leveling>, Option<bool>, Option<bool>) =
         (None, None, None, None);
+    let mut last_input = None;
     bus_client::live::follow(&bus, query, |docs| {
         let value = |key: &str| bus_client::live::setting(docs, key).cloned();
-        let output = value(OUTPUT_KEY).and_then(|v| v.as_str().map(str::to_owned)).filter(|s| !s.is_empty());
+        let id = |key: &str| value(key).and_then(|v| v.as_str().map(str::to_owned)).filter(|s| !s.is_empty());
+        let (output, input) = (id(OUTPUT_KEY), id(INPUT_KEY));
         let leveling = value(LEVELING_KEY).and_then(|v| serde_json::from_value::<Leveling>(v).ok());
         let mut sent = true;
         if last.0.as_ref() != Some(&output) {
@@ -1357,6 +1556,10 @@ async fn follow_settings(bus: Client, changes: tokio::sync::mpsc::UnboundedSende
         if last.1 != Some(leveling) {
             last.1 = Some(leveling);
             sent &= changes.send(Setting::Leveling(leveling)).is_ok();
+        }
+        if last_input != input {
+            last_input = input.clone();
+            sent &= changes.send(Setting::Input(input)).is_ok();
         }
         // On unless switched off.
         let auto_switch = value(AUTO_SWITCH_KEY).and_then(|v| v.as_bool()).unwrap_or(true);

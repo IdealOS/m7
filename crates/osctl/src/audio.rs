@@ -4,7 +4,7 @@
 use std::io::Write;
 
 use bus_client::Client;
-use protocol::audio::{AudioStatus, OutputsResult, PlayState, SERVICE, method};
+use protocol::audio::{AudioStatus, InputsResult, OutputsResult, PlayState, RecordOpened, SERVICE, method};
 use protocol::db::DocsResult;
 use serde_json::{Value, json};
 
@@ -25,6 +25,14 @@ pub enum Audio {
     Status,
     /// The sound outputs there are, the one in use marked.
     Outputs,
+    /// The microphones there are, the one `record` would use marked.
+    Inputs,
+    /// Record the microphone to a WAV file.
+    Record {
+        file: String,
+        seconds: f64,
+        rate: Option<u32>,
+    },
     /// Print each change until interrupted.
     Watch,
     Play {
@@ -78,14 +86,32 @@ pub fn parse(sub: &str, positional: &[String], flags: &[(String, String)]) -> Re
         method::CLEAR,
     ];
     match sub {
-        "status" | "watch" | "outputs" => {
+        "status" | "watch" | "outputs" | "inputs" => {
             allowed(&[])?;
             none()?;
             Ok(match sub {
                 "status" => Audio::Status,
                 "watch" => Audio::Watch,
+                "inputs" => Audio::Inputs,
                 _ => Audio::Outputs,
             })
+        }
+        "record" => {
+            allowed(&["seconds", "rate"])?;
+            let [file] = positional else { return Err("audio record takes the WAV file to write".into()) };
+            let seconds = match flag("seconds") {
+                Some(s) => s
+                    .parse()
+                    .ok()
+                    .filter(|s| *s > 0.0 && *s <= MOST_SECONDS)
+                    .ok_or_else(|| format!("--seconds takes a number up to {MOST_SECONDS}, not {s}"))?,
+                None => 5.0,
+            };
+            let rate = match flag("rate") {
+                Some(r) => Some(r.parse().map_err(|_| format!("--rate takes a number of Hz, not {r}"))?),
+                None => None,
+            };
+            Ok(Audio::Record { file: file.clone(), seconds, rate })
         }
         "play" => {
             allowed(&["album", "artist", "start"])?;
@@ -137,6 +163,81 @@ pub fn parse(sub: &str, positional: &[String], flags: &[(String, String)]) -> Re
     }
 }
 
+/// The longest `record` goes on, in seconds: it's held in memory.
+const MOST_SECONDS: f64 = 600.0;
+
+/// Mono samples as a 16-bit WAV file.
+fn wav(samples: &[f32], rate: u32) -> Vec<u8> {
+    let bytes = samples.len() as u32 * 2;
+    let mut w = b"RIFF".to_vec();
+    w.extend((36 + bytes).to_le_bytes());
+    w.extend(b"WAVEfmt ");
+    w.extend(16u32.to_le_bytes());
+    // PCM, one channel.
+    w.extend([1, 0, 1, 0]);
+    w.extend(rate.to_le_bytes());
+    w.extend((rate * 2).to_le_bytes());
+    w.extend([2, 0, 16, 0]);
+    w.extend(b"data");
+    w.extend(bytes.to_le_bytes());
+    w.extend(samples.iter().flat_map(|s| ((s.clamp(-1.0, 1.0) * 32_767.0) as i16).to_le_bytes()));
+    w
+}
+
+/// `x` of full scale, in decibels.
+fn decibels(x: f32) -> f32 {
+    20.0 * x.max(1e-5).log10()
+}
+
+async fn record(
+    bus: &Client,
+    file: &str,
+    seconds: f64,
+    rate: Option<u32>,
+    out: &mut impl Write,
+) -> Result<(), String> {
+    use std::io::Read;
+    // Before listening, so nothing is recorded that can't be kept.
+    let mut to = std::fs::File::create(file).map_err(|e| format!("{file}: {e}"))?;
+    let (mut read, write) = std::io::pipe().map_err(|e| e.to_string())?;
+    let mut stream = bus
+        .request_stream_with(SERVICE, method::RECORD, json!({"rate": rate}), vec![write.into()])
+        .await
+        .map_err(|e| e.to_string())?;
+    let first = stream.next().await.ok_or("audiod ended the recording")?.map_err(|e| e.to_string())?;
+    let opened: RecordOpened =
+        serde_json::from_value(first).map_err(|e| format!("audiod answered oddly: {e}"))?;
+    writeln!(out, "recording {seconds} s from {}", opened.input).map_err(|e| e.to_string())?;
+    out.flush().map_err(|e| e.to_string())?;
+    let mut bytes = vec![0u8; (seconds * opened.rate as f64) as usize * 4];
+    let bytes = tokio::task::spawn_blocking(move || read.read_exact(&mut bytes).map(|()| bytes))
+        .await
+        .map_err(|e| e.to_string())?;
+    let bytes = match bytes {
+        Ok(b) => b,
+        // The pipe closed early: the stream says why.
+        Err(_) => {
+            return Err(match stream.next().await {
+                Some(Err(e)) => e.to_string(),
+                _ => "the recording ended early".into(),
+            });
+        }
+    };
+    drop(stream);
+    let samples: Vec<f32> = bytes.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
+    to.write_all(&wav(&samples, opened.rate)).map_err(|e| format!("{file}: {e}"))?;
+    let peak = samples.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+    let rms = (samples.iter().map(|s| s * s).sum::<f32>() / samples.len().max(1) as f32).sqrt();
+    writeln!(
+        out,
+        "wrote {file}: {} Hz mono, loudest {:.0} dB, average {:.0} dB (0 dB is full scale)",
+        opened.rate,
+        decibels(peak),
+        decibels(rms)
+    )
+    .map_err(|e| e.to_string())
+}
+
 async fn call(bus: &Client, m: &str, params: Value) -> Result<AudioStatus, String> {
     let v = bus.request(SERVICE, m, params).await.map_err(|e| e.to_string())?;
     serde_json::from_value(v).map_err(|e| format!("audiod answered oddly: {e}"))
@@ -186,6 +287,20 @@ pub async fn run(bus: &Client, what: Audio, out: &mut impl Write) -> Result<(), 
             }
             return Ok(());
         }
+        Audio::Inputs => {
+            let v = bus.request(SERVICE, method::INPUTS, Value::Null).await.map_err(|e| e.to_string())?;
+            let r: InputsResult =
+                serde_json::from_value(v).map_err(|e| format!("audiod answered oddly: {e}"))?;
+            for i in &r.inputs {
+                let mark = if r.current.as_ref() == Some(&i.id) { ">" } else { " " };
+                writeln!(out, "{mark} {}  ({})", i.name, i.id).map_err(w)?;
+            }
+            if r.inputs.is_empty() {
+                writeln!(out, "no microphones").map_err(w)?;
+            }
+            return Ok(());
+        }
+        Audio::Record { file, seconds, rate } => return record(bus, &file, seconds, rate, out).await,
         Audio::Watch => {
             let mut stream =
                 bus.request_stream(SERVICE, method::WATCH, Value::Null).await.map_err(|e| e.to_string())?;
@@ -254,6 +369,9 @@ pub fn line(s: &AudioStatus) -> String {
         );
     }
     l += &format!("  [{}]", s.output.as_deref().unwrap_or("silent"));
+    if let Some(who) = &s.recording {
+        l += &format!("  {who} is recording");
+    }
     if let Some(e) = &s.error {
         l += &format!("\n  last problem: {e}");
     }
@@ -304,6 +422,18 @@ mod tests {
         assert_eq!(parse("volume", &strings(&["0.5"]), &[]), Ok(Audio::Volume(0.5)));
         assert_eq!(parse("shuffle", &strings(&["on"]), &[]), Ok(Audio::Shuffle(true)));
         assert_eq!(parse("repeat", &strings(&["one"]), &[]), Ok(Audio::Repeat("one".into())));
+        assert_eq!(parse("inputs", &[], &[]), Ok(Audio::Inputs));
+        assert_eq!(
+            parse("record", &strings(&["a.wav"]), &[]),
+            Ok(Audio::Record { file: "a.wav".into(), seconds: 5.0, rate: None })
+        );
+        assert_eq!(
+            parse("record", &strings(&["a.wav"]), &flags(&[("seconds", "2.5"), ("rate", "48000")])),
+            Ok(Audio::Record { file: "a.wav".into(), seconds: 2.5, rate: Some(48_000) })
+        );
+        assert!(parse("record", &[], &[]).is_err());
+        assert!(parse("record", &strings(&["a.wav"]), &flags(&[("seconds", "NaN")])).is_err());
+        assert!(parse("record", &strings(&["a.wav"]), &flags(&[("seconds", "0")])).is_err());
         assert!(parse("play", &[], &[]).is_err());
         assert!(parse("play", &strings(&["a"]), &flags(&[("album", "x")])).is_err());
         assert!(parse("pause", &strings(&["x"]), &[]).is_err());
@@ -335,6 +465,7 @@ mod tests {
             repeat: Repeat::All,
             output: None,
             headset: false,
+            recording: None,
             error: None,
         };
         assert_eq!(

@@ -110,6 +110,11 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("audio status", "what's playing, and the queue"),
     ("audio watch", "a line for each change"),
     ("audio outputs", "where sound can go"),
+    ("audio inputs", "the microphones"),
+    (
+        "audio record FILE [--seconds N] [--rate HZ]",
+        "record the microphone to a WAV file (5 s, 16000 Hz), and say how loud it was",
+    ),
     ("audio play ID... [--start N]", "play tracks"),
     ("audio play --album NAME [--artist NAME] [--start N]", "play an album"),
     ("audio enqueue ID... [--next yes]", "add tracks to the queue, or next in it"),

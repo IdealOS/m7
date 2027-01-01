@@ -18,6 +18,12 @@ export const AUDIO_ALARM_FLOOR = 0.5;
  */
 export const AUDIO_AUTO_SWITCH_KEY = "audio.auto_switch";
 
+/**
+ * The Setting that picks the microphone audiod records from: an id from `inputs`, or null for the
+ * first there is.
+ */
+export const AUDIO_INPUT_KEY = "audio.input";
+
 /** The Setting that picks how audiod levels loudness: off, track or album. */
 export const AUDIO_LEVELING_KEY = "audio.leveling";
 
@@ -608,6 +614,11 @@ export type AudioStatus = {
   headset?: boolean;
   /** The sound output in use, or none when there's nowhere to play. */
   output?: string | null;
+  /**
+   * Who is recording from the microphone, if anyone: an app's id, a
+   * service's name, or `tool`.
+   */
+  recording?: string | null;
 };
 
 /** What happened, in an audit entry. */
@@ -2330,6 +2341,16 @@ export type InputDevice = {
   name: string;
 };
 
+/** A microphone audiod can record from. */
+export type InputDevice2 = {
+  /** What the `audio.input` setting holds to choose it. */
+  id: string;
+  /** What to show: a USB headset's name. */
+  name: string;
+  /** What sort of thing it is, to show an icon for. */
+  kind?: OutputKind;
+};
+
 /** One event of `inspect_input`. Points are on screen, in logical pixels. */
 export type InputEvent =
   /** The pointer moves to a point. */
@@ -2386,6 +2407,13 @@ export type InputMods = {
 
 /** Params of `input`. */
 export type InputParams = { id: string; event: SurfaceInput };
+
+/** Result of `inputs`. */
+export type InputsResult = {
+  inputs: InputDevice2[];
+  /** The id of the one `record` would use now, if there's one. */
+  current?: string | null;
+};
 
 /** Params of `inspect_at`: a point on screen, in logical pixels. */
 export type InspectAtParams = { x: number; y: number };
@@ -4279,6 +4307,26 @@ export type Recognizer = {
 
 /** `recognizers`' answer: the recognizers, and the clips to try them on. */
 export type RecognizersResult = { recognizers: Recognizer[]; clips: Clip[] };
+
+/**
+ * The first part of `record`'s stream. audiod writes mono `f32` samples,
+ * little-endian, at `rate` Hz to the pipe given to `record`, as they're
+ * heard, whatever the microphone's own rate and channels. It never waits for
+ * the reader: sound that doesn't fit in the pipe is dropped. Recording stops when
+ * the stream is cancelled or the pipe's other end is closed, and the stream ends
+ * with `NO_INPUT` if the microphone goes away.
+ */
+export type RecordOpened = {
+  rate: number;
+  /** The microphone's name. */
+  input: string;
+};
+
+/** Params of `record`. */
+export type RecordParams = {
+  /** Samples a second, within `RECORD_RATES` (default `RECORD_RATE`). */
+  rate?: number | null;
+};
 
 /** A login `import` couldn't take. */
 export type RefusedLogin = { title: string; why: string };
