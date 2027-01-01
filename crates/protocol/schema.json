@@ -9291,6 +9291,52 @@
       ],
       "type": "string"
     },
+    "PrintBorders": {
+      "description": "The lines round a `PrintCell`.",
+      "properties": {
+        "bottom": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PrintLine"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "left": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PrintLine"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "right": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PrintLine"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "top": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PrintLine"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
     "PrintCell": {
       "description": "A cell of a `PrintTable`.",
       "properties": {
@@ -9300,6 +9346,17 @@
         },
         "bold": {
           "type": "boolean"
+        },
+        "borders": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PrintBorders"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The lines at its sides. One between two cells can be either's."
         },
         "color": {
           "description": "The text's colour, as `#rrggbb`; black if left out.",
@@ -9434,6 +9491,26 @@
       },
       "required": [
         "jobs"
+      ],
+      "type": "object"
+    },
+    "PrintLine": {
+      "properties": {
+        "color": {
+          "description": "As `#rrggbb`; black if left out.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "width": {
+          "description": "How thick it is.",
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "width"
       ],
       "type": "object"
     },

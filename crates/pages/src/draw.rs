@@ -17,7 +17,7 @@ use krilla::page::PageSettings;
 use krilla::paint::{Fill, FillRule, Stroke};
 use krilla::surface::Surface;
 use krilla::text::{Font, GlyphId, KrillaGlyph, Tag};
-use protocol::print::{PrintAlign, PrintCell, PrintTable};
+use protocol::print::{PrintAlign, PrintCell, PrintLine, PrintTable};
 use rustc_hash::FxHashSet;
 use simplehtml::layout::{self as hl, Corners, Measure, Paint};
 use simplehtml::style::{BorderStyle, Family};
@@ -154,6 +154,11 @@ pub fn table(
                     d.cells(&mut s, t, &edges, of(&rows), &columns, (x, y, rows.start));
                     s.pop();
                 }
+                // Over the edges, and those of the cells just past them that share one.
+                let near = rows.start.saturating_sub(1)..rows.end.saturating_add(1);
+                if !rows.is_empty() {
+                    lines(&mut s, t, &edges, of(&near), (&rows, &columns), (x, y));
+                }
                 y += h;
             }
         }
@@ -162,6 +167,43 @@ pub fn table(
         page.finish();
     }
     out.finish().map_err(|e| format!("writing the PDF: {e}"))
+}
+
+/// Draw the lines of `cells` on the edges of `rows` and `columns`, the first of which are at
+/// `x` and `y`.
+fn lines(
+    s: &mut Surface,
+    t: &PrintTable,
+    edges: &[f32],
+    cells: &[&PrintCell],
+    (rows, columns): (&Range<u32>, &Range<usize>),
+    (x, y): (f32, f32),
+) {
+    let left = |column: usize| x + edges[column] - edges[columns.start];
+    let top = |row: u32| y + (row - rows.start) as f32 * t.row_height;
+    for c in cells {
+        let (row, column) = (c.row, c.column as usize);
+        let Some(b) = &c.borders else { continue };
+        for (line, at) in [(&b.top, row), (&b.bottom, row + 1)] {
+            let Some(l) = line else { continue };
+            if columns.contains(&column) && (rows.start..=rows.end).contains(&at) {
+                let (x, w) = (left(column) - l.width / 2.0, edges[column + 1] - edges[column] + l.width);
+                line_at(s, l, hl::Rect { x, y: top(at) - l.width / 2.0, w, h: l.width });
+            }
+        }
+        for (line, at) in [(&b.left, column), (&b.right, column + 1)] {
+            let Some(l) = line else { continue };
+            if rows.contains(&row) && (columns.start..=columns.end).contains(&at) {
+                let (y, h) = (top(row) - l.width / 2.0, t.row_height + l.width);
+                line_at(s, l, hl::Rect { x: left(at) - l.width / 2.0, y, w: l.width, h });
+            }
+        }
+    }
+}
+
+fn line_at(s: &mut Surface, l: &PrintLine, r: hl::Rect) {
+    let color = l.color.as_deref().and_then(hex).unwrap_or(Rgba([0, 0, 0, 255]));
+    fill_rect(s, r, color, &Corners::SQUARE);
 }
 
 /// `cells`, row by row, with those of a colour that meet made one: two boxes side by side

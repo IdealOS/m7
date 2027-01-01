@@ -3935,6 +3935,14 @@ export type PresenceEvent = { presence: UserPresence } | { typing: Typing };
 
 export type PrintAlign = "left" | "center" | "right";
 
+/** The lines round a `PrintCell`. */
+export type PrintBorders = {
+  bottom?: PrintLine | null;
+  left?: PrintLine | null;
+  right?: PrintLine | null;
+  top?: PrintLine | null;
+};
+
 /** A cell of a `PrintTable`. */
 export type PrintCell = {
   /** From 0. */
@@ -3943,6 +3951,8 @@ export type PrintCell = {
   column: number;
   align?: PrintAlign;
   bold?: boolean;
+  /** The lines at its sides. One between two cells can be either's. */
+  borders?: PrintBorders | null;
   /** The text's colour, as `#rrggbb`; black if left out. */
   color?: string | null;
   /** What's behind this cell, as `#rrggbb`. */
@@ -3978,6 +3988,13 @@ export type PrintJob = {
 
 /** `jobs`'s answer, and each part of `watch`: oldest first. */
 export type PrintJobs = { jobs: PrintJob[] };
+
+export type PrintLine = {
+  /** How thick it is. */
+  width: number;
+  /** As `#rrggbb`; black if left out. */
+  color?: string | null;
+};
 
 /**
  * Something an app shows that has no pages of its own, for printd to split into

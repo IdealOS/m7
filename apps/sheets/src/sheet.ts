@@ -20,7 +20,17 @@ export interface Look {
   readonly symbol?: string;
   /** How many digits come after the point. */
   readonly places?: number;
+  /** The lines round it: how thick, and in what colour if that's not the text's usual one:
+   * `2` or `1 #rrggbb`. One between two cells is either's. */
+  readonly top?: string;
+  readonly right?: string;
+  readonly bottom?: string;
+  readonly left?: string;
 }
+export const SIDES = ["top", "right", "bottom", "left"] as const;
+export type Side = (typeof SIDES)[number];
+const LINE = /^[1-3](?: #[0-9a-f]{6})?$/i;
+export const lineOf = (line: string): { readonly width: number; readonly color: string | undefined } => ({ width: Number(line[0]), color: line.slice(2) || undefined });
 export interface Sheet {
   readonly cells: Map<string, Cell>;
   readonly looks: Map<string, Look>;
@@ -100,6 +110,10 @@ function readLook(v: unknown): Look | undefined {
   if (format === "number" || format === "money" || format === "percent" || format === "date") look.format = format;
   if (typeof f["symbol"] === "string") look.symbol = f["symbol"].slice(0, 4);
   if (Number.isInteger(f["places"])) look.places = Math.max(0, Math.min(MAX_PLACES, f["places"] as number));
+  for (const side of SIDES) {
+    const line = f[side];
+    if (typeof line === "string" && LINE.test(line)) look[side] = line;
+  }
   return Object.keys(look).length ? look : undefined;
 }
 
@@ -347,6 +361,34 @@ export function restyled(s: Sheet, a: Area, to: (l: Look) => { [K in keyof Look]
       return [name, Object.keys(look).length ? look : undefined] as const;
     }),
   };
+}
+
+const ACROSS: Readonly<Record<Side, readonly [rows: number, cols: number, its: Side]>> = { top: [-1, 0, "bottom"], right: [0, 1, "left"], bottom: [1, 0, "top"], left: [0, -1, "right"] };
+export type Lined = "all" | "outside" | "top" | "bottom" | "none";
+/** `line` put round the cells of `a` in `rows`, which are those of it in sight, or taken away
+ * with "none". The cell across a line no longer has one there of its own. */
+export function lined(s: Sheet, a: Area, rows: readonly number[], where: Lined, line = "1"): Puts {
+  const looks = new Map<string, { -readonly [K in keyof Look]: Look[K] }>();
+  const put = (row: number, col: number, side: Side, to: string | undefined) => {
+    if (row < 0 || col < 0 || row >= ROWS || col >= COLUMNS) return;
+    const name = nameOf(row, col);
+    const was = looks.get(name) ?? s.looks.get(name);
+    if (!was?.[side] && !to) return;
+    const { [side]: _, ...look } = was ?? {};
+    looks.set(name, to ? { ...look, [side]: to } : look);
+  };
+  rows.forEach((row, i) => {
+    for (let col = a.left; col <= a.right; col++) {
+      const edge = { top: i === 0, right: col === a.right, bottom: i === rows.length - 1, left: col === a.left };
+      for (const side of SIDES) {
+        if (where === "outside" ? !edge[side] : where === "top" || where === "bottom" ? side !== where || !edge[side] : false) continue;
+        const [down, over, its] = ACROSS[side];
+        put(row + down, col + over, its, undefined);
+        put(row, col, side, where === "none" ? undefined : line);
+      }
+    }
+  });
+  return { looks: [...looks].map(([name, look]) => [name, Object.keys(look).length ? look : undefined] as const) };
 }
 
 /** A block that's been copied: its cells as they were, and where from. */

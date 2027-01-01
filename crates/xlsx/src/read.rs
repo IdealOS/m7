@@ -301,7 +301,7 @@ fn sheet_of(
             cell.formula = cell.formula.map(|f| names.plain(&f, row));
             let empty = cell == Cell::default();
             // An empty cell's look is kept only if it shows.
-            if look != Look::default() && (!empty || look.fill.is_some()) {
+            if look != Look::default() && (!empty || look.shows()) {
                 out.looks.insert(name.clone(), look);
             }
             if !empty {

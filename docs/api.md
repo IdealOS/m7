@@ -1261,10 +1261,11 @@ are left out.
 `table` is a spreadsheet's, in place of `html` and `text`, with no `heading`: `{columns,
 rows, rowHeight, textSize, headRows?, headColumns?, fitWidth?, sideways?, cells}`.
 `columns` are their widths, and lengths are CSS pixels. A cell is `{row, column, text?,
-span?, align?, bold?, italic?, color?, fill?}`; its text may go across `span` columns.
+span?, align?, bold?, italic?, color?, fill?, borders?}`; its text may go across `span` columns.
 Its pages go down, then across, with the first `headRows` and `headColumns` on each
 (unless those would take half a page). `fitWidth` makes a wide one smaller instead, and
-`sideways` turns the paper. At most 300,000 cells.
+`sideways` turns the paper. `borders` are lines at a cell's sides, `{top?, right?, bottom?,
+left?}`, each `{width, color?}`. At most 300,000 cells.
 
 For a `page`, the dialog offers Save as PDF beside the printers, also while they're
 looked for and when there are none or one doesn't answer. It's for Letter, A4 or Legal

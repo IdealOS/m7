@@ -52,6 +52,10 @@ pub fn edges(t: &PrintTable) -> Vec<f32> {
 /// Whether what an app says makes a table.
 fn check(t: &PrintTable) -> Result<(), String> {
     let length = |v: f32| v.is_finite() && (0.0..=10_000.0).contains(&v);
+    let lines = |c: &PrintCell| {
+        let Some(b) = &c.borders else { return true };
+        [&b.top, &b.right, &b.bottom, &b.left].into_iter().flatten().all(|l| length(l.width))
+    };
     let there = |c: &PrintCell| c.row < t.rows && (c.column as usize) < t.columns.len();
     if t.rows == 0 || t.columns.is_empty() {
         return Err("there's nothing in it".into());
@@ -63,7 +67,7 @@ fn check(t: &PrintTable) -> Result<(), String> {
         || !length(t.row_height)
         || !length(t.text_size)
         || t.row_height < 1.0
-        || !t.cells.iter().all(there)
+        || !t.cells.iter().all(|c| there(c) && lines(c))
     {
         return Err("its table makes no sense".into());
     }

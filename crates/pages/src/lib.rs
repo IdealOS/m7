@@ -220,7 +220,7 @@ fn parts_marks(parts: &[Part], page: f32) -> breaks::Marks {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use protocol::print::{PageLine, PrintAlign, PrintCell, PrintTable};
+    use protocol::print::{PageLine, PrintAlign, PrintBorders, PrintCell, PrintLine, PrintTable};
 
     fn made(page: PrintPage, pictures: &Pictures) -> (u32, pdf::Document) {
         let made = make(page, pictures, Paper::LETTER, &mut osfonts::ui_only()).unwrap();
@@ -557,6 +557,38 @@ mod tests {
         assert_eq!(reach(None, 1), None);
         assert!(reach(Some(4), 0).unwrap() > 54 + 430);
         assert!(reach(Some(4), 1).unwrap() > 54 + 100);
+    }
+
+    #[test]
+    fn lines_are_on_the_edges_of_cells_and_at_the_ends_of_pages() {
+        let line = |color: &str| Some(PrintLine { width: 4.0, color: Some(color.into()) });
+        let cell = |row, top, left| PrintCell {
+            row,
+            column: 1,
+            borders: Some(PrintBorders { top, left, ..PrintBorders::default() }),
+            ..PrintCell::default()
+        };
+        // 912 pixels are 38 rows of 24, so row 38 is the first on the second page.
+        let t = PrintTable {
+            columns: vec![100.0; 2],
+            rows: 40,
+            row_height: 24.0,
+            text_size: 13.0,
+            cells: vec![cell(2, None, line("#00aa00")), cell(38, line("#d00000"), None)],
+            ..PrintTable::default()
+        };
+        let doc = made(PrintPage { table: Some(t), ..PrintPage::default() }, &Pictures::new()).1;
+        let colored = |page, x: u32, y: u32| {
+            let (w, _, rgba) = doc.render(page, 612, 792).unwrap();
+            let i = ((y * w + x) * 4) as usize;
+            (rgba[i] > 150 && rgba[i + 1] < 100, rgba[i + 1] > 130 && rgba[i] < 100)
+        };
+        // A column is 75 points, and a row 18.
+        assert_eq!(colored(0, 129, 54 + 2 * 18 + 9), (false, true), "the left of a cell");
+        assert_eq!(colored(0, 129, 54 + 4 * 18 + 9), (false, false));
+        assert_eq!(colored(0, 160, 738), (true, false), "the foot of the first page");
+        assert_eq!(colored(1, 160, 54), (true, false), "the top of the second");
+        assert_eq!(colored(1, 90, 54), (false, false), "only that column");
     }
 
     #[test]

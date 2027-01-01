@@ -22,8 +22,25 @@ pub struct Look {
     pub color: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fill: Option<String>,
+    /// The lines round it, each how thick, 1 to 3, and its colour if it's not the usual:
+    /// `1 #rrggbb`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub top: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub right: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bottom: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub left: Option<String>,
     #[serde(flatten)]
     pub format: Format,
+}
+
+impl Look {
+    /// Whether there's something to see of it in an empty cell.
+    pub fn shows(&self) -> bool {
+        [&self.fill, &self.top, &self.right, &self.bottom, &self.left].iter().any(|l| l.is_some())
+    }
 }
 
 type Rgb = [u8; 3];
@@ -96,6 +113,19 @@ fn hex([r, g, b]: Rgb) -> String {
     format!("#{r:02x}{g:02x}{b:02x}")
 }
 
+/// The line `side` of `border` is, None if there isn't one. Dashed and double ones are plain.
+fn line(border: Option<&Element>, side: &str, theme: &[Rgb]) -> Option<String> {
+    let e = border?.child(side)?;
+    let width = match e.attr("style")? {
+        "none" => return None,
+        "medium" | "mediumDashed" | "mediumDashDot" | "mediumDashDotDot" | "slantDashDot" => 2,
+        "thick" | "double" => 3,
+        _ => 1,
+    };
+    let color = e.child("color").and_then(|c| color_of(c, theme)).filter(|&c| c != [0; 3]);
+    Some(color.map_or(width.to_string(), |c| format!("{width} {}", hex(c))))
+}
+
 /// The look each cell style number stands for.
 pub fn looks(styles: Option<&Element>, theme: &[Rgb]) -> Vec<Look> {
     let Some(styles) = styles else { return Vec::new() };
@@ -104,7 +134,7 @@ pub fn looks(styles: Option<&Element>, theme: &[Rgb]) -> Vec<Look> {
         .iter()
         .filter_map(|f| Some((f.attr("numFmtId")?.parse().ok()?, f.attr("formatCode")?)))
         .collect();
-    let (fonts, fills) = (list("fonts"), list("fills"));
+    let (fonts, fills, borders) = (list("fonts"), list("fills"), list("borders"));
     let nth = |of: &'_ [Element], x: &Element, name: &str| -> Option<usize> {
         x.attr(name)?.parse().ok().filter(|&i: &usize| i < of.len())
     };
@@ -115,6 +145,8 @@ pub fn looks(styles: Option<&Element>, theme: &[Rgb]) -> Vec<Look> {
             let pattern = nth(fills, x, "fillId").and_then(|i| fills[i].child("patternFill"));
             let solid = pattern.filter(|p| p.attr("patternType") == Some("solid"));
             let id: u32 = x.attr("numFmtId").and_then(|v| v.parse().ok()).unwrap_or(0);
+            let border = nth(borders, x, "borderId").map(|i| &borders[i]);
+            let side = |name: &str| line(border, name, theme);
             let align = x.child("alignment").and_then(|a| a.attr("horizontal"));
             Look {
                 bold: font.and_then(|f| f.flag("b")).unwrap_or(false),
@@ -131,6 +163,10 @@ pub fn looks(styles: Option<&Element>, theme: &[Rgb]) -> Vec<Look> {
                     .and_then(|c| color_of(c, theme))
                     .filter(|&c| c != [255; 3])
                     .map(hex),
+                top: side("top"),
+                right: side("right"),
+                bottom: side("bottom"),
+                left: side("left"),
                 format: codes.get(&id).copied().or(built_in(id)).map(format_of).unwrap_or_default(),
             }
         })

@@ -18,7 +18,7 @@ import { toCsv } from "./csv.ts";
 import { toExcel } from "./excel.ts";
 import { type FilterBar, filterBar } from "./filter.ts";
 import { type Grid, grid } from "./grid.ts";
-import { empty } from "./sheet.ts";
+import { empty, type Lined } from "./sheet.ts";
 import { type How, howFor, type Printed, tableOf, toPrint } from "./print.ts";
 import { SPREADSHEET, type Store, store } from "./store.ts";
 import { type Tabs, tabs } from "./tabs.ts";
@@ -31,6 +31,16 @@ const LIST = 0.17;
 
 /** The most characters of it that go to be printed: a message holds 4 MB. */
 const MOST_PRINTED = 3_500_000;
+
+/** Where lines can be put, by what the menu calls it. */
+const BORDERS: readonly { name: string; where: Lined; line?: string }[] = [
+  { name: "All Borders", where: "all" },
+  { name: "Outside Border", where: "outside" },
+  { name: "Thick Outside Border", where: "outside", line: "2" },
+  { name: "Top Border", where: "top" },
+  { name: "Bottom Border", where: "bottom" },
+  { name: "No Borders", where: "none" },
+];
 
 /** How a number can be shown, by what the menu calls it. */
 const FORMATS: readonly { name: string; format?: Format; symbol?: string }[] = [
@@ -257,6 +267,7 @@ const main = await openWindow(
           ...ALIGNS.map((a) => tool(a.icon, () => look().align === a.align, () => g.align(a.align))),
           paints("baseline", "color"),
           paints("paint-bucket", "fill"),
+          menu({ icon: "grid-2x2", options: BORDERS.map((b) => b.name), onChoose: (n) => { const b = BORDERS.find((x) => x.name === n); if (b) then(() => g.borders(b.where, b.line))(); } }),
           button({ icon: "sigma", label: "Total", class: "flat", onClick: g.total }),
           menu({ label: "Rows & Columns", options: () => LINES.map((x) => x.name()).filter((n) => n !== "Unfreeze" || g.frozen()), onChoose: (n) => LINES.find((x) => untrack(x.name) === n)?.run() }),
           menu({ label: "Sort & Filter", options: SORTS.map((x) => x.name), onChoose: (n) => SORTS.find((x) => x.name === n)?.run() }),

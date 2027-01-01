@@ -2,7 +2,7 @@
 
 import { type Area, COLUMNS, letters, nameOf, type Place, ROWS } from "./address.ts";
 import { FUNCTIONS } from "./functions.ts";
-import { before, extent, type Look, type Sheet, shown, WIDTH } from "./sheet.ts";
+import { before, extent, lineOf, type Look, type Sheet, shown, type Side, SIDES, WIDTH } from "./sheet.ts";
 import { isFault, type Scalar } from "./values.ts";
 
 /** A row's height, in px. */
@@ -86,13 +86,15 @@ export const paneOf = (a: Area, k: Kept, top: boolean, left: boolean): Area => (
   ...(left ? { left: 0, right: k.cols - 1 } : { left: Math.max(a.left, k.cols), right: a.right }),
 });
 
-/** Something drawn for a cell: its fill, or its text. */
+/** Something drawn for a cell: its fill, a line at its side, or its text. */
 export interface Drawn {
   readonly key: string;
   readonly text: string | null;
   readonly x: number;
   readonly y: number;
   readonly w: number;
+  /** Only a line has one of its own. */
+  readonly h?: number;
   readonly color: string;
   readonly align: "left" | "center" | "right";
   readonly bold: boolean;
@@ -105,11 +107,19 @@ export function inkOn(fill: string): string {
   return r * 0.299 + g * 0.587 + b * 0.114 > 140 ? "#1f2328" : "#ffffff";
 }
 
-/** What's drawn for the cells in `a`, as `around` has it: fills first, then text over them. Text runs on over
+/** Where the line at a side of a cell is: on the edge, over the faint one that's there. */
+function sideOf({ width, color = "$text" }: ReturnType<typeof lineOf>, side: Side, x: number, y: number, w: number) {
+  const before = Math.floor(width / 2);
+  const [left, top] = [Math.max(0, x - before + (side === "right" ? w : 0)), Math.max(0, y - before + (side === "bottom" ? ROW : 0))];
+  return side === "top" || side === "bottom" ? { x: left, y: top, w: w + width, h: width, color } : { x: left, y: top, w: width, h: ROW + width, color };
+}
+
+/** What's drawn for the cells in `a`, as `around` has it: fills first, then lines, then text over them. Text runs on over
  * empty cells after it, and a number too wide for its cell is `####`, not cut short. None
  * is drawn under `field`, where a cell is being typed in, as far as `to`. */
 export function drawn(s: Sheet, value: (name: string) => Scalar, edges: readonly number[], a: Area, field?: (Place & { readonly to: number }) | null, rows = ALL): Drawn[] {
   const fills: Drawn[] = [];
+  const sides: Drawn[] = [];
   const texts: Drawn[] = [];
   for (let i = a.top; i <= a.bottom; i++) {
     const row = rows.at(i);
@@ -119,6 +129,7 @@ export function drawn(s: Sheet, value: (name: string) => Scalar, edges: readonly
       const [x, w] = [edges[col]!, edges[col + 1]! - edges[col]!];
       const at = { y: i * ROW, align: "left", bold: false, italic: false } as const;
       if (look?.fill) fills.push({ ...at, key: `f${name}`, text: null, x, w, color: look.fill });
+      if (look) for (const side of SIDES) if (look[side]) sides.push({ ...at, ...sideOf(lineOf(look[side]), side, x, at.y, w), key: `${side[0]!.toUpperCase()}${name}`, text: null });
       if (!s.cells.has(name) || (field?.row === row && col >= field.col && x < field.to)) continue;
       const v = value(name);
       let text = shown(v, look);
@@ -136,7 +147,7 @@ export function drawn(s: Sheet, value: (name: string) => Scalar, edges: readonly
       texts.push({ key: `t${name}`, text: text.replace(/\s*\n\s*/g, " "), x: x + PAD, y: i * ROW, w: Math.max(1, room - 2 * PAD), color, align, bold: look?.bold ?? false, italic: look?.italic ?? false });
     }
   }
-  return [...fills, ...texts];
+  return [...fills, ...sides, ...texts];
 }
 
 // --- Getting about ------------------------------------------------------------------------

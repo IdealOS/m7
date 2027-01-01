@@ -244,8 +244,8 @@ fn sheet_name(title: &str) -> String {
 }
 
 fn styles(looks: &[Look]) -> String {
-    let (mut codes, mut fonts, mut fills, mut cells) =
-        (String::new(), String::new(), String::new(), String::new());
+    let (mut codes, mut fonts, mut fills, mut borders, mut cells) =
+        (String::new(), String::new(), String::new(), String::new(), String::new());
     let mut filled = 2;
     for (i, l) in looks.iter().enumerate() {
         let mut font = String::new();
@@ -256,6 +256,9 @@ fn styles(looks: &[Look]) -> String {
             let _ = write!(font, r#"<color rgb="{c}"/>"#);
         }
         let _ = write!(fonts, r#"<font>{font}<name val="Calibri"/></font>"#);
+        let sides = [("left", &l.left), ("right", &l.right), ("top", &l.top), ("bottom", &l.bottom)];
+        let sides: String = sides.iter().map(|(side, line)| border(side, line.as_deref())).collect();
+        let _ = write!(borders, "<border>{sides}<diagonal/></border>");
         // Excel has the first two fills to itself.
         let fill = l.fill.as_deref().and_then(argb).map_or(0, |c| {
             let _ = write!(
@@ -272,7 +275,7 @@ fn styles(looks: &[Look]) -> String {
         });
         let _ = write!(
             cells,
-            r#"<xf numFmtId="{format}" fontId="{i}" fillId="{fill}" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1""#
+            r#"<xf numFmtId="{format}" fontId="{i}" fillId="{fill}" borderId="{i}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1""#
         );
         cells += &match l.align.as_deref() {
             Some(a @ ("left" | "center" | "right")) => {
@@ -288,8 +291,22 @@ fn styles(looks: &[Look]) -> String {
     };
     let n = looks.len();
     format!(
-        r#"{HEAD}<styleSheet xmlns="{MAIN}">{codes}<fonts count="{n}">{fonts}</fonts><fills count="{filled}"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>{fills}</fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="{n}">{cells}</cellXfs></styleSheet>"#
+        r#"{HEAD}<styleSheet xmlns="{MAIN}">{codes}<fonts count="{n}">{fonts}</fonts><fills count="{filled}"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>{fills}</fills><borders count="{n}">{borders}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="{n}">{cells}</cellXfs></styleSheet>"#
     )
+}
+
+/// The `side` of a border: `line` is a look's, `2` or `1 #rrggbb`.
+fn border(side: &str, line: Option<&str>) -> String {
+    let (width, color) =
+        line.map_or(("", None), |l| l.split_once(' ').map_or((l, None), |(w, c)| (w, argb(c))));
+    let style = match width {
+        "1" => "thin",
+        "2" => "medium",
+        "3" => "thick",
+        _ => return format!("<{side}/>"),
+    };
+    let color = color.map_or(r#"auto="1""#.to_owned(), |c| format!(r#"rgb="{c}""#));
+    format!(r#"<{side} style="{style}"><color {color}/></{side}>"#)
 }
 
 /// The number format that shows what `l` does, None for the usual.
