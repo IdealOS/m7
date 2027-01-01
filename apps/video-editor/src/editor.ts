@@ -67,7 +67,7 @@ export function editor({ doc, film, store, title, poster, size, window }: Editor
       made.clear();
     }
   };
-  const save = saving(doc, film, title, pieces, drawn);
+  const save = saving(doc, film, title, pieces, drawn, p);
 
   const here = () => pieces()[indexAt(pieces(), p.frame())];
   /** The place nearest the playhead that it can be cut at. */
@@ -156,7 +156,7 @@ export function editor({ doc, film, store, title, poster, size, window }: Editor
       (hash) => image({ blob: hash(), w: () => Math.min(640, box().w), h: () => Math.min(360, box().h - 40), fit: "contain" }),
       { hidden: () => p.problem() === "" || !poster() },
     ),
-    label({ text: () => p.problem() || "Opening…", class: "note", hidden: () => p.session() !== null }),
+    label({ text: () => p.problem() || "Opening…", class: "note", hidden: () => p.session() !== null || p.resting() }),
   );
   const bars = (): Bar[] => [...covers().map((c) => ({ id: c.id, from: c.from, to: c.to, lane: 0 as const })), ...captions().map((c) => ({ id: c.id, from: c.from, to: c.to, lane: 1 as const }))];
   const line = hstack({ padding: [PAD, PAD, 0, PAD] }, timeline({ film, pieces, frame: p.frame, bars, selected: () => chosenOne()?.id ?? null, onBar: pick, width: () => box().w, onSeek: p.seek }));
