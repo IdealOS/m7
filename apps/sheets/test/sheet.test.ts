@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { areaOf, nameOf, placeOf, ROWS } from "../src/address.ts";
 import { bookOf, type BookPuts, cutTo, movedIn } from "../src/book.ts";
 import { type Cell, MAIN } from "../src/calc.ts";
-import { asData, type Axis, changeOf, cleared, clipOf, draftOf, empty, filled, type Look, make, pasteArea, pasted, pastedText, patchFor, type Puts, readSheet, restyled, rowsOf, shown, textOfRows, typed } from "../src/sheet.ts";
+import { asData, type Axis, changeOf, cleared, clipOf, draftOf, empty, filled, type Look, make, pasteArea, pasted, pastedText, patchFor, type Puts, readSheet, restyled, rowsOf, shown, textOfRows, typed, usedIn } from "../src/sheet.ts";
 import { Fault } from "../src/values.ts";
 
 const sheet = (cells: Record<string, Cell>, looks: Record<string, Look> = {}) => {
@@ -201,4 +201,15 @@ test("what's frozen goes along with rows and columns put in and taken out", () =
   assert.deepEqual(after("col", 0, 1), { cols: 2 });
   assert.deepEqual([...readSheet({ frozen: { rows: 0, cols: "2" } }).frozen], []);
   assert.deepEqual([...readSheet({ frozen: { rows: 1e9, cols: 1.5 } }).frozen], [["rows", ROWS - 1]]);
+});
+
+test("what's used in a block is found the same in a few cells as in many", () => {
+  const { cells } = sheet({ A1: 1, B2: 2, A3: 3, C9: 4 });
+  const few = (a: string, b = a, hidden?: ReadonlySet<number>) => usedIn(cells, area(a, b), hidden).sort();
+  assert.deepEqual(few("B2"), ["B2"]);
+  assert.deepEqual(few("B3"), []);
+  assert.deepEqual(few("A1", "A3"), ["A1", "A3"]);
+  assert.deepEqual(few("A1", "A3", new Set([2])), ["A1"]);
+  assert.deepEqual(few("A1", `C${ROWS}`), ["A1", "A3", "B2", "C9"]);
+  assert.deepEqual(few("A1", `C${ROWS}`, new Set([0, 8])), ["A3", "B2"]);
 });
