@@ -684,6 +684,15 @@ impl QuadItem {
     pub fn is_shadow(&self) -> bool {
         self.blur > 0.0 || self.inset.is_some()
     }
+
+    /// Whether it draws nothing.
+    pub fn is_clear(&self) -> bool {
+        self.gradient.is_none()
+            && self.border_gradient.is_none()
+            && self.inset.is_none()
+            && self.color.0[3] == 0
+            && (self.border_width <= 0.0 || self.border_color.0[3] == 0)
+    }
 }
 
 /// A border's gradient, laid out across the whole rect (CSS's border box), and how
@@ -3817,7 +3826,11 @@ impl Scene {
             let over_path = (layer.quads.len() > q || layer.images.len() > i) && p > 0;
             // Likewise rects over a group drawn as an image.
             let over_group = layer.quads.len() > q && layer.images[..i].iter().any(|i| i.group.is_some());
-            if over_text || over_path || over_group {
+            // And rects over a surface, as a layer's images go over its rects: a box
+            // over a video. Pictures' are left as they are, to keep layers few.
+            let over_surface = drawing.over_surface(&drawing.layer.quads[q..]);
+            let layer = &mut drawing.layer;
+            if over_text || over_path || over_group || over_surface {
                 let next = Layer {
                     key: (layer.key.0, layer.key.1 + 1),
                     transform: layer.transform,
@@ -3830,6 +3843,9 @@ impl Scene {
                     ..Layer::default()
                 };
                 drawing.done.push(std::mem::replace(layer, next));
+            }
+            if node.kind == NodeKind::Surface {
+                drawing.surfaces.push((drawing.layer.key, rect.intersect(&clip)));
             }
             if std::mem::take(&mut in_scroll) {
                 drawing.append(std::mem::take(&mut scrolls));
@@ -4581,6 +4597,8 @@ struct Drawing {
     layer: Layer,
     done: Vec<Layer>,
     frames: Vec<GroupFrame>,
+    /// The surfaces drawn, each with the layer part it's in and where it shows.
+    surfaces: Vec<((NodeId, u32), Rect)>,
 }
 
 /// A group with effects being drawn (see [`crate::groups`]), or a mask.
@@ -4612,7 +4630,20 @@ struct Bar {
 
 impl Drawing {
     fn new(child: NodeId) -> Drawing {
-        Drawing { layer: Layer { key: (child, 0), ..Layer::default() }, done: Vec::new(), frames: Vec::new() }
+        Drawing {
+            layer: Layer { key: (child, 0), ..Layer::default() },
+            done: Vec::new(),
+            frames: Vec::new(),
+            surfaces: Vec::new(),
+        }
+    }
+
+    /// Whether any of `quads` shows over a surface in the part being drawn.
+    fn over_surface(&self, quads: &[QuadItem]) -> bool {
+        let mut here = self.surfaces.iter().filter(|(part, _)| *part == self.layer.key);
+        let over =
+            |q: &QuadItem, s: &Rect| !q.is_clear() && !q.rect.intersect(&q.clip).intersect(s).is_empty();
+        here.any(|(_, s)| quads.iter().any(|q| over(q, s)))
     }
 
     /// Start a part of the layer drawn through `transform`.
@@ -4670,7 +4701,7 @@ impl Drawing {
             // then its paths, then its text.
             let over_text = !l.paths.is_empty() && !at.texts.is_empty();
             let over_path = !at.paths.is_empty() && !(l.quads.is_empty() && l.images.is_empty());
-            if i > 0 || over_text || over_path {
+            if i > 0 || over_text || over_path || self.over_surface(&l.quads) {
                 self.part(None, None);
             }
             self.layer.quads.append(&mut l.quads);
