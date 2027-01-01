@@ -287,6 +287,33 @@ pub struct PrintCell {
     /// What's behind this cell, as `#rrggbb`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fill: Option<String>,
+    /// The lines at its sides. One between two cells can be either's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub borders: Option<PrintBorders>,
+}
+
+/// The lines round a [`PrintCell`].
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PrintBorders {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub top: Option<PrintLine>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub right: Option<PrintLine>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bottom: Option<PrintLine>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<PrintLine>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PrintLine {
+    /// How thick it is.
+    pub width: f32,
+    /// As `#rrggbb`; black if left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

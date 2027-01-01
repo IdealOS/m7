@@ -10,7 +10,7 @@ import {
 import { type Area, areaName, areaOf, COLUMNS, letters, nameOf, type Place, ROWS, sizeOf } from "./address.ts";
 import { type Book, type BookPuts, called, cutTo, movedIn } from "./book.ts";
 import { around, boxOf, colAt, type Drawn, drawn, edgesOf, jump, keptOf, onSheet, paneOf, ROW, rowAt, type Rows, rowsIn, SIZE, summed, toSum, usageFor, wantsCell, within, without } from "./layout.ts";
-import { type Axis, cleared, type Clip, clipOf, draftOf, filled, frozenOf, KEPT, type Lines, type Look, MAX_PLACES, MAX_WIDTH, MIN_WIDTH, pasteArea, pasted, pastedText, type Puts, restyled, rowsOf, type Sheet, shown, textOfRows, typed, usedIn, widthOf } from "./sheet.ts";
+import { type Axis, cleared, type Clip, clipOf, draftOf, filled, frozenOf, KEPT, lined, type Lined, type Lines, type Look, MAX_PLACES, MAX_WIDTH, MIN_WIDTH, pasteArea, pasted, pastedText, type Puts, restyled, rowsOf, type Sheet, shown, textOfRows, typed, usedIn, widthOf } from "./sheet.ts";
 import type { Store } from "./store.ts";
 import { columnName, type Condition, type Filter, filtered, followedBy, NONE, sorted, tableAt, tableFor } from "./table.ts";
 import { type Format, isFault, plain, reason } from "./values.ts";
@@ -59,6 +59,8 @@ export interface Grid {
   /** Show this many more digits after the point. */
   places: (more: number) => void;
   paint: (what: "color" | "fill", choose: boolean) => void;
+  /** Put lines round the cells selected, or take them away. */
+  borders: (where: Lined, line?: string) => void;
   plainLook: () => void;
   insert: (axis: Axis, after: boolean) => void;
   removeLines: (axis: Axis) => void;
@@ -640,6 +642,7 @@ export function grid(o: GridOptions): Grid {
     });
     const drawnPiece = (d: () => Drawn): UiNode => {
       const [x, y] = [() => d().x - from.x(), () => d().y - from.y()];
+      if (untrack(d).h !== undefined) return rect({ x, y, w: () => d().w, h: () => d().h!, color: () => d().color });
       return d().text === null
         ? rect({ x, y, w: () => d().w + 1, h: ROW + 1, color: () => d().color })
         : label({ x, y: () => y() + 4, w: () => d().w, h: ROW - 7, text: () => d().text!, size: SIZE, color: () => d().color, align: () => d().align, weight: () => (d().bold ? "bold" : "normal"), class: () => (d().italic ? "italic" : ""), truncate: true });
@@ -790,6 +793,11 @@ export function grid(o: GridOptions): Grid {
       // Each time it's opened is one edit, however many colours are tried.
       const run = `${what} ${Date.now()}`;
       o.picker.open(lookNow()[what] ?? (what === "fill" ? "#fff3bf" : "#1971c2"), (c) => restyle((l) => ({ ...l, [what]: c }), run));
+    },
+    borders: (where, line) => {
+      commit();
+      const a = within(untrack(s.sheet), untrack(area));
+      put(() => lined(untrack(s.sheet), a, rowsOfArea(a), where, line), sizeOf(a));
     },
     plainLook: () => restyle(() => ({})),
     insert,

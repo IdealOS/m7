@@ -4,7 +4,7 @@
 import type { printing } from "moxonkit";
 import { type Area, placeOf, sizeOf } from "./address.ts";
 import { colAt, type Drawn, drawn, edgesOf, ROW, type Rows, rowsIn, SIZE } from "./layout.ts";
-import { extent, frozenOf, type Sheet } from "./sheet.ts";
+import { extent, frozenOf, lineOf, type Sheet, SIDES } from "./sheet.ts";
 import type { Scalar } from "./values.ts";
 
 /** How wide a page is inside its margins, upright and on its side, whichever of the usual
@@ -37,7 +37,7 @@ const range = (from: number, to: number) => Array.from({ length: Math.max(0, to 
 /** All there is to see of `s`: what's in its cells, behind them, and where text goes on past
  * the last of them. */
 export function seen(s: Sheet, value: (name: string) => Scalar): Area | null {
-  const filled = [...s.looks].filter(([, l]) => l.fill).map(([name]) => placeOf(name)!);
+  const filled = [...s.looks].filter(([, l]) => l.fill || SIDES.some((side) => l[side])).map(([name]) => placeOf(name)!);
   if (!s.cells.size && !filled.length) return null;
   const used = extent(s);
   const all = filled.reduce((a, p) => ({ ...a, bottom: Math.max(a.bottom, p.row), right: Math.max(a.right, p.col) }), used);
@@ -80,9 +80,18 @@ export function tableOf(s: Sheet, value: (name: string) => Scalar, p: Printed, h
   const rows: Rows = { count: p.rows.length, at: (i) => p.rows[i]!, place: (r) => p.rows.indexOf(r) };
   const cells: printing.PrintCell[] = [];
   /** `last` is the last column of those side by side with its own. */
+  const sides = new Map<string, { row: number; column: number; borders: Record<string, printing.PrintLine> }>();
   const put = (d: Drawn, last: number) => {
-    // `t` or `f`, then its name.
+    // A letter for what it is, then its name.
     const col = placeOf(d.key.slice(1))!.col;
+    const side = SIDES.find((x) => x[0]!.toUpperCase() === d.key[0]);
+    if (side) {
+      const name = d.key.slice(1);
+      const { width, color } = lineOf(s.looks.get(name)![side]!);
+      const cell = sides.get(name) ?? { row: p.rows.indexOf(placeOf(name)!.row), column: p.cols.indexOf(col), borders: {} };
+      cell.borders[side] = { width, ...(color ? { color } : {}) };
+      return sides.set(name, cell);
+    }
     const at = { row: Math.round(d.y / ROW), column: p.cols.indexOf(col) };
     if (d.text === null) return cells.push({ ...at, fill: d.color });
     const reach = edges[col]! + d.w + 2 * PAD - 1;
@@ -106,5 +115,5 @@ export function tableOf(s: Sheet, value: (name: string) => Scalar, p: Printed, h
     drawn(s, value, edges, { top: 0, bottom: p.rows.length - 1, left: p.cols[from]!, right: c }, null, rows).forEach((d) => put(d, c));
     from = i + 1;
   });
-  return { columns: widthsOf(s, p), rows: p.rows.length, rowHeight: ROW, textSize: SIZE, headRows: p.headRows, headColumns: p.headCols, fitWidth: how.fit, sideways: how.sideways, cells };
+  return { columns: widthsOf(s, p), rows: p.rows.length, rowHeight: ROW, textSize: SIZE, headRows: p.headRows, headColumns: p.headCols, fitWidth: how.fit, sideways: how.sideways, cells: [...cells, ...sides.values()] };
 }
