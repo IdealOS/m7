@@ -27,13 +27,21 @@ vm_sync
 # the source again without deleting removed files. So mirror the source first,
 # keeping Buildroot's stamp files and cargo's target and vendor directories (which
 # keeps the build incremental), then -rebuild.
+# The mirror compares contents (--checksum) and leaves file times alone (no -t, so
+# a file it writes is dated now). Cargo rebuilds a crate only when one of its
+# sources is newer than its last build, and every checkout builds in this one
+# directory: copied with its own date (rsync -a), a file that differs from the
+# last checkout's but was last edited before that build looked unchanged, and the
+# other checkout's code was built into this one's programs.
+# (-rebuild's own copy is rsync -au, which skips what is newer here, so it keeps
+# those dates.)
 # BR2_EXTERNAL is the folder just synced: without it the output uses the one it was
 # configured from, maybe another checkout's, for the build stamp and any newer files.
 vm_run "set -e
 	[ -d \$HOME/out/$BOARD/target ] || { echo 'No $BOARD build. Run: tools/build-image $BOARD'; exit 1; }
 	for build in \$HOME/out/$BOARD/build/moxon-userspace-*/; do
 		[ -d \"\$build\" ] || continue
-		rsync -a --delete --exclude .git \\
+		rsync -rlpgoD --checksum --delete --exclude .git \\
 			--filter='P /target/' --filter='P /vendor/' --filter='P /.cargo/' \\
 			--filter='P /.stamp_*' --filter='P /.files-list*' --filter='P /.applied_patches_list' \\
 			\$HOME/$VM_IMAGE_SRC/ \"\$build\"
