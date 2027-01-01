@@ -5,7 +5,7 @@ import { areaOf, placeOf } from "../src/address.ts";
 import { Calc } from "../src/calc.ts";
 import { ALL, without } from "../src/layout.ts";
 import { howFor, PAPER, seen, tableOf, toPrint } from "../src/print.ts";
-import { empty, type Look, type Sheet } from "../src/sheet.ts";
+import { empty, type Look, readSheet, type Sheet } from "../src/sheet.ts";
 
 const sheet = (cells: Record<string, number | string | boolean>, looks: Record<string, Look> = {}, frozen: Record<string, number> = {}): Sheet =>
   ({ ...empty(), cells: new Map(Object.entries(cells)), looks: new Map(Object.entries(looks)), frozen: new Map(Object.entries(frozen)) });
@@ -112,4 +112,13 @@ test("a chart's colours on paper are those of a light screen", () => {
   const first = (name: string) => new RegExp(`--${name}: (#[0-9a-f]{6})`).exec(css)?.[1];
   assert.deepEqual(PAPER.series.map((_, i) => first(`series-${i + 1}`)), [...PAPER.series]);
   assert.deepEqual([first("chart-grid"), first("chart-axis")], [PAPER.grid, PAPER.axis]);
+});
+
+test("text over cells filled otherwise is printed once, all along them", () => {
+  const s = readSheet({ cells: { A1: "Everything the allotment society spent before the spring" }, looks: { B1: { fill: "#ffe08a" } } });
+  const value = (n: string) => s.cells.get(n) ?? null;
+  const p = toPrint(s, value, { top: 0, left: 0, bottom: 0, right: 0 }, ALL)!;
+  const texts = tableOf(s, value, p, howFor(s, p)).cells.filter((c) => c.text);
+  assert.deepEqual(texts.map((c) => [c.column, c.text, c.color]), [[0, "Everything the allotment society spent before the spring", undefined]]);
+  assert.ok(texts[0]!.span! > 2);
 });

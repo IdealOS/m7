@@ -165,6 +165,9 @@ export interface Drawn {
   readonly align: "left" | "center" | "right";
   readonly bold: boolean;
   readonly italic: boolean;
+  /** The only part of it that's seen, if it's drawn in several colours: one over each
+   * part. */
+  readonly part?: { readonly x: number; readonly w: number };
 }
 
 /** Black or white, whichever reads better on `fill`. */
@@ -201,16 +204,28 @@ export function drawn(s: Sheet, value: (name: string) => Scalar, edges: readonly
     let text = shown(v, look);
     if (text === "") return;
     const align = look?.align ?? (typeof v === "number" ? "right" : typeof v === "boolean" || isFault(v) ? "center" : "left");
+    const own = look?.color ?? (look?.fill ? inkOn(look.fill) : isFault(v) ? "$danger" : "$text");
     let room = w;
+    /** Where it goes on in another colour, over cells that are filled otherwise. */
+    const parts = [{ col, x, color: own }];
     if (typeof v === "number") {
       const fits = Math.max(1, Math.floor((w - 2 * PAD) / DIGIT));
       if (text.replace(/[.,]/g, "").length + text.replace(/[^.,]/g, "").length / 2 > fits) text = "#".repeat(fits);
     } else if (align === "left" && !lines && !merged) {
       const wants = text.length * LETTER + 2 * PAD;
-      for (let c = col + 1; room < wants && c < COLUMNS && !s.cells.has(nameOf(row, c)) && !blocks.at(row, c) && !(field?.row === row && field.col === c); c++) room += edges[c + 1]! - edges[c]!;
+      for (let c = col + 1; room < wants && c < COLUMNS && !s.cells.has(nameOf(row, c)) && !blocks.at(row, c) && !(field?.row === row && field.col === c); c++) {
+        const fill = lookOf(s, nameOf(row, c))?.fill;
+        const color = look?.color ?? (fill ? inkOn(fill) : "$text");
+        if (color !== parts.at(-1)!.color) parts.push({ col: c, x: edges[c]!, color });
+        room += edges[c + 1]! - edges[c]!;
+      }
     }
-    const color = look?.color ?? (look?.fill ? inkOn(look.fill) : isFault(v) ? "$danger" : "$text");
-    (lines ?? [text.replace(/\s*\n\s*/g, " ")]).forEach((text, n) => text && texts.push({ key: n ? `t${name}:${n}` : `t${name}`, text, x: x + PAD, y: y + n * LINE + Math.min(0, h - ROW) / 2, h: ROW, w: Math.max(1, room - 2 * PAD), color, align, bold: look?.bold ?? false, italic: look?.italic ?? false }));
+    (lines ?? [text.replace(/\s*\n\s*/g, " ")]).forEach((text, n) => {
+      if (!text) return;
+      const all = { key: n ? `t${name}:${n}` : `t${name}`, text, x: x + PAD, y: y + n * LINE + Math.min(0, h - ROW) / 2, h: ROW, w: Math.max(1, room - 2 * PAD), color: own, align, bold: look?.bold ?? false, italic: look?.italic ?? false };
+      if (parts.length === 1) return void texts.push(all);
+      parts.forEach((p, i) => texts.push({ ...all, key: `${all.key}@${p.col}`, color: p.color, part: { x: p.x, w: (parts[i + 1]?.x ?? x + room) - p.x } }));
+    });
   };
   for (let i = a.top; i <= a.bottom; i++) {
     const row = rows.at(i);

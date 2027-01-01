@@ -118,8 +118,11 @@ export function tableOf(s: Sheet, value: (name: string) => Scalar, p: Printed, h
     // There are no faint lines to hide on paper.
     if (d.key[0] === "m") return;
     // A letter for what it is, then its name.
-    const [name, line] = d.key.slice(1).split(":") as [string, string?];
+    const [whole, over] = d.key.slice(1).split("@") as [string, string?];
+    const [name, line] = whole.split(":") as [string, string?];
     const { row, col } = placeOf(name)!;
+    // On paper, it's all in the colour it starts in.
+    if (over && Number(over) !== col) return;
     const side = SIDES.find((x) => x[0]!.toUpperCase() === d.key[0]);
     if (side) {
       const { width, color } = lineOf(lookOf(s, name)![side]!);

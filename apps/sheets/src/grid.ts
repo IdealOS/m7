@@ -5,7 +5,7 @@
 // Enter, Tab or going elsewhere puts it in.
 
 import {
-  batch, type ColorPicker, canvas, canvasControl, canvasEach, type Clipboard, effect, hstack, type KeyEvent, label, memo, type PasteEvent, rect, setClipboard, signal, textControl, textField, type TrackEvent, type UiNode, untrack, vstack,
+  batch, type ColorPicker, canvas, canvasControl, canvasEach, type Clipboard, effect, group, hstack, type KeyEvent, label, memo, type PasteEvent, rect, setClipboard, signal, textControl, textField, type TrackEvent, type UiNode, untrack, vstack,
 } from "moxonkit";
 import { type Area, areaName, areaOf, COLUMNS, letters, nameOf, type Place, ROWS, sizeOf } from "./address.ts";
 import { blocksOf, meets, sameArea, whole } from "./blocks.ts";
@@ -848,9 +848,11 @@ export function grid(o: GridOptions): Grid {
     });
     const drawnPiece = (d: () => Drawn): UiNode => {
       const [x, y] = [() => d().x - from.x(), () => d().y - from.y()];
-      return d().text === null
-        ? rect({ x, y, w: () => d().w, h: () => d().h, color: () => d().color })
-        : label({ x, y: () => y() + 4, w: () => d().w, h: ROW - 7, text: () => d().text!, size: SIZE, color: () => d().color, align: () => d().align, weight: () => (d().bold ? "bold" : "normal"), class: () => (d().italic ? "italic" : ""), truncate: true });
+      if (d().text === null) return rect({ x, y, w: () => d().w, h: () => d().h, color: () => d().color });
+      const text = (x: () => number, y: () => number) => label({ x, y: () => y() + 4, w: () => d().w, h: ROW - 7, text: () => d().text!, size: SIZE, color: () => d().color, align: () => d().align, weight: () => (d().bold ? "bold" : "normal"), class: () => (d().italic ? "italic" : ""), truncate: true });
+      // Whether it's in parts is in its key, so it stays so.
+      if (!d().part) return text(x, y);
+      return group({ x: () => d().part!.x - from.x(), y, w: () => d().part!.w, h: ROW, clip: true }, text(() => d().x - d().part!.x, () => 0));
     };
     const wrapped = memo(() => {
       // Text in a column that's kept in view runs on into those after it.
