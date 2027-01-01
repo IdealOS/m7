@@ -266,6 +266,7 @@ const main = await openWindow(
           tool("italic", () => look().italic === true, () => g.toggle("italic")),
           ...ALIGNS.map((a) => tool(a.icon, () => look().align === a.align, () => g.align(a.align))),
           tool("wrap-text", () => look().wrap === true, () => g.toggle("wrap")),
+          tool("table-cells-merge", g.merged, g.merge),
           paints("baseline", "color"),
           paints("paint-bucket", "fill"),
           menu({ icon: "grid-2x2", options: BORDERS.map((b) => b.name), onChoose: (n) => { const b = BORDERS.find((x) => x.name === n); if (b) then(() => g.borders(b.where, b.line))(); } }),

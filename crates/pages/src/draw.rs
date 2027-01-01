@@ -580,7 +580,9 @@ impl Drawer<'_> {
                     PrintAlign::Center => (room - w) / 2.0,
                     PrintAlign::Right => room - w,
                 };
-                let inside = if over { path(r, &Corners::SQUARE) } else { None };
+                // Its lines may go on over the next rows, if it's of merged cells.
+                let long = hl::Rect { h: r.h.max(down - r.y + t.text_size), ..r };
+                let inside = if over { path(long, &Corners::SQUARE) } else { None };
                 if let Some(inside) = &inside {
                     s.push_clip_path(inside, &FillRule::NonZero);
                 }

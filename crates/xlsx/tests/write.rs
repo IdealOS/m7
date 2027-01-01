@@ -46,6 +46,7 @@ fn a_sheet_comes_back_as_it_was() {
         },
         "widths": {"B": 145, "AB": 60},
         "frozen": {"rows": 3, "cols": 1},
+        "merged": {"A1": "C1", "E6": "F9"},
     }))
     .unwrap();
     assert_eq!(back(&s), s);

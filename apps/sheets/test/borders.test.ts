@@ -62,7 +62,7 @@ test("lines are saved, and what isn't one is left out", () => {
   assert.deepEqual(readSheet({ looks: { A1: { top: "9", left: "1 red", right: 2, bottom: "2" } } }).looks.get("A1"), { bottom: "2" });
   // One that's gone is said to be.
   const now = put(readSheet(asData(s)), "B3", "B3", "top");
-  const names = { cells: new Set<string>(), looks: new Set(["B2", "B3"]), widths: new Set<string>(), frozen: new Set<string>() };
+  const names = { cells: new Set<string>(), looks: new Set(["B2", "B3"]), widths: new Set<string>(), frozen: new Set<string>(), merged: new Set<string>() };
   assert.deepEqual(patchFor(now, names, s), { looks: { B2: { bottom: null, top: "1 #1971c2", right: "1 #1971c2", left: "1 #1971c2" }, B3: { top: "1" } } });
 });
 
