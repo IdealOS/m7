@@ -50,7 +50,7 @@ use serde_json::{Map, Value, json};
 use crate::docs::{Docs, replacing};
 use crate::gcal::{self, Calendars, EventsQuery};
 use crate::gmail;
-use crate::sync::{Error, Result, note, now_ms};
+use crate::sync::{Error, Result, note, now_ms, settle_synced};
 
 /// The documents' types.
 pub const CALENDAR: &str = "Calendar";
@@ -231,7 +231,9 @@ impl<D: Docs> Calendar<D> {
         let patch = json!({"syncToken": token, "window": window, "synced": (self.clock)(), "error": null});
         let mut now = cal.data.clone();
         now.retain(|k, _| ["syncToken", "window", "synced", "error"].contains(&k.as_str()));
-        let patch = replacing(&now, &object(patch));
+        let mut patch = object(patch);
+        settle_synced(&now, &mut patch);
+        let patch = replacing(&now, &patch);
         if !patch.is_empty() {
             self.docs.update(&cal.id, patch).await?;
         }
@@ -536,6 +538,47 @@ mod tests {
 
     fn at(fake: &Fake, cal: &str, id: &str, title: &str, start_ms: i64) {
         fake.put_event(cal, sample_event(id, title, SampleWhen::At { start_ms, minutes: 60 }));
+    }
+
+    /// A sync that finds nothing new writes nothing: the `synced` times moved
+    /// every minute, seven documents' worth of history and live queries (#1624).
+    #[tokio::test]
+    async fn a_sync_with_nothing_new_writes_nothing() {
+        use std::sync::atomic::Ordering::Relaxed;
+        let fake = Arc::new(Fake::sample());
+        at(&fake, "you@example.com", "a", "Standup", NOW + HOUR);
+        let now = clock();
+        let c = calendar(&fake, &now);
+        with_account(&c).await;
+        c.sync().await.unwrap();
+        let synced = |a: &Value| a["calendar"]["synced"].as_i64();
+        let cals = || async {
+            let mut all = c.all(CALENDAR, json!({})).await.unwrap();
+            all.sort_by(|a, b| a.id.cmp(&b.id));
+            all.iter().map(|d| d.data["synced"].as_i64()).collect::<Vec<_>>()
+        };
+        let first = cals().await;
+        assert!(first.iter().all(|s| *s == Some(NOW)));
+
+        // A minute later, nothing new at Google: every time stays.
+        now.store(NOW + 60_000, Relaxed);
+        c.sync().await.unwrap();
+        assert_eq!(synced(&account(&c).await), Some(NOW));
+        assert_eq!(cals().await, first);
+
+        // Something new is written with its time.
+        at(&fake, "you@example.com", "b", "Lunch", NOW + 2 * HOUR);
+        now.store(NOW + 120_000, Relaxed);
+        c.sync().await.unwrap();
+        assert_eq!(synced(&account(&c).await), Some(NOW + 120_000), "the count changed");
+        assert!(cals().await.contains(&Some(NOW + 120_000)), "that calendar's token moved");
+
+        // And with nothing new the time still moves, every quarter of an hour.
+        let later = NOW + 120_000 + crate::sync::SYNCED_EVERY_MS;
+        now.store(later, Relaxed);
+        c.sync().await.unwrap();
+        assert_eq!(synced(&account(&c).await), Some(later));
+        assert!(cals().await.iter().all(|s| *s == Some(later)));
     }
 
     #[tokio::test]

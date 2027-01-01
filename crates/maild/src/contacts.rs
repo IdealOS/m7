@@ -393,6 +393,32 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_sync_with_nothing_new_keeps_the_synced_time() {
+        use std::sync::atomic::{AtomicI64, Ordering::Relaxed};
+        let fake = Arc::new(Fake::sample());
+        let now = Arc::new(AtomicI64::new(1_000_000));
+        let clock = now.clone();
+        let c = Contacts::new(StoreDocs::new(), fake.clone()).with_clock(move || clock.load(Relaxed));
+        with_account(&c).await;
+        c.sync().await.unwrap();
+        assert_eq!(account(&c).await["contacts"]["synced"], 1_000_000);
+        let updated = || async {
+            let q = Query { limit: Some(1), ..Query::all(crate::sync::ACCOUNT) };
+            c.docs.query(q).await.unwrap().remove(0).updated
+        };
+        let before = updated().await;
+
+        now.store(1_060_000, Relaxed);
+        c.sync().await.unwrap();
+        assert_eq!(account(&c).await["contacts"]["synced"], 1_000_000);
+        assert_eq!(updated().await, before, "the account's document wasn't written");
+
+        now.store(1_000_000 + crate::sync::SYNCED_EVERY_MS, Relaxed);
+        c.sync().await.unwrap();
+        assert_eq!(account(&c).await["contacts"]["synced"], 1_000_000 + crate::sync::SYNCED_EVERY_MS);
+    }
+
+    #[tokio::test]
     async fn contacts_arrive_then_only_changes() {
         let fake = Arc::new(Fake::sample());
         fake.set_contacts_page(2);
