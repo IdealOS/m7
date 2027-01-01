@@ -3,11 +3,13 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::ffi::c_void;
+use std::fs::File;
 use std::os::fd::IntoRawFd;
 
 use super::*;
 use crate::sys::{
-    ConfigAttrib, Display, Exported, PictureParameters, SliceParameters, Status, SurfaceAttrib,
+    ConfigAttrib, Display, Exported, Lib, PictureParameters, SliceParameters, Status, SurfaceAttrib, encode,
 };
 
 /// A picture as its slices' parameters name it: its orders, and which start it's after
@@ -341,6 +343,38 @@ extern "C" fn sync(_: Display, surface: Id, limit: u64) -> Status {
     })
 }
 
+// Coding's, which decoding never calls.
+extern "C" fn map(_: Display, _: Id, _: *mut *mut c_void) -> Status {
+    1
+}
+extern "C" fn no_buffer(_: Display, _: Id) -> Status {
+    1
+}
+extern "C" fn create_image(
+    _: Display,
+    _: *mut encode::ImageFormat,
+    _: c_int,
+    _: c_int,
+    _: *mut encode::Image,
+) -> Status {
+    1
+}
+extern "C" fn put_image(
+    _: Display,
+    _: Id,
+    _: Id,
+    _: c_int,
+    _: c_int,
+    _: u32,
+    _: u32,
+    _: c_int,
+    _: c_int,
+    _: u32,
+    _: u32,
+) -> Status {
+    1
+}
+
 static LIB: Lib = Lib {
     get_display,
     initialize,
@@ -360,6 +394,11 @@ static LIB: Lib = Lib {
     begin,
     render,
     end,
+    map,
+    unmap: no_buffer,
+    create_image,
+    destroy_image: no_buffer,
+    put_image,
     sync,
 };
 

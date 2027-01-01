@@ -94,7 +94,7 @@ pub fn run(o: &Options) -> Result<Vec<String>, String> {
     let scanout = display
         .export_buffers()?
         .into_iter()
-        .map(|(fd, pitch)| target.import_dmabuf(fd, w, h, pitch))
+        .map(|(fd, pitch)| target.import_dmabuf(fd, w, h, pitch, false))
         .collect::<Result<Vec<_>, _>>()?;
     let exported = display.export_buffers()?;
     let pitch = exported[0].1;

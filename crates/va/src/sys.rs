@@ -1,4 +1,4 @@
-//! libva's C API (va.h, va_dec_hevc.h, va_drm.h and va_drmcommon.h of 2.24), as much of it as is used.
+//! libva's C API (va.h, va_dec_hevc.h, va_enc_h264.h, va_drm.h and va_drmcommon.h of 2.24), as much of it as is used.
 
 use std::ffi::{CStr, CString, c_char, c_int, c_uint, c_void};
 use std::sync::OnceLock;
@@ -13,11 +13,14 @@ pub type Id = u32;
 pub const INVALID_ID: Id = u32::MAX;
 pub const TIMED_OUT: Status = 0x26;
 
+pub const PROFILE_H264_MAIN: c_int = 6;
 pub const PROFILE_H264_HIGH: c_int = 7;
 pub const PROFILE_HEVC_MAIN: c_int = 17;
 pub const PROFILE_HEVC_MAIN10: c_int = 18;
 /// `VAEntrypointVLD`: the whole of decoding, from the slices' bits on.
 pub const ENTRYPOINT_VLD: c_int = 1;
+/// `VAEntrypointEncSlice`: coding, a slice at a time.
+pub const ENTRYPOINT_ENCODE: c_int = 6;
 pub const PROGRESSIVE: c_int = 1;
 pub const RT_FORMAT_YUV420: c_uint = 1;
 pub const RT_FORMAT_YUV420_10: c_uint = 0x100;
@@ -36,6 +39,8 @@ pub const ATTRIB_SETTABLE: u32 = 2;
 pub const VALUE_INTEGER: c_int = 1;
 /// `VAConfigAttribType`: the kinds of surface, and the largest picture.
 pub const CONFIG_RT_FORMAT: c_int = 0;
+pub const CONFIG_RATE_CONTROL: c_int = 5;
+pub const CONFIG_PACKED_HEADERS: c_int = 10;
 pub const CONFIG_MAX_WIDTH: c_int = 18;
 pub const CONFIG_MAX_HEIGHT: c_int = 19;
 pub const CONFIG_NOT_SUPPORTED: u32 = 0x8000_0000;
@@ -44,6 +49,12 @@ pub const MEMORY_DRM_PRIME_2: u32 = 0x4000_0000;
 pub const EXPORT_READ_ONLY: u32 = 1;
 /// One layer of two planes, rather than a layer for each.
 pub const EXPORT_COMPOSED: u32 = 8;
+
+/// `VA_RC_VBR`: a bit rate to keep to on average.
+pub const RATE_VARIABLE: u32 = 4;
+/// `VA_ENC_PACKED_HEADER_SEQUENCE` and `_SLICE`: headers that are ours to write.
+pub const PACKED_SEQUENCE: u32 = 1;
+pub const PACKED_SLICE: u32 = 4;
 
 // VAPictureH264's flags.
 pub const PICTURE_INVALID: u32 = 1;
@@ -314,6 +325,240 @@ pub mod hevc {
     }
 }
 
+/// Coding H.264.
+pub mod encode {
+    use std::ffi::{c_int, c_void};
+
+    use super::{Id, Picture};
+
+    // VABufferType.
+    pub const CODED: c_int = 21;
+    pub const SEQUENCE: c_int = 22;
+    pub const PICTURE: c_int = 23;
+    pub const SLICE: c_int = 24;
+    pub const HEADER: c_int = 25;
+    pub const HEADER_DATA: c_int = 26;
+    pub const SETTING: c_int = 27;
+
+    // VAEncPackedHeaderType.
+    pub const HEADER_SEQUENCE: u32 = 1;
+    pub const HEADER_SLICE: u32 = 3;
+
+    // VAEncMiscParameterType.
+    pub const FRAME_RATE: u32 = 0;
+    pub const RATE_CONTROL: u32 = 1;
+    pub const DECODER_BUFFER: u32 = 5;
+
+    // seq_fields and pic_fields.
+    pub const SEQ_420: u32 = 1;
+    pub const SEQ_FRAMES_ONLY: u32 = 1 << 2;
+    pub const SEQ_DIRECT_8X8: u32 = 1 << 5;
+    pub const SEQ_FRAME_NUM_SHIFT: u32 = 6;
+    pub const SEQ_ORDER_SHIFT: u32 = 12;
+    pub const PIC_IDR: u32 = 1;
+    pub const PIC_REFERENCE: u32 = 1 << 1;
+    pub const PIC_CABAC: u32 = 1 << 3;
+    pub const PIC_TRANSFORM_8X8: u32 = 1 << 8;
+    pub const PIC_DEBLOCKING_CONTROL: u32 = 1 << 9;
+    /// vui_fields: timing, a fixed rate, and `bitstream_restriction` with its values.
+    pub const VUI: u32 = 1 << 1 | 1 << 2 | 15 << 3 | 15 << 8 | 1 << 13 | 1 << 15;
+
+    // VACodedBufferSegment's status: what's in it isn't the whole picture.
+    pub const CODED_CUT: u32 = 0x200 | 0x1000 | 0x8000;
+
+    /// `VAEncSequenceParameterBufferH264`.
+    #[repr(C)]
+    #[derive(Clone, Debug)]
+    pub struct Sequence {
+        pub id: u8,
+        pub level: u8,
+        pub intra_period: u32,
+        pub idr_period: u32,
+        pub ip_period: u32,
+        pub bits_per_second: u32,
+        pub max_refs: u32,
+        pub width_in_blocks: u16,
+        pub height_in_blocks: u16,
+        pub seq_fields: u32,
+        pub depth_luma_minus8: u8,
+        pub depth_chroma_minus8: u8,
+        /// About an order that's told as a cycle.
+        pub cycle_refs: u8,
+        pub cycle: [i32; 258],
+        pub cropped: u8,
+        /// From the left, right, top and bottom.
+        pub crop: [u32; 4],
+        pub vui_present: u8,
+        pub vui_fields: u32,
+        pub aspect_ratio: u8,
+        pub sample_width: u32,
+        pub sample_height: u32,
+        pub units_in_tick: u32,
+        pub time_scale: u32,
+        pub reserved: [u32; 4],
+    }
+
+    /// `VAEncPictureParameterBufferH264`.
+    #[repr(C)]
+    #[derive(Clone, Debug)]
+    pub struct PictureParameters {
+        pub current: Picture,
+        pub references: [Picture; 16],
+        pub coded: Id,
+        pub pps_id: u8,
+        pub sps_id: u8,
+        pub last: u8,
+        pub frame_num: u16,
+        pub qp: u8,
+        pub num_refs_minus1: [u8; 2],
+        pub cb_qp_offset: i8,
+        pub cr_qp_offset: i8,
+        pub pic_fields: u32,
+        pub reserved: [u32; 4],
+    }
+
+    /// `VAEncSliceParameterBufferH264`.
+    #[repr(C)]
+    #[derive(Clone, Debug)]
+    pub struct SliceParameters {
+        pub first_block: u32,
+        pub num_blocks: u32,
+        pub block_info: Id,
+        pub kind: u8,
+        pub pps_id: u8,
+        pub idr_id: u16,
+        pub order_lsb: u16,
+        pub order_delta: [i32; 3],
+        pub direct_spatial: u8,
+        pub override_refs: u8,
+        pub num_refs_minus1: [u8; 2],
+        pub lists: [[Picture; 32]; 2],
+        pub log2_denominator_luma: u8,
+        pub log2_denominator_chroma: u8,
+        /// Weights aren't used. For each list: a flag, 32 weights and as many offsets for
+        /// the luma, then the same for the two of the chroma.
+        pub weights: [Weights; 2],
+        pub cabac_init: u8,
+        pub qp_delta: i8,
+        pub deblocking_off: u8,
+        pub alpha_offset_div2: i8,
+        pub beta_offset_div2: i8,
+        pub reserved: [u32; 4],
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Debug)]
+    pub struct Weights {
+        pub luma_flag: u8,
+        pub luma: [[i16; 32]; 2],
+        pub chroma_flag: u8,
+        pub chroma: [[[i16; 2]; 32]; 2],
+    }
+
+    impl Weights {
+        pub const NONE: Weights =
+            Weights { luma_flag: 0, luma: [[0; 32]; 2], chroma_flag: 0, chroma: [[[0; 2]; 32]; 2] };
+    }
+
+    /// `VAEncPackedHeaderParameterBuffer`.
+    #[repr(C)]
+    #[derive(Clone, Debug)]
+    pub struct Header {
+        pub kind: u32,
+        pub bits: u32,
+        /// The bytes that hide start codes are in it already.
+        pub hidden: u8,
+        pub reserved: [u32; 4],
+    }
+
+    /// `VAEncMiscParameterBuffer`, with what's in it.
+    #[repr(C)]
+    #[derive(Clone, Debug)]
+    pub struct Setting<T> {
+        pub kind: u32,
+        pub value: T,
+    }
+
+    /// `VAEncMiscParameterRateControl`.
+    #[repr(C)]
+    #[derive(Clone, Debug, Default)]
+    pub struct RateControl {
+        /// The most, and what to aim for as a percentage of that.
+        pub bits_per_second: u32,
+        pub target_percentage: u32,
+        /// Milliseconds.
+        pub window: u32,
+        pub initial_qp: u32,
+        pub min_qp: u32,
+        pub basic_unit: u32,
+        pub flags: u32,
+        pub icq_quality: u32,
+        pub max_qp: u32,
+        pub quality: u32,
+        pub target_frame_size: u32,
+        pub reserved: [u32; 4],
+    }
+
+    /// `VAEncMiscParameterHRD`: the buffer a decoder has for what's coming, in bits.
+    #[repr(C)]
+    #[derive(Clone, Debug, Default)]
+    pub struct DecoderBuffer {
+        pub fullness: u32,
+        pub size: u32,
+        pub reserved: [u32; 4],
+    }
+
+    /// `VAEncMiscParameterFrameRate`.
+    #[repr(C)]
+    #[derive(Clone, Debug, Default)]
+    pub struct FrameRate {
+        pub rate: u32,
+        pub flags: u32,
+        pub reserved: [u32; 4],
+    }
+
+    /// `VACodedBufferSegment`.
+    #[repr(C)]
+    pub struct Coded {
+        pub size: u32,
+        pub bit_offset: u32,
+        pub status: u32,
+        pub reserved1: u32,
+        pub data: *const u8,
+        pub next: *const c_void,
+        pub reserved: [u32; 4],
+    }
+
+    /// `VAImageFormat`.
+    #[repr(C)]
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct ImageFormat {
+        pub fourcc: u32,
+        pub byte_order: u32,
+        pub bits_per_pixel: u32,
+        /// Of RGB.
+        pub depth_and_masks: [u32; 5],
+        pub reserved: [u32; 4],
+    }
+
+    /// `VAImage`: memory laid out as rows, to copy into a surface.
+    #[repr(C)]
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Image {
+        pub id: Id,
+        pub format: ImageFormat,
+        pub buffer: Id,
+        pub width: u16,
+        pub height: u16,
+        pub data_size: u32,
+        pub num_planes: u32,
+        pub pitches: [u32; 3],
+        pub offsets: [u32; 3],
+        pub palette: [u32; 3],
+        pub reserved: [u32; 4],
+    }
+}
+
 /// The functions used, looked up once.
 pub struct Lib {
     pub get_display: unsafe extern "C" fn(c_int) -> Display,
@@ -345,6 +590,25 @@ pub struct Lib {
     pub begin: unsafe extern "C" fn(Display, Id, Id) -> Status,
     pub render: unsafe extern "C" fn(Display, Id, *mut Id, c_int) -> Status,
     pub end: unsafe extern "C" fn(Display, Id) -> Status,
+    pub map: unsafe extern "C" fn(Display, Id, *mut *mut c_void) -> Status,
+    pub unmap: unsafe extern "C" fn(Display, Id) -> Status,
+    pub create_image:
+        unsafe extern "C" fn(Display, *mut encode::ImageFormat, c_int, c_int, *mut encode::Image) -> Status,
+    pub destroy_image: unsafe extern "C" fn(Display, Id) -> Status,
+    /// The surface, the image, and x, y, width and height in the image and then the surface.
+    pub put_image: unsafe extern "C" fn(
+        Display,
+        Id,
+        Id,
+        c_int,
+        c_int,
+        c_uint,
+        c_uint,
+        c_int,
+        c_int,
+        c_uint,
+        c_uint,
+    ) -> Status,
     /// Wait for a surface, at most this many nanoseconds.
     pub sync: unsafe extern "C" fn(Display, Id, u64) -> Status,
 }
@@ -382,6 +646,11 @@ impl Lib {
                 begin: va.symbol("vaBeginPicture")?,
                 render: va.symbol("vaRenderPicture")?,
                 end: va.symbol("vaEndPicture")?,
+                map: va.symbol("vaMapBuffer")?,
+                unmap: va.symbol("vaUnmapBuffer")?,
+                create_image: va.symbol("vaCreateImage")?,
+                destroy_image: va.symbol("vaDestroyImage")?,
+                put_image: va.symbol("vaPutImage")?,
                 sync: va.symbol("vaSyncSurface2")?,
             })
         }
@@ -478,6 +747,46 @@ mod tests {
         assert_eq!((offset_of!(S, weights), size_of::<Weights>()), (66, 90));
         assert_eq!((offset_of!(S, five_minus_max_merge), offset_of!(S, num_entry_points)), (246, 248));
         assert_eq!((offset_of!(ScalingLists, dc16), size_of::<ScalingLists>()), (992, 1016));
+    }
+
+    /// Those for coding, as a C compiler has them.
+    #[test]
+    fn encoding_structures_are_laid_out_as_c_has_them() {
+        use super::encode::*;
+        type Q = Sequence;
+        assert_eq!((offset_of!(Q, intra_period), offset_of!(Q, width_in_blocks)), (4, 24));
+        assert_eq!((offset_of!(Q, seq_fields), offset_of!(Q, cycle)), (28, 36));
+        assert_eq!((offset_of!(Q, cropped), offset_of!(Q, crop)), (1068, 1072));
+        assert_eq!((offset_of!(Q, vui_fields), offset_of!(Q, sample_width)), (1092, 1100));
+        assert_eq!((offset_of!(Q, time_scale), size_of::<Q>()), (1112, 1132));
+        type P = super::encode::PictureParameters;
+        assert_eq!((offset_of!(P, coded), offset_of!(P, frame_num), offset_of!(P, qp)), (612, 620, 622));
+        assert_eq!((offset_of!(P, cb_qp_offset), offset_of!(P, pic_fields), size_of::<P>()), (625, 628, 648));
+        type S = super::encode::SliceParameters;
+        assert_eq!((offset_of!(S, kind), offset_of!(S, idr_id), offset_of!(S, order_lsb)), (12, 14, 16));
+        assert_eq!((offset_of!(S, order_delta), offset_of!(S, direct_spatial)), (20, 32));
+        assert_eq!((offset_of!(S, lists), offset_of!(S, log2_denominator_luma)), (36, 2340));
+        type W = super::encode::Weights;
+        let first = offset_of!(S, weights);
+        assert_eq!((first + offset_of!(W, luma), first + offset_of!(W, chroma)), (2344, 2474));
+        assert_eq!((first + size_of::<W>(), offset_of!(S, cabac_init)), (2730, 3118));
+        assert_eq!((offset_of!(S, beta_offset_div2), offset_of!(S, reserved)), (3122, 3124));
+        assert_eq!(size_of::<S>(), 3140);
+        assert_eq!((offset_of!(Header, reserved), size_of::<Header>()), (12, 28));
+        assert_eq!(offset_of!(Setting<RateControl>, value), 4);
+        assert_eq!((offset_of!(RateControl, flags), offset_of!(RateControl, max_qp)), (24, 32));
+        assert_eq!((size_of::<RateControl>(), size_of::<DecoderBuffer>()), (60, 24));
+        assert_eq!(size_of::<FrameRate>(), 24);
+        assert_eq!((offset_of!(Coded, data), offset_of!(Coded, next), size_of::<Coded>()), (16, 24, 48));
+        assert_eq!((size_of::<ImageFormat>(), offset_of!(Image, buffer)), (48, 52));
+        assert_eq!((offset_of!(Image, width), offset_of!(Image, data_size)), (56, 60));
+        assert_eq!((offset_of!(Image, pitches), offset_of!(Image, offsets)), (68, 80));
+        assert_eq!(size_of::<Image>(), 120);
+        // Bits, set by their names in C.
+        let seq =
+            SEQ_420 | SEQ_FRAMES_ONLY | SEQ_DIRECT_8X8 | 4 << SEQ_FRAME_NUM_SHIFT | 4 << SEQ_ORDER_SHIFT;
+        let pic = PIC_IDR | PIC_REFERENCE | PIC_CABAC | PIC_TRANSFORM_8X8 | PIC_DEBLOCKING_CONTROL;
+        assert_eq!((seq, VUI, pic, CODED_CUT), (0x4125, 0xaf7e, 0x30b, 0x9200));
     }
 
     #[test]

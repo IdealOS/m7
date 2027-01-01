@@ -1,6 +1,6 @@
 [package]
 name = "va"
-description = "Video decoded by a PC's graphics, through libva when the system has it: H.264 and H.265, frames as dma-bufs in the graphics' own tiles."
+description = "Video decoded by a PC's graphics, through libva when the system has it: H.264 and H.265, frames as dma-bufs in the graphics' own tiles. And pictures coded as H.264."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

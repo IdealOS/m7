@@ -3518,6 +3518,7 @@ dependencies = [
  "objc2-core-video",
  "objc2-video-toolbox",
  "v4l2",
+ "va",
 ]
 
 [[package]]
