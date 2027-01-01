@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use ooxml::{Element, Links, Package};
 use serde::{Deserialize, Serialize};
 
+use crate::chart::{Chart, charts};
 use crate::look::{Look, looks, theme_colors};
 use crate::names::{Names, Table};
 use crate::{COLUMNS, Error, MAX_DATA, ROWS};
@@ -50,6 +51,9 @@ pub struct Sheet {
     /// The last cell of each block that's merged, by its first.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub merged: BTreeMap<String, String>,
+    /// From the one at the back to the one in front.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub charts: Vec<Chart>,
 }
 
 /// How wide a column is unless it says, in pixels.
@@ -238,11 +242,16 @@ fn sheet_of(
             None => count("merged", 1),
         }
     }
-    let drawn: Vec<Element> = beside("drawing")?.map_or(Vec::new(), |d| d.children);
+    let drawing = beside("drawing")?.unwrap_or_default();
+    if let Some(link) = part.links.of("drawing") {
+        let lost;
+        (out.charts, lost) = charts(file, &file.links(&link.target)?, &drawing, &part.name)?;
+        count("chart", lost);
+    }
+    let drawn = drawing.children;
     let drawn =
         |kinds: &[&str]| drawn.iter().flat_map(|a| &a.children).filter(|c| kinds.contains(&&*c.name)).count();
     count("picture", drawn(&["pic"]));
-    count("chart", drawn(&["graphicFrame"]));
     count("shape", drawn(&["sp", "grpSp", "cxnSp"]));
     count(
         "comment",

@@ -3,14 +3,16 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
+use crate::chart;
 use crate::look::Look;
 use crate::read::{Cell, Sheet, Value, WIDTH, Workbook, letters, place};
 
-const HEAD: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#;
+pub(crate) const HEAD: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#;
 const MAIN: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-const LINK: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-const PACKAGE: &str = "http://schemas.openxmlformats.org/package/2006";
+pub(crate) const LINK: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+pub(crate) const PACKAGE: &str = "http://schemas.openxmlformats.org/package/2006";
 const TYPE: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml";
+const DRAWN: &str = "application/vnd.openxmlformats-officedocument.drawing";
 /// Functions newer than the format, which Excel knows only by a longer name.
 const NEWER: [&str; 6] = ["CONCAT", "TEXTJOIN", "IFS", "IFNA", "XLOOKUP", "DAYS"];
 
@@ -31,6 +33,8 @@ fn parts(sheets: &[Sheet]) -> Vec<(String, String)> {
     let pages: Vec<String> = sheets.iter().map(|s| page(s, &mut looks)).collect();
     let (mut types, mut links, mut tabs) = (String::new(), String::new(), String::new());
     let mut taken = HashSet::new();
+    // What's drawn on them: the parts, and how many charts there are so far.
+    let (mut drawn, mut charts) = (Vec::new(), 1);
     for (i, s) in sheets.iter().enumerate() {
         let n = i + 1;
         let mut name = sheet_name(&s.name);
@@ -50,6 +54,27 @@ fn parts(sheets: &[Sheet]) -> Vec<(String, String)> {
             r#"<Relationship Id="rId{n}" Type="{LINK}/worksheet" Target="worksheets/sheet{n}.xml"/>"#
         );
         let _ = write!(tabs, r#"<sheet name="{}" sheetId="{n}" r:id="rId{n}"/>"#, escaped(&name));
+        if s.charts.is_empty() {
+            continue;
+        }
+        let _ =
+            write!(types, r#"<Override PartName="/xl/drawings/drawing{n}.xml" ContentType="{DRAWN}+xml"/>"#);
+        drawn.push((
+            format!("xl/worksheets/_rels/sheet{n}.xml.rels"),
+            format!(
+                r#"{HEAD}<Relationships xmlns="{PACKAGE}/relationships"><Relationship Id="rId1" Type="{LINK}/drawing" Target="../drawings/drawing{n}.xml"/></Relationships>"#
+            ),
+        ));
+        drawn.push((format!("xl/drawings/drawing{n}.xml"), chart::drawing(&s.charts, charts)));
+        drawn.push((format!("xl/drawings/_rels/drawing{n}.xml.rels"), chart::links(s.charts.len(), charts)));
+        for c in &s.charts {
+            let _ = write!(
+                types,
+                r#"<Override PartName="/xl/charts/chart{charts}.xml" ContentType="{DRAWN}ml.chart+xml"/>"#
+            );
+            drawn.push((format!("xl/charts/chart{charts}.xml"), chart::part(c, s, &name)));
+            charts += 1;
+        }
     }
     let last = sheets.len() + 1;
     let mut out = vec![
@@ -81,6 +106,7 @@ fn parts(sheets: &[Sheet]) -> Vec<(String, String)> {
         ("xl/styles.xml".to_owned(), styles(&looks.all)),
     ];
     out.extend(pages.into_iter().enumerate().map(|(i, p)| (format!("xl/worksheets/sheet{}.xml", i + 1), p)));
+    out.extend(drawn);
     out
 }
 
@@ -128,9 +154,10 @@ fn page(s: &Sheet, looks: &mut Looks) -> String {
         cols = format!("<cols>{cols}</cols>");
     }
     format!(
-        r#"{HEAD}<worksheet xmlns="{MAIN}">{}<sheetFormatPr defaultColWidth="{USUAL}" defaultRowHeight="15"/>{cols}<sheetData>{rows}</sheetData>{}</worksheet>"#,
+        r#"{HEAD}<worksheet xmlns="{MAIN}" xmlns:r="{LINK}">{}<sheetFormatPr defaultColWidth="{USUAL}" defaultRowHeight="15"/>{cols}<sheetData>{rows}</sheetData>{}{}</worksheet>"#,
         frozen(s),
-        merged(s)
+        merged(s),
+        if s.charts.is_empty() { "" } else { r#"<drawing r:id="rId1"/>"# }
     )
 }
 
@@ -335,7 +362,7 @@ fn border(side: &str, line: Option<&str>) -> String {
 }
 
 /// The number format that shows what `l` does, None for the usual.
-fn code_of(l: &Look) -> Option<String> {
+pub(crate) fn code_of(l: &Look) -> Option<String> {
     let f = &l.format;
     let to = |whole: &str, usual: u32| match f.places.unwrap_or(usual).min(10) as usize {
         0 => whole.to_owned(),
@@ -365,7 +392,7 @@ fn argb(color: &str) -> Option<String> {
 
 /// `s` as XML has it. A character it can't have is written `_x0001_`, and so is the `_` of
 /// text that already looks like that.
-fn escaped(s: &str) -> String {
+pub(crate) fn escaped(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for (i, c) in s.char_indices() {
         match c {

@@ -87,3 +87,34 @@ fn names_and_newer_functions_are_as_excel_has_them() {
         "{sheet}"
     );
 }
+
+#[test]
+fn charts_come_back_as_they_were() {
+    let s: Sheet = serde_json::from_value(json!({
+        "name": "Bob's", "looks": {"B2": {"format": "money", "symbol": "£", "places": 2}}, "widths": {},
+        "cells": {"A1": {"v": "Item"}, "B1": {"v": "Sold & kept"}, "A2": {"v": "Nails"}, "B2": {"v": 3.5}, "A3": {"v": "Paint"}, "B3": {"v": 5.0}},
+        "charts": [
+            {"kind": "column", "names": "A2:A3", "series": [{"name": "B1", "values": "B2:B3"}], "from": {"cell": "D2", "x": 10, "y": 3}, "size": [480, 300]},
+            {"kind": "line", "title": "A <b>", "names": "A2:A3", "series": [{"name": "B1", "values": "B2:B3"}, {"called": "Column \"C\"", "values": "C2:C3"}], "from": {"cell": "A9", "x": 0, "y": 0}, "size": [300, 200]},
+            {"kind": "pie", "title": "", "series": [{"values": "B2:B3"}], "from": {"cell": "A30", "x": 0, "y": 0}, "size": [300, 200]},
+        ],
+    }))
+    .unwrap();
+    let other = Sheet { name: "Other".into(), ..s.clone() };
+    let both = book(&[&s, &Sheet { name: "None".into(), ..Sheet::default() }, &other]);
+    let bytes = write(&both);
+    assert_eq!(read(&bytes).unwrap(), both);
+    let file = ooxml::Package::open(&bytes).unwrap();
+    let part = |name: &str| String::from_utf8(file.bytes(name, 99_999).unwrap().unwrap()).unwrap();
+    let first = part("xl/charts/chart1.xml");
+    // What's in the cells is there too, for programs that don't look in them.
+    for has in ["<c:f>'Bob''s'!$A$2:$A$3</c:f>", "<c:v>Sold &amp; kept</c:v>", "<c:v>3.5</c:v>", "£"] {
+        assert!(first.contains(has), "{has} in {first}");
+    }
+    assert!(part("xl/charts/chart6.xml").contains("'Other'!"));
+    // Each part that's there has its type said, or is of a kind that's known.
+    let types = part("[Content_Types].xml");
+    for name in ["drawings/drawing1", "drawings/drawing3", "charts/chart1", "charts/chart6"] {
+        assert!(types.contains(&format!("/xl/{name}.xml")), "{name}");
+    }
+}
