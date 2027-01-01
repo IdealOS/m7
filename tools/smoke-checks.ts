@@ -55,7 +55,7 @@ export const GUEST_SCRIPT = [
   // System schemas are enforced.
   `echo SMOKE db-schema $(osctl db create Contact '{}' 2>&1 | grep -c 'name is required')`,
   // session runs the bundled apps (installed at boot by app-host --install).
-  `n=0; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do n=$(osctl app list 2>/dev/null | grep -c running); [ "$n" -ge 2 ] && break; sleep 1; done; echo SMOKE apps-running $n`,
+  `n=0; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do n=$(osctl app list 2>/dev/null | grep running | grep -cE 'org\\.moxon-os\\.(counter|notes)'); [ "$n" -ge 2 ] && break; sleep 1; done; echo SMOKE apps-running $n`,
   // The widget gallery ships too, but waits to be launched from the Apps menu.
   "echo SMOKE app-gallery $(osctl app list 2>/dev/null | grep org.moxon-os.gallery | awk '{print $NF}')",
   // M6: permd and secretsd run; installing notes granted what its manifest asks for;
@@ -78,8 +78,9 @@ export const GUEST_SCRIPT = [
   // may first find it busy. Then a later change is undone by restoring the backup,
   // and the drive is left unmounted.
   `n=0; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do n=$(osctl backup status 2>/dev/null | grep -c '"id":"vdb"'); [ "$n" -ge 1 ] && break; sleep 1; done; echo SMOKE backup-drive $n`,
-  `osctl backup setup vdb >/dev/null 2>&1; osctl db create SmokeBackup '{"k":"kept"}' >/dev/null; B=; i=0; while [ -z "$B" ] && [ $i -lt 30 ]; do B=$(osctl backup now vdb 2>/dev/null | grep -o '"name":"[^"]*"' | head -1 | cut -d'"' -f4); [ -z "$B" ] && sleep 1; i=$((i+1)); done; echo SMOKE backup-now $(echo "$B" | grep -c '/backup-')`,
-  `osctl db create SmokeBackup '{"k":"after"}' >/dev/null; osctl backup restore vdb "$B" >/dev/null 2>&1; echo SMOKE backup-restore $(osctl db query '{"type":"SmokeBackup"}' 2>&1 | grep -o '"k":"[a-z]*"' | tr '\\n' ' ')`,
+  `osctl backup setup vdb >/dev/null 2>&1; K=$(osctl db create SmokeBackup '{"k":"kept"}' | grep -o '"id": *"[^"]*"' | head -1 | cut -d'"' -f4); B=; i=0; while [ -z "$B" ] && [ $i -lt 30 ]; do B=$(osctl backup now vdb 2>/dev/null | grep -o '"name":"[^"]*"' | head -1 | cut -d'"' -f4); [ -z "$B" ] && sleep 1; i=$((i+1)); done; echo SMOKE backup-now $(echo "$B" | grep -c '/backup-')`,
+  // What was in the backup goes back to how it was; what was made since stays.
+  `osctl db update "$K" '{"k":"changed"}' >/dev/null; osctl db create SmokeBackup '{"k":"since"}' >/dev/null; osctl backup restore vdb "$B" >/dev/null 2>&1; echo SMOKE backup-restore $(osctl db query '{"type":"SmokeBackup"}' 2>&1 | grep -o '"k":"[a-z]*"' | sort | tr '\\n' ' ')`,
   "echo SMOKE backup-unmounted $(grep -c /run/moxon/backup /proc/mounts)",
   // M14: importd is on the bus, and the kernel can mount shares.
   "echo SMOKE import-service $(osctl bus list 2>&1 | grep -c '^import ')",
@@ -96,7 +97,7 @@ export const GUEST_SCRIPT = [
   `osctl bus call sysmon sample '{"processes":200}' >/run/sysmon.json 2>&1`,
   String.raw`echo SMOKE sysmon-cores $(sed 's/.*"cores":\[\([^]]*\)\].*/\1/' /run/sysmon.json | tr , '\n' | wc -l)`,
   String.raw`echo SMOKE sysmon-gpu $(grep -o '"driver":"[a-z0-9_-]*"' /run/sysmon.json) $(grep -c '"gpu":{"busy"' /run/sysmon.json)`,
-  String.raw`echo SMOKE sysmon-disk $(grep -o '"disks":\[{"name":"[a-z0-9]*"' /run/sysmon.json | cut -d'"' -f6)`,
+  String.raw`echo SMOKE sysmon-disk $(grep -o '"disks":\[{[^}]*}' /run/sysmon.json | grep -o '"name":"[a-z0-9]*"' | cut -d'"' -f4)`,
   String.raw`echo SMOKE sysmon-procs $(grep -o '"name":"compositor"' /run/sysmon.json | wc -l) $(grep -c '"app":"org\.moxon-os\.' /run/sysmon.json)`,
   // M11: audiod is on the bus and plays to the sound card (virtio-snd, which the
   // host records to a WAV file: see evaluateRecording). One second of noise, as a
@@ -214,7 +215,7 @@ export function evaluate(log: string): Check[] {
     fact("db-links", "1", "a link was followed back from its target"),
     fact("db-blob", "smoke-blob 1", "a blob went in from a file and came back through a descriptor"),
     fact("db-schema", "1", "the Contact schema refused a contact without a name"),
-    fact("apps-running", "2", "session runs the two bundled apps"),
+    fact("apps-running", "2", "session runs the two test apps, Counter and Notes"),
     fact("app-gallery", "installed", "the widget gallery is installed but not started"),
     fact("perm-services", "2", "permd and secretsd are on the bus"),
     fact("notes-grant", "1", "installing notes granted the permissions its manifest lists"),
@@ -226,7 +227,7 @@ export function evaluate(log: string): Check[] {
     fact("wifi-preset", "ok", "NetworkManager loaded a Wi-Fi preset with its name and password intact"),
     fact("backup-drive", "1", "backupd found the exFAT drive"),
     fact("backup-now", "1", "backupd backed up to it"),
-    fact("backup-restore", '"k":"kept"', "restoring the backup put the database back as it was"),
+    fact("backup-restore", '"k":"kept" "k":"since"', "restoring the backup put its document back, and left the one made since"),
     fact("backup-unmounted", "0", "the drive is unmounted while backupd isn't using it"),
     fact("import-service", "1", "importd is on the bus"),
     fact("cifs", "1", "the kernel can mount SMB shares"),
@@ -314,6 +315,9 @@ export function openedWindows(log: string): { app: string; id: number; x: number
   }));
 }
 
+/** Floats hidden until it's asked for, so Alt+Tab passes over its window. */
+const ASSISTANT = "org.moxon-os.assistant";
+
 /** The app whose window the input check drags. */
 export const DRAGGED_APP = "org.moxon-os.counter";
 
@@ -322,7 +326,7 @@ export const DRAGGED_APP = "org.moxon-os.counter";
  * the bottom-most window (the first other one to open, the dragged one having
  * come to the top). `undefined` until the Counter window has opened. */
 export function inputPlan(w: number, h: number, log: string): InputPlan | undefined {
-  const windows = openedWindows(log);
+  const windows = openedWindows(log).filter((win) => win.app !== ASSISTANT);
   const target = windows.find((win) => win.app === DRAGGED_APP);
   if (!target) return undefined;
   const { id, x, y } = target;
