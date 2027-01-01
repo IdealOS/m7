@@ -1002,6 +1002,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "h264"
+version = "0.1.0"
+dependencies = [
+ "hevc",
+]
+
+[[package]]
 name = "h264-encoder"
 version = "0.1.0"
 dependencies = [
@@ -1012,6 +1019,7 @@ dependencies = [
  "objc2-core-video",
  "objc2-video-toolbox",
  "v4l2",
+ "va",
 ]
 
 [[package]]
@@ -3260,6 +3268,17 @@ dependencies = [
  "hevc",
  "libc",
  "log",
+]
+
+[[package]]
+name = "va"
+version = "0.1.0"
+dependencies = [
+ "h264",
+ "hevc",
+ "libc",
+ "log",
+ "v4l2",
 ]
 
 [[package]]

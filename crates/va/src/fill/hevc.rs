@@ -8,7 +8,7 @@ use hevc::slice::{Kind, Weight};
 use hevc::{Picture, Pps, Sequence, Slice};
 
 use super::{Codec, Colour, Shape, Step, bits, flags, unsupported};
-use crate::decoder::Buffers;
+use crate::graphics::Buffers;
 use crate::sys::{self, hevc as to_hw};
 
 impl Codec for Sequence {

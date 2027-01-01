@@ -8,7 +8,7 @@ use h264::params::{Order, Pps, Sps};
 use h264::slice::{Kind, Weight};
 
 use super::{Codec, Colour, Shape, Step, bits, unsupported};
-use crate::decoder::Buffers;
+use crate::graphics::Buffers;
 use crate::sys;
 
 impl Codec for Sequence {

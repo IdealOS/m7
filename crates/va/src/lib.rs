@@ -1,4 +1,4 @@
-//! Video decoded by a PC's graphics, through libva.
+//! Video decoded and coded by a PC's graphics, through libva.
 //!
 //! libva and a driver for it (Intel's, `iHD`) are in an image only when it's built with
 //! them, as they add about 46 MB and the codecs are covered by patents. So nothing links
@@ -13,9 +13,13 @@
 //! - [`sys`]: libva's functions and structures.
 //! - [`fill`]: a codec's stream, and a picture as libva is told of it.
 //! - [`decoder`]: a stream's pictures decoded and given out in the order they're shown.
+//! - [`encoder`]: pictures coded as H.264, with [`headers`] of our own.
 //! - [`tiles`]: a frame in tiles read by the CPU.
 
 pub mod decoder;
+pub mod encoder;
 pub mod fill;
+pub mod graphics;
+pub mod headers;
 pub mod sys;
 pub mod tiles;

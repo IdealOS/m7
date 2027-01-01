@@ -41,7 +41,7 @@ pub fn run(o: &Options) -> Result<Vec<String>, String> {
             ));
         }
         let imported = display.export_buffers().and_then(|bufs| {
-            bufs.into_iter().map(|(fd, pitch)| target.import_dmabuf(fd, w, h, pitch)).collect()
+            bufs.into_iter().map(|(fd, pitch)| target.import_dmabuf(fd, w, h, pitch, false)).collect()
         });
         match imported {
             Ok(views) => scanout = views,
