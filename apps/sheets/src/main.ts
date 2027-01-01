@@ -84,7 +84,7 @@ const main = await openWindow(
     height: HEIGHT,
     style,
     keep: () => openId() ?? undefined,
-    menu: [{ action: "new-document" }, { action: "sheets.total" }, { action: "sheets.chart" }, { action: "sheets.fill-down" }, { action: "sheets.fill-right" }, { action: "sheets.sort-up" }, { action: "sheets.sort-down" }, { action: "sheets.filter" }, { action: "sheets.show-all" }, { action: "sheets.row-above" }, { action: "sheets.row-below" }, { action: "sheets.column-left" }, { action: "sheets.column-right" }, { action: "sheets.delete-rows" }, { action: "sheets.delete-columns" }, { action: "sheets.freeze-rows" }, { action: "sheets.freeze-columns" }, { action: "sheets.unfreeze" }, { action: "sheets.plain" }, { action: "sheets.new-sheet" }, { action: "sheets.rename-sheet" }, { action: "sheets.delete-sheet" }, { action: "sheets.save-excel" }, { action: "sheets.save-csv" }, { action: "print" }, { action: "sheets.delete" }],
+    menu: [{ action: "new-document" }, { action: "sheets.total" }, { action: "sheets.chart" }, { action: "sheets.fill-down" }, { action: "sheets.fill-right" }, { action: "sheets.sort-up" }, { action: "sheets.sort-down" }, { action: "sheets.filter" }, { action: "sheets.show-all" }, { action: "sheets.row-above" }, { action: "sheets.row-below" }, { action: "sheets.column-left" }, { action: "sheets.column-right" }, { action: "sheets.delete-rows" }, { action: "sheets.delete-columns" }, { action: "sheets.fit-rows" }, { action: "sheets.freeze-rows" }, { action: "sheets.freeze-columns" }, { action: "sheets.unfreeze" }, { action: "sheets.plain" }, { action: "sheets.new-sheet" }, { action: "sheets.rename-sheet" }, { action: "sheets.delete-sheet" }, { action: "sheets.save-excel" }, { action: "sheets.save-csv" }, { action: "print" }, { action: "sheets.delete" }],
     actions: () => [...actions(), ...editing()],
     onClose: () => {
       const e = now();
@@ -235,6 +235,7 @@ const main = await openWindow(
         { name: () => `Insert ${lines(cols(), "Column")} Right`, run: () => g.insert("col", true) },
         { name: () => `Delete ${lines(rows(), "Row")}`, run: () => g.removeLines("row") },
         { name: () => `Delete ${lines(cols(), "Column")}`, run: () => g.removeLines("col") },
+        { name: () => `Fit ${lines(rows(), "Row")} to Text`, run: g.fitRows },
         { name: () => `Freeze ${g.first("row")}`, run: () => g.freeze("row") },
         { name: () => `Freeze ${g.first("col")}`, run: () => g.freeze("col") },
         { name: () => "Unfreeze", run: g.unfreeze },
@@ -368,6 +369,7 @@ function editing(): AppAction[] {
     { id: "sheets.column-right", label: "Insert Column Right", run: () => g.insert("col", true) },
     { id: "sheets.delete-rows", label: "Delete Rows", run: () => g.removeLines("row") },
     { id: "sheets.delete-columns", label: "Delete Columns", run: () => g.removeLines("col") },
+    { id: "sheets.fit-rows", label: "Fit Rows to Text", run: g.fitRows },
     { id: "sheets.freeze-rows", label: `Freeze ${g.first("row")}`, run: () => g.freeze("row") },
     { id: "sheets.freeze-columns", label: `Freeze ${g.first("col")}`, run: () => g.freeze("col") },
     { id: "sheets.unfreeze", label: "Unfreeze", enabled: g.frozen(), run: g.unfreeze },

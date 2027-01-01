@@ -8,7 +8,7 @@ import { type Book, called, idsOf, readBook } from "./book.ts";
 import { Calc, type Cell, constant, isFormula, MAIN } from "./calc.ts";
 import { dataOf } from "./charts.ts";
 import { copied, FormulaError, read } from "./formula.ts";
-import { ALL, edgesOf, inkOn, ROW } from "./layout.ts";
+import { ALL, edgesOf, inkOn, tallOf, without } from "./layout.ts";
 import { areaNamed, type Chart, type Fields, fields, type Look, readChart, type Sheet } from "./sheet.ts";
 import { isFault, type Scalar } from "./values.ts";
 
@@ -85,7 +85,7 @@ export function fromExcel(data: Fields): { book: Book; answers: number; charts: 
       if (good) cells.set(name, text);
       else answers++;
     }
-    return [id, { name: named.tabs.get(id)!.name, order, cells: Object.fromEntries(cells), looks: sheet["looks"], columns: sheet["columns"], widths: sheet["widths"], frozen: sheet["frozen"], merged: sheet["merged"] }] as const;
+    return [id, { name: named.tabs.get(id)!.name, order, cells: Object.fromEntries(cells), looks: sheet["looks"], columns: sheet["columns"], widths: sheet["widths"], heights: sheet["heights"], frozen: sheet["frozen"], merged: sheet["merged"] }] as const;
   });
   const book = readBook({ sheets: Object.fromEntries(made) });
   const values = new Calc(book.sheets, (name) => called(book, name));
@@ -137,8 +137,9 @@ function chartFrom(s: Sheet, value: (name: string) => Scalar, c: Fields): Chart 
   const [from, to] = [corner(c["from"]), corner(c["to"])];
   if (!from) return null;
   const edges = edgesOf(s.widths);
-  // It's over the same cells, whose rows are another height here.
-  const size = to ? [edges[to.at.left]! + to.x - edges[from.at.left]! - from.x, (to.at.top - from.at.top) * ROW + to.y - from.y] : Array.isArray(c["size"]) ? c["size"] : [];
+  // It's over the same cells, whose rows may be another height here.
+  const rows = without(new Set(), tallOf(s, value, edges));
+  const size = to ? [edges[to.at.left]! + to.x - edges[from.at.left]! - from.x, rows.top(to.at.top) - rows.top(from.at.top) + to.y - from.y] : Array.isArray(c["size"]) ? c["size"] : [];
   const title = typeof c["title"] === "string" ? c["title"] : series.length === 1 && typeof series[0]!.called === "string" ? series[0]!.called : undefined;
   return readChart({ kind: c["kind"], of: areaName(of), at: nameOf(from.at.top, from.at.left), x: from.x, y: from.y, w: size[0], h: size[1], ...(title === undefined ? {} : { title }) }) ?? null;
 }
@@ -167,7 +168,7 @@ export function toExcel(b: Book, value: (name: string, sheet: string) => Scalar)
     });
     const charts = [...s.charts].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, c]) => chartTo(s, (name) => value(name, id), c));
     const ofAll = (looks: ReadonlyMap<string, Look>) => Object.fromEntries([...looks].map(([name, look]) => [name, inked(look)] as const));
-    return { name: b.tabs.get(id)!.name, cells: Object.fromEntries(cells), looks: ofAll(s.looks), columns: ofAll(s.columns), widths: Object.fromEntries(s.widths), frozen: Object.fromEntries(s.frozen), merged: Object.fromEntries(s.merged), ...(charts.length ? { charts } : {}) };
+    return { name: b.tabs.get(id)!.name, cells: Object.fromEntries(cells), looks: ofAll(s.looks), columns: ofAll(s.columns), widths: Object.fromEntries(s.widths), ...(s.heights.size ? { heights: Object.fromEntries(s.heights) } : {}), frozen: Object.fromEntries(s.frozen), merged: Object.fromEntries(s.merged), ...(charts.length ? { charts } : {}) };
   });
   return { sheets };
 }

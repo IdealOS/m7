@@ -1,6 +1,6 @@
 // The charts on a sheet: each of a block of its cells, over the cells, and kept by an id.
 
-import { type Area, areaName, letters, nameOf, type Place } from "./address.ts";
+import { type Area, areaName, areaOf, letters, nameOf, type Place, placeOf } from "./address.ts";
 import { type ChartData, type Kind, KINDS, type Laid, laidOut, MOST_SERIES, nothing, type Series } from "./chart.ts";
 import { type Rows, rowsIn, within } from "./layout.ts";
 import { areaNamed, type Chart, lookOf, type Look, type Sheet, shown } from "./sheet.ts";
@@ -12,6 +12,12 @@ export interface Charted extends ChartData {
   readonly names: string | null;
   /** The cell each series' name is in, and the block its values are. */
   readonly cells: readonly { readonly name: string | null; readonly values: string }[];
+}
+
+/** The block someone typed, such as `a3:e10`, or null if it isn't one. */
+export function areaTyped(text: string): Area | null {
+  const ends = text.toUpperCase().replace(/[\s$]/g, "").split(":").map(placeOf);
+  return ends.length < 3 && ends.every((p) => p !== null) ? areaOf(ends[0]!, ends.at(-1)!) : null;
 }
 
 /** The most points one can have along it. */

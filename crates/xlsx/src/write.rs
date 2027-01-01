@@ -5,7 +5,7 @@ use std::fmt::Write;
 
 use crate::chart;
 use crate::look::Look;
-use crate::read::{Cell, Sheet, Value, WIDTH, Workbook, letters, place};
+use crate::read::{Cell, POINTS, Sheet, Value, WIDTH, Workbook, letters, place};
 
 pub(crate) const HEAD: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#;
 const MAIN: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -199,6 +199,8 @@ fn frozen(s: &Sheet) -> String {
 fn rows(s: &Sheet, looks: &mut Looks) -> String {
     let mut all: Vec<((u32, u32), &str)> =
         s.cells.keys().chain(s.looks.keys()).filter_map(|n| Some((place(n)?, n.as_str()))).collect();
+    // A row that's only as tall as it's set to be has none.
+    all.extend(s.heights.keys().filter_map(|n| Some(((n.checked_sub(1)?, 0), ""))));
     all.sort_unstable();
     all.dedup();
     let mut out = String::new();
@@ -206,8 +208,15 @@ fn rows(s: &Sheet, looks: &mut Looks) -> String {
     for ((row, col), name) in all {
         if open != Some(row) {
             out += if open.is_some() { "</row>" } else { "" };
-            let _ = write!(out, r#"<row r="{}">"#, row + 1);
+            let _ = write!(out, r#"<row r="{}""#, row + 1);
+            if let Some(h) = s.heights.get(&(row + 1)) {
+                let _ = write!(out, r#" ht="{}" customHeight="1""#, *h as f32 * POINTS);
+            }
+            out.push('>');
             open = Some(row);
+        }
+        if name.is_empty() {
+            continue;
         }
         let _ = write!(out, r#"<c r="{}{}""#, letters(col), row + 1);
         // One that doesn't say has the usual look, whatever its column's is.

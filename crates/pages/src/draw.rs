@@ -633,8 +633,8 @@ impl Drawer<'_> {
             let font = hl::Font { family: Family::Sans, size: t.text_size, weight, italic: c.italic };
             let room = r.w - 2.0 * CELL_PAD;
             let color = c.color.as_deref().and_then(hex).unwrap_or(Rgba([0, 0, 0, 255]));
-            // At the top of a tall row, as it is in one that's not.
-            let mut down = r.y + (t.row_height + t.text_size * 0.7) / 2.0;
+            // At the top of a tall row, as it is in one that's not, and in the middle of a short one.
+            let mut down = r.y + (t.row_height.min(r.h) + t.text_size * 0.7) / 2.0;
             for line in c.text.split('\n') {
                 let w = self.measure.width(line, &font);
                 let over = w > room + 0.5;

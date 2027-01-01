@@ -45,6 +45,10 @@ pub struct Sheet {
     pub columns: BTreeMap<String, Look>,
     /// In pixels.
     pub widths: BTreeMap<String, u32>,
+    /// How tall rows are that were set to be, in pixels, by their numbers from 1. Others are
+    /// as tall as their text needs.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub heights: BTreeMap<u32, u32>,
     /// How many `rows` and `cols`, from the first, stay in view while the rest scroll.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub frozen: BTreeMap<String, u32>,
@@ -55,6 +59,9 @@ pub struct Sheet {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub charts: Vec<Chart>,
 }
+
+/// How many points a pixel is.
+pub(crate) const POINTS: f32 = 0.75;
 
 /// How wide a column is unless it says, in pixels.
 pub(crate) const WIDTH: u32 = 96;
@@ -297,6 +304,11 @@ fn sheet_of(
         let said = r.attr("r").and_then(|v| v.parse::<u32>().ok()).and_then(|n| n.checked_sub(1));
         let row = said.unwrap_or_else(|| last_row.map_or(0, |n| n.saturating_add(1)));
         last_row = Some(row);
+        // In points, and it's said of every row, but only some were set.
+        let set = matches!(r.attr("customHeight"), Some("1" | "true"));
+        if let Some(h) = r.number("ht").filter(|_| set && row < ROWS) {
+            out.heights.insert(row + 1, (h / POINTS).round().clamp(12.0, 600.0) as u32);
+        }
         let mut last_col = None::<u32>;
         let mut lost = false;
         for c in r.all("c") {
