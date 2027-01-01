@@ -185,8 +185,10 @@ const main = await openWindow(
   },
 );
 
-opens.onOpen((doc, type) => {
+const stop = opens.onOpen((doc, type) => {
   if (type !== WRITING) return;
   open(doc);
   void main.raise();
 });
+// Still listening, it would go on with no window, and show what it was sent nowhere.
+void main.closed.then(stop);

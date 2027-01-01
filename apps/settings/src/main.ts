@@ -210,6 +210,7 @@ import { chosenOutput, LEVELINGS, levelingFrom, levelingLabel, levelingOf, outpu
 import { keymapPart, shortcutSearch } from "./keyboard.ts";
 import { appDetail, appRows, removeWarning, type AppRow } from "./apps.ts";
 import { SECTIONS, sectionFor, type Section } from "./sections.ts";
+import { live } from "./live.ts";
 
 
 /** Each section's icon in the sidebar (Lucide's names). */
@@ -342,7 +343,7 @@ function network(): UiNode {
   const [message, setMessage] = signal("");
   const [joining, setJoining] = signal<string | null>(null);
   const [password, setPassword] = signal("");
-  stream<NetStatus>("net", "watch", null, setStatus, (e) => e && setMessage(`netd: ${e.message}`));
+  onCleanup(stream<NetStatus>("net", "watch", null, setStatus, (e) => e && setMessage(`netd: ${e.message}`)));
   /** This computer's address, for commands to run on another one. */
   const ipAddress = () => {
     const ip = status()?.connections.find((c) => c.ip4)?.ip4;
@@ -599,7 +600,7 @@ function bluetoothSection(shown: () => boolean): UiNode {
 /** The installed apps, each with a button to remove it unless it came with the system. */
 function appsSection(shown: () => boolean): UiNode {
   // Followed live: a removed app's row goes when its document does.
-  const apps = db.live({ type: "App", limit: 500 });
+  const apps = live({ type: "App", limit: 500 });
   const [confirm, setConfirm] = signal<AppRow | null>(null);
   const [message, setMessage] = signal("");
   const remove = async (row: AppRow) => {
@@ -726,7 +727,7 @@ function displaySection(shown: () => boolean): UiNode {
   const load = () => request<ScreenInfo>("compositor", "screen", null).then(setScreen, () => {});
   whenShown(shown, load);
   // The appearance settings, followed live (the compositor follows the same documents).
-  const settings = db.live({
+  const settings = live({
     type: "Setting",
     where: {
       key: {
@@ -934,7 +935,7 @@ function displaySection(shown: () => boolean): UiNode {
 function screenSharing(address: () => string | null): UiNode {
   const [status, setStatus] = signal<ShareStatus | null>(null);
   const [message, setMessage] = signal("");
-  stream<ShareStatus>("compositor", "share_watch", null, setStatus, (e) => e && setMessage(errorText(e)));
+  onCleanup(stream<ShareStatus>("compositor", "share_watch", null, setStatus, (e) => e && setMessage(errorText(e))));
   const on = () => status()?.state === "on";
   const turn = async (want: boolean) => {
     setMessage("");
@@ -1048,7 +1049,7 @@ function soundSection(shown: () => boolean): UiNode {
     () => {},
   );
   onCleanup(stop);
-  const settings = db.live({
+  const settings = live({
     type: "Setting",
     where: { key: { $in: [AUDIO_OUTPUT_KEY, AUDIO_LEVELING_KEY, AUDIO_AUTO_SWITCH_KEY, AUDIO_ALARMS_AT_ZERO_KEY] } },
   });
@@ -1169,7 +1170,7 @@ const REPEAT_DELAY_KEY = "input.key_repeat_delay";
 const REPEAT_RATE_KEY = "input.key_repeat_rate";
 
 function mouseSection(shown: () => boolean): UiNode {
-  const settings = db.live({ type: "Setting", where: { key: { $in: [POINTER_SPEED_KEY, POINTER_ACCELERATION_KEY, TAP_TO_CLICK_KEY, REVERSE_SCROLL_KEY, SCROLL_SPEED_KEY] } } });
+  const settings = live({ type: "Setting", where: { key: { $in: [POINTER_SPEED_KEY, POINTER_ACCELERATION_KEY, TAP_TO_CLICK_KEY, REVERSE_SCROLL_KEY, SCROLL_SPEED_KEY] } } });
   const setting = (key: string) => settings().find((d) => d.data.key === key);
   const { save, errorFor } = settingSaver(setting);
   // The slider's value while it's dragged, so it doesn't jump back while saves catch up.
@@ -1250,7 +1251,7 @@ function mouseSection(shown: () => boolean): UiNode {
 /** The keyboard: Caps Lock, key repeat, which keys do what, and the modifiers for
  * dragging and clicking. `window` is the window's id. */
 function keyboardSection(shown: () => boolean, window: () => number): UiNode {
-  const settings = db.live({ type: "Setting", where: { key: { $in: [CAPS_LOCK_CTRL_KEY, REPEAT_DELAY_KEY, REPEAT_RATE_KEY] } } });
+  const settings = live({ type: "Setting", where: { key: { $in: [CAPS_LOCK_CTRL_KEY, REPEAT_DELAY_KEY, REPEAT_RATE_KEY] } } });
   const setting = (key: string) => settings().find((d) => d.data.key === key);
   const { save, errorFor } = settingSaver(setting);
   const [draggedDelay, setDraggedDelay] = signal<number | null>(null);
@@ -1367,7 +1368,7 @@ const zoneSearch = textControl();
 
 /** The time zone the clock and apps show. */
 function dateTimeSection(shown: () => boolean): UiNode {
-  const settings = db.live({ type: "Setting", where: { key: TIME_ZONE_KEY } });
+  const settings = live({ type: "Setting", where: { key: TIME_ZONE_KEY } });
   const zone = () => {
     const v = settings().find((d) => d.data.key === TIME_ZONE_KEY)?.data.value;
     return typeof v === "string" && v !== "" ? v : undefined;
@@ -1393,7 +1394,7 @@ function dateTimeSection(shown: () => boolean): UiNode {
 
 /** The language apps format dates and numbers, and sort text, in. */
 function languageSection(shown: () => boolean): UiNode {
-  const settings = db.live({ type: "Setting", where: { key: { $in: [LANGUAGE_KEY, TIME_ZONE_KEY] } } });
+  const settings = live({ type: "Setting", where: { key: { $in: [LANGUAGE_KEY, TIME_ZONE_KEY] } } });
   const setting = (key: string) => settings().find((d) => d.data.key === key);
   const { save, errorFor } = settingSaver(setting);
   const language = () => languageFrom(setting(LANGUAGE_KEY)?.data.value);
@@ -1435,7 +1436,7 @@ function languageSection(shown: () => boolean): UiNode {
 
 /** What the web browsers leave out of pages. */
 function webSection(shown: () => boolean): UiNode {
-  const settings = db.live({ type: "Setting", where: { key: BLOCK_ADS_KEY } });
+  const settings = live({ type: "Setting", where: { key: BLOCK_ADS_KEY } });
   const setting = () => settings()[0];
   const { save, errorFor } = settingSaver(setting);
   return vstack(
@@ -1453,7 +1454,7 @@ function webSection(shown: () => boolean): UiNode {
 
 /** Where the device is, for the weather, and the weather there now. */
 function locationSection(shown: () => boolean): UiNode {
-  const settings = db.live({ type: "Setting", where: { key: { $in: [LOCATION_KEY, TIME_ZONE_KEY, FAHRENHEIT_KEY] } } });
+  const settings = live({ type: "Setting", where: { key: { $in: [LOCATION_KEY, TIME_ZONE_KEY, FAHRENHEIT_KEY] } } });
   const setting = (key: string) => settings().find((d) => d.data.key === key);
   const { save, errorFor } = settingSaver(setting);
   const place = () => placeFrom(setting(LOCATION_KEY)?.data.value);
@@ -1625,7 +1626,7 @@ const DATABASE_APP = "org.moxon-os.browser";
 /** How far back maild keeps mail: what the account's `backfill` says, changed
  * with maild's `backfill` call (which the account's document then shows). */
 function mailSection(shown: () => boolean): UiNode {
-  const accounts = db.live({ type: "MailAccount", limit: 1 });
+  const accounts = live({ type: "MailAccount", limit: 1 });
   const account = () => accounts()[0];
   const keep = () => keepFrom(account()?.data.backfill);
   const [message, setMessage] = signal("");
@@ -1811,7 +1812,7 @@ function backupSection(shown: () => boolean): UiNode {
   // The backups listed for a drive, once asked for.
   const [listed, setListed] = signal<{ drive: string; backups: BackupInfo[] } | null>(null);
   const [confirm, setConfirm] = signal<{ drive: string; backup: BackupInfo } | null>(null);
-  stream<BackupStatus>("backup", "watch", null, setStatus, (e) => e && setMessage(`backupd: ${e.message}`));
+  onCleanup(stream<BackupStatus>("backup", "watch", null, setStatus, (e) => e && setMessage(`backupd: ${e.message}`)));
 
   const hour = 60 * 60 * 1000;
   const act = async (doing: string, f: () => Promise<string>) => {
@@ -2332,7 +2333,7 @@ win = await openWindow({ title: "Settings", width: 760, height: 600, menu: [{ ac
       : [findAction(shortcutSearch, "Find Shortcut", { enabled: section() === "Keyboard" })];
   // Links to a section (a help page's `settings:bluetooth`, Mail's Settings…) open it
   // here, and the window comes forward: it may be open behind the others.
-  opens.onOpen(
+  const stopOpens = opens.onOpen(
     () => {},
     undefined,
     (url) => {
@@ -2341,6 +2342,9 @@ win = await openWindow({ title: "Settings", width: 760, height: 600, menu: [{ ac
       void win?.raise();
     },
   );
+  // Still listening, or watching anything, it would go on with no window, and show what
+  // it was sent nowhere.
+  onCleanup(stopOpens);
   // The sections as a list, each with its icon, the one shown selected.
   const nav = vstack(
     { padding: [10, 6] },

@@ -53,6 +53,7 @@ import {
   type Profile,
   type Row,
 } from "./keymap.ts";
+import { live } from "./live.ts";
 
 /** How long to wait for keys to be pressed, before giving up. */
 const CAPTURE_MS = 5 * 60_000;
@@ -72,11 +73,11 @@ export const shortcutSearch = textControl();
 
 /** The keymap part of the section. `window` is Settings' window, whose keys are heard. */
 export function keymapPart(shown: () => boolean, window: () => number): UiNode {
-  const settings = db.live({
+  const settings = live({
     type: "Setting",
     where: { $or: [{ key: CHOSEN_KEY }, { key: { $gte: PROFILE_PREFIX, $lt: PROFILE_PREFIX.replace("/", "0") } }] },
   });
-  const apps = db.live({ type: "App", fields: ["id", "name"], limit: 1000 });
+  const apps = live({ type: "App", fields: ["id", "name"], limit: 1000 });
   const appName = (id: string) => {
     const name = apps().find((a) => a.data.id === id)?.data.name;
     return typeof name === "string" ? name : id;

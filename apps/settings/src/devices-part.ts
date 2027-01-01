@@ -39,6 +39,7 @@ import {
   type Pad,
 } from "./devices.ts";
 import { mergePatch, nameProblem } from "./keymap.ts";
+import { live } from "./live.ts";
 
 /** A device's keymap when it has none of its own. */
 const SAME = "Same as the rest";
@@ -56,7 +57,7 @@ export interface KeymapLists {
 }
 
 export function devicesPart(shown: () => boolean, window: () => number, lists: KeymapLists): UiNode {
-  const settings = db.live({ type: "Setting", where: { key: { $gte: DEVICE_PREFIX, $lt: DEVICE_PREFIX.replace("/", "0") } } });
+  const settings = live({ type: "Setting", where: { key: { $gte: DEVICE_PREFIX, $lt: DEVICE_PREFIX.replace("/", "0") } } });
   const [connected, setConnected] = signal<readonly InputDevice[]>([]);
   const [chosen, setChosen] = signal<string | null>(null);
   const [layer, setLayer] = signal(BASE_LAYER);
