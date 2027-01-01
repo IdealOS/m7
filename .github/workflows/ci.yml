@@ -15,6 +15,17 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      # The runner starts with about 86 GB free, and a debug build of every
+      # target in the workspace with its tests is 84 GB (January 2027): a
+      # backupd test that wants 528 MB to restore into once found 525 MB. These
+      # come with the runner's image and nothing here uses them (.NET, the
+      # Android SDK, Haskell, CodeQL); removing them gives back 23 GB in a few
+      # seconds. "Disk left" below says how close each run came.
+      - name: Free the runner's disk
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
       # kms-probe turns on the compositor's KMS backend, which links libinput,
       # libudev and libxkbcommon (the same packages tools/lima/moxon-build.yaml installs);
       # audiod plays through cpal, which links ALSA (libasound). import-reader
@@ -52,6 +63,10 @@ jobs:
         env:
           MOXON_REQUIRE_HEIF: "1"
           MOXON_REQUIRE_AVCODEC: "1"
+      # How close the build came to filling the disk, for the next time it does.
+      - name: Disk left
+        if: always()
+        run: df -h /; du -sh target 2>/dev/null || true
 
   typescript:
     runs-on: ubuntu-latest
