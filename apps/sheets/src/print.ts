@@ -4,8 +4,10 @@
 import type { printing } from "moxonkit";
 import { type Area, placeOf, sizeOf } from "./address.ts";
 import { blocksOf, sameArea } from "./blocks.ts";
-import { colAt, type Drawn, drawn, edgesOf, ROW, type Rows, rowsIn, rowsOf, SIZE, tallOf } from "./layout.ts";
-import { extent, frozenOf, lineOf, lookOf, type Sheet, SIDES } from "./sheet.ts";
+import type { Ink, Mark } from "./chart.ts";
+import { layChart } from "./charts.ts";
+import { ALL, boxOf, colAt, type Drawn, drawn, edgesOf, ROW, type Rows, rowsIn, rowsOf, SIZE, tallOf } from "./layout.ts";
+import { areaNamed, type Chart, extent, frozenOf, lineOf, lookOf, type Sheet, SIDES } from "./sheet.ts";
 import type { Scalar } from "./values.ts";
 
 /** How wide a page is inside its margins, upright and on its side, whichever of the usual
@@ -17,6 +19,15 @@ const SMALLER = 0.8;
 /** The space beside a cell's text, as it's drawn. */
 const PAD = 5;
 const DANGER = "#b3261e";
+/** A chart's colours on paper: those it has on a light screen. */
+export const PAPER = {
+  series: ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"],
+  grid: "#e7e7e7",
+  axis: "#b4b4b4",
+  surface: "#ffffff",
+  text: "#000000",
+  muted: "#5c5c5c",
+} as const;
 
 export interface How {
   /** Smaller, so that all the columns are on each page. */
@@ -31,18 +42,30 @@ export interface Printed {
   readonly cols: readonly number[];
   readonly headRows: number;
   readonly headCols: number;
+  /** The charts that are all on it, by their ids. */
+  readonly charts: readonly string[];
 }
 
 const range = (from: number, to: number) => Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i);
 
+/** Where a chart is on the sheet. */
+const boxOfChart = (edges: readonly number[], c: Chart, rows: Rows) => {
+  const at = boxOf(edges, areaNamed(c.at), rows);
+  return { x: at.x + c.x, y: at.y + c.y, w: c.w, h: c.h };
+};
+
 /** All there is to see of `s`: what's in its cells, behind them, and where text goes on past
- * the last of them. */
-export function seen(s: Sheet, value: (name: string) => Scalar): Area | null {
+ * the last of them, and its charts. */
+export function seen(s: Sheet, value: (name: string) => Scalar, inSight: Rows = ALL): Area | null {
   const filled = [...[...s.looks].filter(([, l]) => l.fill || SIDES.some((side) => l[side])).map(([name]) => placeOf(name)!), ...blocksOf(s.merged).all.map((b) => ({ row: b.bottom, col: b.right }))];
+  const edges = edgesOf(s.widths, null);
+  for (const c of s.charts.values()) {
+    const b = boxOfChart(edges, c, inSight);
+    filled.push({ row: inSight.at(inSight.down(b.y + b.h - 1)), col: colAt(edges, b.x + b.w - 1) });
+  }
   if (!s.cells.size && !filled.length) return null;
   const used = extent(s);
   const all = filled.reduce((a, p) => ({ ...a, bottom: Math.max(a.bottom, p.row), right: Math.max(a.right, p.col) }), used);
-  const edges = edgesOf(s.widths, null);
   const end = drawn(s, value, edges, all).reduce((x, d) => (d.text === null ? x : Math.max(x, d.x + d.w + PAD)), edges[all.right + 1]!);
   return { ...all, right: Math.max(all.right, colAt(edges, end - 1)) };
 }
@@ -51,7 +74,7 @@ export function seen(s: Sheet, value: (name: string) => Scalar): Area | null {
  * cell, with what's frozen before it, and without the rows out of sight. Null if there's
  * nothing. */
 export function toPrint(s: Sheet, value: (name: string) => Scalar, a: Area, inSight: Rows): Printed | null {
-  const all = seen(s, value);
+  const all = seen(s, value, inSight);
   if (!all) return null;
   const block = blocksOf(s.merged).at(a.top, a.left);
   const area = sizeOf(a) > 1 && !(block && sameArea(a, block)) ? { ...a, bottom: Math.min(a.bottom, all.bottom), right: Math.min(a.right, all.right) } : all;
@@ -61,7 +84,13 @@ export function toPrint(s: Sheet, value: (name: string) => Scalar, a: Area, inSi
   const rows = [...before, ...rowsIn(inSight, area)];
   const cols = [...heads("col", area.left), ...range(area.left, area.right)];
   if (!rows.length) return null;
-  return { rows, cols, headRows: rows.filter((r) => r < frozenOf(s, "row")).length, headCols: cols.filter((c) => c < frozenOf(s, "col")).length };
+  const edges = edgesOf(s.widths, null);
+  const whole = boxOf(edges, area, inSight);
+  const charts = [...s.charts].filter(([, c]) => {
+    const b = boxOfChart(edges, c, inSight);
+    return b.x >= whole.x && b.y >= whole.y && b.x + b.w <= whole.x + whole.w && b.y + b.h <= whole.y + whole.h;
+  });
+  return { rows, cols, charts: charts.map(([id]) => id).sort(), headRows: rows.filter((r) => r < frozenOf(s, "row")).length, headCols: cols.filter((c) => c < frozenOf(s, "col")).length };
 }
 
 const widthsOf = (s: Sheet, p: Printed) => {
@@ -134,5 +163,32 @@ export function tableOf(s: Sheet, value: (name: string) => Scalar, p: Printed, h
     from = i + 1;
   });
   const tallRows = p.rows.flatMap((r, row) => (tall.has(r) ? [{ row, height: tall.get(r)! }] : []));
-  return { columns: widthsOf(s, p), rows: p.rows.length, ...(tallRows.length ? { tallRows } : {}), rowHeight: ROW, textSize: SIZE, headRows: p.headRows, headColumns: p.headCols, fitWidth: how.fit, sideways: how.sideways, cells: [...cells, ...sides.values()] };
+  const columns = widthsOf(s, p);
+  const drawings = p.charts.flatMap((id) => {
+    const c = s.charts.get(id);
+    // It can have been deleted elsewhere since.
+    if (!c) return [];
+    const at = placeOf(c.at)!;
+    return [drawingOf(s, value, c, rows, columns.slice(0, p.cols.indexOf(at.col)).reduce((sum, w) => sum + w, 0) + c.x, rows.top(rows.place(at.row)) + c.y)];
+  });
+  return { ...(drawings.length ? { drawings } : {}), columns, rows: p.rows.length, ...(tallRows.length ? { tallRows } : {}), rowHeight: ROW, textSize: SIZE, headRows: p.headRows, headColumns: p.headCols, fitWidth: how.fit, sideways: how.sideways, cells: [...cells, ...sides.values()] };
+}
+
+/** A chart as it's printed, `x` and `y` from the table's top left. */
+function drawingOf(s: Sheet, value: (name: string) => Scalar, c: Chart, rows: Rows, x: number, y: number): printing.PrintDrawing {
+  const ink = (i: Ink): string => (typeof i === "number" ? PAPER.series[i]! : PAPER[i]);
+  const { marks } = layChart(s, value, c, rows);
+  const shapes = marks.filter((m): m is Extract<Mark, { kind: "shape" }> => m.kind === "shape");
+  const words = marks.filter((m): m is Extract<Mark, { kind: "words" }> => m.kind === "words");
+  return {
+    x,
+    y,
+    w: c.w,
+    h: c.h,
+    shapes: [
+      { d: `M0.5 0.5H${c.w - 0.5}V${c.h - 0.5}H0.5Z`, fill: PAPER.surface, stroke: { width: 1, color: PAPER.axis } },
+      ...shapes.map((m) => ({ d: m.d, ...(m.fill === undefined ? {} : { fill: ink(m.fill) }), ...(m.stroke === undefined ? {} : { stroke: { width: m.width ?? 1, color: ink(m.stroke) } }) })),
+    ],
+    words: words.map((m) => ({ x: m.x, y: m.y, w: m.w, text: m.text, size: m.size, align: m.align, color: ink(m.ink), ...(m.bold ? { bold: true } : {}) })),
+  };
 }

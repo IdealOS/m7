@@ -220,7 +220,10 @@ fn parts_marks(parts: &[Part], page: f32) -> breaks::Marks {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use protocol::print::{PageLine, PrintAlign, PrintBorders, PrintCell, PrintLine, PrintRow, PrintTable};
+    use protocol::print::{
+        PageLine, PrintAlign, PrintBorders, PrintCell, PrintDrawing, PrintLine, PrintRow, PrintShape,
+        PrintTable, PrintWords,
+    };
 
     fn made(page: PrintPage, pictures: &Pictures) -> (u32, pdf::Document) {
         let made = make(page, pictures, Paper::LETTER, &mut osfonts::ui_only()).unwrap();
@@ -611,6 +614,57 @@ mod tests {
         let lines = (54..200).filter(|&y| ink(y) && !ink(y - 1)).count();
         assert!((5..=7).contains(&lines), "{lines}, with the dots of any i");
         assert!((120..130).any(ink), "the last row is after the tall one");
+    }
+
+    #[test]
+    fn a_drawing_is_over_the_cells_and_on_one_page() {
+        let black = Some("#000000".to_owned());
+        let cell = |row| PrintCell { row, fill: black.clone(), ..PrintCell::default() };
+        let d = PrintDrawing {
+            x: 48.0,
+            y: 38.0 * 24.0,
+            w: 96.0,
+            h: 96.0,
+            shapes: vec![
+                PrintShape { d: "M0 0H96V96H0Z".into(), fill: Some("#00c000".into()), stroke: None },
+                PrintShape {
+                    d: "M0 48A48 48 0 0 1 96 48".into(),
+                    fill: None,
+                    stroke: Some(PrintLine { width: 8.0, color: Some("#d00000".into()) }),
+                },
+                PrintShape { d: "no path".into(), fill: black.clone(), stroke: None },
+                PrintShape { d: "M0 0H900V900Z".into(), fill: None, stroke: None },
+            ],
+            words: vec![PrintWords {
+                y: 60.0,
+                w: 96.0,
+                text: "Chart".into(),
+                size: 14.0,
+                ..PrintWords::default()
+            }],
+        };
+        let t = PrintTable {
+            columns: vec![192.0],
+            rows: 50,
+            row_height: 24.0,
+            text_size: 13.0,
+            cells: (36..44).map(cell).collect(),
+            drawings: vec![d],
+            ..PrintTable::default()
+        };
+        let doc = made(PrintPage { table: Some(t), ..PrintPage::default() }, &Pictures::new()).1;
+        assert_eq!(words(&doc, 1), ["2", "of", "2", "Chart"]);
+        let at = |page, x: u32, y: u32| {
+            let (w, _, rgba) = doc.render(page, 612, 792).unwrap();
+            let i = ((y * w + x) * 4) as usize;
+            [rgba[i] > 150, rgba[i + 1] > 150, rgba[i + 2] > 150]
+        };
+        // Page 1 has room for 38 rows and more, but ends before it.
+        assert_eq!(at(0, 60, 54 + 37 * 18 + 9), [false; 3], "the last row before it");
+        assert_eq!(at(1, 60, 60), [false; 3], "a cell beside it");
+        assert_eq!(at(1, 92, 56), [false, true, false], "its green is over the cells");
+        assert_eq!(at(1, 126, 54 + 1), [true, false, false], "the top of the arc");
+        assert_eq!(at(1, 170, 60), [false; 3], "and nothing's past its edge");
     }
 
     #[test]

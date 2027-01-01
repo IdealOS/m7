@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { areaOf, placeOf } from "../src/address.ts";
 import { Calc } from "../src/calc.ts";
 import { ALL, without } from "../src/layout.ts";
-import { howFor, seen, tableOf, toPrint } from "../src/print.ts";
+import { howFor, PAPER, seen, tableOf, toPrint } from "../src/print.ts";
 import { empty, type Look, type Sheet } from "../src/sheet.ts";
 
 const sheet = (cells: Record<string, number | string | boolean>, looks: Record<string, Look> = {}, frozen: Record<string, number> = {}): Sheet =>
@@ -84,4 +85,31 @@ test("it's fitted and turned only as it needs", () => {
   assert.deepEqual(wide("F"), { fit: true, sideways: false });
   assert.deepEqual(wide("I"), { fit: true, sideways: true });
   assert.deepEqual(wide("Z"), { fit: false, sideways: true }, "26 columns would be too small to read");
+});
+
+test("charts are printed where they are, whole or not at all", () => {
+  const chart = { kind: "column", of: "A1:B3", at: "C4", x: 10, y: 5, w: 300, h: 200 } as const;
+  const s: Sheet = { ...sheet({ B1: "Sold", A2: "North", B2: 3, A3: "South", B3: 5 }), charts: new Map([["a", chart]]) };
+  const t = table(s);
+  const [d] = t.drawings!;
+  assert.deepEqual([d!.x, d!.y, d!.w, d!.h], [2 * 96 + 10, 3 * t.rowHeight + 5, 300, 200]);
+  assert.ok(t.columns.reduce((sum, w) => sum + w, 0) >= d!.x + d!.w && t.rows * t.rowHeight >= d!.y + d!.h, "it's all on the paper");
+  assert.ok(d!.words!.some((w) => w.text === "North") && d!.shapes!.some((x) => x.fill === PAPER.series[0]));
+  // With a row out of sight, it's as far up as on screen, and that's not in it.
+  const [up] = table(s, area("A1"), without(new Set([1]))).drawings!;
+  assert.equal(up!.y, 2 * t.rowHeight + 5);
+  assert.ok(!up!.words!.some((w) => w.text === "North"));
+  // Cells that are selected have only the charts that are all on them.
+  assert.equal(table(s, area("A1", "B3")).drawings, undefined);
+  assert.equal(table(s, area("A1", "D9")).drawings, undefined);
+  assert.equal(table(s, area("B2", "Z90")).drawings![0]!.x, 96 + 10);
+  // A chart's all there need be.
+  assert.equal(table({ ...empty(), charts: new Map([["a", chart]]) }).drawings!.length, 1);
+});
+
+test("a chart's colours on paper are those of a light screen", () => {
+  const css = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
+  const first = (name: string) => new RegExp(`--${name}: (#[0-9a-f]{6})`).exec(css)?.[1];
+  assert.deepEqual(PAPER.series.map((_, i) => first(`series-${i + 1}`)), [...PAPER.series]);
+  assert.deepEqual([first("chart-grid"), first("chart-axis")], [PAPER.grid, PAPER.axis]);
 });
