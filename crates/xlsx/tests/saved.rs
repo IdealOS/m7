@@ -26,7 +26,7 @@ fn each_has_its_cells_and_says_what_was_left_out() {
     const NONE: (usize, usize, usize) = (0, 0, 0);
     is("50784-font_theme_colours", &[(2, 0, 0), NONE, NONE], "");
     is("55906-MultiSheetRefs", &[(16, 13, 0), (4, 0, 0), (3, 0, 0)], "");
-    is("AverageTaxRates", &[(384, 0, 0), (362, 0, 0), (364, 0, 0)], "9 merged");
+    is("AverageTaxRates", &[(384, 0, 0), (362, 0, 0), (364, 0, 0)], "");
     is("DateFormatTests", &[(10, 0, 0), (184, 6, 39)], "");
     is("InlineStrings", &[(28, 6, 0), NONE, NONE], "");
     is("NumberFormatTests", &[(10, 0, 0), (1304, 64, 261)], "");
@@ -36,8 +36,15 @@ fn each_has_its_cells_and_says_what_was_left_out() {
     is("WithVariousData", &[(21, 0, 0), NONE, NONE], "2 comment");
     is("comments", &[(4, 0, 0), NONE, NONE], "3 comment");
     is("shared_formulas", &[(81, 1, 39)], "");
-    is("simple-monthly-budget", &[(49, 5, 0)], "1 chart, 5 merged, 1 shape");
+    is("simple-monthly-budget", &[(49, 5, 0)], "1 chart, 1 shape");
     is("xlookup", &[(39, 1, 0), (38, 2, 0), (20, 1, 0)], "");
+}
+
+#[test]
+fn merged_cells_come_too() {
+    let merged = |name| file(name).unwrap().sheets.iter().map(|s| s.merged.len()).collect::<Vec<_>>();
+    assert_eq!(merged("AverageTaxRates").iter().sum::<usize>(), 9);
+    assert_eq!(merged("simple-monthly-budget"), [5]);
 }
 
 #[test]

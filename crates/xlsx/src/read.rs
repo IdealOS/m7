@@ -43,6 +43,9 @@ pub struct Sheet {
     /// How many `rows` and `cols`, from the first, stay in view while the rest scroll.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub frozen: BTreeMap<String, u32>,
+    /// The last cell of each block that's merged, by its first.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub merged: BTreeMap<String, String>,
 }
 
 /// An Excel file's sheets, in the order of their tabs.
@@ -217,7 +220,17 @@ fn sheet_of(
     let beside = |kind| part.links.of(kind).map_or(Ok(None), |l| file.extra(&l.target));
     let mut out = Sheet { name: part.name.clone(), ..Sheet::default() };
     let mut count = |kind: &str, n: usize| count(left_out, kind, n);
-    count("merged", sheet.child("mergeCells").map_or(0, |m| m.children.len()));
+    for m in sheet.child("mergeCells").iter().flat_map(|m| m.all("mergeCell")) {
+        let ends = m.attr("ref").and_then(|r| r.split_once(':'));
+        let good = ends.filter(|(first, last)| {
+            let (Some(a), Some(b)) = (place(first), place(last)) else { return false };
+            a.0 <= b.0 && a.1 <= b.1 && b.0 < ROWS && b.1 < COLUMNS
+        });
+        match good {
+            Some((first, last)) => drop(out.merged.insert(first.to_owned(), last.to_owned())),
+            None => count("merged", 1),
+        }
+    }
     let drawn: Vec<Element> = beside("drawing")?.map_or(Vec::new(), |d| d.children);
     let drawn =
         |kinds: &[&str]| drawn.iter().flat_map(|a| &a.children).filter(|c| kinds.contains(&&*c.name)).count();

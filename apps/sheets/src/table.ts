@@ -3,6 +3,7 @@
 // changes, so a formula adds up the rows that are hidden too.
 
 import { type Area, COLUMNS, letters, nameOf, type Place, ROWS } from "./address.ts";
+import { blocksOf, entryOf, inside, meets } from "./blocks.ts";
 import { isFormula } from "./calc.ts";
 import { read, type Ref, rewritten, type Target } from "./formula.ts";
 import { extent, type Lines, type Puts, type Sheet, shown, shifted, shiftedBack, type Was } from "./sheet.ts";
@@ -159,13 +160,21 @@ function carried(text: string, from: number, to: number, a: Area, here: (sheet: 
   });
 }
 
+/** Whether merged cells keep the rows of `a` from being put in order: a row can only take
+ * along those that are all in it. */
+export const held = (s: Sheet, a: Area): boolean => blocksOf(s.merged).all.some((b) => meets(a, b) && (b.top !== b.bottom || !inside(b, a)));
+
 /** What puts the rows of `a` that are `rows` in order by column `col`. `here` is whether a
  * name is this sheet's own. */
 export function sorted(s: Sheet, value: Value, a: Area, rows: readonly number[], col: number, down: boolean, here: (sheet: string) => boolean): Puts {
   const cells: [string, Was][] = [];
   const looks: [string, Was][] = [];
+  const mine = blocksOf(s.merged).all.filter((b) => inside(b, a) && rows.includes(b.top));
+  const merged: (readonly [string, Was])[] = mine.map((b) => [entryOf(b)[0], undefined]);
+  const goes = new Map<number, number>();
   ordered(value, rows, col, down).forEach((from, i) => {
     const to = rows[i]!;
+    goes.set(from, to);
     if (from === to) return;
     for (const c of across(a)) {
       const [name, source] = [nameOf(to, c), nameOf(from, c)];
@@ -174,7 +183,8 @@ export function sorted(s: Sheet, value: Value, a: Area, rows: readonly number[],
       looks.push([name, s.looks.get(source)]);
     }
   });
-  return { cells, looks };
+  for (const b of mine) merged.push(entryOf({ ...b, top: goes.get(b.top)!, bottom: goes.get(b.top)! }));
+  return { cells, looks, merged };
 }
 
 // --- Filtering ----------------------------------------------------------------------------

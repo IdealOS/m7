@@ -3,6 +3,7 @@
 
 import type { printing } from "moxonkit";
 import { type Area, placeOf, sizeOf } from "./address.ts";
+import { blocksOf, sameArea } from "./blocks.ts";
 import { colAt, type Drawn, drawn, edgesOf, ROW, type Rows, rowsIn, rowsOf, SIZE, tallOf } from "./layout.ts";
 import { extent, frozenOf, lineOf, type Sheet, SIDES } from "./sheet.ts";
 import type { Scalar } from "./values.ts";
@@ -37,7 +38,7 @@ const range = (from: number, to: number) => Array.from({ length: Math.max(0, to 
 /** All there is to see of `s`: what's in its cells, behind them, and where text goes on past
  * the last of them. */
 export function seen(s: Sheet, value: (name: string) => Scalar): Area | null {
-  const filled = [...s.looks].filter(([, l]) => l.fill || SIDES.some((side) => l[side])).map(([name]) => placeOf(name)!);
+  const filled = [...[...s.looks].filter(([, l]) => l.fill || SIDES.some((side) => l[side])).map(([name]) => placeOf(name)!), ...blocksOf(s.merged).all.map((b) => ({ row: b.bottom, col: b.right }))];
   if (!s.cells.size && !filled.length) return null;
   const used = extent(s);
   const all = filled.reduce((a, p) => ({ ...a, bottom: Math.max(a.bottom, p.row), right: Math.max(a.right, p.col) }), used);
@@ -52,7 +53,8 @@ export function seen(s: Sheet, value: (name: string) => Scalar): Area | null {
 export function toPrint(s: Sheet, value: (name: string) => Scalar, a: Area, inSight: Rows): Printed | null {
   const all = seen(s, value);
   if (!all) return null;
-  const area = sizeOf(a) > 1 ? { ...a, bottom: Math.min(a.bottom, all.bottom), right: Math.min(a.right, all.right) } : all;
+  const block = blocksOf(s.merged).at(a.top, a.left);
+  const area = sizeOf(a) > 1 && !(block && sameArea(a, block)) ? { ...a, bottom: Math.min(a.bottom, all.bottom), right: Math.min(a.right, all.right) } : all;
   if (area.top > area.bottom || area.left > area.right) return null;
   const heads = (axis: "row" | "col", first: number) => range(0, Math.min(frozenOf(s, axis), first) - 1);
   const before = heads("row", area.top).filter((r) => rowsIn(inSight, { ...area, top: r, bottom: r }).length > 0);
@@ -80,9 +82,12 @@ export function tableOf(s: Sheet, value: (name: string) => Scalar, p: Printed, h
   const tall = tallOf(s, value, edges);
   const rows = rowsOf(p.rows, tall);
   const cells: printing.PrintCell[] = [];
-  /** `last` is the last column of those side by side with its own. */
+  const blocks = blocksOf(s.merged);
+  /** `first` and `last` are the columns at the ends of those side by side it's drawn with. */
   const sides = new Map<string, { row: number; column: number; borders: Record<string, printing.PrintLine> }>();
-  const put = (d: Drawn, last: number) => {
+  const put = (d: Drawn, first: number, last: number) => {
+    // There are no faint lines to hide on paper.
+    if (d.key[0] === "m") return;
     // A letter for what it is, then its name.
     const [name, line] = d.key.slice(1).split(":") as [string, string?];
     const { row, col } = placeOf(name)!;
@@ -94,7 +99,13 @@ export function tableOf(s: Sheet, value: (name: string) => Scalar, p: Printed, h
       return sides.set(name, cell);
     }
     const at = { row: rows.place(row), column: p.cols.indexOf(col) };
-    if (d.text === null) return cells.push({ ...at, fill: d.color });
+    if (d.text === null) {
+      const b = blocks.at(row, col) ?? { top: row, left: col, bottom: row, right: col };
+      for (const r of rowsIn(rows, b)) for (let c = Math.max(first, b.left); c <= Math.min(last, b.right); c++) cells.push({ row: rows.place(r), column: p.cols.indexOf(c), fill: d.color });
+      return;
+    }
+    // Merged cells that begin in those before are drawn with them.
+    if (col < first) return;
     // The lines of a cell come one after another, but for empty ones.
     const prior = cells.at(-1);
     if (line && prior?.text && prior.row === at.row && prior.column === at.column) {
@@ -119,7 +130,7 @@ export function tableOf(s: Sheet, value: (name: string) => Scalar, p: Printed, h
   let from = 0;
   p.cols.forEach((c, i) => {
     if (p.cols[i + 1] === c + 1) return;
-    drawn(s, value, edges, { top: 0, bottom: p.rows.length - 1, left: p.cols[from]!, right: c }, null, rows).forEach((d) => put(d, c));
+    drawn(s, value, edges, { top: 0, bottom: p.rows.length - 1, left: p.cols[from]!, right: c }, null, rows).forEach((d) => put(d, p.cols[from]!, c));
     from = i + 1;
   });
   const tallRows = p.rows.flatMap((r, row) => (tall.has(r) ? [{ row, height: tall.get(r)! }] : []));

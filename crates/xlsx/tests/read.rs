@@ -131,7 +131,7 @@ fn whats_not_here_is_counted() {
     let b = whole(
         BOOK,
         r#"<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="IX1"><v>1</v></c></row><row r="10001"><c r="A10001"><v>1</v></c></row>
-        <row r="10002"><c r="A10002" s="1"/></row></sheetData><mergeCells><mergeCell ref="A1:B1"/></mergeCells>"#,
+        <row r="10002"><c r="A10002" s="1"/></row></sheetData><mergeCells><mergeCell ref="A1:B1"/><mergeCell ref="C2:IX2"/></mergeCells>"#,
         r#"<worksheet><sheetData><row r="10001"><c r="A10001"><v>1</v></c></row></sheetData></worksheet>"#,
     )
     .unwrap();
@@ -140,6 +140,7 @@ fn whats_not_here_is_counted() {
         json!({"hidden": 1, "column": 2, "row": 2, "merged": 1, "picture": 2, "chart": 1, "shape": 1, "comment": 1})
     );
     assert_eq!(b.sheets[1].cells.len(), 1);
+    assert!(b.sheets.iter().any(|s| s.merged == [("A1".to_owned(), "B1".to_owned())].into()));
 }
 
 #[test]

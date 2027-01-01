@@ -90,11 +90,11 @@ test("only what changed is saved", () => {
   const old = sheet({ A1: 1, B1: 2 }, { A1: { bold: true, italic: true } });
   const now = sheet({ A1: 1, C1: 3 }, { A1: { italic: true, color: "#000000" } });
   const all = new Set(["A1", "B1", "C1"]);
-  assert.deepEqual(patchFor(now, { cells: all, looks: all, widths: new Set(), frozen: new Set() }, old), {
+  assert.deepEqual(patchFor(now, { cells: all, looks: all, widths: new Set(), frozen: new Set(), merged: new Set() }, old), {
     cells: { B1: null, C1: 3 },
     looks: { A1: { bold: null, italic: true, color: "#000000" } },
   });
-  assert.equal(patchFor(old, { cells: all, looks: all, widths: all, frozen: all }, old), null);
+  assert.equal(patchFor(old, { cells: all, looks: all, widths: all, frozen: all, merged: all }, old), null);
 });
 
 test("a row put in moves cells down and formulas with them", () => {

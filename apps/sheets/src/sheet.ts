@@ -3,6 +3,7 @@
 // That's what's saved, and what undoing puts back.
 
 import { type Area, COLUMNS, holds, letters, nameOf, type Place, placeOf, ROWS, sizeOf } from "./address.ts";
+import { blocksOf, entryOf, inside, meets, readMerged } from "./blocks.ts";
 import { type Cell, isFormula } from "./calc.ts";
 import { copied, type Ref, rewritten, type Target } from "./formula.ts";
 import { asTyped, dateText, type Fault, type Format, grouped, isFault, plain, type Scalar, textOf } from "./values.ts";
@@ -40,8 +41,10 @@ export interface Sheet {
   readonly widths: Map<string, number>;
   /** How many `rows` and `cols`, from the first, stay in view while the rest scroll. */
   readonly frozen: Map<string, number>;
+  /** The last cell of each block that's merged, by its first (see blocks.ts). */
+  readonly merged: Map<string, string>;
 }
-export const PARTS = ["cells", "looks", "widths", "frozen"] as const;
+export const PARTS = ["cells", "looks", "widths", "frozen", "merged"] as const;
 export type Part = (typeof PARTS)[number];
 export type Was = Cell | Look | undefined;
 export type Change = { readonly [P in Part]?: ReadonlyMap<string, readonly [before: Was, after: Was]> };
@@ -51,7 +54,7 @@ export const MIN_WIDTH = 24;
 export const MAX_WIDTH = 800;
 export const MAX_PLACES = 10;
 
-export const empty = (): Sheet => ({ cells: new Map(), looks: new Map(), widths: new Map(), frozen: new Map() });
+export const empty = (): Sheet => ({ cells: new Map(), looks: new Map(), widths: new Map(), frozen: new Map(), merged: new Map() });
 export const widthOf = (s: Sheet, col: number): number => s.widths.get(letters(col)) ?? WIDTH;
 
 // --- Changes ----------------------------------------------------------------------------
@@ -82,7 +85,7 @@ function set(s: Sheet, part: Part, name: string, to: Was) {
 /** Make `c` in `s`, or take it back. What's been changed since by someone else is left
  * alone. Returns what was changed, by part. */
 export function make(s: Sheet, c: Change, back = false): Record<Part, string[]> {
-  const done: Record<Part, string[]> = { cells: [], looks: [], widths: [], frozen: [] };
+  const done: Record<Part, string[]> = { cells: [], looks: [], widths: [], frozen: [], merged: [] };
   for (const part of PARTS) {
     for (const [name, [before, after]] of c[part] ?? []) {
       const [from, to] = back ? [after, before] : [before, after];
@@ -138,7 +141,7 @@ export function readSheet(f: Fields): Sheet {
     const n = fields(f["frozen"])[KEPT[axis]];
     if (Number.isInteger(n) && (n as number) > 0) s.frozen.set(KEPT[axis], Math.min(endOf(axis) - 1, n as number));
   }
-  return s;
+  return { ...s, merged: readMerged(fields(f["merged"])) };
 }
 /** The fields for a sheet as it is. */
 export const asData = (s: Sheet): Fields => Object.fromEntries(PARTS.map((p) => [p, Object.fromEntries(s[p])]));
@@ -258,13 +261,23 @@ export const shifted = ({ at, count, keep = [] }: Lines) => (n: number): number 
 export const shiftedBack = ({ axis, at, count, keep = [] }: Lines) => (n: number): number | null =>
   count > 0 ? shifted({ axis, at, count: -count })(n) : n < at ? n : (keep[n - at] ?? n - count - keep.length);
 
-/** What a formula names, after `l`: null if it's gone. */
-export function following(l: Lines): (t: Target) => Target | null {
-  const { axis, at, keep = [] } = l;
-  const size = endOf(axis);
+/** The first and last of some rows or columns, after `l`: what's left of them if an end is
+ * taken out, or null if that's nothing. */
+function spanned(l: Lines): (low: number, high: number) => readonly [number, number] | null {
   const to = shifted(l);
   /** Where the next that's left is, if `n` isn't. */
-  const next = (n: number) => to(n) ?? at + before(keep, n);
+  const next = (n: number) => to(n) ?? l.at + before(l.keep ?? [], n);
+  return (low, high) => {
+    const [first, last] = [next(low), to(high) ?? next(high) - 1];
+    return first > last ? null : [first, last];
+  };
+}
+
+/** What a formula names, after `l`: null if it's gone. */
+export function following(l: Lines): (t: Target) => Target | null {
+  const { axis } = l;
+  const size = endOf(axis);
+  const [to, span] = [shifted(l), spanned(l)];
   const ref = (r: Ref, n: number): Ref => ({ ...r, [axis]: n });
   return (t) => {
     if (t.kind === "cell") {
@@ -273,10 +286,9 @@ export function following(l: Lines): (t: Target) => Target | null {
     }
     if (t.columns && axis === "row") return t;
     const [low, high] = t.from[axis] <= t.to[axis] ? [t.from, t.to] : [t.to, t.from];
-    // A block with an end taken out is what's left of it.
-    const first = next(low[axis]);
-    const last = to(high[axis]) ?? next(high[axis]) - 1;
-    if (first > last || last >= size) return null;
+    const left = span(low[axis], high[axis]);
+    if (!left || left[1] >= size) return null;
+    const [first, last] = left;
     return first === low[axis] && last === high[axis] ? t : { ...t, from: ref(low, first), to: ref(high, last) };
   };
 }
@@ -315,17 +327,32 @@ export function moved(s: Sheet, l: Lines, follow: (t: Target) => Target | null):
       for (let i = 0; i < count; i++) looks.set(axis === "row" ? nameOf(at + i, p.col) : nameOf(p.row, at + i), look);
     }
   }
+  const merged = new Map<string, string | undefined>([...s.merged.keys()].map((k) => [k, undefined]));
+  const span = spanned(l);
+  for (const a of blocksOf(s.merged).all) {
+    const now = axis === "row" ? span(a.top, a.bottom) : span(a.left, a.right);
+    if (!now) continue;
+    if (now[1] >= size) return null;
+    const b = axis === "row" ? { ...a, top: now[0], bottom: now[1] } : { ...a, left: now[0], right: now[1] };
+    const [[was], [first, last]] = [entryOf(a), entryOf(b)];
+    if (first !== last) merged.set(first, last);
+    // With its first line taken out, what it says is in the next.
+    if (to(axis === "row" ? a.top : a.left) !== null) continue;
+    const [cell, look] = [s.cells.get(was), s.looks.get(was)];
+    cells.set(first, isFormula(cell) ? rewritten(cell, follow) : cell);
+    looks.set(first, look);
+  }
   // Those frozen stay so, and what's put in among them, or before them, is too.
   const kept = frozenOf(s, axis);
   const still = Math.min(size - 1, count > 0 ? (at < kept ? kept + count : kept) : (to(kept) ?? at + before(l.keep ?? [], kept)));
   const frozen = kept ? [[KEPT[axis], still || undefined] as const] : [];
-  if (axis === "row") return { cells, looks, frozen };
+  if (axis === "row") return { cells, looks, frozen, merged };
   const widths = new Map<string, number | undefined>([...s.widths.keys()].map((k) => [k, undefined]));
   for (let c = 0; c < COLUMNS; c++) {
     const [w, n] = [s.widths.get(letters(c)), to(c)];
     if (w !== undefined && n !== null && n < COLUMNS) widths.set(letters(n), w);
   }
-  return { cells, looks, widths, frozen };
+  return { cells, looks, widths, frozen, merged };
 }
 
 // --- Blocks of cells ----------------------------------------------------------------------
@@ -394,6 +421,58 @@ export function lined(s: Sheet, a: Area, rows: readonly number[], where: Lined, 
   return { looks: [...looks].map(([name, look]) => [name, Object.keys(look).length ? look : undefined] as const) };
 }
 
+// --- Merging --------------------------------------------------------------------------------
+
+/** The cells of `a` merged. What's in the first of them that has anything is kept, and the
+ * rest is taken away: `lost` is how many cells had some. */
+export function joined(s: Sheet, a: Area): { puts: Puts; lost: number } {
+  const [first, last] = entryOf(a);
+  const row = (name: string) => placeOf(name)!.row * COLUMNS + placeOf(name)!.col;
+  const used = usedIn(s.cells, a).sort((x, y) => row(x) - row(y));
+  const kept = used[0];
+  return {
+    puts: {
+      cells: [...used.map((n) => [n, undefined] as const), ...(kept ? [[first, s.cells.get(kept)] as const] : [])],
+      looks: kept && kept !== first ? [[first, s.looks.get(kept)]] : [],
+      merged: [...split(s, a).merged!, [first, last]],
+    },
+    lost: Math.max(0, used.length - 1),
+  };
+}
+/** The blocks that some of is in `a` as separate cells again. */
+export const split = (s: Sheet, a: Area): Puts => ({ merged: blocksOf(s.merged).all.filter((b) => meets(a, b)).map((b) => [entryOf(b)[0], undefined] as const) });
+
+/** `puts`, which are of the cells of `to`, with the blocks they `bring`. Any that were there
+ * are separate cells again, so nothing put is out of sight. One cell brings none, and goes
+ * in those there are. */
+export function over(s: Sheet, puts: Puts, to: Area, bring: readonly Area[] | null): Puts {
+  if (bring) return { ...puts, merged: [...split(s, to).merged!, ...bring.map(entryOf)] };
+  const blocks = blocksOf(s.merged);
+  if (!blocks.all.length) return puts;
+  const shows = (name: string) => {
+    const { row, col } = placeOf(name)!;
+    const b = blocks.at(row, col);
+    return !b || (b.top === row && b.left === col);
+  };
+  return { ...puts, cells: [...(puts.cells ?? [])].filter(([name]) => shows(name)) };
+}
+const runs = (rows: readonly number[]) => rows.length > 0 && rows.at(-1)! - rows[0]! === rows.length - 1;
+/** The blocks that pasting `from` over the `rows` of `to` brings, or null if it's one cell. */
+export function brought(from: Clip, to: Area, rows: readonly number[] = rowsOfArea(to)): Area[] | null {
+  const [tall, wide] = [from.rows.length, from.area.right - from.area.left + 1];
+  if (tall * wide === 1) return null;
+  const out: Area[] = [];
+  for (const b of from.merged) {
+    const [down, along, high] = [from.rows.indexOf(b.top), b.left - from.area.left, b.bottom - b.top + 1];
+    for (let i = down; i + high <= rows.length; i += tall) {
+      const into = rows.slice(i, i + high);
+      if (!runs(into) || into.at(-1)! >= ROWS) continue;
+      for (let left = to.left + along; left + b.right - b.left <= Math.min(to.right, COLUMNS - 1); left += wide) out.push({ top: into[0]!, bottom: into.at(-1)!, left, right: left + b.right - b.left });
+    }
+  }
+  return out;
+}
+
 /** A block that's been copied: its cells as they were, and where from. */
 export interface Clip {
   readonly area: Area;
@@ -401,6 +480,8 @@ export interface Clip {
   readonly rows: readonly number[];
   readonly cells: ReadonlyMap<string, Cell>;
   readonly looks: ReadonlyMap<string, Look>;
+  /** The merged ones all of which are in it. */
+  readonly merged: readonly Area[];
   /** Whether it was cut, and not pasted yet: pasting then moves it. */
   readonly cut: boolean;
   /** What went on the clipboard, to know it by. */
@@ -409,7 +490,8 @@ export interface Clip {
 const rowsOfArea = (a: Area) => Array.from({ length: a.bottom - a.top + 1 }, (_, i) => a.top + i);
 export function clipOf(s: Sheet, area: Area, cut: boolean, text: string, rows: readonly number[] = rowsOfArea(area)): Clip {
   const of = <T>(map: ReadonlyMap<string, T>) => new Map(usedIn(map, area).map((n) => [n, map.get(n)!]));
-  return { area, rows, cells: of(s.cells), looks: of(s.looks), cut, text };
+  const merged = blocksOf(s.merged).all.filter((b) => inside(b, area) && runs(rows.filter((r) => r >= b.top && r <= b.bottom)) && rows.includes(b.top) && rows.includes(b.bottom));
+  return { area, rows, cells: of(s.cells), looks: of(s.looks), merged, cut, text };
 }
 
 /** `from`'s cells pasted over the `rows` of `to`, again and again if it's larger. */
@@ -440,7 +522,7 @@ export function pasteArea(rows: number, cols: number, at: Area): Area {
 /** The first of the `rows` of `a` (or, across, its first column) copied over the rest. */
 export function filled(s: Sheet, a: Area, across: boolean, rows: readonly number[] = rowsOfArea(a)): Puts {
   const first = clipOf(s, across ? { ...a, right: a.left } : a, false, "", across ? rows : rows.slice(0, 1));
-  return pasted(first, a, rows);
+  return over(s, pasted(first, a, rows), a, brought(first, a, rows));
 }
 
 // --- Text from elsewhere --------------------------------------------------------------------

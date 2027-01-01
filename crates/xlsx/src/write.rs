@@ -113,9 +113,20 @@ fn page(s: &Sheet, looks: &mut Looks) -> String {
         cols = format!("<cols>{cols}</cols>");
     }
     format!(
-        r#"{HEAD}<worksheet xmlns="{MAIN}">{}<sheetFormatPr defaultColWidth="{USUAL}" defaultRowHeight="15"/>{cols}<sheetData>{rows}</sheetData></worksheet>"#,
-        frozen(s)
+        r#"{HEAD}<worksheet xmlns="{MAIN}">{}<sheetFormatPr defaultColWidth="{USUAL}" defaultRowHeight="15"/>{cols}<sheetData>{rows}</sheetData>{}</worksheet>"#,
+        frozen(s),
+        merged(s)
     )
+}
+
+/// The blocks of `s` that are merged.
+fn merged(s: &Sheet) -> String {
+    let all = s.merged.iter().filter(|(a, b)| place(a).is_some() && place(b).is_some());
+    let all: Vec<String> = all.map(|(a, b)| format!(r#"<mergeCell ref="{a}:{b}"/>"#)).collect();
+    if all.is_empty() {
+        return String::new();
+    }
+    format!(r#"<mergeCells count="{}">{}</mergeCells>"#, all.len(), all.concat())
 }
 
 /// The view of `s`, if some of it stays in view while the rest scrolls.
