@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { COLUMNS, ROWS } from "../src/address.ts";
 import { Calc, MAIN } from "../src/calc.ts";
 import { edited, joined, redone, start, undone } from "../src/history.ts";
-import { around, boxOf, colAt, drawn, edgesOf, inkOn, jump, keptOf, paneOf, summed, toSum, usageFor, wantsCell, within, without } from "../src/layout.ts";
+import { around, boxOf, colAt, drawn, edgesOf, inkOn, jump, keptOf, paneOf, partsOn, summed, toSum, usageFor, wantsCell, within, without } from "../src/layout.ts";
 import { type Change, changeOf, empty, make, type Sheet } from "../src/sheet.ts";
 
 const on = (c: Change) => ({ tabs: new Map(), sheets: new Map([[MAIN, c]]) });
@@ -140,4 +140,15 @@ test("each pane draws its own cells, and between them they draw all once", () =>
   assert.deepEqual(paneOf(a, none, false, false), a);
   const s = sheet({ A1: 1, B1: 2 });
   assert.deepEqual(drawn(s, () => 1, edgesOf(new Map()), paneOf(a, none, true, true)), []);
+});
+
+test("a chart dragged out of the rows kept in view is still held there", () => {
+  const [tops, rest] = [{ top: true, left: false }, { top: false, left: false }];
+  const past = { x: 150, y: 72 };
+  const was = { x: 800, y: 24, w: 480, h: 280 };
+  const is = { ...was, y: 400 };
+  assert.deepEqual(partsOn(tops, past, was, was), { drawn: true, held: true });
+  assert.deepEqual(partsOn(tops, past, is, was), { drawn: false, held: true }, "the drag goes on there");
+  assert.deepEqual(partsOn(rest, past, is, was), { drawn: true, held: true });
+  assert.deepEqual(partsOn(tops, past, is, is), { drawn: false, held: false }, "it's let go");
 });

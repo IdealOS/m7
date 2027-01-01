@@ -112,6 +112,19 @@ export function around(edges: readonly number[], x: number, y: number, w: number
   return { top, left, bottom: Math.min(seen.count - 1, bottom), right: Math.min(COLUMNS - 1, right) };
 }
 
+interface Box {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+/** Which parts of a chart a pane has: what's drawn, where the chart `is`, and what hears the mouse,
+ * where it `was` before a drag that's going on. `past` is where what's kept in view ends. */
+export function partsOn(p: { top: boolean; left: boolean }, past: { x: number; y: number }, is: Box, was: Box): { drawn: boolean; held: boolean } {
+  const on = (b: Box) => (p.left ? b.x < past.x : b.x + b.w > past.x) && (p.top ? b.y < past.y : b.y + b.h > past.y);
+  return { drawn: on(is), held: on(was) };
+}
+
 /** Where the part that scrolls starts: `rows` down and `cols` across, after those kept in view. */
 export interface Kept {
   readonly rows: number;

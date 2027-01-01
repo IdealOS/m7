@@ -1,6 +1,6 @@
 // A chart as it's seen over the cells, and the bar for changing the one that's selected.
 
-import { button, group, hstack, label, layers, memo, path, rect, select, signal, textField, type TrackEvent, type UiNode, untrack } from "moxonkit";
+import { button, group, hstack, label, layers, memo, path, rect, select, textField, type TrackEvent, type UiNode, untrack } from "moxonkit";
 import { type Ink, type Kind, KINDS, type Laid, type Mark, SMALL, type Spot, wide } from "./chart.ts";
 import type { Grid } from "./grid.ts";
 
@@ -17,6 +17,15 @@ export interface ChartOptions {
   box: () => Box;
   laid: () => Laid;
   selected: () => boolean;
+  /** The part of it that's pointed at, by its place in `laid().spots`. */
+  over: () => number | null;
+}
+export interface HoldOptions {
+  /** Where the chart is, but for a drag of it that's going on. */
+  box: () => Box;
+  laid: () => Laid;
+  selected: () => boolean;
+  onOver: (spot: number, is: boolean) => void;
   /** It's dragged, or its corner is. */
   onDrag: (e: TrackEvent, corner: boolean) => void;
 }
@@ -27,8 +36,7 @@ const backing = (size: { w: () => number; h: () => number }, edge: () => number,
 
 export function chartNode(o: ChartOptions): UiNode {
   const size = { w: () => o.box().w, h: () => o.box().h };
-  const [over, setOver] = signal<string | null>(null);
-  const spot = memo(() => (over() === null ? null : (o.laid().spots[Number(over())] ?? null)));
+  const spot = memo(() => (o.over() === null ? null : (o.laid().spots[o.over()!] ?? null)));
   const mark = (m: () => Mark): UiNode => {
     const first = untrack(m);
     if (first.kind === "shape") {
@@ -38,19 +46,28 @@ export function chartNode(o: ChartOptions): UiNode {
     const t = m as () => Extract<Mark, { kind: "words" }>;
     return label({ x: () => t().x, y: () => t().y, w: () => t().w, h: () => Math.ceil(t().size * 1.5), text: () => t().text, size: () => t().size, align: () => t().align, color: () => `$${String(t().ink)}`, weight: () => (t().bold ? "bold" : "normal"), truncate: true });
   };
-  const drags = (corner: boolean, x = () => 0) => (e: TrackEvent) => o.onDrag({ ...e, x: e.x + untrack(x) }, corner);
-  const part = (s: () => Spot, key: string) =>
-    rect({ x: () => s().x, y: () => s().y, w: () => s().w, h: () => s().h, color: "transparent", onHover: (is) => setOver((was) => (is ? key : was === key ? null : was)), onTrack: drags(false, () => s().x) });
   return group(
     { x: () => o.box().x, y: () => o.box().y, ...size, clip: true },
     // Letters are drawn over all the rects of their layer. A path starts a new one, and so covers the cells'.
     backing(size, () => (o.selected() ? 2 : 1), () => (o.selected() ? "var(--accent)" : "var(--border)")),
-    rect({ x: 0, y: 0, ...size, color: "transparent", onTrack: drags(false) }),
     layers(() => [...o.laid().marks.filter((m) => m.kind === "shape"), ...o.laid().marks.filter((m) => m.kind === "words")].map((m, i) => ({ m, key: `${m.kind}${i}` })), (x) => x.key, (x) => mark(() => x().m), { x: 0, y: 0, ...size }),
-    layers(() => o.laid().spots.map((s, i) => ({ s, key: String(i) })), (x) => x.key, (x) => part(() => x().s, untrack(x).key), { x: 0, y: 0, ...size }),
     readout(spot, size),
     path({ hidden: () => !o.selected(), x: () => o.box().w - GRIP, y: () => o.box().h - GRIP, w: GRIP, h: GRIP, d: "M12 3L3 12M12 8L8 12", stroke: "var(--accent)", stroke_width: 2, stroke_cap: "round" }),
-    rect({ hidden: () => !o.selected(), x: () => o.box().w - GRIP, y: () => o.box().h - GRIP, w: GRIP, h: GRIP, color: "transparent", onTrack: (e) => o.onDrag({ ...e, x: e.x + untrack(o.box).w - GRIP, y: e.y + untrack(o.box).h - GRIP }, true) }),
+  );
+}
+
+/** What's pressed and pointed at of a chart, over where it's drawn. It stays where it was while the
+ * chart's dragged: a press is heard from the node's own corner, and only while the node's there. */
+export function chartHold(o: HoldOptions): UiNode {
+  const size = { w: () => o.box().w, h: () => o.box().h };
+  const drags = (corner: boolean) => (e: TrackEvent) => o.onDrag(e, corner);
+  const part = (s: () => Spot, i: number) =>
+    rect({ x: () => s().x, y: () => s().y, w: () => s().w, h: () => s().h, color: "transparent", onHover: (is) => o.onOver(i, is), onTrack: drags(false) });
+  return group(
+    { x: () => o.box().x, y: () => o.box().y, ...size, clip: true },
+    rect({ x: 0, y: 0, ...size, color: "transparent", onTrack: drags(false) }),
+    layers(() => o.laid().spots.map((s, i) => ({ s, i })), (x) => String(x.i), (x) => part(() => x().s, untrack(x).i), { x: 0, y: 0, ...size }),
+    rect({ hidden: () => !o.selected(), x: () => o.box().w - GRIP, y: () => o.box().h - GRIP, w: GRIP, h: GRIP, color: "transparent", onTrack: drags(true) }),
   );
 }
 

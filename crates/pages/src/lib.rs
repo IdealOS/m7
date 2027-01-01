@@ -668,6 +668,42 @@ mod tests {
     }
 
     #[test]
+    fn a_drawing_out_of_the_head_isnt_printed_again_with_it() {
+        let drawing = |x: f32, y, w, h, text: &str| PrintDrawing {
+            x,
+            y,
+            w,
+            h,
+            words: vec![PrintWords { w, text: text.into(), size: 12.0, ..PrintWords::default() }],
+            ..PrintDrawing::default()
+        };
+        // Two pages down and two across, with two rows and a column on each.
+        let t = PrintTable {
+            columns: vec![192.0; 5],
+            rows: 50,
+            row_height: 24.0,
+            text_size: 13.0,
+            head_rows: 2,
+            head_columns: 1,
+            drawings: vec![
+                drawing(0.0, 0.0, 90.0, 40.0, "within"),
+                drawing(0.0, 20.0, 90.0, 100.0, "down"),
+                drawing(100.0, 0.0, 150.0, 40.0, "across"),
+            ],
+            ..PrintTable::default()
+        };
+        let (pages, doc) = made(PrintPage { table: Some(t), ..PrintPage::default() }, &Pictures::new());
+        assert_eq!(pages, 4);
+        let on =
+            |word: &str| (0..4).filter(|n| words(&doc, *n).contains(&word.to_owned())).collect::<Vec<_>>();
+        assert_eq!(on("within"), [0, 1, 2, 3]);
+        assert_eq!(on("down").len(), 2, "on both pages of its rows");
+        assert_eq!(on("across").len(), 2, "on both pages of its columns");
+        assert!(on("down").contains(&0) && on("across").contains(&0));
+        assert_ne!(on("down"), on("across"));
+    }
+
+    #[test]
     fn a_table_is_printed_by_itself() {
         let both = PrintPage { text: Some("a".into()), ..grid(1, 1, PrintTable::default()) };
         make(both, &Pictures::new(), Paper::LETTER, &mut osfonts::ui_only()).unwrap_err();

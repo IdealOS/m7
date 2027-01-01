@@ -10,8 +10,9 @@ import {
 import { type Area, areaName, areaOf, COLUMNS, letters, nameOf, type Place, ROWS, sizeOf } from "./address.ts";
 import { blocksOf, meets, sameArea, whole } from "./blocks.ts";
 import { type Book, type BookPuts, called, cutTo, movedIn } from "./book.ts";
-import { around, boxOf, colAt, type Drawn, drawn, edgesOf, jump, keptOf, onSheet, paneOf, ROW, rowAt, type Rows, rowsIn, SIZE, summed, tallOf, toSum, usageFor, wantsCell, within, without } from "./layout.ts";
-import { chartNode } from "./chartview.ts";
+import { around, boxOf, colAt, type Drawn, drawn, edgesOf, jump, keptOf, onSheet, paneOf, partsOn, ROW, rowAt, type Rows, rowsIn, SIZE, summed, tallOf, toSum, usageFor, wantsCell, within, without } from "./layout.ts";
+import type { Laid } from "./chart.ts";
+import { type Box, chartHold, chartNode } from "./chartview.ts";
 import { dataOf, kindFor, layChart, MOST_POINTS, titleOf } from "./charts.ts";
 import { type Axis, type Chart, LARGEST, areaNamed, brought, cleared, type Clip, clipOf, draftOf, filled, frozenOf, joined, KEPT, lined, type Lined, type Lines, type Look, lookOf, MAX_PLACES, MAX_WIDTH, MIN_WIDTH, over as putOver, pasteArea, pasted, pastedText, type Puts, restyled, restyledColumns, rowsOf, type Sheet, shown, SMALLEST, split, textOfRows, typed, usedIn, widthOf } from "./sheet.ts";
 import type { Store } from "./store.ts";
@@ -245,9 +246,14 @@ export function grid(o: GridOptions): Grid {
   const chart = memo(() => (picked() === null ? null : (s.sheet().charts.get(picked()!) ?? null)));
   /** Where the one being dragged is. */
   const [dragged, setDragged] = signal<{ id: string; x: number; y: number; w: number; h: number } | null>(null);
+  /** The part of one that's pointed at. */
+  const [overPart, setOverPart] = signal<{ id: string; spot: number } | null>(null);
   const boxOfChart = (id: string, c: Chart) => {
     const live = dragged();
-    if (live?.id === id) return live;
+    return live?.id === id ? live : restOfChart(c);
+  };
+  /** Where a chart is but for a drag of it that's going on. */
+  const restOfChart = (c: Chart) => {
     const at = boxOf(edges(), areaNamed(c.at), rows());
     return { x: at.x + c.x, y: at.y + c.y, w: c.w, h: c.h };
   };
@@ -415,25 +421,25 @@ export function grid(o: GridOptions): Grid {
     setPicked(null);
     if (id) putChart(id, undefined);
   };
-  let hold: { x: number; y: number; w: number; h: number; fromX: number; fromY: number } | null = null;
-  /** `id` is dragged, or its corner is. What's heard is from its own top left, which moves with it. */
+  let hold: { x: number; y: number } | null = null;
+  /** `id` is dragged, or its corner is. What's heard is from a node that stays put till it's let go. */
   const onChart = (id: string) => (e: TrackEvent, corner: boolean) => {
     const c = untrack(s.sheet).charts.get(id);
     if (!c) return;
-    const b = untrack(() => boxOfChart(id, c));
     if (e.phase === "start") {
       commit();
       setPicked(id);
       cells.focus();
-      hold = { ...b, fromX: b.x + e.x, fromY: b.y + e.y };
+      hold = { x: e.x, y: e.y };
       return;
     }
     if (!hold) return;
-    const [x, y] = [b.x + e.x - hold.fromX, b.y + e.y - hold.fromY];
+    const b = untrack(() => restOfChart(c));
+    const [x, y] = [e.x - hold.x, e.y - hold.y];
     const clamp = (n: number, low: number, high: number) => Math.round(Math.max(low, Math.min(high, n)));
     const to = corner
-      ? { ...b, w: clamp(hold.w + x, SMALLEST.w, LARGEST), h: clamp(hold.h + y, SMALLEST.h, LARGEST) }
-      : { ...b, x: clamp(hold.x + x, 0, untrack(edges).at(-1)! - b.w), y: clamp(hold.y + y, 0, untrack(rows).top(untrack(rows).count) - b.h) };
+      ? { ...b, w: clamp(b.w + x, SMALLEST.w, LARGEST), h: clamp(b.h + y, SMALLEST.h, LARGEST) }
+      : { ...b, x: clamp(b.x + x, 0, untrack(edges).at(-1)! - b.w), y: clamp(b.y + y, 0, untrack(rows).top(untrack(rows).count) - b.h) };
     if (e.phase === "move") return setDragged({ id, x: to.x, y: to.y, w: to.w, h: to.h });
     const moved = untrack(dragged) !== null;
     hold = null;
@@ -744,10 +750,8 @@ export function grid(o: GridOptions): Grid {
   const inSight = memo(() => {
     const a = boxOf(edges(), { ...ready(), top: rows().at(ready().top), bottom: rows().at(ready().bottom) }, rows());
     const k = { x: past.x(), y: past.y() };
-    return [...s.sheet().charts].sort(([a], [b]) => (a < b ? -1 : 1)).filter(([id, c]) => {
-      const b = boxOfChart(id, c);
-      return (b.x < k.x || (b.x < a.x + a.w && b.x + b.w > a.x)) && (b.y < k.y || (b.y < a.y + a.h && b.y + b.h > a.y));
-    }).map(([id]) => id);
+    const seen = (b: Box) => (b.x < k.x || (b.x < a.x + a.w && b.x + b.w > a.x)) && (b.y < k.y || (b.y < a.y + a.h && b.y + b.h > a.y));
+    return [...s.sheet().charts].sort(([a], [b]) => (a < b ? -1 : 1)).filter(([id, c]) => seen(boxOfChart(id, c)) || seen(restOfChart(c))).map(([id]) => id);
   }, (a, b) => a.join() === b.join());
   /** What's drawn in each pane, each one that's as it was the very same, so it isn't sent again. */
   const drawnIn = PANES.map((p) => {
@@ -817,22 +821,27 @@ export function grid(o: GridOptions): Grid {
       const mine = new Set(more.length ? drawnIn[index]!().map((d) => d.key) : []);
       return [...drawnIn[index]!(), ...more.filter((d) => !mine.has(d.key))].map((piece): Item => ({ key: piece.key, piece }));
     });
-    /** Each pane draws what of a chart is on it. */
+    /** Each pane draws what of a chart is on it, and hears what's pressed of it where it was before a
+     * drag: a drag goes on while the node that hears it is there, so not if that left with the chart. */
     const charts = memo(() =>
-      inSight().filter((id) => {
+      inSight().flatMap((id): Item[] => {
         const c = s.sheet().charts.get(id);
-        const b = c && boxOfChart(id, c);
-        return b && (p.left ? b.x < past.x() : b.x + b.w > past.x()) && (p.top ? b.y < past.y() : b.y + b.h > past.y());
-      }).map((id): Item => ({
-        key: `chart ${id}`,
-        make: () => {
+        if (!c) return [];
+        const on = partsOn(p, { x: past.x(), y: past.y() }, boxOfChart(id, c), restOfChart(c));
+        const part = (where: (c: Chart) => Box, make: (box: () => Box, laid: () => Laid) => UiNode) => () => {
           let last = untrack(s.sheet).charts.get(id)!;
           const c = memo(() => (last = s.sheet().charts.get(id) ?? last));
-          const box = memo(() => boxOfChart(id, c()), (a, b) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h);
+          const box = memo(() => where(c()), (a, b) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h);
           const size = memo(() => ({ w: box().w, h: box().h }), (a, b) => a.w === b.w && a.h === b.h);
-          return chartNode({ box: () => ({ ...box(), x: box().x - from.x(), y: box().y - from.y() }), laid: memo(() => layChart(s.sheet(), s.value, c(), rows(), size().w, size().h)), selected: () => picked() === id, onDrag: onChart(id) });
-        },
-      })), (a, b) => a.length === b.length && a.every((x, i) => x.key === b[i]!.key));
+          return make(() => ({ ...box(), x: box().x - from.x(), y: box().y - from.y() }), memo(() => layChart(s.sheet(), s.value, c(), rows(), size().w, size().h)));
+        };
+        const selected = () => picked() === id;
+        const live = (c: Chart) => boxOfChart(id, c);
+        return [
+          ...(on.drawn ? [{ key: `chart ${id}`, make: part(live, (box, laid) => chartNode({ box, laid, selected, over: () => (overPart()?.id === id ? overPart()!.spot : null) })) }] : []),
+          ...(on.held ? [{ key: `hold ${id}`, make: part(restOfChart, (box, laid) => chartHold({ box, laid, selected, onDrag: onChart(id), onOver: (spot, is) => setOverPart((was) => (is ? { id, spot } : was?.id === id && was.spot === spot ? null : was)) })) }] : []),
+        ];
+      }), (a, b) => a.length === b.length && a.every((x, i) => x.key === b[i]!.key));
     return canvasEach<Item>(
       () => [...lines(), ...wrapped(), ...over, ...charts()],
       (x) => x.key,
