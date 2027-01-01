@@ -5,6 +5,8 @@
 //  - back 6 s after, when the kernel has given up on it: the message, and Enter restarts
 //  - never back: the message, and a click on its button, or the power button, restarts
 //  - gone at a look at the battery with the lid closed: it turns off after 3 minutes
+//  - the same on the charger: it stays on, its screen dark, and the message is there when
+//    the lid opens; with the charger pulled it turns off after 3 minutes
 //
 //   node tools/x86-wake-smoke.ts [--image IMG] [--session FILE] [--shots DIR] [--only NAME]
 //
@@ -12,7 +14,7 @@
 // to ask the firmware for Moxon without the drive. Before each sleep the kernel's caches
 // are dropped: whatever the message needs has to be in memory for good. --session puts
 // another build of session on the scratch copy first. KEY is the image's dev key.
-// The PC is emulated, so all of it takes about half an hour. It can't say how a real
+// The PC is emulated, so all of it takes about 40 minutes. It can't say how a real
 // drive, its port or its firmware behave.
 import { spawn } from "node:child_process";
 import { closeSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync, writeSync } from "node:fs";
@@ -53,24 +55,29 @@ const serial = join(work, "serial.log");
 const monitor = join(work, "qmp");
 const port = await freePort();
 
-/** The PC's memory is this file, so that the test can close the lid: it's closed while
- * the byte at LID, in a part of memory Linux leaves alone, is SHUT. It lasts through
- * sleep, which resets every device. */
+/** The PC's memory is this file, so that the test can close the lid and plug in the
+ * charger: each is so while its byte, in a part of memory Linux leaves alone, is YES. It
+ * lasts through sleep, which resets every device. */
 const memory = join(work, "memory");
 const LID = 0x500;
-const SHUT = 0xc5;
-function lid(closed: boolean): void {
+const CHARGER = LID + 1;
+const YES = 0xc5;
+function put(at: number, is: boolean): void {
   const fd = openSync(memory, "r+");
-  writeSync(fd, Buffer.from([closed ? SHUT : 0]), 0, 1, LID);
+  writeSync(fd, Buffer.from([is ? YES : 0]), 0, 1, at);
   closeSync(fd);
 }
+const lid = (closed: boolean) => put(LID, closed);
+const charger = (pluggedIn: boolean) => put(CHARGER, pluggedIn);
 
-/** The firmware table with that lid. In ASL:
+/** The firmware table with that lid and charger. In ASL:
  *   Scope (\_SB) { Device (LID0) {
  *     Name (_HID, EisaId ("PNP0C0D"))
  *     OperationRegion (LMEM, SystemMemory, 0x500, 1)
  *     Field (LMEM, ByteAcc, NoLock, Preserve) { LBYT, 8 }
- *     Method (_LID) { Return (LNotEqual (LBYT, 0xC5)) } } } */
+ *     Method (_LID) { Return (LNotEqual (LBYT, 0xC5)) } }
+ *   Device (ADP0) { the same with _HID "ACPI0003", 0x501 and
+ *     Method (_PSR) { Return (LEqual (LBYT, 0xC5)) } } } */
 function lidTable(path: string): void {
   const name = (s: string) => [...Buffer.from(s, "latin1")];
   // A package's length counts its own bytes: one, or two from 64 on.
@@ -79,37 +86,44 @@ function lidTable(path: string): void {
     return n < 64 ? [...op, n, ...body] : [...op, 0x40 | ((n + 1) & 15), (n + 1) >> 4, ...body];
   };
   const hid = [0x08, ...name("_HID"), 0x0c, 0x41, 0xd0, 0x0c, 0x0d];
-  const region = [0x5b, 0x80, ...name("LMEM"), 0, 0x0b, LID & 255, LID >> 8, 0x01];
+  const region = (at: number) => [0x5b, 0x80, ...name("LMEM"), 0, 0x0b, at & 255, at >> 8, 0x01];
   const field = sized([0x5b, 0x81], [...name("LMEM"), 0x01, ...name("LBYT"), 8]);
-  const method = sized([0x14], [...name("_LID"), 0, 0xa4, 0x92, 0x93, ...name("LBYT"), 0x0a, SHUT]);
-  const device = sized([0x5b, 0x82], [...name("LID0"), ...hid, ...region, ...field, ...method]);
-  writeFileSync(path, Buffer.from(sized([0x10], [...name("\\_SB_"), ...device])));
+  const isYes = [0x93, ...name("LBYT"), 0x0a, YES];
+  const open = sized([0x14], [...name("_LID"), 0, 0xa4, 0x92, ...isYes]);
+  const lid0 = sized([0x5b, 0x82], [...name("LID0"), ...hid, ...region(LID), ...field, ...open]);
+  const acpi = [0x08, ...name("_HID"), 0x0d, ...name("ACPI0003"), 0];
+  const online = sized([0x14], [...name("_PSR"), 0, 0xa4, ...isYes]);
+  const adp0 = sized([0x5b, 0x82], [...name("ADP0"), ...acpi, ...region(CHARGER), ...field, ...online]);
+  writeFileSync(path, Buffer.from(sized([0x10], [...name("\\_SB_"), ...lid0, ...adp0])));
 }
 const table = join(work, "lid.aml");
 lidTable(table);
 
 const drive = { driver: "usb-storage", id: "usbstick", bus: "xhci.0", port: "1", drive: "stick", removable: true, serial: "WAKETEST01" };
-const qemu = spawn(
-  "qemu-system-x86_64",
-  [
-    ...["-M", "q35,memory-backend=ram", "-accel", "tcg,thread=multi", "-cpu", "Denverton-v2", "-smp", "4", "-m", "2G"],
-    ...["-object", `memory-backend-file,id=ram,size=2G,mem-path=${memory},share=on`],
-    ...["-drive", `if=pflash,format=raw,readonly=on,file=${join(share, "edk2-x86_64-code.fd")}`],
-    ...["-drive", `if=pflash,format=raw,file=${vars}`, "-global", "ICH9-LPC.disable_s3=0"],
-    // On its own, so that it stays when the drive is pulled out.
-    ...["-blockdev", `driver=raw,node-name=stick,file.driver=file,file.filename=${stick}`],
-    ...["-device", "qemu-xhci,id=xhci", "-device", `${JSON.stringify({ ...drive, bootindex: 2 })}`],
-    ...["-drive", `if=none,id=other,format=raw,file=${other}`, "-device", "ide-hd,drive=other,bootindex=1"],
-    ...["-vga", "none", "-device", "VGA,edid=on,xres=1360,yres=768", "-display", "none"],
-    ...["-device", "usb-kbd,bus=xhci.0,port=2", "-device", "usb-tablet,bus=xhci.0,port=3"],
-    ...["-netdev", `user,id=net0,hostfwd=tcp:127.0.0.1:${port}-:22`, "-device", "e1000e,netdev=net0"],
-    ...["-acpitable", `sig=SSDT,rev=2,oem_id=MOXON,oem_table_id=LID,data=${table}`],
-    ...["-serial", `file:${serial}`, "-qmp", `unix:${monitor},server=on,wait=off`],
-  ],
-  { stdio: ["ignore", "ignore", "inherit"] },
-);
+const machine = [
+  ...["-M", "q35,memory-backend=ram", "-accel", "tcg,thread=multi", "-cpu", "Denverton-v2", "-smp", "4", "-m", "2G"],
+  ...["-object", `memory-backend-file,id=ram,size=2G,mem-path=${memory},share=on`],
+  ...["-drive", `if=pflash,format=raw,readonly=on,file=${join(share, "edk2-x86_64-code.fd")}`],
+  ...["-drive", `if=pflash,format=raw,file=${vars}`, "-global", "ICH9-LPC.disable_s3=0"],
+  // On its own, so that it stays when the drive is pulled out.
+  ...["-blockdev", `driver=raw,node-name=stick,file.driver=file,file.filename=${stick}`],
+  ...["-device", "qemu-xhci,id=xhci", "-device", `${JSON.stringify({ ...drive, bootindex: 2 })}`],
+  ...["-drive", `if=none,id=other,format=raw,file=${other}`, "-device", "ide-hd,drive=other,bootindex=1"],
+  ...["-vga", "none", "-device", "VGA,edid=on,xres=1360,yres=768", "-display", "none"],
+  ...["-device", "usb-kbd,bus=xhci.0,port=2", "-device", "usb-tablet,bus=xhci.0,port=3"],
+  ...["-netdev", `user,id=net0,hostfwd=tcp:127.0.0.1:${port}-:22`, "-device", "e1000e,netdev=net0"],
+  ...["-acpitable", `sig=SSDT,rev=2,oem_id=MOXON,oem_table_id=LID,data=${table}`],
+  ...["-chardev", `file,id=log,path=${serial},append=on`, "-serial", "chardev:log", "-qmp", `unix:${monitor},server=on,wait=off`],
+];
 let exited = false;
-qemu.on("exit", () => (exited = true));
+/** Turn the PC on, its drive in its first port. */
+function turnOn() {
+  exited = false;
+  const qemu = spawn("qemu-system-x86_64", machine, { stdio: ["ignore", "ignore", "inherit"] });
+  qemu.on("exit", () => (exited = true));
+  return qemu;
+}
+let qemu = turnOn();
 
 const ssh = [
   ...["-i", KEY, "-p", String(port), "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20"],
@@ -135,7 +149,7 @@ const check = (name: string, ok: boolean, detail: string) => {
 const bootId = () => guest("cat /proc/sys/kernel/random/boot_id", 30_000);
 const others = () => readFileSync(serial, "latin1").split(OTHER).length - 1;
 const pull = () => qmp(monitor, [{ execute: "device_del", arguments: { id: "usbstick" } }]);
-const putBack = () => qmp(monitor, [{ execute: "device_add", arguments: { ...drive, bootindex: 2 } }]);
+const putBack = (port = "1") => qmp(monitor, [{ execute: "device_add", arguments: { ...drive, port, bootindex: 2 } }]);
 const wake = () => qmp(monitor, [{ execute: "system_wakeup" }]);
 
 /** Wait for Moxon to be up again after boot `was`, with its desktop running. */
@@ -305,9 +319,44 @@ const cases: [string, () => Promise<void>][] = [
     },
   ],
   [
+    "charger",
+    async () => {
+      const name = "on the charger, lid closed";
+      charger(true);
+      lid(true);
+      const plugged = await guest("cat /proc/acpi/button/lid/*/state /sys/class/power_supply/*/online");
+      check(`${name}: both`, /closed[^]*1/.test(plugged), plugged || "neither");
+      await fallAsleep('{"lid_closed": true, "wake_after": 40}');
+      await pull();
+      const dark = () => readFileSync(serial, "latin1").split("the screen is off").length - 1;
+      const before = dark();
+      await until(async () => String(await suspended(monitor)), (s) => s === "false", 90_000, 300);
+      const told = await until(async () => String(dark()), (s) => Number(s) > before, 90_000, 500);
+      check(`${name}: the message waits, the screen off`, Number(told) > before, "in the kernel's log");
+      const since = Date.now();
+      // In another port, as someone trying that would.
+      await sleep(20_000);
+      await putBack("4");
+      await sleep(230_000);
+      check(`${name}: it stays on`, !exited && (await button()) === "", `dark for ${Math.round((Date.now() - since) / 1000)} s`);
+      lid(false);
+      await message("the lid opened", since);
+      await sleep(3000);
+      check(`${name}: and the message stays`, (await button()) !== "", "a little later");
+      lid(true);
+      charger(false);
+      const pulled = Date.now();
+      await until(async () => "", () => exited, 6 * 60_000, 500);
+      const after = Math.round((Date.now() - pulled) / 1000);
+      check(`${name}: the charger pulled, it turns off after 3 minutes`, exited && after >= 175 && after < 240, exited ? `after ${after} s` : "still on");
+      lid(false);
+    },
+  ],
+  [
     "closed",
     async () => {
       const name = "gone with the lid closed";
+      charger(false);
       lid(true);
       const shut = await guest("cat /proc/acpi/button/lid/*/state");
       check(`${name}: the lid`, /closed/.test(shut), shut || "no lid");
@@ -341,7 +390,16 @@ try {
   id = await up(id);
   check("the kernel's log is on the serial port", (await guest("cat /proc/cmdline")).includes("ttyS0"), "for the log");
   check("Moxon is up", id !== "", await guest("readlink /proc/$(pidof session | awk '{ print $NF }')/exe"));
-  for (const [name, run] of cases) if (!only || only.split(",").includes(name)) await run();
+  for (const [name, run] of cases) {
+    if (only && !only.split(",").includes(name)) continue;
+    if (exited) {
+      await sleep(1000);
+      qemu = turnOn();
+      await qmpWhenUp();
+      await up("");
+    }
+    await run();
+  }
 } catch (e) {
   check("the test itself", false, (e as Error).message);
   if (shots && !exited) await screendump(monitor, join(shots, "failed.png")).catch(() => undefined);

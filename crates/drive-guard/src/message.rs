@@ -51,6 +51,8 @@ pub struct Message {
     pub next: Next,
     /// The button was pressed.
     pub restarting: bool,
+    /// What may tell a bad drive from a bad port (see `facts`).
+    pub facts: Vec<String>,
     /// What the kernel said.
     pub lines: Vec<String>,
 }
@@ -219,11 +221,19 @@ pub fn draw(
         }
     }
     let button_after = rows.len();
+    for text in &message.facts {
+        for line in wrap(&fonts.normal, pt(14.0), text, pt(WIDTH)) {
+            rows.push((&fonts.normal, pt(14.0), TEXT, pt(20.0), line));
+        }
+    }
+    if !message.facts.is_empty() {
+        gap.push(rows.len());
+    }
     if !message.lines.is_empty() {
         rows.push((&fonts.normal, pt(13.0), FAINT, pt(22.0), "What the system reported:".into()));
         for text in &message.lines {
-            for line in wrap(&fonts.mono, pt(11.0), text, pt(WIDTH)) {
-                rows.push((&fonts.mono, pt(11.0), FAINT, pt(16.0), line));
+            for line in wrap(&fonts.mono, pt(12.5), text, pt(WIDTH)) {
+                rows.push((&fonts.mono, pt(12.5), FAINT, pt(18.0), line));
             }
         }
     }
@@ -265,6 +275,7 @@ mod tests {
             usb: true,
             next: Next::MaybeAnother,
             restarting: false,
+            facts: vec!["This time USB port 2-1 reported: controller error, disconnect. ".repeat(2); 4],
             lines: vec!["usb 2-1: USB disconnect, device number 2 ".repeat(3); 6],
         }
     }

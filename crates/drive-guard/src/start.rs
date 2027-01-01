@@ -21,10 +21,12 @@ pub struct Helper {
 
 impl Helper {
     /// Start `program`, which calls [`crate::run`] for [`crate::ARGUMENT`], and wait
-    /// until it's ready. An error means the sleep goes without.
-    pub fn start(program: &str, compositor: Option<u32>) -> Result<Helper, String> {
+    /// until it's ready. An error means the sleep goes without. `before` is what the
+    /// helpers at the wakes before said.
+    pub fn start(program: &str, compositor: Option<u32>, before: &[String]) -> Result<Helper, String> {
         let mut child = Command::new(program)
             .args([crate::ARGUMENT, &compositor.unwrap_or(0).to_string()])
+            .args(before)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -91,19 +93,22 @@ mod tests {
     /// open for writing, and then Linux won't run it.
     #[test]
     fn it_gets_ready_and_says_how_the_drive_is() {
-        let good =
-            program("good", "[ \"$1 $2\" = '--drive-guard 7' ] && echo ready; read x; echo fine after 3 ms");
-        assert_eq!(Helper::start(&good, Some(7)).unwrap().woke().unwrap(), "fine after 3 ms");
+        let good = program(
+            "good",
+            "[ \"$1 $2 $3\" = '--drive-guard 7 a b' ] && echo ready; read x; echo fine after 3 ms",
+        );
+        let before = ["a b".to_owned()];
+        assert_eq!(Helper::start(&good, Some(7), &before).unwrap().woke().unwrap(), "fine after 3 ms");
         // Not needed after all, it's stopped at once.
-        drop(Helper::start(&good, Some(7)).unwrap());
+        drop(Helper::start(&good, Some(7), &before).unwrap());
         std::fs::remove_file(good).unwrap();
 
         // One that can't help says why.
         let no = program("no", "echo Moxon is not on a drive");
-        assert_eq!(Helper::start(&no, None).err().unwrap(), "Moxon is not on a drive");
+        assert_eq!(Helper::start(&no, None, &[]).err().unwrap(), "Moxon is not on a drive");
         let dies = program("dies", "echo ready; exec <&-; exit 1");
-        assert_eq!(Helper::start(&dies, None).unwrap().woke().unwrap_err(), "the helper ended");
-        assert!(Helper::start("/nonexistent", None).is_err());
+        assert_eq!(Helper::start(&dies, None, &[]).unwrap().woke().unwrap_err(), "the helper ended");
+        assert!(Helper::start("/nonexistent", None, &[]).is_err());
         for p in [no, dies] {
             std::fs::remove_file(p).unwrap();
         }

@@ -609,9 +609,10 @@ after a reset the kernel refuses to read a drive that calls itself removable unt
 opened. A USB drive that
 isn't back within about 2 s is a new one to the kernel, and everything mounted from the old
 one fails until a restart. If the drive can't be read for 10 s, a message fills the screen
-with what the kernel said and a button to restart; with the lid closed, the PC turns off
-3 minutes later. It never turns off for a drive that may only be slow. This is a helper
-that session starts before each sleep and that stays in memory: see `crates/drive-guard`.
+with what happened to the drive and its port, what the kernel said, and a button to
+restart. With the lid closed, a PC on battery turns off 3 minutes later; on the charger it
+stays on, its own screen dark, and the message is there when the lid opens. It never turns
+off for a drive that may only be slow. This is a helper that session starts before each sleep and that stays in memory: see `crates/drive-guard`.
 `make smoke-x86_64-wake` takes the drive away from the PC image in QEMU to try it.
 
 On a device with a battery, a note says so at 10%, and at 4% it shuts down cleanly after
