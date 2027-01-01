@@ -29,6 +29,13 @@ export const LEAST_CROP = 8;
 export const opened = (picture: Picture, name = ""): Edit => ({ picture, name, crop: whole(picture), marks: [] });
 export const whole = (p: Picture): Box => ({ x: 0, y: 0, w: p.w, h: p.h });
 
+/** Whether anything has been done to the picture: marks on it, or some of it cut off. */
+export function worked(e: Edit): boolean {
+  const { picture: p, crop: c } = e;
+  return p !== null && (e.marks.length > 0 || c.w !== p.w || c.h !== p.h);
+}
+export const samePicture = (a: Picture | null, b: Picture | null): boolean => a !== null && b !== null && a.blob === b.blob && a.turn === b.turn;
+
 /** How many of its pixels make one of an ordinary screen's, about: line widths and words
  * are this much larger on a big picture, to look the same on it. */
 export const grain = (p: Picture | null): number => Math.max(1, (p ? Math.max(p.w, p.h) : 0) / 1400);

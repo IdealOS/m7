@@ -74,34 +74,6 @@ fn asked_session(out: Vec<Out>) -> Vec<(String, Value)> {
     asked.collect()
 }
 
-/// Open a window of app `id`.
-fn open_as(d: &mut Desktop, request: u64, id: &str) -> u64 {
-    let from = Some(Sender::App { app: id.into(), conn: request });
-    let params = json!({"title": id, "width": 400, "height": 300});
-    let out = d.call(Call::Request { id: request, from, method: "open_window".into(), params, stream: true });
-    let window = out.iter().find_map(|o| match o {
-        Out::Part { data, .. } => data["window"].as_u64(),
-        _ => None,
-    });
-    window.expect("opened")
-}
-
-#[test]
-fn markup_comes_forward_with_a_screenshot_if_its_open() {
-    let mut d = choosing();
-    key(&mut d, Key::Escape);
-    let markup = open_as(&mut d, 1, "org.moxon-os.markup");
-    let other = open_as(&mut d, 2, "org.moxon-os.notes");
-    let frame = |d: &Desktop, w| d.apps.frame_of(w);
-    assert_eq!(d.top_window(), frame(&d, other));
-    let token = d.keeping_shot();
-    // However long ago the keys were pressed.
-    d.last_asked = None;
-    let result = Ok(json!({"doc": "d1", "blob": "b3:aa", "width": 4, "height": 2}));
-    d.call(Call::Reply { token, result });
-    assert_eq!(d.top_window(), frame(&d, markup));
-}
-
 #[test]
 fn one_that_isnt_kept_says_so_and_leaves_the_clipboard() {
     let mut d = choosing();

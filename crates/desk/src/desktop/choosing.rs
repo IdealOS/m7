@@ -220,16 +220,11 @@ impl Desktop {
         }
     }
 
-    /// Open screenshot `doc` in Markup, in front. Without Markup it's in Photos all the same.
+    /// Open screenshot `doc` in Markup, in a window of its own. Without Markup it's in Photos all the same.
     fn mark_up(&mut self, doc: String) {
         use protocol::session::{OpenInAppParams, SERVICE, method};
         let params = OpenInAppParams { doc, at: None, app: Some(MARKUP.into()) };
         self.request(None, SERVICE, method::OPEN, json!(params));
-        // One that's open asks to come forward, but is refused when keeping the picture took
-        // longer than `raise_window` allows after the keys that took it.
-        if let Some(frame) = self.apps.frame_of_app(MARKUP) {
-            self.bring_forward(frame);
-        }
     }
 
     /// The layer that shows what would be taken, while that's being chosen.
