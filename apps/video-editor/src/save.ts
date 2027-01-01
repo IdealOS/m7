@@ -1,9 +1,10 @@
 // Saving: a new video is asked its name, and made by videod of what's kept.
 
 import { button, dialog, hstack, label, opens, progress, signal, textField, video, type UiNode } from "moxonkit";
-import type { Cover, CutPart, Overlay } from "../../../sdk/src/protocol.ts";
-import { clock, length, type Film, parts, type Pieces } from "./pieces.ts";
+import type { Card, Cover, CutPart, Overlay } from "../../../sdk/src/protocol.ts";
+import { clock, type Film } from "./pieces.ts";
 import type { Player } from "./player.ts";
+import { type Item, length, plan } from "./titles.ts";
 
 export interface Saving {
   node: UiNode;
@@ -20,12 +21,12 @@ function why(e: unknown): string {
   return `It couldn't be saved: ${e instanceof Error ? e.message : String(e)}`;
 }
 
-type Drawn = () => Promise<{ covers: readonly Cover[]; overlays: readonly Overlay[] }>;
+type Drawn = () => Promise<{ covers: readonly Cover[]; overlays: readonly Overlay[]; cards: readonly Card[] }>;
 
 /** Save `parts` of `doc` as a new video, its id. The picture's let go of meanwhile: a
  * Pi's video chip may not have room for it beside the decoder and encoder this takes. */
 export async function save(doc: string, called: string, parts: readonly CutPart[], drawn: Drawn, picture: Pick<Player, "rest" | "wake">): Promise<string> {
-  // The captions are drawn to the picture's size, so while it's there.
+  // The captions and titles are drawn to the picture's size, so while it's there.
   const on = await drawn();
   picture.rest();
   try {
@@ -35,7 +36,7 @@ export async function save(doc: string, called: string, parts: readonly CutPart[
   }
 }
 
-export function saving(doc: string, film: Film, title: () => string, pieces: () => Pieces, drawn: Drawn, picture: Player): Saving {
+export function saving(doc: string, film: Film, title: () => string, items: () => readonly Item[], drawn: Drawn, picture: Player): Saving {
   const [state, setState] = signal<State>({ at: "closed" });
   const [name, setName] = signal("");
   const [problem, setProblem] = signal("");
@@ -48,7 +49,7 @@ export function saving(doc: string, film: Film, title: () => string, pieces: () 
     if (at() !== "asking") return;
     setProblem("");
     setState({ at: "saving" });
-    const [called, kept] = [name().trim() || `${title()} (edited)`, parts(pieces())];
+    const [called, kept] = [name().trim() || `${title()} (edited)`, plan(items()).parts];
     save(doc, called, kept, drawn, picture).then(
       (made) => setState({ at: "saved", doc: made }),
       (e: unknown) => {
@@ -70,7 +71,7 @@ export function saving(doc: string, film: Film, title: () => string, pieces: () 
       text: () =>
         at() === "saved"
           ? `“${name()}” is in Videos.`
-          : `${clock(length(pieces()) / film.frameRate)} from ${clock(film.frames / film.frameRate)}. The original stays as it is.`,
+          : `${clock(length(items()) / film.frameRate)} from ${clock(film.frames / film.frameRate)}. The original stays as it is.`,
       color: "$muted",
     }),
     textField({ value: name, placeholder: "Name", onChange: setName, onSubmit: begin, hidden: () => at() !== "asking" }),
@@ -86,7 +87,7 @@ export function saving(doc: string, film: Film, title: () => string, pieces: () 
   return {
     node,
     ask: () => {
-      if (at() === "saving" || length(pieces()) === 0) return;
+      if (at() === "saving" || length(items()) === 0) return;
       setName(`${title()} (edited)`);
       setProblem("");
       setState({ at: "asking" });

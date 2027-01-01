@@ -14,6 +14,7 @@
   "O": "videos-editor.end-here",
   "H": "videos-editor.hide-area",
   "C": "videos-editor.caption",
+  "T": "videos-editor.title",
   "]": "videos-editor.faster",
   "[": "videos-editor.slower",
   "Backspace": "videos-editor.remove",

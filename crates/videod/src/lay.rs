@@ -7,7 +7,7 @@ use std::io::Cursor;
 use std::ops::Range;
 
 use protocol::surface::{Colour, Matrix};
-use protocol::video::{Cover, Overlay};
+use protocol::video::{Card, Cover, Overlay};
 
 use crate::cover::{self, Picture};
 
@@ -25,14 +25,17 @@ pub struct Laid {
     colour: Colour,
 }
 
-/// All that's drawn on a film: covers, and pictures over them with their PNGs' bytes.
+/// All that's drawn on a film: covers, and pictures over them with their PNGs' bytes. And the
+/// cards that go between its parts, with theirs.
 #[derive(Default)]
 pub struct Drawn {
     pub covers: Vec<Cover>,
     pub overlays: Vec<(Overlay, Vec<u8>)>,
+    pub cards: Vec<(Card, Vec<u8>)>,
 }
 
 impl Drawn {
+    /// Whether there's nothing on the film's own pictures.
     pub fn is_empty(&self) -> bool {
         self.covers.is_empty() && self.overlays.is_empty()
     }
@@ -112,6 +115,19 @@ fn chroma(rgb @ [r, _, b]: [f32; 3], colour: Colour) -> [f32; 2] {
     let scale = if colour.full_range { 1.0 } else { 224.0 / 255.0 };
     let value = |v: f32, weight: f32| (128.0 + (v - y) / (2.0 * (1.0 - weight)) * scale).clamp(0.0, 255.0);
     [value(b, blue), value(r, red)]
+}
+
+/// A card: the PNG in the middle of a black picture, `width` x `height`, for a film in
+/// `colour`. NV12, its rows `width` bytes, the chroma after the luma.
+pub fn card(png: &[u8], width: usize, height: usize, colour: Colour) -> Result<Vec<u8>, String> {
+    let laid = Laid::read(png, colour)?;
+    let mut data = vec![if colour.full_range { 0 } else { 16 }; width * height];
+    data.resize(width * height * 3 / 2, 128);
+    let (luma, chroma) = data.split_at_mut(width * height);
+    let middle = |side: usize, own: usize| side.saturating_sub(own) / 2;
+    let (x, y) = (middle(width, laid.width), middle(height, laid.height));
+    laid.over(&mut Picture { width, height, stride: width, luma, chroma }, x, y);
+    Ok(data)
 }
 
 impl Laid {
@@ -251,5 +267,15 @@ pub(crate) mod tests {
         assert!((0..H).all(|y| (0..STRIDE).all(|x| white(x, y) == ((12..16).contains(&x) && y >= 4))));
         assert!(over(&laid, 99, 99).0.iter().all(|&v| v == 100));
         assert!(Laid::read(b"not one", Colour::default()).is_err());
+    }
+
+    #[test]
+    fn a_card_is_black_round_a_smaller_picture() {
+        let colour = Colour { matrix: Matrix::Bt709, full_range: false };
+        let data = card(&png(2, &[[255; 4]; 4]), 6, 4, colour).unwrap();
+        let (luma, chroma) = data.split_at(24);
+        let lit: Vec<usize> = (0..24).filter(|&i| luma[i] != 16).collect();
+        assert_eq!(lit, [2, 3, 8, 9], "the corner goes to an even pixel");
+        assert!(lit.iter().all(|&i| luma[i] == 235) && chroma.iter().all(|&c| c == 128));
     }
 }

@@ -3,7 +3,7 @@
 //! keyframe first ([`Encoder`], the `h264-encoder` crate's on the device).
 
 use std::fs::File;
-use std::io::Write;
+use std::io::{Seek, Write};
 use std::ops::Range;
 use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::fs::FileExt;
@@ -13,10 +13,12 @@ use std::time::{Duration, Instant};
 use h264_encoder::colour::say;
 use h264_encoder::{Config, Frame, Packet, Profile};
 use mp4::{Movie, Sample, Track, h264};
+use protocol::surface::Colour;
+use protocol::video::Card;
 
 use crate::container::to_annex_b;
 use crate::cover::Picture;
-use crate::lay::{Drawn, Pen};
+use crate::lay::{self, Drawn, Pen};
 use crate::poster::sync;
 use crate::source::{Layout, MakeSource, Polled, coded_colour, sps};
 use crate::stop::{InUse, stopping};
@@ -161,15 +163,7 @@ pub fn recode(
     }
 
     let sets = h264::sets(&t.format.entry).ok_or("its parameter sets can't be told")?;
-    // The new pictures keep the film's colours, and say so as it does.
-    let said = sps(&{
-        let mut stream = Vec::new();
-        to_annex_b(&sets, LENGTH, &mut stream)?;
-        stream
-    })
-    .map(|s| s.vui.colour)
-    .unwrap_or_default();
-    let colour = coded_colour(said.transfer, said.matrix, said.full_range)?;
+    let (said, colour) = colours(&sets)?;
     let units: Vec<Sample> = groups.iter().flat_map(|g| t.samples[g.samples.clone()].to_vec()).collect();
     let file = film.try_clone().map_err(|e| e.to_string())?;
     let demux = Groups { file, units, next: 0, sets, frame_rate };
@@ -230,13 +224,68 @@ pub fn recode(
     }
     let (_, _, encoder) = ready.ok_or("the decoder gave nothing")?;
     packets.take(encoder.finish()?)?;
-    if packets.next != packets.made.len() {
-        return Err(format!("the encoder gave {} pictures of {}", packets.next, packets.made.len()));
+    packets.all()?;
+    starts_well(&made)?;
+    Ok(made)
+}
+
+/// What a film with these parameter `sets` says of its colours, and what its values stand for:
+/// new pictures keep its colours, and say so as it does.
+fn colours(sets: &[u8]) -> Result<(::h264::params::Colour, Colour), String> {
+    let mut stream = Vec::new();
+    to_annex_b(sets, LENGTH, &mut stream)?;
+    let said = sps(&stream).map(|s| s.vui.colour).unwrap_or_default();
+    Ok((said, coded_colour(said.transfer, said.matrix, said.full_range)?))
+}
+
+/// Pictures for `cards`, to go between those of `movie`: each card's `frames` of them, a
+/// keyframe first, written to `out` from where it is.
+pub fn cards(
+    encoder: &MakeEncoder,
+    movie: &Movie,
+    frame_rate: f64,
+    cards: &[(Card, Vec<u8>)],
+    out: &mut File,
+) -> Result<Vec<Vec<Sample>>, String> {
+    let t = movie.picture().ok_or("it has no picture")?;
+    let first = t.samples.first().ok_or("it has no pictures")?;
+    let sets = h264::sets(&t.format.entry).ok_or("its parameter sets can't be told")?;
+    let (said, colour) = colours(&sets)?;
+    let (width, height) = (t.format.width & !1, t.format.height & !1);
+    // When frame `i` of one starts: rounded from there, so that many don't add up to a slip.
+    let time = |i: u32| (f64::from(i) * f64::from(t.format.timescale) / frame_rate).round() as u32;
+    let sample =
+        |i| Sample { at: 0, size: 0, time: 0, ticks: time(i + 1) - time(i), after: first.after, sync: false };
+    let mut made: Vec<Vec<Sample>> = cards.iter().map(|(c, _)| (0..c.frames).map(sample).collect()).collect();
+    let at = out.stream_position().map_err(|e| e.to_string())?;
+    let mut packets = Packets { out, at, made: made.iter_mut().flatten().collect(), next: 0, said };
+    let mut encoder = encoder(&config(t, frame_rate, width, height))?;
+    let (width, height) = (width as usize, height as usize);
+    let mut coded = 0;
+    for (c, png) in cards {
+        let data = lay::card(png, width, height, colour)?;
+        let (y, uv) = data.split_at(width * height);
+        for i in 0..c.frames {
+            if stopping() {
+                return Err("videod is stopping".into());
+            }
+            let frame = Frame::Nv12 { y, y_stride: width, uv, uv_stride: width };
+            packets.take(encoder.encode(frame, coded, i == 0)?)?;
+            coded += 1;
+        }
     }
+    packets.take(encoder.finish()?)?;
+    packets.all()?;
+    starts_well(&made)?;
+    Ok(made)
+}
+
+/// Whether each of `made` can be decoded without those before it.
+fn starts_well(made: &[Vec<Sample>]) -> Result<(), String> {
     if made.iter().any(|m| m.first().is_some_and(|s| !s.sync)) {
         return Err("the encoder didn't start a part with a keyframe".into());
     }
-    Ok(made)
+    Ok(())
 }
 
 /// A picture in memory, NV12 in rows `stride` bytes apart, the chroma from byte `chroma`.
@@ -286,6 +335,14 @@ struct Packets<'a> {
 }
 
 impl Packets<'_> {
+    /// Whether they've all come.
+    fn all(&self) -> Result<(), String> {
+        if self.next != self.made.len() {
+            return Err(format!("the encoder gave {} pictures of {}", self.next, self.made.len()));
+        }
+        Ok(())
+    }
+
     fn take(&mut self, packets: Vec<Packet>) -> Result<(), String> {
         for p in packets {
             if p.at != self.next as u64 {
