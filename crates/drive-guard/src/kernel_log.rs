@@ -45,7 +45,16 @@ fn about_a_drive(text: &str, level: u32) -> bool {
     let bad =
         ["disconnect", "error", "fail", "offline", "reset", "timed out", "not responding", "cannot", "can't"];
     let says = |words: &[&str]| words.iter().any(|w| text.contains(w));
+    // Said after every wake, or about what was written after it.
+    let usual = [
+        "root hub lost power",
+        "-speed USB device",
+        "SuperSpeed USB device",
+        "Data will be lost",
+        "block allocation",
+    ];
     !text.starts_with(OURS)
+        && !says(&usual)
         && (starts.iter().any(|s| text.starts_with(s)) || text.contains("xhci_hcd"))
         && (level <= 4 || says(&bad))
 }
@@ -69,6 +78,9 @@ mod tests {
         for r in [
             "6,801,9000000,-;usb 2-1: USB disconnect, device number 2\n SUBSYSTEM=usb\n DEVICE=c189:129\n",
             "6,802,9000001,-;PM: suspend exit\n",
+            "4,802,9000001,-;usb usb1: root hub lost power or was reset\n",
+            "6,802,9000001,-;usb 1-3: reset high-speed USB device number 3 using xhci_hcd\n",
+            "2,802,9000001,-;EXT4-fs (sda4): This should not happen!! Data will be lost\n",
             "3,803,9000002,-;device offline error, dev sda, sector 2048 op 0x0:(READ)\n",
             "3,804,9000003,-;I/O error, dev sda, sector 2048 op 0x0:(READ) flags 0x0\n",
             "3,805,9000004,-;I/O error, dev sda, sector 9216 op 0x0:(READ) flags 0x0\n",

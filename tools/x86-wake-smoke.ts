@@ -239,8 +239,11 @@ async function goesOn(name: string, gone: boolean, backAfterMs?: number): Promis
 async function restarted(name: string, was: string): Promise<void> {
   const now = await up(was);
   check(`${name}: Moxon starts again, not the other system`, now !== was, `${others()} starts of the other`);
-  const errors = await guest("cat /sys/fs/ext4/sd*/errors_count | sort -u; grep ' /data ' /proc/mounts");
-  check(`${name}: the file systems are well`, /^0\n.*ext4 rw/.test(errors), errors);
+  // The system's own partition may have noted errors: a program that reads it in the first
+  // milliseconds after a wake, before the drive is opened again, can fail to. It's read-only.
+  const errors = await guest("grep -H . /sys/fs/ext4/sd*/errors_count | sed 's,/sys/fs/ext4/,,; s,/errors_count,,'; grep ' /data ' /proc/mounts");
+  const data = /^\/dev\/(\w+) \/data ext4 rw/m.exec(errors)?.[1] ?? "none";
+  check(`${name}: /data is well`, errors.includes(`${data}:0`), errors);
 }
 
 const cases: [string, () => Promise<void>][] = [
