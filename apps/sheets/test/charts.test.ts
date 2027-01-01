@@ -125,7 +125,7 @@ test("a chart is saved with its sheet, and what can't be one is left out", () =>
   assert.deepEqual(Object.fromEntries(readSheet(JSON.parse(JSON.stringify(asData(s)))).charts), Object.fromEntries(s.charts));
   const bad = readSheet({ charts: { a: { ...CHART, kind: "ring" }, b: { ...CHART, of: "A1:B" }, c: { ...CHART, at: "?" }, d: 4, e: { ...CHART, of: "A1:B2:C3" }, f: { ...CHART, of: "B4:A1", w: 9, h: 1e9, x: -4 } } });
   assert.deepEqual(Object.fromEntries(bad.charts), { f: { ...CHART, w: 160, h: 2000, x: 0 } });
-  const names = { cells: new Set<string>(), looks: new Set<string>(), columns: new Set<string>(), widths: new Set<string>(), frozen: new Set<string>(), merged: new Set<string>(), charts: new Set(["a", "b"]) };
+  const names = { cells: new Set<string>(), looks: new Set<string>(), columns: new Set<string>(), widths: new Set<string>(), heights: new Set<string>(), frozen: new Set<string>(), merged: new Set<string>(), charts: new Set(["a", "b"]) };
   const { title: _, ...rest } = s.charts.get("b")!;
   assert.deepEqual(patchFor({ ...s, charts: new Map([["b", rest]]) }, names, s), { charts: { a: null, b: { title: null, ...rest } } });
 });

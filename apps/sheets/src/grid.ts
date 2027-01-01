@@ -14,7 +14,7 @@ import { around, boxOf, colAt, type Drawn, drawn, edgesOf, jump, keptOf, onSheet
 import type { Laid } from "./chart.ts";
 import { type Box, chartHold, chartNode } from "./chartview.ts";
 import { dataOf, kindFor, layChart, MOST_POINTS, titleOf } from "./charts.ts";
-import { type Axis, type Chart, LARGEST, areaNamed, brought, cleared, type Clip, clipOf, draftOf, filled, frozenOf, joined, KEPT, lined, type Lined, type Lines, type Look, lookOf, MAX_PLACES, MAX_WIDTH, MIN_WIDTH, over as putOver, pasteArea, pasted, pastedText, type Puts, restyled, restyledColumns, rowsOf, type Sheet, shown, SMALLEST, split, textOfRows, typed, usedIn, widthOf } from "./sheet.ts";
+import { type Axis, type Chart, LARGEST, areaNamed, brought, cleared, type Clip, clipOf, draftOf, filled, frozenOf, joined, KEPT, lined, type Lined, type Lines, type Look, lookOf, MAX_HEIGHT, MAX_PLACES, MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH, over as putOver, pasteArea, pasted, pastedText, type Puts, restyled, restyledColumns, rowsOf, type Sheet, shown, SMALLEST, split, textOfRows, typed, usedIn, widthOf } from "./sheet.ts";
 import type { Store } from "./store.ts";
 import { columnName, type Condition, type Filter, filtered, followedBy, held as heldTogether, NONE, sorted, tableAt, tableFor } from "./table.ts";
 import { type Format, isFault, plain, reason } from "./values.ts";
@@ -81,6 +81,8 @@ export interface Grid {
   chartNote: () => string;
   insert: (axis: Axis, after: boolean) => void;
   removeLines: (axis: Axis) => void;
+  /** Have the rows selected be as tall as their text needs again. */
+  fitRows: () => void;
   /** Have the rows down to the last one selected, or the columns up to it, stay in view. */
   freeze: (axis: Axis) => void;
   /** Have everything scroll. */
@@ -205,8 +207,11 @@ export function grid(o: GridOptions): Grid {
 
   const [live, setLive] = signal<{ col: number; w: number } | null>(null);
   const edges = memo(() => edgesOf(s.sheet().widths, live()), (a, b) => a.every((x, i) => x === b[i]));
-  /** How tall the rows with text on several lines are. */
-  const tall = memo(() => tallOf(s.sheet(), s.value, edges()), (a, b) => a.size === b.size && [...a].every(([row, h]) => b.get(row) === h));
+  /** How tall the rows that aren't the usual height are. */
+  const fitted = memo(() => tallOf(s.sheet(), s.value, edges()), (a, b) => a.size === b.size && [...a].every(([row, h]) => b.get(row) === h));
+  /** The row being dragged taller, and how tall it is. */
+  const [liveRow, setLiveRow] = signal<{ row: number; h: number } | null>(null);
+  const tall = memo(() => (liveRow() ? new Map([...fitted(), [liveRow()!.row, liveRow()!.h]]) : fitted()));
   const rows = memo(() => without(hidden(), tall()));
   const kept = memo(() => keptOf(edges(), frozenOf(s.sheet(), "row"), frozenOf(s.sheet(), "col"), o.room(), rows()), (a, b) => a.rows === b.rows && a.cols === b.cols);
   /** How large what's kept in view is, which is where the rest starts. */
@@ -700,12 +705,45 @@ export function grid(o: GridOptions): Grid {
     }
     select({ row: 0, col: line }, { row: ROWS - 1, col: at });
   };
+  /** All the rows selected, if they're whole and `row` is one of them, or only that. */
+  const rowsWith = (row: number): number[] => {
+    const a = untrack(area);
+    return a.left === 0 && a.right === COLUMNS - 1 && row >= a.top && row <= a.bottom ? rowsOfArea(a) : [row];
+  };
+  const setHeights = (to: readonly number[], h: number | undefined) => put(() => ({ heights: to.map((r) => [String(r + 1), h] as const) }), to.length);
+  let tallening: { row: number; from: number; h: number; twice: boolean } | null = null;
   const onNumbers = (still: boolean) => (e: TrackEvent) => {
-    const at = rowAt(placeAt("y", still, e.y), untrack(rows));
+    const y = placeAt("y", still, e.y);
+    const at = rowAt(y, untrack(rows));
     if (e.phase === "start") {
       commit();
       cells.focus();
+      const all = untrack(rows);
+      const i = all.place(at);
+      // The edge under it, or the one over it.
+      const edge = all.top(i + 1) - y <= NEAR ? i : i > (still ? 0 : untrack(kept).rows) && y - all.top(i) <= NEAR ? i - 1 : null;
+      if (edge !== null) {
+        const row = all.at(edge);
+        const twice = Date.now() - pressed.at < TWICE && pressed.name === `row ${row}`;
+        pressed = { at: Date.now(), name: `row ${row}` };
+        tallening = { row, from: e.y, h: all.top(edge + 1) - all.top(edge), twice };
+      }
       line = e.add_to_selection ? untrack(active).row : at;
+    }
+    if (tallening) {
+      const { row, from, h, twice } = tallening;
+      const height = Math.round(Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, h + e.y - from)));
+      if (e.phase === "start" || e.phase === "move") return setLiveRow({ row, h: height });
+      tallening = null;
+      // A drag isn't the first click of two.
+      if (height !== h) pressed = { at: 0, name: "" };
+      // The edit goes in first, so it isn't drawn as it was in between.
+      batch(() => {
+        // One clicked twice goes by its text again.
+        if (e.phase === "end" && (height !== h || twice)) setHeights(rowsWith(row), height === h ? undefined : height);
+        setLiveRow(null);
+      });
+      return;
     }
     select({ row: line, col: 0 }, { row: at, col: COLUMNS - 1 });
   };
@@ -1023,6 +1061,7 @@ export function grid(o: GridOptions): Grid {
     },
     insert,
     removeLines,
+    fitRows: () => setHeights(rowsOfArea(untrack(area)), undefined),
     freeze,
     unfreeze,
     frozen: () => s.sheet().frozen.size > 0,

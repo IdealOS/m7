@@ -111,6 +111,17 @@ fn rows_and_columns_kept_in_view_are_read() {
 }
 
 #[test]
+fn only_rows_that_were_set_have_a_height() {
+    let s = opened(
+        BOOK,
+        r#"<sheetData><row r="1" ht="30" customHeight="1"><c r="A1"><v>1</v></c></row><row r="2" ht="45"/>
+        <row ht="3.75" customHeight="true"/><row r="5" customHeight="1"/><row r="90000" ht="30" customHeight="1"/></sheetData>"#,
+    )
+    .unwrap();
+    assert_eq!(s.heights, [(1, 40), (3, 12)].into());
+}
+
+#[test]
 fn looks_and_widths_are_sheets_own() {
     let s = opened(
         BOOK,
