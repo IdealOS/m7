@@ -56,7 +56,7 @@ const GOOD = [
   "SMOKE wifi-preset ok",
   "SMOKE backup-drive 1",
   "SMOKE backup-now 1",
-  'SMOKE backup-restore "k":"kept"',
+  'SMOKE backup-restore "k":"kept" "k":"since"',
   "SMOKE backup-unmounted 0",
   "SMOKE import-service 1",
   "SMOKE cifs 1",
@@ -252,6 +252,9 @@ test("the input plan grabs the Counter window's title bar", () => {
   // raises the Notes window, the bottom-most once Counter comes to the top.
   assert.deepEqual(plan.drop, { id: 3001, x: 140, y: 140 });
   assert.equal(plan.raised, 3011);
+  // The assistant's window opens hidden, so it isn't the one Alt+Tab raises.
+  const assistant = '[2026-11-21T10:00:04Z INFO  compositor::desktop] apps: opened a window for App { app: "org.moxon-os.assistant", conn: 8 }: "Assistant" as window 2999 at (359, 160), 562x482\n';
+  assert.equal(inputPlan(1280, 800, assistant + GOOD)?.raised, 3011);
   // The first command moves to the grab point (190, 78) on the 0..32767 tablet axes.
   const first = JSON.stringify(plan.drag[0]);
   assert.match(first, /"axis":"x","value":4864/);
@@ -404,7 +407,7 @@ test("a missing database service is reported", () => {
     "a link was followed back from its target",
     "a blob went in from a file and came back through a descriptor",
     "the Contact schema refused a contact without a name",
-    "session runs the two bundled apps",
+    "session runs the two test apps, Counter and Notes",
     "the apps opened their windows under their own ids",
   ]);
 });
