@@ -38,3 +38,17 @@
 .danger { background: var(--danger); border-color: var(--danger); color: #ffffff; }
 .danger:hover { background: #c92a2a; border-color: #c92a2a; }
 .danger:pressed { background: #a51d1d; border-color: #a51d1d; }
+/* Charts: eight colours that can be told apart, next to each other, by people who see
+ * colours differently too. They're in that order, and the dark ones are for the dark. */
+:root {
+  --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600;
+  --series-5: #ee7fac; --series-6: #008a17; --series-7: #6a4ce2; --series-8: #ec4647;
+  --chart-grid: #e7e7e7; --chart-axis: #b4b4b4;
+}
+@dark {
+  :root {
+    --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+    --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef; --series-8: #eb6263;
+    --chart-grid: #3d3d3d; --chart-axis: #666666;
+  }
+}

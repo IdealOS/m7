@@ -3,11 +3,11 @@
 // sheet, but formulas name them as people do: `Costs!B4`. An edit can change several, as
 // formulas on the others follow what's done to one.
 
-import { type Area, COLUMNS, holds, nameOf, type Place, placeOf, ROWS } from "./address.ts";
-import { entryOf } from "./blocks.ts";
+import { type Area, areaName, COLUMNS, holds, nameOf, type Place, placeOf, ROWS } from "./address.ts";
+import { entryOf, inside } from "./blocks.ts";
 import { type Cell, isFormula, MAIN } from "./calc.ts";
 import { type Ref, rewritten, type Target } from "./formula.ts";
-import { asData, type Change, changeOf, type Clip, empty, type Fields, fields, following, type Lines, make, moved, namesIn, ownLooks, PARTS, type Part, patchFor, type Puts, readSheet, same, type Sheet, split, type Was } from "./sheet.ts";
+import { areaNamed, asData, type Change, changeOf, type Clip, empty, type Fields, fields, following, type Lines, make, moved, namesIn, ownLooks, PARTS, type Part, patchFor, type Puts, readSheet, same, type Sheet, split, type Was } from "./sheet.ts";
 
 export interface Tab {
   readonly name: string;
@@ -167,8 +167,8 @@ export function cutTo(b: Book, from: Clip, home: string, to: string, at: Place):
     return there === now ? place : { ...place, sheet: b.tabs.get(there)!.name };
   };
   const again = (c: Cell): Cell => (isFormula(c) ? rewritten(c, (t) => follow(t, home, to)) : c);
-  const puts = new Map<string, { cells: (readonly [string, Was])[]; looks: (readonly [string, Was])[]; merged: (readonly [string, Was])[] }>();
-  for (const [id, p] of followed(b, (t, on) => follow(t, on, on))) puts.set(id, { cells: [...p.cells!], looks: [], merged: [] });
+  const puts = new Map<string, { cells: (readonly [string, Was])[]; looks: (readonly [string, Was])[]; merged: (readonly [string, Was])[]; charts: (readonly [string, Was])[] }>();
+  for (const [id, p] of followed(b, (t, on) => follow(t, on, on))) puts.set(id, { cells: [...p.cells!], looks: [], merged: [], charts: [] });
   // It may be back where it was, if the cut's been undone.
   const left = puts.get(home);
   for (const name of from.cells.keys()) left?.cells.push([name, undefined]);
@@ -178,6 +178,13 @@ export function cutTo(b: Book, from: Clip, home: string, to: string, at: Place):
   const shift = (a: Area): Area => ({ top: a.top + rows, left: a.left + cols, bottom: a.bottom + rows, right: a.right + cols });
   into.merged.push(...split(b.sheets.get(to)!, shift(area)).merged!);
   for (const a of from.merged.map(shift)) if (a.bottom < ROWS && a.right < COLUMNS) into.merged.push(entryOf(a));
+  // A chart of cells that are all in it goes on being of them, if they're on its sheet still.
+  if (home === to) {
+    for (const [id, c] of b.sheets.get(to)!.charts) {
+      const [a, now] = [areaNamed(c.of), shift(areaNamed(c.of))];
+      if (inside(a, area) && now.bottom < ROWS && now.right < COLUMNS) into.charts.push([id, { ...c, of: areaName(now) }]);
+    }
+  }
   for (const name of namesIn(area)) {
     const p = placeOf(name)!;
     if (p.row + rows >= ROWS || p.col + cols >= COLUMNS) continue;
@@ -210,7 +217,7 @@ export function readBook(data: Fields): Book {
 /** One that's the same, and that changing the first leaves as it is. */
 export const copyOf = (b: Book): Book => ({
   tabs: new Map(b.tabs),
-  sheets: new Map([...b.sheets].map(([id, s]) => [id, { cells: new Map(s.cells), looks: new Map(s.looks), columns: new Map(s.columns), widths: new Map(s.widths), frozen: new Map(s.frozen), merged: new Map(s.merged) }])),
+  sheets: new Map([...b.sheets].map(([id, s]) => [id, { cells: new Map(s.cells), looks: new Map(s.looks), columns: new Map(s.columns), widths: new Map(s.widths), frozen: new Map(s.frozen), merged: new Map(s.merged), charts: new Map(s.charts) }])),
 });
 export const bookOf = (sheet: Sheet): Book => ({ tabs: new Map([[MAIN, { name: "Sheet 1", order: 0 }]]), sheets: new Map([[MAIN, sheet]]) });
 /** The document's fields for a spreadsheet as it is. */
@@ -227,7 +234,7 @@ export const isNothing = (p: Pending): boolean => p.tabs.size === 0 && p.sheets.
 export function note(p: Pending, also: { readonly tabs: Iterable<string>; readonly sheets: ReadonlyMap<string, Readonly<Record<Part, Iterable<string>>>> }) {
   for (const id of also.tabs) p.tabs.add(id);
   for (const [id, names] of also.sheets) {
-    const all = p.sheets.get(id) ?? { cells: new Set(), looks: new Set(), columns: new Set(), widths: new Set(), frozen: new Set(), merged: new Set() };
+    const all = p.sheets.get(id) ?? { cells: new Set(), looks: new Set(), columns: new Set(), widths: new Set(), frozen: new Set(), merged: new Set(), charts: new Set() };
     for (const part of PARTS) for (const n of names[part]) all[part].add(n);
     if (PARTS.some((part) => all[part].size)) p.sheets.set(id, all);
   }
@@ -257,4 +264,4 @@ export function incoming(b: Book, saved: Book, pending: Pending): BookPuts {
   return { tabs, sheets };
 }
 /** Everything in it, as if it had all been changed. */
-export const allOf = (b: Book) => ({ tabs: b.tabs.keys(), sheets: new Map([...b.sheets].map(([id, s]) => [id, { cells: s.cells.keys(), looks: s.looks.keys(), columns: s.columns.keys(), widths: s.widths.keys(), frozen: s.frozen.keys(), merged: s.merged.keys() }])) });
+export const allOf = (b: Book) => ({ tabs: b.tabs.keys(), sheets: new Map([...b.sheets].map(([id, s]) => [id, { cells: s.cells.keys(), looks: s.looks.keys(), columns: s.columns.keys(), widths: s.widths.keys(), frozen: s.frozen.keys(), merged: s.merged.keys(), charts: s.charts.keys() }])) });

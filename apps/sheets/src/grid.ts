@@ -11,7 +11,9 @@ import { type Area, areaName, areaOf, COLUMNS, letters, nameOf, type Place, ROWS
 import { blocksOf, meets, sameArea, whole } from "./blocks.ts";
 import { type Book, type BookPuts, called, cutTo, movedIn } from "./book.ts";
 import { around, boxOf, colAt, type Drawn, drawn, edgesOf, jump, keptOf, onSheet, paneOf, ROW, rowAt, type Rows, rowsIn, SIZE, summed, tallOf, toSum, usageFor, wantsCell, within, without } from "./layout.ts";
-import { type Axis, brought, cleared, type Clip, clipOf, draftOf, filled, frozenOf, joined, KEPT, lined, type Lined, type Lines, type Look, lookOf, MAX_PLACES, MAX_WIDTH, MIN_WIDTH, over as putOver, pasteArea, pasted, pastedText, type Puts, restyled, restyledColumns, rowsOf, type Sheet, shown, split, textOfRows, typed, usedIn, widthOf } from "./sheet.ts";
+import { chartNode } from "./chartview.ts";
+import { dataOf, kindFor, layChart, MOST_POINTS, titleOf } from "./charts.ts";
+import { type Axis, type Chart, LARGEST, areaNamed, brought, cleared, type Clip, clipOf, draftOf, filled, frozenOf, joined, KEPT, lined, type Lined, type Lines, type Look, lookOf, MAX_PLACES, MAX_WIDTH, MIN_WIDTH, over as putOver, pasteArea, pasted, pastedText, type Puts, restyled, restyledColumns, rowsOf, type Sheet, shown, SMALLEST, split, textOfRows, typed, usedIn, widthOf } from "./sheet.ts";
 import type { Store } from "./store.ts";
 import { columnName, type Condition, type Filter, filtered, followedBy, held as heldTogether, NONE, sorted, tableAt, tableFor } from "./table.ts";
 import { type Format, isFault, plain, reason } from "./values.ts";
@@ -66,6 +68,16 @@ export interface Grid {
   merge: () => void;
   merged: () => boolean;
   plainLook: () => void;
+  /** Put a chart of the cells selected beside them. */
+  addChart: () => void;
+  /** The chart that's selected, if one is. */
+  chart: () => Chart | null;
+  setChart: (to: { [K in keyof Chart]?: Chart[K] | undefined }) => void;
+  removeChart: () => void;
+  /** What it's called if it isn't given a title. */
+  chartTitle: () => string;
+  /** What of its cells it leaves out. */
+  chartNote: () => string;
   insert: (axis: Axis, after: boolean) => void;
   removeLines: (axis: Axis) => void;
   /** Have the rows down to the last one selected, or the columns up to it, stay in view. */
@@ -140,7 +152,7 @@ export function grid(o: GridOptions): Grid {
   /** What `a` is called: merged cells go by the first. */
   const naming = (a: Area) => (sameArea(a, cellAt({ row: a.top, col: a.left })) ? nameOf(a.top, a.left) : areaName(a));
   /** Select from `at` to `to`. Both change as one: what's selected on the way would be added up. */
-  const select = (at: Place, to: Place) => batch(() => (setActive(at), setCorner(to)));
+  const select = (at: Place, to: Place) => batch(() => (setPicked(null), setActive(at), setCorner(to)));
   const activeName = () => nameOf(active().row, active().col);
   /** The column Enter goes back to after Tab has gone along a row. */
   let home: number | null = null;
@@ -226,6 +238,18 @@ export function grid(o: GridOptions): Grid {
     const at = firstAt({ row: seen.at(seen.place(a.top)), col: a.left });
     select(at, { row: Math.max(at.row, a.bottom), col: a.right });
     show(at);
+  };
+
+  /** The chart that's selected. The keyboard's keys are for it until a cell is. */
+  const [picked, setPicked] = signal<string | null>(null);
+  const chart = memo(() => (picked() === null ? null : (s.sheet().charts.get(picked()!) ?? null)));
+  /** Where the one being dragged is. */
+  const [dragged, setDragged] = signal<{ id: string; x: number; y: number; w: number; h: number } | null>(null);
+  const boxOfChart = (id: string, c: Chart) => {
+    const live = dragged();
+    if (live?.id === id) return live;
+    const at = boxOf(edges(), areaNamed(c.at), rows());
+    return { x: at.x + c.x, y: at.y + c.y, w: c.w, h: c.h };
   };
 
   // --- Changing it --------------------------------------------------------------------
@@ -341,6 +365,83 @@ export function grid(o: GridOptions): Grid {
     putAll(() => movedIn(untrack(s.book), untrack(s.tab), l), 0, undefined, l);
     go({ row: a.top, col: a.left });
     cells.focus();
+  };
+
+  const putChart = (id: string, to: Chart | undefined, run?: string) => put(() => ({ charts: [[id, to]] }), 0, run);
+  /** The fields that say a chart's corner is at `x`, `y` on the sheet. */
+  const anchored = (x: number, y: number) => {
+    const [all, seen] = [untrack(edges), untrack(rows)];
+    const [col, row] = [colAt(all, x), rowAt(y, seen)];
+    return { at: nameOf(row, col), x: Math.round(x - all[col]!), y: Math.round(y - seen.top(seen.place(row))) };
+  };
+  const addChart = () => {
+    commit();
+    const sheet = untrack(s.sheet);
+    const a = untrack(area);
+    // One cell stands for the table it's in.
+    const of = sameArea(a, untrack(one)) ? (table((sh, value) => tableAt(sh, value, untrack(active)))?.area ?? a) : within(sheet, a);
+    const head = of !== a && of.top > 0 && sameArea(a, untrack(one)) ? table((sh, value) => tableAt(sh, value, untrack(active)))?.heading : null;
+    const all = typeof head === "number" ? { ...of, top: head } : of;
+    const data = table((sh, value) => dataOf(sh, value, all, rows()));
+    if (!data) return o.onProblem("There are no numbers here to chart. Select the cells with them, and the names beside them.");
+    const box = boxOf(untrack(edges), all, untrack(rows));
+    const size = { w: 480, h: 300 };
+    const end = untrack(edges).at(-1)!;
+    const id = `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    const place = anchored(Math.max(0, Math.min(box.x + box.w + 16, end - size.w)), box.y);
+    if (!putChart(id, { kind: kindFor(sheet, all, data), of: areaName(all), ...place, ...size })) return;
+    setPicked(id);
+    reveal(id);
+    cells.focus();
+  };
+  const reveal = (id: string) => {
+    const c = untrack(s.sheet).charts.get(id);
+    if (!c) return;
+    const b = untrack(() => boxOfChart(id, c));
+    const pane = holding(areaPlace(c.at));
+    const { x, y } = start(PANES[pane]!);
+    views[pane]!.reveal(b.x - x, b.y - y, b.w, b.h);
+  };
+  const areaPlace = (name: string): Place => ({ row: areaNamed(name).top, col: areaNamed(name).left });
+  const setChart = (to: { [K in keyof Chart]?: Chart[K] | undefined }) => {
+    const [id, c] = [untrack(picked), untrack(chart)];
+    if (!id || !c) return;
+    const next = Object.fromEntries(Object.entries({ ...c, ...to }).filter(([, v]) => v !== undefined)) as unknown as Chart;
+    // A title's typed as one edit.
+    putChart(id, next, "title" in to ? `title ${id}` : undefined);
+  };
+  const removeChart = () => {
+    const id = untrack(picked);
+    setPicked(null);
+    if (id) putChart(id, undefined);
+  };
+  let hold: { x: number; y: number; w: number; h: number; fromX: number; fromY: number } | null = null;
+  /** `id` is dragged, or its corner is. What's heard is from its own top left, which moves with it. */
+  const onChart = (id: string) => (e: TrackEvent, corner: boolean) => {
+    const c = untrack(s.sheet).charts.get(id);
+    if (!c) return;
+    const b = untrack(() => boxOfChart(id, c));
+    if (e.phase === "start") {
+      commit();
+      setPicked(id);
+      cells.focus();
+      hold = { ...b, fromX: b.x + e.x, fromY: b.y + e.y };
+      return;
+    }
+    if (!hold) return;
+    const [x, y] = [b.x + e.x - hold.fromX, b.y + e.y - hold.fromY];
+    const clamp = (n: number, low: number, high: number) => Math.round(Math.max(low, Math.min(high, n)));
+    const to = corner
+      ? { ...b, w: clamp(hold.w + x, SMALLEST.w, LARGEST), h: clamp(hold.h + y, SMALLEST.h, LARGEST) }
+      : { ...b, x: clamp(hold.x + x, 0, untrack(edges).at(-1)! - b.w), y: clamp(hold.y + y, 0, untrack(rows).top(untrack(rows).count) - b.h) };
+    if (e.phase === "move") return setDragged({ id, x: to.x, y: to.y, w: to.w, h: to.h });
+    const moved = untrack(dragged) !== null;
+    hold = null;
+    // The edit goes in first, so it isn't drawn where it was in between.
+    batch(() => {
+      if (e.phase === "end" && moved) putChart(id, { ...c, ...anchored(to.x, to.y), w: to.w, h: to.h });
+      setDragged(null);
+    });
   };
 
   const freeze = (axis: Axis) => {
@@ -474,6 +575,18 @@ export function grid(o: GridOptions): Grid {
     held = null;
     if (e.key === "Tab") return enter(0, e.mods.shift ? -1 : 1);
     const letter = [...e.key].length === 1 && !e.mods.logo && !e.mods.ctrl;
+    const mine = untrack(picked);
+    if (mine && untrack(chart)) {
+      if (e.key === "Backspace" || e.key === "Delete") return removeChart();
+      if (arrow) {
+        const b = untrack(() => boxOfChart(mine, chart()!));
+        const by = e.mods.shift ? 1 : 8;
+        setChart(anchored(Math.max(0, b.x + arrow[1] * by), Math.max(0, b.y + arrow[0] * by)));
+        return reveal(mine);
+      }
+      setPicked(null);
+      if (e.key === "Escape") return;
+    }
     if (untrack(typing)) {
       if (e.key === "Escape") cancel();
       else if (e.key === "Enter") enter(e.mods.shift ? -1 : 1, 0);
@@ -627,6 +740,15 @@ export function grid(o: GridOptions): Grid {
   const field = memo(() => (typing() ? { ...active(), to: edges()[active().col]! + wide() - 1 } : null), (a, b) => a?.row === b?.row && a?.col === b?.col && a?.to === b?.to);
   const inPane = memo(() => (rows().place(active().row) < kept().rows ? 2 : 0) + (active().col < kept().cols ? 1 : 0));
   type Item = { readonly key: string; readonly make?: () => UiNode; readonly piece?: Drawn };
+  /** The charts that some of is in sight. */
+  const inSight = memo(() => {
+    const a = boxOf(edges(), { ...ready(), top: rows().at(ready().top), bottom: rows().at(ready().bottom) }, rows());
+    const k = { x: past.x(), y: past.y() };
+    return [...s.sheet().charts].sort(([a], [b]) => (a < b ? -1 : 1)).filter(([id, c]) => {
+      const b = boxOfChart(id, c);
+      return (b.x < k.x || (b.x < a.x + a.w && b.x + b.w > a.x)) && (b.y < k.y || (b.y < a.y + a.h && b.y + b.h > a.y));
+    }).map(([id]) => id);
+  }, (a, b) => a.join() === b.join());
   /** What's drawn in each pane, each one that's as it was the very same, so it isn't sent again. */
   const drawnIn = PANES.map((p) => {
     let before = new Map<string, Drawn>();
@@ -695,8 +817,24 @@ export function grid(o: GridOptions): Grid {
       const mine = new Set(more.length ? drawnIn[index]!().map((d) => d.key) : []);
       return [...drawnIn[index]!(), ...more.filter((d) => !mine.has(d.key))].map((piece): Item => ({ key: piece.key, piece }));
     });
+    /** Each pane draws what of a chart is on it. */
+    const charts = memo(() =>
+      inSight().filter((id) => {
+        const c = s.sheet().charts.get(id);
+        const b = c && boxOfChart(id, c);
+        return b && (p.left ? b.x < past.x() : b.x + b.w > past.x()) && (p.top ? b.y < past.y() : b.y + b.h > past.y());
+      }).map((id): Item => ({
+        key: `chart ${id}`,
+        make: () => {
+          let last = untrack(s.sheet).charts.get(id)!;
+          const c = memo(() => (last = s.sheet().charts.get(id) ?? last));
+          const box = memo(() => boxOfChart(id, c()), (a, b) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h);
+          const size = memo(() => ({ w: box().w, h: box().h }), (a, b) => a.w === b.w && a.h === b.h);
+          return chartNode({ box: () => ({ ...box(), x: box().x - from.x(), y: box().y - from.y() }), laid: memo(() => layChart(s.sheet(), s.value, c(), rows(), size().w, size().h)), selected: () => picked() === id, onDrag: onChart(id) });
+        },
+      })), (a, b) => a.length === b.length && a.every((x, i) => x.key === b[i]!.key));
     return canvasEach<Item>(
-      () => [...lines(), ...wrapped(), ...over],
+      () => [...lines(), ...wrapped(), ...over, ...charts()],
       (x) => x.key,
       (x) => {
         const first = untrack(x);
@@ -759,6 +897,8 @@ export function grid(o: GridOptions): Grid {
   const bar = hstack(
     {
       gap: 8, padding: [5, 10], align: "center", class: "bar line-under", tabKey: true,
+      // A chart's own bar is in its place, so the grid stays where it is under the pointer.
+      hidden: () => chart() !== null,
       onKey: (e) => {
         if (e.key === "Escape") cancel();
         else if (e.key === "Tab") enter(0, e.mods.shift ? -1 : 1);
@@ -793,6 +933,8 @@ export function grid(o: GridOptions): Grid {
     if (untrack(s.tab) === e.tab) selectArea(e.area);
   };
 
+  /** What the chart that's selected is of. */
+  const charted = memo(() => (chart() ? dataOf(s.sheet(), s.value, areaNamed(chart()!.of), rows()) : null));
   const hint = () => {
     const text = draft();
     if (text !== null) return usageFor(text) ?? "";
@@ -857,6 +999,19 @@ export function grid(o: GridOptions): Grid {
     },
     merged: () => sizeOf(one()) > 1,
     plainLook: () => restyle(() => ({})),
+    addChart,
+    chart,
+    setChart,
+    removeChart,
+    chartTitle: () => (chart() ? titleOf({ ...chart()!, title: undefined } as Chart, charted()) : ""),
+    chartNote: () => {
+      const [c, d] = [chart(), charted()];
+      if (!c || !d) return "";
+      if (d.out) return `${d.out.length > 3 ? `${d.out.length} of them are` : `${d.out.join(" and ")} ${d.out.length > 1 ? "are" : "is"}`} in percent, so not in it.`;
+      const of = areaNamed(c.of);
+      const [long, short] = [Math.max(of.bottom - of.top, of.right - of.left), Math.min(of.bottom - of.top, of.right - of.left)];
+      return d.labels.length === MOST_POINTS && long > MOST_POINTS ? `It shows the first ${MOST_POINTS.toLocaleString("en")}.` : c.kind === "pie" && d.series.length > 1 ? `A pie shows one of them: ${d.series[0]!.name}.` : d.series.length === 8 && short > 8 ? "It shows the first 8 of them." : "";
+    },
     insert,
     removeLines,
     freeze,

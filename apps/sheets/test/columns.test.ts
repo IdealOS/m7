@@ -42,7 +42,7 @@ test("a cell can be plain in a column that isn't, and is saved so", () => {
 
 test("a column's look that's changed says what went", () => {
   const now = sheet({ B: { italic: true } });
-  const names = { cells: new Set<string>(), looks: new Set<string>(), columns: new Set(["B", "C"]), widths: new Set<string>(), frozen: new Set<string>(), merged: new Set<string>() };
+  const names = { cells: new Set<string>(), looks: new Set<string>(), columns: new Set(["B", "C"]), widths: new Set<string>(), frozen: new Set<string>(), merged: new Set<string>(), charts: new Set<string>() };
   assert.deepEqual(patchFor(now, names, sheet({ B: BOLD, C: BOLD })), { columns: { B: { bold: null, italic: true }, C: null } });
 });
 

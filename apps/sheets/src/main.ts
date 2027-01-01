@@ -14,6 +14,7 @@ import {
 } from "moxonkit";
 import { sizeOf } from "./address.ts";
 import { bookData, bookOf } from "./book.ts";
+import { chartBar } from "./chartview.ts";
 import { toCsv } from "./csv.ts";
 import { toExcel } from "./excel.ts";
 import { type FilterBar, filterBar } from "./filter.ts";
@@ -83,7 +84,7 @@ const main = await openWindow(
     height: HEIGHT,
     style,
     keep: () => openId() ?? undefined,
-    menu: [{ action: "new-document" }, { action: "sheets.total" }, { action: "sheets.fill-down" }, { action: "sheets.fill-right" }, { action: "sheets.sort-up" }, { action: "sheets.sort-down" }, { action: "sheets.filter" }, { action: "sheets.show-all" }, { action: "sheets.row-above" }, { action: "sheets.row-below" }, { action: "sheets.column-left" }, { action: "sheets.column-right" }, { action: "sheets.delete-rows" }, { action: "sheets.delete-columns" }, { action: "sheets.freeze-rows" }, { action: "sheets.freeze-columns" }, { action: "sheets.unfreeze" }, { action: "sheets.plain" }, { action: "sheets.new-sheet" }, { action: "sheets.rename-sheet" }, { action: "sheets.delete-sheet" }, { action: "sheets.save-excel" }, { action: "sheets.save-csv" }, { action: "print" }, { action: "sheets.delete" }],
+    menu: [{ action: "new-document" }, { action: "sheets.total" }, { action: "sheets.chart" }, { action: "sheets.fill-down" }, { action: "sheets.fill-right" }, { action: "sheets.sort-up" }, { action: "sheets.sort-down" }, { action: "sheets.filter" }, { action: "sheets.show-all" }, { action: "sheets.row-above" }, { action: "sheets.row-below" }, { action: "sheets.column-left" }, { action: "sheets.column-right" }, { action: "sheets.delete-rows" }, { action: "sheets.delete-columns" }, { action: "sheets.freeze-rows" }, { action: "sheets.freeze-columns" }, { action: "sheets.unfreeze" }, { action: "sheets.plain" }, { action: "sheets.new-sheet" }, { action: "sheets.rename-sheet" }, { action: "sheets.delete-sheet" }, { action: "sheets.save-excel" }, { action: "sheets.save-csv" }, { action: "print" }, { action: "sheets.delete" }],
     actions: () => [...actions(), ...editing()],
     onClose: () => {
       const e = now();
@@ -270,6 +271,7 @@ const main = await openWindow(
           paints("baseline", "color"),
           paints("paint-bucket", "fill"),
           menu({ icon: "grid-2x2", options: BORDERS.map((b) => b.name), onChoose: (n) => { const b = BORDERS.find((x) => x.name === n); if (b) then(() => g.borders(b.where, b.line))(); } }),
+          button({ icon: "chart-column", label: "Chart", class: "flat", onClick: g.addChart }),
           button({ icon: "sigma", label: "Total", class: "flat", onClick: g.total }),
           menu({ label: "Rows & Columns", options: () => LINES.map((x) => x.name()).filter((n) => n !== "Unfreeze" || g.frozen()), onChoose: (n) => LINES.find((x) => untrack(x.name) === n)?.run() }),
           menu({ label: "Sort & Filter", options: SORTS.map((x) => x.name), onChoose: (n) => SORTS.find((x) => x.name === n)?.run() }),
@@ -282,6 +284,7 @@ const main = await openWindow(
           button({ label: "Dismiss", onClick: () => void db.update(doc.id, { imported: null }).catch(fail) }),
         ),
         f.node,
+        chartBar(g),
         g.bar,
         g.node,
         t.node,
@@ -352,6 +355,7 @@ function editing(): AppAction[] {
     { id: "sheets.percent", label: "Show as a Percentage", run: () => g.format("percent") },
     { id: "sheets.plain", label: "Clear Formatting", run: g.plainLook },
     { id: "sheets.total", label: "Total", run: g.total },
+    { id: "sheets.chart", label: "Chart of These Cells", run: g.addChart },
     { id: "sheets.fill-down", label: "Fill Down", run: () => g.fill(false) },
     { id: "sheets.fill-right", label: "Fill Right", run: () => g.fill(true) },
     { id: "sheets.sort-up", label: "Sort Ascending", run: () => g.sort(false) },

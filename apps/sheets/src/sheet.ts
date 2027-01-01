@@ -2,9 +2,10 @@
 // view as it scrolls, each by its name. An edit is a `Change`: for each thing it changes, what was there and what is now.
 // That's what's saved, and what undoing puts back.
 
-import { type Area, columnOf, COLUMNS, holds, letters, nameOf, type Place, placeOf, ROWS, sizeOf } from "./address.ts";
+import { type Area, areaName, areaOf, columnOf, COLUMNS, holds, letters, nameOf, type Place, placeOf, ROWS, sizeOf } from "./address.ts";
 import { blocksOf, entryOf, inside, meets, readMerged } from "./blocks.ts";
 import { type Cell, isFormula } from "./calc.ts";
+import { type Kind, KINDS } from "./chart.ts";
 import { copied, type Ref, rewritten, type Target } from "./formula.ts";
 import { asTyped, dateText, type Fault, type Format, grouped, isFault, plain, type Scalar, textOf } from "./values.ts";
 
@@ -47,10 +48,28 @@ export interface Sheet {
   readonly frozen: Map<string, number>;
   /** The last cell of each block that's merged, by its first (see blocks.ts). */
   readonly merged: Map<string, string>;
+  /** Those over its cells, by their ids. */
+  readonly charts: Map<string, Chart>;
 }
-export const PARTS = ["cells", "looks", "columns", "widths", "frozen", "merged"] as const;
+/** A chart of some cells (see charts.ts), which lies over others. */
+export interface Chart {
+  readonly kind: Kind;
+  /** `A3:C10` */
+  readonly of: string;
+  /** The cell its top left is in, and how far into it that is. */
+  readonly at: string;
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  /** In place of the one it'd have. Empty for none. */
+  readonly title?: string;
+}
+export const SMALLEST = { w: 160, h: 120 } as const;
+export const LARGEST = 2000;
+export const PARTS = ["cells", "looks", "columns", "widths", "frozen", "merged", "charts"] as const;
 export type Part = (typeof PARTS)[number];
-export type Was = Cell | Look | undefined;
+export type Was = Cell | Look | Chart | undefined;
 export type Change = { readonly [P in Part]?: ReadonlyMap<string, readonly [before: Was, after: Was]> };
 
 export const WIDTH = 96;
@@ -58,8 +77,13 @@ export const MIN_WIDTH = 24;
 export const MAX_WIDTH = 800;
 export const MAX_PLACES = 10;
 
-export const empty = (): Sheet => ({ cells: new Map(), looks: new Map(), columns: new Map(), widths: new Map(), frozen: new Map(), merged: new Map() });
+export const empty = (): Sheet => ({ cells: new Map(), looks: new Map(), columns: new Map(), widths: new Map(), frozen: new Map(), merged: new Map(), charts: new Map() });
 export const widthOf = (s: Sheet, col: number): number => s.widths.get(letters(col)) ?? WIDTH;
+/** The cells `A3:C10` names. */
+export function areaNamed(name: string): Area {
+  const [from, to] = name.split(":") as [string, string?];
+  return areaOf(placeOf(from)!, placeOf(to ?? from)!);
+}
 const lettersIn = (name: string) => name.replace(/\d+$/, "");
 /** How cell `name` looks: as its column does, unless it has a look of its own. */
 export const lookOf = (s: Sheet, name: string): Look | undefined => s.looks.get(name) ?? (s.columns.size ? s.columns.get(lettersIn(name)) : undefined);
@@ -97,7 +121,7 @@ function set(s: Sheet, part: Part, name: string, to: Was) {
 /** Make `c` in `s`, or take it back. What's been changed since by someone else is left
  * alone. Returns what was changed, by part. */
 export function make(s: Sheet, c: Change, back = false): Record<Part, string[]> {
-  const done: Record<Part, string[]> = { cells: [], looks: [], columns: [], widths: [], frozen: [], merged: [] };
+  const done: Record<Part, string[]> = { cells: [], looks: [], columns: [], widths: [], frozen: [], merged: [], charts: [] };
   for (const part of PARTS) {
     for (const [name, [before, after]] of c[part] ?? []) {
       const [from, to] = back ? [after, before] : [before, after];
@@ -135,6 +159,19 @@ function readLook(v: unknown): Look | undefined {
   return Object.keys(look).length ? look : undefined;
 }
 
+function readChart(v: unknown): Chart | undefined {
+  const f = fields(v);
+  const kind = KINDS.find((k) => k === f["kind"]);
+  const [of, at, title] = [f["of"], f["at"], f["title"]];
+  const ends = typeof of === "string" ? of.split(":").map(placeOf) : [];
+  if (!kind || ends.length < 1 || ends.length > 2 || !ends.every((p) => p !== null) || typeof at !== "string" || !placeOf(at)) return undefined;
+  const size = (name: string, low: number, high: number, usual: number) => (typeof f[name] === "number" && Number.isFinite(f[name]) ? Math.round(Math.max(low, Math.min(high, f[name] as number))) : usual);
+  return {
+    kind, of: areaName(areaOf(ends[0]!, ends.at(-1)!)), at, x: size("x", 0, MAX_WIDTH, 0), y: size("y", 0, MAX_WIDTH, 0), w: size("w", SMALLEST.w, LARGEST, 480), h: size("h", SMALLEST.h, LARGEST, 300),
+    ...(typeof title === "string" ? { title: title.slice(0, 200) } : {}),
+  };
+}
+
 /** The sheet these fields hold. What isn't as it should be is left out. */
 export function readSheet(f: Fields): Sheet {
   const s = empty();
@@ -157,6 +194,10 @@ export function readSheet(f: Fields): Sheet {
     const n = fields(f["frozen"])[KEPT[axis]];
     if (Number.isInteger(n) && (n as number) > 0) s.frozen.set(KEPT[axis], Math.min(endOf(axis) - 1, n as number));
   }
+  for (const [id, v] of Object.entries(fields(f["charts"]))) {
+    const chart = readChart(v);
+    if (chart) s.charts.set(id, chart);
+  }
   return { ...s, merged: readMerged(fields(f["merged"])) };
 }
 /** The fields for a sheet as it is. */
@@ -171,8 +212,8 @@ export function patchFor(s: Sheet, names: Record<Part, ReadonlySet<string>>, old
     for (const name of names[part]) {
       const [was, now] = [old[part].get(name), s[part].get(name)];
       if (same(was, now)) continue;
-      const gone = (part === "looks" || part === "columns") && was && now ? Object.fromEntries(Object.keys(was as Look).filter((k) => !(k in (now as Look))).map((k) => [k, null])) : null;
-      changes[name] = now === undefined ? null : gone ? { ...gone, ...(now as Look) } : now;
+      const gone = (part === "looks" || part === "columns" || part === "charts") && was && now ? Object.fromEntries(Object.keys(was as object).filter((k) => !(k in (now as object))).map((k) => [k, null])) : null;
+      changes[name] = now === undefined ? null : gone ? { ...gone, ...(now as object) } : now;
     }
     if (Object.keys(changes).length) out[part] = changes;
   }
@@ -358,11 +399,23 @@ export function moved(s: Sheet, l: Lines, follow: (t: Target) => Target | null):
     cells.set(first, isFormula(cell) ? rewritten(cell, follow) : cell);
     looks.set(first, look);
   }
+  // A chart goes along with the cell it's at, and goes when all it's of does.
+  const charts = new Map<string, Chart | undefined>();
+  for (const [id, c] of s.charts) {
+    const a = areaNamed(c.of);
+    const now = axis === "row" ? span(a.top, a.bottom) : span(a.left, a.right);
+    if (now && now[1] >= size) return null;
+    const at_ = placeOf(c.at)!;
+    const there = to(at_[axis]);
+    const place = { ...at_, [axis]: Math.min(size - 1, there ?? at + before(l.keep ?? [], at_[axis])) };
+    const inTo = there === null ? (axis === "row" ? { y: 0 } : { x: 0 }) : {};
+    charts.set(id, now ? { ...c, ...inTo, at: nameOf(place.row, place.col), of: areaName(axis === "row" ? { ...a, top: now[0], bottom: now[1] } : { ...a, left: now[0], right: now[1] }) } : undefined);
+  }
   // Those frozen stay so, and what's put in among them, or before them, is too.
   const kept = frozenOf(s, axis);
   const still = Math.min(size - 1, count > 0 ? (at < kept ? kept + count : kept) : (to(kept) ?? at + before(l.keep ?? [], kept)));
   const frozen = kept ? [[KEPT[axis], still || undefined] as const] : [];
-  if (axis === "row") return { cells, looks, frozen, merged };
+  if (axis === "row") return { cells, looks, frozen, merged, charts };
   const widths = new Map<string, number | undefined>([...s.widths.keys()].map((k) => [k, undefined]));
   for (let c = 0; c < COLUMNS; c++) {
     const [w, n] = [s.widths.get(letters(c)), to(c)];
@@ -375,7 +428,7 @@ export function moved(s: Sheet, l: Lines, follow: (t: Target) => Target | null):
   }
   const beside = count > 0 && at > 0 ? s.columns.get(letters(at - 1)) : undefined;
   if (beside) for (let i = 0; i < count; i++) columns.set(letters(at + i), beside);
-  return { cells, looks, columns, widths, frozen, merged };
+  return { cells, looks, columns, widths, frozen, merged, charts };
 }
 
 // --- Blocks of cells ----------------------------------------------------------------------
