@@ -72,6 +72,7 @@ pub use renderer::occlusion;
 pub use renderer::overlay;
 pub use ui::objects;
 pub use ui::outlines;
+pub mod options;
 pub mod pacing;
 pub mod panel;
 pub use renderer::pictures;
