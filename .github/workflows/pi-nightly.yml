@@ -5,7 +5,7 @@
 # an issue labelled pi-nightly.
 #
 # GitHub's runners can't reach the Pi on the home network, so this runs on a
-# self-hosted runner labelled idealos-pi: a Mac with the build VM and the Pi's
+# self-hosted runner labelled moxon-pi: a Mac with the build VM and the Pi's
 # login key (tools/setup-pi-runner sets one up). It runs only at night, when nobody
 # is using the Pi, or from Run workflow on the Actions page. If the runner is
 # offline the run waits for it, and GitHub gives up after a day.
@@ -32,7 +32,7 @@ jobs:
   pi:
     # By id, not name, so moving or renaming the repository doesn't stop it.
     if: github.repository_id == '1467795219'
-    runs-on: [self-hosted, idealos-pi]
+    runs-on: [self-hosted, moxon-pi]
     # Deploying builds every device program; waiting for the Pi can take an hour.
     timeout-minutes: 240
     steps:

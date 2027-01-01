@@ -2,31 +2,31 @@
 # Set up this Mac as the self-hosted GitHub Actions runner that runs
 # .github/workflows/pi-nightly.yml (tools/pi-nightly) each night.
 #
-# Usage: tools/setup-pi-runner [DIR]     (default ~/projects/idealos-pi-runner)
+# Usage: tools/setup-pi-runner [DIR]     (default ~/projects/moxon-pi-runner)
 #
 # Needs: the build VM (tools/setup-build-vm), the Pi's login key (image/output/dev-key,
 # from tools/build-image, in this checkout or its main checkout), node and limactl on
 # PATH, and gh signed in as someone who administers moxonhq/moxon-os.
 #
 # It downloads GitHub's runner into DIR, registers it with the repository under the
-# label idealos-pi, copies the login key and known_hosts into DIR/device (so jobs
+# label moxon-pi, copies the login key and known_hosts into DIR/device (so jobs
 # never touch a checkout's image/output), and installs it as a launchd service that
 # starts at login. Jobs run in DIR/_work, a clone of their own. Running it again
 # keeps the registration and refreshes the key, settings and the agent below.
 #
-# It also installs a launchd agent, org.idealos.pi-nightly, that starts
+# It also installs a launchd agent, org.moxon-os.pi-nightly, that starts
 # .github/workflows/pi-nightly.yml at 3 AM (through gh, as you), but only between
 # 2 and 6 AM: launchd runs a missed time when the Mac wakes, and the Pi is in use
 # during the day. Its log is DIR/pi-nightly-dispatch.log.
 #
 # Afterwards:
 #   - The Mac has to be awake at 3 AM: sudo pmset repeat wakeorpoweron MTWRFSU 02:55:00
-#   - Stop the nightly start: launchctl bootout gui/$(id -u)/org.idealos.pi-nightly
+#   - Stop the nightly start: launchctl bootout gui/$(id -u)/org.moxon-os.pi-nightly
 #   - Stop the runner: DIR/svc.sh stop; remove it: DIR/svc.sh uninstall, then
 #     DIR/config.sh remove --token "$(gh api -X POST repos/moxonhq/moxon-os/actions/runners/remove-token --jq .token)"
 set -eu
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-DIR="${1:-$HOME/projects/idealos-pi-runner}"
+DIR="${1:-$HOME/projects/moxon-pi-runner}"
 GH_REPO=moxonhq/moxon-os
 [ "$(uname -s)" = Darwin ] || { echo "setup-pi-runner: for macOS (the Mac with the build VM)"; exit 2; }
 for cmd in gh node limactl curl; do
@@ -54,7 +54,7 @@ chmod 600 device/dev-key
 if [ ! -f .runner ]; then
 	TOKEN="$(gh api -X POST "repos/$GH_REPO/actions/runners/registration-token" --jq .token)"
 	./config.sh --unattended --replace --url "https://github.com/$GH_REPO" --token "$TOKEN" \
-		--name "$(hostname -s)-pi" --labels idealos-pi --work _work
+		--name "$(hostname -s)-pi" --labels moxon-pi --work _work
 fi
 # The runner reads these into every job's environment (tools/_device.sh uses them).
 cat >.env <<ENV
@@ -70,7 +70,7 @@ ENV
 # .github/workflows/pi-nightly.yml).
 cat >dispatch-nightly <<SCRIPT
 #!/bin/sh
-# Started by launchd at 3 AM (org.idealos.pi-nightly); tools/setup-pi-runner wrote it.
+# Started by launchd at 3 AM (org.moxon-os.pi-nightly); tools/setup-pi-runner wrote it.
 hour=\$(date +%H)
 if [ "\$hour" -lt 2 ] || [ "\$hour" -ge 6 ]; then
 	echo "\$(date): \$hour o'clock is outside 2-6 AM; not starting the Pi nightly run"
@@ -80,14 +80,14 @@ echo "\$(date): starting the Pi nightly run"
 exec "$(command -v gh)" api -X POST repos/$GH_REPO/actions/workflows/pi-nightly.yml/dispatches -f ref=main
 SCRIPT
 chmod 755 dispatch-nightly
-AGENT="$HOME/Library/LaunchAgents/org.idealos.pi-nightly.plist"
+AGENT="$HOME/Library/LaunchAgents/org.moxon-os.pi-nightly.plist"
 mkdir -p "$(dirname "$AGENT")"
 cat >"$AGENT" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>Label</key><string>org.idealos.pi-nightly</string>
+	<key>Label</key><string>org.moxon-os.pi-nightly</string>
 	<key>ProgramArguments</key><array><string>$DIR/dispatch-nightly</string></array>
 	<key>StartCalendarInterval</key><dict><key>Hour</key><integer>3</integer><key>Minute</key><integer>0</integer></dict>
 	<key>EnvironmentVariables</key><dict><key>PATH</key><string>$PATH</string><key>HOME</key><string>$HOME</string></dict>
@@ -96,7 +96,7 @@ cat >"$AGENT" <<PLIST
 </dict>
 </plist>
 PLIST
-launchctl bootout "gui/$(id -u)/org.idealos.pi-nightly" 2>/dev/null || true
+launchctl bootout "gui/$(id -u)/org.moxon-os.pi-nightly" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$AGENT"
-echo "The runner is installed in $DIR and listening for jobs labelled idealos-pi."
-echo "launchd starts the nightly run at 3 AM (org.idealos.pi-nightly)."
+echo "The runner is installed in $DIR and listening for jobs labelled moxon-pi."
+echo "launchd starts the nightly run at 3 AM (org.moxon-os.pi-nightly)."

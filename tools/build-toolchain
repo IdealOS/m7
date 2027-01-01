@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build the cross-toolchain the boards' images use, once per architecture, in the
-# idealos-build VM, and install it at ~/toolchains/idealos-ARCH (GCC 15, glibc, Linux
+# moxon-build VM, and install it at ~/toolchains/moxon-ARCH (GCC 15, glibc, Linux
 # 6.12 headers): aarch64 for the Pis and QEMU, x86_64 for PCs.
 # The board configs point at it as an external toolchain, so a board build doesn't
 # build GCC itself. Takes about half an hour; tools/build-image runs it when the
@@ -25,7 +25,7 @@ vm_require
 vm_sync
 vm_run "set -e
 	cd ~
-	DEST=toolchains/idealos-$ARCH
+	DEST=toolchains/moxon-$ARCH
 	if [ -x \$DEST/bin/$ARCH-buildroot-linux-gnu-gcc ] && [ $FORCE = 0 ]; then
 		echo \"Toolchain already in ~/\$DEST (--force rebuilds it)\"
 		exit 0
