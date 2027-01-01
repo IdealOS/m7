@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use protocol::audio::InputDevice;
+use protocol::audio::{InputDevice, OutputKind};
 
 use crate::output;
 use crate::resample::Resampler;
@@ -377,6 +377,11 @@ fn records(card: &str) -> bool {
 pub fn default_input() -> Option<String> {
     use cpal::traits::{DeviceTrait, HostTrait};
     Some(cpal::default_host().default_input_device()?.id().ok()?.id().to_owned())
+}
+
+/// The stand-in for a microphone, in tests and app pictures.
+pub fn stand_in() -> InputDevice {
+    InputDevice { id: "tone".into(), name: "USB Headset".into(), kind: OutputKind::Usb }
 }
 
 /// The microphone to record from: the one `chosen`, or with none chosen the
