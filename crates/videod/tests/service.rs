@@ -717,7 +717,10 @@ async fn cards_go_between_the_parts() {
     // Both parts are only copied: the cards are all there is to code.
     let parts = json!([{"from": 0, "to": 10}, {"from": 20, "to": 60}]);
     let cut = |cards: Value| json!({"doc": doc, "title": "Titled", "parts": parts, "cards": cards});
-    let cards = json!([card(2, 4), card(0, 6), card(1, 2), card(1, 3)]);
+    let mut fades = card(0, 6);
+    fades["fade_in"] = json!(2);
+    fades["fade_out"] = json!(3);
+    let cards = json!([card(2, 4), fades, card(1, 2), card(1, 3)]);
     let made = wait("cut", tool.request(SERVICE, "cut", cut(cards))).await.unwrap();
 
     let p = tool.request(SERVICE, "cut_points", json!({"doc": made["doc"]})).await.unwrap();
@@ -733,9 +736,59 @@ async fn cards_go_between_the_parts() {
     let movie = mp4::Movie::read(&mut file).unwrap();
     let t = movie.picture().unwrap();
     assert!(t.samples.iter().all(|s| s.ticks == t.samples[0].ticks), "the rate's as it was");
+    // The PNG's in the middle: the corner the stand-in encoder keeps is black.
+    let shown = |s: &mp4::Sample| {
+        let mut b = vec![0; s.size as usize];
+        std::os::unix::fs::FileExt::read_exact_at(&file, &mut b, s.at).unwrap();
+        b[b.len() - 2]
+    };
+    assert!(t.samples[..6].iter().all(|s| shown(s) == 16));
 
-    for broken in [card(3, 5), card(0, 0)] {
+    let mut long = card(0, 4);
+    long["fade_in"] = json!(5);
+    for broken in [card(3, 5), card(0, 0), long] {
         let e = tool.request(SERVICE, "cut", cut(json!([broken]))).await;
+        assert!(matches!(e, Err(CallError::Bus(e)) if e.code == BAD_REQUEST));
+    }
+}
+
+#[tokio::test]
+async fn a_part_fades_from_black_and_to_it() {
+    let config = as_a_pi();
+    let s = Setup::start("fade", config).await;
+    let film = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/clip-long.mp4");
+    let doc = s.video_of(&film, json!({"type": "video/mp4"})).await;
+    let tool = s.bus.system().await;
+    let cut = |part: Value| json!({"doc": doc, "title": "Faded", "parts": [part]});
+    let part = json!({"from": 0, "to": 60, "fade_in": 4, "fade_out": 5});
+    let made = wait("cut", tool.request(SERVICE, "cut", cut(part))).await.unwrap();
+
+    let made = tool.request(protocol::db::SERVICE, "get", json!({"id": made["doc"]})).await.unwrap();
+    let blob = json!({"hash": made["data"]["video"]["$blob"]});
+    let blob = tool.request_with(protocol::db::SERVICE, "get_blob", blob, vec![], None).await.unwrap();
+    let mut file = File::from(blob.fds.into_iter().next().unwrap());
+    let movie = mp4::Movie::read(&mut file).unwrap();
+    let t = movie.picture().unwrap();
+    assert_eq!(t.samples.len(), 60);
+    let shown = |i: usize| {
+        let s = &t.samples[i];
+        let mut b = vec![0; s.size as usize];
+        std::os::unix::fs::FileExt::read_exact_at(&file, &mut b, s.at).unwrap();
+        b[b.len() - 2]
+    };
+    // As the stand-in decoder has them: each a shade lighter, from those of the last group
+    // on after the first's ten. 16 is black.
+    let dim = |v: f32, level: f32| (16.0 + (v - 16.0) * level).round() as u8;
+    let first: Vec<u8> = (0..6).map(shown).collect();
+    assert_eq!(first, [16, dim(1., 0.25), dim(2., 0.5), dim(3., 0.75), 4, 5]);
+    let last: Vec<u8> = (55..60).map(shown).collect();
+    assert_eq!(last, [dim(15., 0.8), 16, dim(17., 0.4), dim(18., 0.2), 16]);
+
+    for broken in [
+        json!({"from": 0, "to": 8, "fade_in": 9}),
+        json!({"from": 0, "to": 8, "speed": 2, "fade_in": 3, "fade_out": 2}),
+    ] {
+        let e = tool.request(SERVICE, "cut", cut(broken)).await;
         assert!(matches!(e, Err(CallError::Bus(e)) if e.code == BAD_REQUEST));
     }
 }

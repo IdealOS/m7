@@ -25,11 +25,13 @@ pub struct Suspend {
     check_drive: bool,
     /// The compositor's process id: if the drive is gone, a message takes its screen.
     pub compositor: Option<u32>,
+    /// What the checks after the wakes so far said, for the message to tell.
+    checks: Vec<String>,
 }
 
 impl Suspend {
     pub fn new(check_drive: bool) -> Suspend {
-        Suspend { woke: None, check_drive, compositor: None }
+        Suspend { woke: None, check_drive, compositor: None, checks: Vec::new() }
     }
 
     /// Sleep until something wakes the machine, and return how long it slept. With the
@@ -56,7 +58,8 @@ impl Suspend {
             say!("cannot set the clock's alarm, so nothing looks at the battery meanwhile: {e}");
         }
         // Ready in memory before the drive can go.
-        let guard = self.check_drive.then(|| drive_guard::Helper::start(ITSELF, self.compositor));
+        let guard =
+            self.check_drive.then(|| drive_guard::Helper::start(ITSELF, self.compositor, &self.checks));
         let guard =
             guard.and_then(|g| g.inspect_err(|e| say!("nothing checks the drive when it wakes: {e}")).ok());
         let quiet = if closed { quieten(sys) } else { Vec::new() };
@@ -75,7 +78,10 @@ impl Suspend {
         if let (Some(guard), Ok(())) = (guard, &result) {
             match guard.woke() {
                 // Too quick to notice, mostly.
-                Ok(said) => say!("the drive answered: {said}"),
+                Ok(said) => {
+                    say!("the drive answered: {said}");
+                    self.checks.push(said);
+                }
                 Err(e) => say!("the drive wasn't checked: {e}"),
             }
         }

@@ -3,7 +3,7 @@
 import { buttonGroup, each, hstack, textControl, textField, type UiNode } from "moxonkit";
 import { newId } from "../../../sdk/src/shapes.ts";
 import { changed } from "./covers.ts";
-import type { Film } from "./pieces.ts";
+import { FADE, type Film } from "./pieces.ts";
 import type { Player } from "./player.ts";
 import type { Store } from "./store.ts";
 import { LENGTHS, LETTERS, MOST, placeFor, type Title, titled } from "./titles.ts";
@@ -13,6 +13,8 @@ export interface Titling {
   title: () => Title | undefined;
   add: () => void;
   remove: () => void;
+  /** Have it fade at one end, or not any more. */
+  fade: (end: "fadeIn" | "fadeOut") => void;
   /** What can be done with it, hidden while none is. */
   tools: UiNode[];
 }
@@ -35,6 +37,12 @@ export function titling(film: Film, store: Store, p: Player, choice: Choice): Ti
   const retitle = (change: Partial<Title>, run?: string) => {
     const t = titleCard();
     if (t) store.entitle(changed(titles(), t.id, change), run);
+  };
+  const fade = (end: "fadeIn" | "fadeOut") => {
+    const t = titleCard();
+    if (!t) return;
+    const { [end]: was, ...rest } = t;
+    store.entitle(titles().map((o) => (o.id === t.id ? (was === undefined ? { ...t, [end]: Math.round(FADE * film.frameRate) } : rest) : o)));
   };
   const heading = textControl();
   const addTitle = () => {
@@ -65,5 +73,5 @@ export function titling(film: Film, store: Store, p: Player, choice: Choice): Ti
     ),
     buttonGroup(unchosen, ...LENGTHS.map((s) => ({ label: `${s} s`, class: () => (titleCard()?.frames === Math.round(s * film.frameRate) ? "on" : ""), onClick: () => retitle({ frames: Math.round(s * film.frameRate) }) }))),
   ];
-  return { title: titleCard, add: addTitle, remove: untitle, tools };
+  return { title: titleCard, add: addTitle, remove: untitle, fade, tools };
 }

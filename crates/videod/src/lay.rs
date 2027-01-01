@@ -32,18 +32,57 @@ pub struct Drawn {
     pub covers: Vec<Cover>,
     pub overlays: Vec<(Overlay, Vec<u8>)>,
     pub cards: Vec<(Card, Vec<u8>)>,
+    pub fades: Vec<Fade>,
+}
+
+/// Some of a film's frames that go from or to black: `from` up to `to`, `dark` being the one
+/// that's all black, at either end, and `over` how many frames it's away from that by the other.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Fade {
+    pub from: u32,
+    pub to: u32,
+    pub dark: u32,
+    pub over: u32,
+}
+
+impl Fade {
+    /// How much of a picture's left, that's there for `frames`.
+    fn level(&self, frames: &Range<u32>) -> f32 {
+        // One that stands for others after it may be there for the last of them.
+        let at =
+            if self.dark == self.from { frames.start } else { frames.end.saturating_sub(1).min(self.dark) };
+        at.abs_diff(self.dark) as f32 / self.over.max(1) as f32
+    }
+}
+
+/// Leave `level` of a picture, from 0 for black to 1.
+pub fn darken(picture: &mut Picture, level: f32, full_range: bool) {
+    let table = |black: f32| -> [u8; 256] {
+        std::array::from_fn(|v| {
+            (black + (v as f32 - black) * level.clamp(0.0, 1.0)).round().clamp(0.0, 255.0) as u8
+        })
+    };
+    let (luma, chroma) = (table(if full_range { 0.0 } else { 16.0 }), table(128.0));
+    let (width, height) = (picture.width, picture.height);
+    for row in picture.luma.chunks_mut(picture.stride).take(height) {
+        row[..width].iter_mut().for_each(|v| *v = luma[usize::from(*v)]);
+    }
+    for row in picture.chroma.chunks_mut(picture.stride).take(height / 2) {
+        row[..width].iter_mut().for_each(|v| *v = chroma[usize::from(*v)]);
+    }
 }
 
 impl Drawn {
     /// Whether there's nothing on the film's own pictures.
     pub fn is_empty(&self) -> bool {
-        self.covers.is_empty() && self.overlays.is_empty()
+        self.covers.is_empty() && self.overlays.is_empty() && self.fades.is_empty()
     }
 
     /// Whether there's something on a picture that's there for `frames`.
     pub fn on(&self, frames: &Range<u32>) -> bool {
         self.covers.iter().any(|c| meet(frames, c.from, c.to))
             || self.overlays.iter().any(|(o, _)| meet(frames, o.from, o.to))
+            || self.fades.iter().any(|f| meet(frames, f.from, f.to))
     }
 }
 
@@ -84,6 +123,9 @@ impl<'a> Pen<'a> {
             let place = |at: f64, side: usize| (at.clamp(0.0, 1.0) * side as f64).round() as usize;
             let (x, y) = (place(o.x, picture.width), place(o.y, picture.height));
             laid.over(picture, x, y);
+        }
+        for f in self.drawn.fades.iter().filter(|f| meet(frames, f.from, f.to)) {
+            darken(picture, f.level(frames), self.colour.full_range);
         }
         Ok(())
     }
@@ -267,6 +309,20 @@ pub(crate) mod tests {
         assert!((0..H).all(|y| (0..STRIDE).all(|x| white(x, y) == ((12..16).contains(&x) && y >= 4))));
         assert!(over(&laid, 99, 99).0.iter().all(|&v| v == 100));
         assert!(Laid::read(b"not one", Colour::default()).is_err());
+    }
+
+    #[test]
+    fn a_fade_starts_or_ends_at_black() {
+        let levels = |f: Fade| (f.from..f.to).map(|i| f.level(&(i..i + 1))).collect::<Vec<_>>();
+        assert_eq!(levels(Fade { from: 10, to: 14, dark: 10, over: 4 }), [0.0, 0.25, 0.5, 0.75]);
+        assert_eq!(levels(Fade { from: 10, to: 14, dark: 13, over: 4 }), [0.75, 0.5, 0.25, 0.0]);
+        // A picture that's there for two frames, the last of them black.
+        assert_eq!(Fade { from: 10, to: 14, dark: 13, over: 4 }.level(&(12..14)), 0.0);
+
+        let (mut luma, mut chroma) = ([235, 16, 126, 99], [128, 228]);
+        let mut p = Picture { width: 2, height: 2, stride: 2, luma: &mut luma, chroma: &mut chroma };
+        darken(&mut p, 0.5, false);
+        assert_eq!((luma, chroma), ([126, 16, 71, 58], [128, 178]));
     }
 
     #[test]

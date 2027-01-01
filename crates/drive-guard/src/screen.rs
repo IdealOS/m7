@@ -7,7 +7,7 @@ use std::os::fd::{AsFd, BorrowedFd};
 use drm::Device as _;
 use drm::buffer::{Buffer as _, DrmFourcc};
 use drm::control::{
-    ClipRect, Device as _, ModeTypeFlags, connector, crtc, dumbbuffer::DumbBuffer, framebuffer,
+    ClipRect, Device as _, Mode, ModeTypeFlags, connector, crtc, dumbbuffer::DumbBuffer, framebuffer,
 };
 
 use crate::message::Picture;
@@ -25,6 +25,13 @@ impl drm::control::Device for Card {}
 /// One monitor or panel.
 struct Output {
     size: (usize, usize),
+    crtc: crtc::Handle,
+    connector: connector::Handle,
+    mode: Mode,
+    /// The computer's own panel, which a closed lid covers.
+    own: bool,
+    /// Whether it's on, once that's been chosen.
+    lit: Option<bool>,
     buffer: DumbBuffer,
     shown: framebuffer::Handle,
 }
@@ -37,6 +44,7 @@ pub struct Screen {
 
 impl Screen {
     /// Take the first graphics device with a display. The compositor must have ended.
+    /// Nothing shows until [`Screen::light`].
     pub fn take() -> Result<Screen, String> {
         let mut why = "there's no graphics device".to_owned();
         for n in 0..8 {
@@ -76,20 +84,46 @@ impl Screen {
                 .create_dumb_buffer((w.into(), h.into()), DrmFourcc::Xrgb8888, 32)
                 .map_err(io("make a picture"))?;
             let shown = card.add_framebuffer(&buffer, 24, 32).map_err(io("show a picture"))?;
-            // Also turns on a display that sleeps.
-            card.set_crtc(crtc, Some(shown), (0, 0), &[handle], Some(mode))
-                .map_err(io("turn a display on"))?;
             free.retain(|&c| c != crtc);
-            let output = Output { size: (w.into(), h.into()), buffer, shown };
-            // A laptop's own panel first: that's where the pointer is.
-            let own = [
+            // An emulator's is called virtual.
+            let panels = [
                 connector::Interface::EmbeddedDisplayPort,
                 connector::Interface::LVDS,
                 connector::Interface::DSI,
+                connector::Interface::Virtual,
             ];
-            if own.contains(&found.interface()) { outputs.insert(0, output) } else { outputs.push(output) }
+            let own = panels.contains(&found.interface());
+            let size = (w.into(), h.into());
+            let output = Output { size, crtc, connector: handle, mode, own, lit: None, buffer, shown };
+            // A laptop's own panel first: that's where the pointer is.
+            if own { outputs.insert(0, output) } else { outputs.push(output) }
         }
         if outputs.is_empty() { Err("no display is connected".into()) } else { Ok(Screen { card, outputs }) }
+    }
+
+    /// Turn the displays on, but for the computer's own while the lid is closed. Returns
+    /// whether that changed anything.
+    pub fn light(&mut self, lid_closed: bool) -> Result<bool, String> {
+        let mut changed = false;
+        for o in &mut self.outputs {
+            let want = !(o.own && lid_closed);
+            if o.lit == Some(want) {
+                continue;
+            }
+            let done = if want {
+                self.card.set_crtc(o.crtc, Some(o.shown), (0, 0), &[o.connector], Some(o.mode))
+            } else {
+                self.card.set_crtc(o.crtc, None, (0, 0), &[], None)
+            };
+            done.map_err(|e| format!("can't turn a display {}: {e}", if want { "on" } else { "off" }))?;
+            (o.lit, changed) = (Some(want), true);
+        }
+        Ok(changed)
+    }
+
+    /// Whether anyone could see the message.
+    pub fn lit(&self) -> bool {
+        self.outputs.iter().any(|o| o.lit == Some(true))
     }
 
     /// The size of each display; the pointer is on the first.

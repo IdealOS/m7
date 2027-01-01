@@ -4,7 +4,8 @@ use std::time::{Duration, Instant};
 
 /// How long the drive gets to answer after the wake.
 pub const WAIT: Duration = Duration::from_secs(10);
-/// With the lid closed and the drive gone, how long until the computer turns off.
+/// With the lid closed, the drive gone and no charger, how long until the computer turns
+/// off. On the charger it stays on, so that the message is there when the lid opens.
 pub const CLOSED: Duration = Duration::from_secs(3 * 60);
 /// At this much of its charge or less, the battery is about to run out: as the
 /// compositor's own limit.
@@ -29,6 +30,8 @@ pub enum Drive {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Around {
     pub lid_closed: bool,
+    /// The charger is plugged in.
+    pub charger: bool,
     /// The battery's charge in percent, while it's being used up.
     pub draining: Option<u8>,
 }
@@ -52,7 +55,7 @@ pub enum Why {
 pub struct Watch {
     woke: Instant,
     told: bool,
-    /// Since when the lid has been closed with the drive gone for good.
+    /// Since when the lid has been closed, on battery, with the drive gone for good.
     closed: Option<Instant>,
     critical: Option<Instant>,
 }
@@ -79,7 +82,7 @@ impl Watch {
         // Only a drive that fails to be read: one that's silent may be slow.
         let gone = self.told && drive == Drive::Gone;
         let since = |was: Option<Instant>, is: bool| is.then(|| was.unwrap_or(now));
-        self.closed = since(self.closed, gone && around.lid_closed);
+        self.closed = since(self.closed, gone && around.lid_closed && !around.charger);
         self.critical = since(self.critical, waited && around.draining.is_some_and(|p| p <= CRITICAL));
         let over = |since: Option<Instant>, limit| since.is_some_and(|t| now.duration_since(t) >= limit);
         if over(self.critical, CRITICAL_FOR) {
@@ -101,8 +104,10 @@ impl Watch {
 mod tests {
     use super::*;
 
-    const OPEN: Around = Around { lid_closed: false, draining: Some(60) };
-    const SHUT: Around = Around { lid_closed: true, draining: Some(60) };
+    const OPEN: Around = Around { lid_closed: false, charger: false, draining: Some(60) };
+    const SHUT: Around = Around { lid_closed: true, ..OPEN };
+    /// Some laptops say they're discharging when they're full, on the charger too.
+    const CHARGER: Around = Around { charger: true, ..SHUT };
 
     /// Steps once a second from `from` to `to` after the wake; the first thing to do
     /// other than wait, and when.
@@ -156,6 +161,19 @@ mod tests {
     }
 
     #[test]
+    fn on_the_charger_it_stays_on_until_thats_pulled() {
+        let mut w = watch();
+        assert_eq!(steps(&mut w, 0, 60, Drive::Gone, CHARGER), Some((10, Act::Tell)));
+        assert_eq!(steps(&mut w, 11, 36_000, Drive::Gone, CHARGER), None, "all night");
+        let off = Some((36_181, Act::TurnOff(Why::LidClosed)));
+        assert_eq!(steps(&mut w, 36_001, 40_000, Drive::Gone, SHUT), off);
+        let mut w = watch();
+        steps(&mut w, 0, 10, Drive::Gone, SHUT);
+        assert_eq!(steps(&mut w, 11, 180, Drive::Gone, SHUT), None);
+        assert_eq!(steps(&mut w, 181, 400, Drive::Gone, CHARGER), None, "plugged in in time");
+    }
+
+    #[test]
     fn opening_the_lid_starts_that_over() {
         let mut w = watch();
         steps(&mut w, 0, 10, Drive::Gone, SHUT);
@@ -178,7 +196,9 @@ mod tests {
 
     #[test]
     fn an_empty_battery_turns_it_off_all_the_same() {
-        for (drive, around) in [(Drive::Gone, OPEN), (Drive::Broken, SHUT), (Drive::Silent, SHUT)] {
+        for (drive, around) in
+            [(Drive::Gone, OPEN), (Drive::Broken, SHUT), (Drive::Silent, SHUT), (Drive::Gone, CHARGER)]
+        {
             let mut w = watch();
             steps(&mut w, 0, 10, drive, around);
             let low = |p| Around { draining: Some(p), ..around };

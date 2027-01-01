@@ -11,13 +11,14 @@ use std::sync::mpsc::TryRecvError;
 use std::time::{Duration, Instant};
 
 use crate::drive::Source;
+use crate::facts::Story;
 use crate::input::{Device, Did, Kind, SIZE};
 use crate::kernel_log::{Lines, OURS};
 use crate::message::{Fonts, Message, Next, draw};
 use crate::power::{Power, around};
 use crate::screen::Screen;
 use crate::start::{FINE, READY};
-use crate::watch::{Act, Drive, Watch, Why};
+use crate::watch::{Act, Around, Drive, Watch, Why};
 
 /// How often it looks at things while it waits.
 const TICK: Duration = Duration::from_millis(50);
@@ -31,16 +32,17 @@ const GRACE: Duration = Duration::from_secs(1);
 /// How long the message that the firmware couldn't be asked stays up before the restart.
 const READ_THIS: Duration = Duration::from_secs(8);
 
-pub fn run(compositor: Option<u32>) {
-    let prepared = prepare();
+pub fn run(compositor: Option<u32>, before: Vec<String>) {
+    let prepared = prepare(before);
     let (mut helper, source) = match prepared {
         Ok(p) => p,
         Err(e) => return println!("{e}"),
     };
     println!("{READY}");
     let _ = std::io::stdout().flush();
-    wait_for_the_wake();
+    helper.asleep = wait_for_the_wake();
     let woke = Instant::now();
+    helper.woke = woke;
     let answers = match source.watch() {
         Ok(a) => a,
         // Without a check, things are as they were without a helper.
@@ -64,9 +66,13 @@ pub fn run(compositor: Option<u32>) {
             Err(_) => {}
         }
         helper.hear_kernel();
-        match watch.step(drive, around(), Instant::now()) {
+        let around = around();
+        match watch.step(drive, around, Instant::now()) {
             Act::Wait => {}
-            Act::GoOn => return println!("{FINE} after {} ms", woke.elapsed().as_millis()),
+            Act::GoOn => {
+                let ms = woke.elapsed().as_millis();
+                return println!("{FINE} after {ms} ms{}", helper.story.in_short());
+            }
             Act::Tell => {
                 helper.note("it isn't coming back; showing the message");
                 stop_the_rest(compositor);
@@ -74,14 +80,16 @@ pub fn run(compositor: Option<u32>) {
             }
             Act::TurnOff(why) => {
                 helper.note(match why {
-                    Why::LidClosed => "turning off: the lid is closed and the drive is gone",
+                    Why::LidClosed => {
+                        "turning off: the lid is closed, the drive is gone and there's no charger"
+                    }
                     Why::Battery => "turning off: the battery is nearly empty",
                 });
                 helper.power.turn_off();
             }
         }
         match &mut screen {
-            Some(shown) => shown.turn(&mut helper),
+            Some(shown) => shown.turn(&mut helper, around),
             // Quick while there's a chance the drive is fine, as the desktop waits for this.
             None => std::thread::sleep(if failed { TICK } else { Duration::from_millis(2) }),
         }
@@ -95,10 +103,16 @@ struct Ready {
     kernel: Option<File>,
     lines: Lines,
     usb: bool,
+    /// What happened, for the message.
+    story: Story,
+    /// What the helpers said at the wakes before this.
+    before: Vec<String>,
+    asleep: Duration,
+    woke: Instant,
 }
 
 /// Open and read everything, then keep it all in memory.
-fn prepare() -> Result<(Ready, Source), String> {
+fn prepare(before: Vec<String>) -> Result<(Ready, Source), String> {
     // First, while there's one thread.
     let power = Power::open();
     let source = Source::open()?;
@@ -108,7 +122,17 @@ fn prepare() -> Result<(Ready, Source), String> {
         // From here on: the records so far are about other things.
         let _ = k.seek(SeekFrom::End(0));
     }
-    let ready = Ready { power, fonts: Fonts::load()?, kernel, lines: Lines::default(), usb: source.usb };
+    let ready = Ready {
+        power,
+        fonts: Fonts::load()?,
+        kernel,
+        lines: Lines::default(),
+        usb: source.port.is_some(),
+        story: Story::new(source.port.clone()),
+        before,
+        asleep: Duration::ZERO,
+        woke: Instant::now(),
+    };
     // All of it, used yet or not: the program, its libraries and what it asks for later.
     // SAFETY: takes flags only.
     if unsafe { libc::mlockall(libc::MCL_CURRENT | libc::MCL_FUTURE) } != 0 {
@@ -125,24 +149,27 @@ impl Ready {
         }
     }
 
-    /// Take in what the kernel said since. Whether there's more to show.
-    fn hear_kernel(&mut self) -> bool {
-        let Some(k) = &mut self.kernel else { return false };
-        let (mut record, mut news) = ([0; 8192], false);
+    /// Take in what the kernel said since.
+    fn hear_kernel(&mut self) {
+        let Some(k) = &mut self.kernel else { return };
+        let mut record = [0; 8192];
         // One record a read. Ones lost to newer ones are an error that passes.
         for _ in 0..200 {
             match k.read(&mut record) {
-                Ok(n) => news |= self.lines.record(&String::from_utf8_lossy(&record[..n])),
+                Ok(n) => {
+                    let record = String::from_utf8_lossy(&record[..n]);
+                    self.lines.record(&record);
+                    self.story.record(&record, self.woke.elapsed());
+                }
                 Err(e) if e.raw_os_error() == Some(libc::EPIPE) => {}
                 Err(_) => break,
             }
         }
-        news
     }
 }
 
-/// Wait until the computer has slept, or session says it's awake.
-fn wait_for_the_wake() {
+/// Wait until the computer has slept, or session says it's awake. Returns how long it slept.
+fn wait_for_the_wake() -> Duration {
     // Ahead of every program that wakes with it.
     // SAFETY: a sched_param is numbers, for which 0 will do (one C library has more of them
     // than another), and it's valid for the call. Refused, this only takes its turn.
@@ -156,8 +183,9 @@ fn wait_for_the_wake() {
         let mut fd = libc::pollfd { fd: 0, events: libc::POLLIN, revents: 0 };
         // SAFETY: one valid pollfd, for the length of the call.
         let told = unsafe { libc::poll(&mut fd, 1, ASLEEP.as_millis() as libc::c_int) } > 0;
-        if told || slept().saturating_sub(before) > Duration::from_millis(100) {
-            return;
+        let asleep = slept().saturating_sub(before);
+        if told || asleep > Duration::from_millis(100) {
+            return asleep;
         }
     }
 }
@@ -219,10 +247,12 @@ impl Shown {
     }
 
     /// One round: draw what's new, then wait a little for input and do what it says.
-    fn turn(&mut self, helper: &mut Ready) {
+    fn turn(&mut self, helper: &mut Ready, around: Around) {
         let next = if helper.power.can_choose().is_ok() { Next::Moxon } else { Next::MaybeAnother };
         let lines = helper.lines.all().to_vec();
-        let message = Message { usb: helper.usb, next, restarting: false, lines };
+        let facts = helper.story.tell(helper.asleep, &helper.before);
+        let message = Message { usb: helper.usb, next, restarting: false, facts, lines };
+        self.light(helper, around.lid_closed);
         self.draw(helper, &message);
         if !self.input() {
             return;
@@ -241,14 +271,14 @@ impl Shown {
         helper.power.restart();
     }
 
-    fn draw(&mut self, helper: &mut Ready, message: &Message) {
+    /// Have the screen, on or off as the lid is.
+    fn light(&mut self, helper: &mut Ready, lid_closed: bool) {
         if self.screen.is_none() {
             // The compositor may take a moment to end.
             match Screen::take() {
                 Ok(s) => {
-                    helper.note(&format!("the message is on the screen, {:?}", s.sizes()));
+                    helper.note(&format!("it has the screen, {:?}", s.sizes()));
                     self.screen = Some(s);
-                    self.since = Instant::now();
                 }
                 Err(e) => {
                     if !std::mem::replace(&mut self.said, true) {
@@ -258,6 +288,29 @@ impl Shown {
                 }
             }
         }
+        let Some(screen) = &mut self.screen else { return };
+        match screen.light(lid_closed) {
+            Ok(false) => {}
+            Ok(true) => {
+                let lit = screen.lit();
+                helper.note(if lit {
+                    "the message is on the screen"
+                } else {
+                    "the lid is closed: the screen is off"
+                });
+                // What opened the lid isn't meant for the message, and some displays
+                // forget what they showed.
+                (self.since, self.drawn) = (Instant::now(), None);
+            }
+            Err(e) => {
+                if !std::mem::replace(&mut self.said, true) {
+                    helper.note(&e);
+                }
+            }
+        }
+    }
+
+    fn draw(&mut self, helper: &mut Ready, message: &Message) {
         let now = Some((message.clone(), self.moved.then_some(self.pointer)));
         if self.drawn == now {
             return;
@@ -315,7 +368,8 @@ impl Shown {
             did.extend(these);
             there
         });
-        let heed = self.screen.is_some() && self.since.elapsed() > GRACE;
+        // Keys a closed lid presses aren't an answer.
+        let heed = self.screen.as_ref().is_some_and(Screen::lit) && self.since.elapsed() > GRACE;
         did.into_iter().any(|d| self.apply(d, heed))
     }
 

@@ -992,6 +992,12 @@ export type Card = {
    * in the middle, on black.
    */
   blob: string;
+  /**
+   * How many frames, as the new video has them, it takes to come up from black, and to
+   * go to black at its end. Together at most all there are.
+   */
+  fade_in?: number;
+  fade_out?: number;
 };
 
 /** What a change set did to a document. */
@@ -1532,6 +1538,13 @@ export type CutParams = {
 export type CutPart = {
   from: number;
   to: number;
+  /**
+   * How many frames, as the new video has them, it takes to come up from black, and to
+   * go to black at its end. Together at most all there are. Any
+   * but 0 takes a `Video` whose cut points say `exact`. Its sound isn't faded.
+   */
+  fade_in?: number;
+  fade_out?: number;
   /**
    * How many times faster it's to be, up to `MAX_SPEED`: one picture in so many is
    * kept, and it has no sound. Any but 1 takes a `Video` whose cut points say `exact`.

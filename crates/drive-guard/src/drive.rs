@@ -3,9 +3,11 @@
 use std::fs::File;
 use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::path::Path;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
+use crate::facts::Port;
 use crate::watch::Drive;
 
 /// The size and alignment direct reads take on any drive.
@@ -24,19 +26,20 @@ pub struct Source {
     partitions: Vec<(File, String)>,
     /// The top folder of what's mounted from each.
     folders: Vec<File>,
-    pub usb: bool,
+    /// Where it's plugged in, if it's a USB drive.
+    pub port: Option<Port>,
 }
 
 impl Source {
     /// Open it, and see that it can be checked.
     pub fn open() -> Result<Source, String> {
-        let (mut partitions, mut folders, mut seen, mut usb) = (Vec::new(), Vec::new(), Vec::new(), false);
+        let (mut partitions, mut folders, mut seen, mut port) = (Vec::new(), Vec::new(), Vec::new(), None);
         for mount in MOUNTS {
             let Ok(folder) = File::open(mount) else { continue };
             let dev = folder.metadata().map_err(|e| format!("{mount}: {e}"))?.dev();
             let sys = format!("/sys/dev/block/{}:{}", libc::major(dev), libc::minor(dev));
             // Not on a drive, or the same partition again.
-            if seen.contains(&dev) || !std::path::Path::new(&sys).exists() {
+            if seen.contains(&dev) || !Path::new(&sys).exists() {
                 continue;
             }
             seen.push(dev);
@@ -44,7 +47,7 @@ impl Source {
                 std::fs::read_to_string(format!("{sys}/uevent")).map_err(|e| format!("{sys}: {e}"))?;
             let name =
                 about.lines().find_map(|l| l.strip_prefix("DEVNAME=")).ok_or("a drive with no name")?;
-            usb |= std::fs::canonicalize(&sys).is_ok_and(|p| p.to_string_lossy().contains("/usb"));
+            port = port.or_else(|| find_port(&std::fs::canonicalize(&sys).ok()?));
             let path = format!("/dev/{name}");
             let partition = std::fs::OpenOptions::new()
                 .read(true)
@@ -57,7 +60,7 @@ impl Source {
         if partitions.is_empty() {
             return Err("Moxon isn't on a drive".into());
         }
-        let source = Source { partitions, folders, usb };
+        let source = Source { partitions, folders, port };
         match source.look() {
             Drive::Fine => Ok(source),
             other => Err(format!("the drive can't be checked: it's {other:?} already")),
@@ -99,6 +102,26 @@ impl Source {
     }
 }
 
+/// The USB port that the disk at `disk` in /sys is plugged in to: the nearest folder above
+/// it that's a USB device.
+fn find_port(disk: &Path) -> Option<Port> {
+    let device = disk.ancestors().find(|d| d.join("idVendor").exists())?;
+    let word = |file: &str| std::fs::read_to_string(device.join(file)).unwrap_or_default().trim().to_owned();
+    let name = device.file_name()?.to_str()?.to_owned();
+    // The hub's folder for the port links to its other name's: usb2-port1 to usb1-port1.
+    // Behind another hub it's 2-1-port4, for 2-1.4.
+    let other = std::fs::read_link(device.join("port/peer")).ok().and_then(|p| {
+        let peer = p.file_name()?.to_str()?;
+        let (hub, number) = peer.split_once("-port")?;
+        Some(hub.strip_prefix("usb").map_or(format!("{hub}.{number}"), |bus| format!("{bus}-{number}")))
+    });
+    Some(Port {
+        name,
+        other,
+        kind: format!("idVendor={}, idProduct={}", word("idVendor"), word("idProduct")),
+    })
+}
+
 fn read(fd: RawFd) -> bool {
     let mut block = Block([0; BLOCK]);
     // SAFETY: reads at most the block's size into it, and it's aligned as O_DIRECT asks.
@@ -117,6 +140,32 @@ fn is_loss(error: Option<i32>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_the_port_a_disk_is_plugged_in_to() {
+        let root = std::env::temp_dir().join(format!("drive-guard-port-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (device, hub) = (root.join("usb2/2-1"), root.join("usb2/2-0:1.0/usb2-port1"));
+        let disk = device.join("2-1:1.0/host2/target2:0:0/2:0:0:0/block/sda/sda3");
+        for d in [&hub, &disk] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        for (d, file, says) in [
+            (&root.join("usb2"), "idVendor", "1d6b"),
+            (&device, "idVendor", "0abc"),
+            (&device, "idProduct", "1234"),
+        ] {
+            std::fs::write(d.join(file), format!("{says}\n")).unwrap();
+        }
+        let link = |to: &str, at: std::path::PathBuf| std::os::unix::fs::symlink(to, at).unwrap();
+        link("../2-0:1.0/usb2-port1", device.join("port"));
+        link("../../../usb1/1-0:1.0/usb1-port1", hub.join("peer"));
+        let port = find_port(&disk).unwrap();
+        assert_eq!((&*port.name, port.other.as_deref()), ("2-1", Some("1-1")));
+        assert_eq!(port.kind, "idVendor=0abc, idProduct=1234");
+        assert!(find_port(&root.join("ata1/block/sda")).is_none(), "a drive inside");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn only_errors_of_the_drive_count() {

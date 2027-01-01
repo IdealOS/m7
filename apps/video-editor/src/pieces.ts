@@ -10,7 +10,14 @@ export interface Piece {
   readonly kept: boolean;
   /** How many times faster it's to be, if it is: one of `SPEEDS`. */
   readonly speed?: number;
+  /** How many frames of the new video it takes to come up from black, and to go to it at
+   * its end, if it does. */
+  readonly fadeIn?: number;
+  readonly fadeOut?: number;
 }
+
+/** How long a fade is, in seconds. */
+export const FADE = 0.5;
 
 export const SPEEDS: readonly number[] = [1, 2, 4, 8, 16];
 
@@ -60,12 +67,23 @@ export function indexAt(pieces: Pieces, frame: number): number {
   return i < 0 ? pieces.length - 1 : i;
 }
 
+/** As it's kept: with nothing in it that's undefined. */
+const plain = ({ from, to, kept, speed, fadeIn, fadeOut }: { [K in keyof Piece]: Piece[K] | undefined } & Pick<Piece, "from" | "to" | "kept">): Piece => ({
+  from,
+  to,
+  kept,
+  ...(speed === undefined ? {} : { speed }),
+  ...(fadeIn === undefined ? {} : { fadeIn }),
+  ...(fadeOut === undefined ? {} : { fadeOut }),
+});
+
 /** The piece `at` is in, made two there. The same pieces if two meet there already. */
 export function split(pieces: Pieces, at: number): Pieces {
   const i = pieces.findIndex((p) => p.from < at && at < p.to);
   const p = pieces[i];
   if (!p) return pieces;
-  return pieces.toSpliced(i, 1, { ...p, to: at }, { ...p, from: at });
+  // Each keeps the fade at its own end.
+  return pieces.toSpliced(i, 1, plain({ ...p, to: at, fadeOut: undefined }), plain({ ...p, from: at, fadeIn: undefined }));
 }
 
 /** Piece `i` taken out, or put back. */
@@ -78,9 +96,17 @@ export function toggled(pieces: Pieces, i: number): Pieces {
 export function sped(pieces: Pieces, i: number, speed: number): Pieces {
   const p = pieces[i];
   if (!p || (p.speed ?? 1) === speed) return pieces;
-  const { from, to, kept } = p;
-  return pieces.with(i, speed === 1 ? { from, to, kept } : { from, to, kept, speed });
+  return pieces.with(i, plain({ ...p, speed: speed === 1 ? undefined : speed }));
 }
+
+/** Piece `i` fading at one end, or not any more. */
+export function faded(film: Film, pieces: Pieces, i: number, end: "fadeIn" | "fadeOut"): Pieces {
+  const p = pieces[i];
+  return p ? pieces.with(i, plain({ ...p, [end]: p[end] === undefined ? Math.round(FADE * film.frameRate) : undefined })) : pieces;
+}
+
+/** A piece's or title's fades as they'll be: no more than half of its `frames` each. */
+export const within = (fade: number | undefined, frames: number): number => Math.min(fade ?? 0, Math.floor(frames / 2));
 
 /** Everything before `at` taken out, and what it's in kept from there on. */
 export function startHere(pieces: Pieces, at: number): Pieces {
@@ -105,25 +131,28 @@ export interface Part {
   from: number;
   to: number;
   speed?: number;
+  fadeIn?: number;
+  fadeOut?: number;
 }
 
 /** What's kept, pieces that meet being one part if they're as fast: what videod is to copy. */
 export function parts(pieces: Pieces): Part[] {
   const out: Part[] = [];
-  for (const { from, to, kept, speed } of pieces) {
+  for (const { from, to, kept, speed, fadeIn, fadeOut } of pieces) {
     if (!kept) continue;
     const last = out.at(-1);
-    if (last?.to === from && last.speed === speed) last.to = to;
-    else out.push(speed === undefined ? { from, to } : { from, to, speed });
+    if (last?.to === from && last.speed === speed && last.fadeOut === undefined && fadeIn === undefined) last.to = to;
+    else out.push({ from, to, ...(speed === undefined ? {} : { speed }), ...(fadeIn === undefined ? {} : { fadeIn }) });
+    if (fadeOut !== undefined) out.at(-1)!.fadeOut = fadeOut;
   }
   return out;
 }
 
 /** Whether saving would only make a copy. */
-export const untouched = (pieces: Pieces): boolean => pieces.every((p) => p.kept && p.speed === undefined);
+export const untouched = (pieces: Pieces): boolean => pieces.every((p) => p.kept && p.speed === undefined && p.fadeIn === undefined && p.fadeOut === undefined);
 
 /** Pieces as a document keeps them. */
-export const written = (pieces: Pieces) => pieces.map(({ from, to, kept, speed }) => (speed === undefined ? { from, to, kept } : { from, to, kept, speed }));
+export const written = (pieces: Pieces) => pieces.map(plain);
 
 /** Pieces read from a document: null if they aren't this film's. */
 export function read(data: unknown, film: Film): Pieces | null {
@@ -132,11 +161,12 @@ export function read(data: unknown, film: Film): Pieces | null {
   const out: Piece[] = [];
   let at = 0;
   for (const p of data as Partial<Piece>[]) {
-    const { from, to, kept, speed } = p ?? {};
+    const { from, to, kept, speed, fadeIn, fadeOut } = p ?? {};
     if (from !== at || typeof to !== "number" || to <= from || typeof kept !== "boolean") return null;
     if (!(points.has(from) || (film.exact && Number.isInteger(from)))) return null;
     if (speed !== undefined && !(film.exact && speed > 1 && SPEEDS.includes(speed))) return null;
-    out.push(speed === undefined ? { from, to, kept } : { from, to, kept, speed });
+    if (![fadeIn, fadeOut].every((f) => f === undefined || (film.exact && Number.isInteger(f) && f > 0))) return null;
+    out.push(plain({ from, to, kept, speed, fadeIn, fadeOut }));
     at = to;
   }
   return at === film.frames ? out : null;

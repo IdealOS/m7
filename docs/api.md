@@ -1317,7 +1317,7 @@ from db as the app that asked, so an app plays only a video it may read.
 | `decodes` | none | `{h264?, hevc?}`, each `{width, height, ten_bit, large_rate}`: the most this device's decoder takes; one it doesn't decode is left out |
 | `describe` | `{doc}` | `{container?, duration?, size?, bitrate?, picture?: {codec?, profile?, bitDepth?, width?, height?, frameRate?, range?}, sound: [{language?, codec?, channels?, title?}], subtitles: [...]}`: what the file holds, read from its header; it needs no decoder |
 | `cut_points` | `{doc}` | `{frame_rate, frames, points, exact}`: the frames it can be cut at (its keyframes), and whether any other will do too; it needs no decoder. `not_cuttable` if it isn't H.264 in an MP4 file |
-| `cut` | `{doc, title, parts: [{from, to, speed?}], covers?: [{from, to, x, y, w, h, kind}], overlays?: [{from, to, x, y, blob}], cards?: [{before, frames, blob}]}` | `{doc}`: a new `Video` made of those frames, once it's stored; or `no_space` |
+| `cut` | `{doc, title, parts: [{from, to, speed?, fade_in?, fade_out?}], covers?: [{from, to, x, y, w, h, kind}], overlays?: [{from, to, x, y, blob}], cards?: [{before, frames, blob, fade_in?, fade_out?}]}` | `{doc}`: a new `Video` made of those frames, once it's stored; or `no_space` |
 | `probe` | none, with the file as a descriptor | `{width?, height?, frameRate, frames, duration?, sound, poster}`, with a JPEG poster as a descriptor when `poster`; for services only |
 
 Show the picture in a `surface` node with `service: "video"` and the session's
@@ -1344,7 +1344,9 @@ those after a cover are coded by what was under it. `overlays` are PNGs the app 
 laid over the picture pixel for pixel, their top left at `x`, `y`: captions are drawn by the
 app that way (`exportCanvas`). At most 1000, and 64 MB of them. `cards` (at most 100, also
 only with `exact`) are PNGs shown by themselves for `frames` frames, with no sound, before
-part `before`, or after the last: titles, say. A part with a
+part `before`, or after the last: titles, say. A part or a card with `fade_in` or `fade_out`
+(also only with `exact`) comes up from black over that many frames of the new video, or goes
+to it at its end: the picture, not the sound. A part with a
 `speed` (2 to 64, only with `exact`) is that many times faster: one picture in so many is
 kept, and none of its sound. The app needs
 `create` access to `Video`: the new one is made as the app. One video is cut at a time,
