@@ -1,8 +1,9 @@
 // Saving: a new video is asked its name, and made by videod of what's kept.
 
 import { button, dialog, hstack, label, opens, progress, signal, textField, video, type UiNode } from "moxonkit";
-import type { Cover, Overlay } from "../../../sdk/src/protocol.ts";
+import type { Cover, CutPart, Overlay } from "../../../sdk/src/protocol.ts";
 import { clock, length, type Film, parts, type Pieces } from "./pieces.ts";
+import type { Player } from "./player.ts";
 
 export interface Saving {
   node: UiNode;
@@ -19,7 +20,22 @@ function why(e: unknown): string {
   return `It couldn't be saved: ${e instanceof Error ? e.message : String(e)}`;
 }
 
-export function saving(doc: string, film: Film, title: () => string, pieces: () => Pieces, drawn: () => Promise<{ covers: readonly Cover[]; overlays: readonly Overlay[] }>): Saving {
+type Drawn = () => Promise<{ covers: readonly Cover[]; overlays: readonly Overlay[] }>;
+
+/** Save `parts` of `doc` as a new video, its id. The picture's let go of meanwhile: a
+ * Pi's video chip may not have room for it beside the decoder and encoder this takes. */
+export async function save(doc: string, called: string, parts: readonly CutPart[], drawn: Drawn, picture: Pick<Player, "rest" | "wake">): Promise<string> {
+  // The captions are drawn to the picture's size, so while it's there.
+  const on = await drawn();
+  picture.rest();
+  try {
+    return await video.cut(doc, called, parts, on);
+  } finally {
+    picture.wake();
+  }
+}
+
+export function saving(doc: string, film: Film, title: () => string, pieces: () => Pieces, drawn: Drawn, picture: Player): Saving {
   const [state, setState] = signal<State>({ at: "closed" });
   const [name, setName] = signal("");
   const [problem, setProblem] = signal("");
@@ -28,12 +44,12 @@ export function saving(doc: string, film: Film, title: () => string, pieces: () 
     // Once begun it's saved, watched or not.
     setState({ at: "closed" });
   };
-  const save = () => {
+  const begin = () => {
     if (at() !== "asking") return;
     setProblem("");
     setState({ at: "saving" });
     const [called, kept] = [name().trim() || `${title()} (edited)`, parts(pieces())];
-    drawn().then((on) => video.cut(doc, called, kept, on)).then(
+    save(doc, called, kept, drawn, picture).then(
       (made) => setState({ at: "saved", doc: made }),
       (e: unknown) => {
         setProblem(why(e));
@@ -57,13 +73,13 @@ export function saving(doc: string, film: Film, title: () => string, pieces: () 
           : `${clock(length(pieces()) / film.frameRate)} from ${clock(film.frames / film.frameRate)}. The original stays as it is.`,
       color: "$muted",
     }),
-    textField({ value: name, placeholder: "Name", onChange: setName, onSubmit: save, hidden: () => at() !== "asking" }),
+    textField({ value: name, placeholder: "Name", onChange: setName, onSubmit: begin, hidden: () => at() !== "asking" }),
     progress({ value: null, hidden: () => at() !== "saving" }),
     label({ text: problem, class: "err", hidden: () => problem() === "" || at() !== "asking" }),
     hstack(
       { gap: 8, justify: "end", hidden: () => at() === "saving" },
       button({ label: () => (at() === "saved" ? "Done" : "Cancel"), onClick: close }),
-      button({ label: "Save", class: "primary", onClick: save, hidden: () => at() !== "asking" }),
+      button({ label: "Save", class: "primary", onClick: begin, hidden: () => at() !== "asking" }),
       button({ label: "Show in Videos", class: "primary", onClick: show, hidden: () => at() !== "saved" }),
     ),
   );

@@ -19,6 +19,12 @@ export interface Player {
   toggle: () => void;
   /** The pieces changed. */
   changed: () => void;
+  /** Let go of the video, for its decoder's room, until it's to `wake`. */
+  rest: () => void;
+  /** Open it again, where it was. */
+  wake: () => void;
+  /** Whether it's let go of. */
+  resting: () => boolean;
   close: () => void;
 }
 
@@ -43,13 +49,16 @@ export function player(doc: string, film: Film, pieces: () => Pieces): Player {
   const [frame, setFrame] = signal(untrack(() => playsFrom(pieces(), 0)?.from ?? 0));
   const [playing, setPlaying] = signal(false);
   const [problem, setProblem] = signal("");
+  const [resting, setResting] = signal(false);
   let closed = false;
+  /** Which opening of the video counts: one before it has been let go of. */
+  let opening = 0;
   /** A seek on its way: where to, and since when. */
   let going: { to: number; at: number; near: boolean } | undefined;
   /** One asked for meanwhile: only the last matters. */
   let waiting: { to: number; near: boolean } | undefined;
   /** When playing comes to the end of the part it's in. */
-  let turn: number | undefined;
+  let turn: ReturnType<typeof setTimeout> | undefined;
   /** A faster part being shown: from which frame, since when, and to where. */
   let race: { from: number; since: number; to: number; speed: number; timer: ReturnType<typeof setTimeout> } | undefined;
   const stay = () => {
@@ -118,47 +127,54 @@ export function player(doc: string, film: Film, pieces: () => Pieces): Player {
     if (next.to < s.frames) turn = setTimeout(() => follow(next.to), ((next.to - at) / s.frameRate) * 1000);
   };
 
-  video
-    .open(doc, {
-      onEnded: () => {
-        stay();
-        setPlaying(false);
-      },
-      onPosition: (at, on) => {
-        // From before the seek on its way: videod says where that lands.
-        const near = going?.near ?? false;
-        if (going && !near && at !== going.to && Date.now() - going.at < PATIENCE) return;
-        going = undefined;
-        // In a faster part it's paused, as far as videod knows.
-        if (!race) setPlaying(on);
-        if (waiting !== undefined) {
-          const { to, near } = waiting;
-          waiting = undefined;
-          return seek(to, near);
-        }
-        // The playhead's where it was dragged to, not at the picture shown on the way.
-        if ((near && !on) || race) return;
-        setFrame(at);
-        follow(at);
-      },
-    })
-    .then(
-      (s) => {
-        if (closed) return s.close();
-        setSession(s);
-        if (frame() > 0) seek(frame());
-        void s.closed.then((reason) => {
+  const open = () => {
+    const mine = ++opening;
+    const gone = () => closed || mine !== opening;
+    video
+      .open(doc, {
+        onEnded: () => {
+          if (gone()) return;
           stay();
-          if (closed) return;
-          setSession(null);
           setPlaying(false);
-          if (reason) setProblem(`The picture stopped: ${reason}`);
-        });
-      },
-      (e: unknown) => {
-        if (!closed) setProblem(why(e));
-      },
-    );
+        },
+        onPosition: (at, on) => {
+          if (gone()) return;
+          // From before the seek on its way: videod says where that lands.
+          const near = going?.near ?? false;
+          if (going && !near && at !== going.to && Date.now() - going.at < PATIENCE) return;
+          going = undefined;
+          // In a faster part it's paused, as far as videod knows.
+          if (!race) setPlaying(on);
+          if (waiting !== undefined) {
+            const { to, near } = waiting;
+            waiting = undefined;
+            return seek(to, near);
+          }
+          // The playhead's where it was dragged to, not at the picture shown on the way.
+          if ((near && !on) || race) return;
+          setFrame(at);
+          follow(at);
+        },
+      })
+      .then(
+        (s) => {
+          if (gone()) return s.close();
+          setSession(s);
+          if (frame() > 0) seek(frame());
+          void s.closed.then((reason) => {
+            if (gone()) return;
+            stay();
+            setSession(null);
+            setPlaying(false);
+            if (reason) setProblem(`The picture stopped: ${reason}`);
+          });
+        },
+        (e: unknown) => {
+          if (!gone()) setProblem(why(e));
+        },
+      );
+  };
+  open();
 
   return {
     session,
@@ -195,6 +211,24 @@ export function player(doc: string, film: Film, pieces: () => Pieces): Player {
       }
       if (!going) follow(frame());
     },
+    rest: () => {
+      if (closed || untrack(resting)) return;
+      setResting(true);
+      opening++;
+      stay();
+      going = waiting = undefined;
+      const s = untrack(session);
+      setPlaying(false);
+      setSession(null);
+      s?.close();
+    },
+    wake: () => {
+      if (closed || !untrack(resting)) return;
+      setResting(false);
+      setProblem("");
+      open();
+    },
+    resting,
     close: () => {
       closed = true;
       stay();

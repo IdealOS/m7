@@ -195,7 +195,10 @@ impl Encoder {
             return Err(format!("{} gave no buffer for frames", self.dev.card));
         }
         self.input = Some(if dma_bufs { Input::DmaBuf } else { Input::Memory(self.dev.map(OUTPUT, 0)?) });
-        self.dev.stream_on(OUTPUT)?;
+        // The firmware has little memory for video, and decoders take it from there too.
+        self.dev
+            .stream_on(OUTPUT)
+            .map_err(|e| format!("the video chip has no room for it: close any other video ({e})"))?;
         self.dev.stream_on(CAPTURE)
     }
 
