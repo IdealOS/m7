@@ -13,14 +13,18 @@
 //! answers, the helper says so and ends. If not, it stops every other program, takes the
 //! screen and the input from the compositor, and shows a message with a button that
 //! restarts. By then nothing may need the drive: not a program, a font or a library.
+//! With the lid closed the computer's own screen stays dark until it's opened. On the
+//! charger it waits for that; on battery it turns off after [`watch::CLOSED`].
 //!
 //! - [`watch`] decides, from what's read: whether to go on, tell the user or turn off.
 //! - `drive` reads the drive, on a thread of its own, as a read may never return.
 //! - [`kernel_log`] picks what the kernel said about it, without serial numbers.
+//! - [`facts`] makes sentences of it that may tell a bad drive from a bad port.
 //! - [`message`] draws, into memory; `screen` puts that on the display.
 //! - [`input`] makes presses and moves of the kernel's input events.
 //! - `power` restarts and turns off, and reads the lid and the battery.
 
+pub mod facts;
 pub mod input;
 pub mod kernel_log;
 pub mod message;
@@ -39,13 +43,14 @@ mod start;
 pub use start::Helper;
 
 /// The argument that makes session's program the helper. After it comes the compositor's
-/// process id, or 0.
+/// process id, or 0, and then what the helpers before it said, each an argument.
 pub const ARGUMENT: &str = "--drive-guard";
 
-/// Be the helper, for the compositor with process id `compositor`.
-pub fn run(compositor: Option<u32>) {
+/// Be the helper, for the compositor with process id `compositor`. `before` is what
+/// [`Helper::woke`] returned at each wake since the computer started.
+pub fn run(compositor: Option<u32>, before: Vec<String>) {
     #[cfg(target_os = "linux")]
-    helper::run(compositor);
+    helper::run(compositor, before);
     #[cfg(not(target_os = "linux"))]
-    let _ = compositor;
+    let _ = (compositor, before);
 }

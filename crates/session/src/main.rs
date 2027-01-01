@@ -1083,7 +1083,7 @@ fn stop_bus_services(services: &mut [Service]) {
 fn main() {
     if std::env::args().nth(1).as_deref() == Some(drive_guard::ARGUMENT) {
         let compositor = std::env::args().nth(2).and_then(|pid| pid.parse().ok()).filter(|&pid| pid > 1);
-        return drive_guard::run(compositor);
+        return drive_guard::run(compositor, std::env::args().skip(3).collect());
     }
     let path = std::env::args().nth(1).unwrap_or_else(|| DEFAULT_CONFIG.to_owned());
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {

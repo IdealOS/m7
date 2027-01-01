@@ -71,13 +71,23 @@ impl Power {
     }
 }
 
-/// The lid and the battery now.
+/// The lid, the charger and the battery now.
 pub fn around() -> Around {
-    Around { lid_closed: lid_closed(Path::new("/")), draining: draining(Path::new("/")) }
+    let root = Path::new("/");
+    Around { lid_closed: lid_closed(root), charger: charger(root), draining: draining(root) }
 }
 
 fn lid_closed(root: &Path) -> bool {
     each(&root.join("proc/acpi/button/lid")).any(|lid| word(&lid, "state").ends_with("closed"))
+}
+
+/// Whether a charger is plugged in. The battery's word won't do: a full one may say it's
+/// discharging with the charger in.
+fn charger(root: &Path) -> bool {
+    each(&root.join("sys/class/power_supply"))
+        .filter(|s| matches!(&*word(s, "type"), "Mains" | "USB") && word(s, "scope") != "Device")
+        // 2 is a USB charger that gives more. What isn't known doesn't count.
+        .any(|s| matches!(&*word(&s, "online"), "1" | "2"))
 }
 
 /// The charge in percent of the computer's own battery, if it's running from that.
@@ -102,7 +112,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reads_the_lid_and_the_computers_own_battery() {
+    fn reads_the_lid_the_charger_and_the_computers_own_battery() {
         let root = std::env::temp_dir().join(format!("drive-guard-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let put = |file: &str, says: &str| {
@@ -125,6 +135,11 @@ mod tests {
             put(&format!("{supply}/{file}"), &format!("{says}\n"));
         }
         assert_eq!((lid_closed(&root), draining(&root)), (true, Some(41)));
+        put(&format!("{supply}/ADP1/type"), "Mains\n");
+        put(&format!("{supply}/ADP1/online"), "0\n");
+        assert!(!charger(&root), "not plugged in");
+        put(&format!("{supply}/ADP1/online"), "1\n");
+        assert!(charger(&root));
         put(&format!("{supply}/BAT0/status"), "Charging\n");
         put("proc/acpi/button/lid/LID0/state", "state:      open\n");
         assert_eq!((lid_closed(&root), draining(&root)), (false, None));
