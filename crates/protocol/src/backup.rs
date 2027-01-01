@@ -53,6 +53,7 @@ pub fn of_one_device(key: &str) -> bool {
         "appearance.text_weight"
         | "appearance.font_weight"
         | "audio.output"
+        | "audio.input"
         | "input.pointer_speed"
         | "input.pointer_acceleration"
         | "input.scroll_speed"

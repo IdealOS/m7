@@ -1,10 +1,11 @@
 // The Sound section's choices: outputs and levelling.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import type { OutputDevice } from "moxonkit";
-import { AUTOMATIC, AUTOMATIC_ICON, chosenOutput, levelingFrom, levelingLabel, levelingOf, LEVELINGS, outputChoices, outputIcon } from "../src/sound.ts";
+import { AUTOMATIC, AUTOMATIC_ICON, chosenDevice, inputChoices, inputIcon, inputNote, levelingFrom, levelingLabel, levelingOf, LEVELINGS, outputChoices, outputIcon } from "../src/sound.ts";
 
 const outputs: OutputDevice[] = [
   { id: "sysdefault:CARD=Headphones", name: "Headphones", kind: "headphones" },
@@ -46,11 +47,25 @@ test("each output's icon says what it plays through", () => {
   assert.equal(outputIcon(undefined), "speaker", "from an audiod that doesn't say");
 });
 
+test("the microphones offered: Automatic, then each there is, and a chosen one unplugged", () => {
+  const headset = { id: "hw:CARD=USB,DEV=0", name: "USB Headset", kind: "usb" as const };
+  assert.deepEqual(inputChoices([headset], "hw:CARD=Gone,DEV=0"), [
+    { label: AUTOMATIC, id: null, icon: AUTOMATIC_ICON },
+    { label: "USB Headset", id: "hw:CARD=USB,DEV=0", icon: "usb" },
+    { label: "hw:CARD=Gone,DEV=0 (not connected)", id: "hw:CARD=Gone,DEV=0", icon: "mic" },
+  ]);
+  assert.equal(inputIcon("bluetooth"), "headphones");
+  assert.equal(inputIcon(undefined), "mic");
+  assert.equal(inputNote([headset], headset.id), "Listens with USB Headset.");
+  assert.match(inputNote([headset], null), /isn't connected/);
+  assert.equal(inputNote([], null), "No microphone is connected.");
+});
+
 test("the output setting's value", () => {
-  assert.equal(chosenOutput("hdmi:CARD=vc4hdmi0,DEV=0"), "hdmi:CARD=vc4hdmi0,DEV=0");
-  assert.equal(chosenOutput(null), null);
-  assert.equal(chosenOutput(""), null);
-  assert.equal(chosenOutput(3), null);
+  assert.equal(chosenDevice("hdmi:CARD=vc4hdmi0,DEV=0"), "hdmi:CARD=vc4hdmi0,DEV=0");
+  assert.equal(chosenDevice(null), null);
+  assert.equal(chosenDevice(""), null);
+  assert.equal(chosenDevice(3), null);
 });
 
 test("levelling, read as audiod reads it", () => {
@@ -62,4 +77,11 @@ test("levelling, read as audiod reads it", () => {
     assert.equal(levelingFrom(name), l);
   }
   assert.equal(levelingFrom("nonsense"), undefined);
+});
+
+test("Settings may save every sound setting it shows", () => {
+  const manifest = readFileSync(new URL("../package.json", import.meta.url), "utf8");
+  for (const key of ["output", "input", "leveling", "auto_switch", "alarms_at_zero"]) {
+    assert.ok(manifest.includes(`"audio.${key}"`), `audio.${key} is in its permissions`);
+  }
 });
