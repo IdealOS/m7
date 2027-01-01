@@ -685,7 +685,7 @@ compositor --(direct scanout, Spike B)--> KMS dumb buffer (XRGB8888, e.g. 3440x1
                                              | ISP buffers exported as dma-bufs
                                              v
                        H.264 encoder: High profile, level 4.2, VBR, SPS/PPS on every keyframe
-                                             | Annex B, SPS rewritten to say full range (vui.rs)
+                                             | Annex B, SPS rewritten to say full range (colour.rs)
                                              v
                        file, and/or one viewer over TCP (ffplay, VLC, GStreamer)
 ```
@@ -715,7 +715,7 @@ compositor --(direct scanout, Spike B)--> KMS dumb buffer (XRGB8888, e.g. 3440x1
   structure size, field offset, ioctl number and control ID against
   `<linux/videodev2.h>`. `v4l2r` and `v4l` would have brought bindgen into the
   Buildroot build.
-- **Colour** ([vui.rs](https://github.com/moxonhq/moxon-os/blob/main/crates/compositor/src/backend/kms/share/vui.rs)).
+- **Colour** ([colour.rs](https://github.com/moxonhq/moxon-os/blob/main/crates/h264-encoder/src/colour.rs)).
   The codec makes BT.601 either way, but says otherwise or nothing. The ISP writes full
   range and the SPS says nothing, so players would assume limited range. The encoder's
   own conversion is limited range, but its SPS says BT.709. Each SPS is rewritten to say
@@ -779,7 +779,7 @@ session ran with only a shell. The stream is 1920x800, the screen scaled by 0.56
    `V4L2_PIX_FMT_FLAG_SET_CSC` with limited range changed a pixel. The driver echoes the
    request back, but the output stays the same. The SPS has a VUI, with
    `video_signal_type_present_flag` 0, so players assumed limited range: darker darks,
-   brighter lights. vui.rs adds the video signal type, and ffprobe now reads
+   brighter lights. colour.rs adds the video signal type, and ffprobe now reads
    `color_range=pc`, `smpte170m`, `bt709`, `iec61966-2-1`.
 4. **The stream ran at 18 fps, not 30.** The pacing counted the interval from the last
    frame shared, which at 36 fps drawn shares every other frame. pace.rs keeps a deadline
@@ -921,7 +921,7 @@ costs twice as much.
 limited-range BT.601. Against `--dump`, BT.601 limited matches at Y 0.6, U 0.7, V 0.6,
 while full range is 16 off in Y, and on saturated pixels BT.709 is twice as far off as
 BT.601. But its SPS says limited-range BT.709, which would shift reds and blues in a
-player that believes it. vui.rs now replaces the encoder's video signal type as well as
+player that believes it. colour.rs now replaces the encoder's video signal type as well as
 adding a missing one. Both paths now decode as what they are: `tv`/`smpte170m` direct,
 `pc`/`smpte170m` through the ISP.
 

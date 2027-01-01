@@ -309,8 +309,9 @@ impl Player {
     /// A frame came out of the decoder.
     fn decoded(&mut self, index: u32, source: &mut dyn Source) -> Result<(), String> {
         let counted = self.time_of(self.next);
-        self.next += 1;
         let time = self.times.as_ref().and_then(|t| t.pop()).unwrap_or(counted);
+        // Some can have been left out of the film.
+        self.next = self.frame_at(time) + 1;
         let frame = Ready { index, time };
         if let Some(until) = self.until {
             let old = if self.frame_at(time) < until {

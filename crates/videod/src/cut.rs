@@ -13,7 +13,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use bus_client::Client;
 use bus_client::service::{error, parse};
-use mp4::{Movie, Part, Run};
+use mp4::{Movie, Part, Run, Track};
 use protocol::BusError;
 use protocol::bus::code as bus_code;
 use protocol::db;
@@ -43,6 +43,16 @@ struct Film {
     movie: Movie,
     frame_rate: f64,
     frames: u32,
+    /// The player goes by each picture's own time, and not by how many came before it.
+    timed: bool,
+}
+
+/// A keyframe's picture and those after it, up to the next.
+struct Gop {
+    samples: Range<usize>,
+    /// Which frames each is to the player, in the order they're shown: one, and those left
+    /// out of the film after it, as it's still there then.
+    frames: Vec<Range<u32>>,
 }
 
 impl Film {
@@ -57,7 +67,7 @@ impl Film {
         let not = |why: &str| error(code::NOT_CUTTABLE, format!("this video can't be cut: {why}"));
         let again = file.try_clone().map_err(|e| error(code::UNREADABLE, e.to_string()))?;
         let c = Container::open(again).map_err(|e| error(code::UNREADABLE, e))?;
-        let (frame_rate, frames) = (c.frame_rate(), c.frames());
+        let (frame_rate, frames, timed) = (c.frame_rate(), c.frames(), c.times().is_some());
         // The two share a place in the file: the container is done with it.
         drop(c);
         let movie = Movie::read(&mut file).map_err(|e| not(&e))?;
@@ -65,18 +75,22 @@ impl Film {
         if picture.format.codec() != *b"avc1" {
             return Err(not("its picture isn't H.264"));
         }
-        Ok(Film { file, movie, frame_rate, frames })
+        Ok(Film { file, movie, frame_rate, frames, timed })
     }
 
     /// Each keyframe: the frame it is to the player, and which sample.
     fn keyframes(&self) -> impl Iterator<Item = (u32, usize)> {
-        // The player goes by when a keyframe is decoded (see `container`).
         let t = self.movie.picture().into_iter();
         t.flat_map(move |t| {
-            let scale = f64::from(t.format.timescale);
-            let frame = move |time: u64| (time as f64 / scale * self.frame_rate).round() as u32;
-            t.samples.iter().enumerate().filter(|(_, s)| s.sync).map(move |(i, s)| (frame(s.time), i))
+            t.samples.iter().enumerate().filter(|(_, s)| s.sync).map(move |(i, _)| (self.frame(t, i), i))
         })
+    }
+
+    /// The frame sample `i` of `t` is by its time: the player goes by when it's decoded (see
+    /// `container`).
+    fn frame(&self, t: &Track, i: usize) -> u32 {
+        let secs = t.samples[i].time as f64 / f64::from(t.format.timescale);
+        (secs * self.frame_rate).round() as u32
     }
 
     /// What each of `parts` is made of.
@@ -109,35 +123,45 @@ impl Film {
         if plan.iter().any(Vec::is_empty) { Err(bad("a part has no pictures")) } else { Ok(plan) }
     }
 
-    /// Each keyframe's frame, and the samples from it up to the next.
-    fn groups(&self) -> Vec<(u32, Range<usize>)> {
+    /// The film's pictures, from each keyframe up to the next.
+    fn groups(&self) -> Vec<Gop> {
+        let Some(t) = self.movie.picture() else { return Vec::new() };
         let starts: Vec<(u32, usize)> = self.keyframes().collect();
-        let end = self.movie.picture().map_or(0, |t| t.samples.len());
-        let ends = starts.iter().skip(1).map(|k| k.1).chain([end]);
-        starts.iter().zip(ends).map(|(&(frame, from), to)| (frame, from..to)).collect()
+        let ends = starts.iter().skip(1).map(|k| k.1).chain([t.samples.len()]);
+        let gop = |(&(first, from), to): (&(u32, usize), usize)| {
+            let samples = from..to;
+            // Without their own times, they follow on from the keyframe.
+            let frames = if self.timed {
+                let next = |i| if i + 1 < t.samples.len() { self.frame(t, i + 1) } else { self.frames };
+                let frames = |i| self.frame(t, i)..next(i).max(self.frame(t, i) + 1);
+                samples.clone().map(frames).collect()
+            } else {
+                (first..).take(samples.len()).map(|f| f..f + 1).collect()
+            };
+            Gop { samples, frames }
+        };
+        starts.iter().zip(ends).map(gop).collect()
     }
 
-    /// Where frame `frame` is: its group, and how many of that are shown before it. As the
-    /// player has it, a group's frames follow on from its keyframe's.
-    fn place(&self, groups: &[(u32, Range<usize>)], frame: u32) -> (usize, usize) {
+    /// Where frame `frame` is: its group, and how many of that are shown before it. For one
+    /// that was left out of the film, the next there is.
+    fn place(&self, groups: &[Gop], frame: u32) -> (usize, usize) {
         if frame >= self.frames {
             return (groups.len(), 0);
         }
-        let g = groups.partition_point(|g| g.0 <= frame).saturating_sub(1);
-        match groups.get(g) {
-            Some((first, samples)) if ((frame - first) as usize) < samples.len() => {
-                (g, (frame - first) as usize)
-            }
+        let g = groups.partition_point(|g| g.frames[0].start <= frame).saturating_sub(1);
+        match groups.get(g).map(|g| (g.frames.partition_point(|f| f.start < frame), g.frames.len())) {
+            Some((rank, pictures)) if rank < pictures => (g, rank),
             _ => (g + 1, 0),
         }
     }
 
     /// `part`: its pictures copied, but those that something's drawn on, or that can't be decoded
     /// without some that aren't as they were or aren't there. All of a faster one's are coded.
-    fn pieces(&self, groups: &[(u32, Range<usize>)], part: &CutPart, drawn: &Drawn) -> Vec<Piece> {
+    fn pieces(&self, groups: &[Gop], part: &CutPart, drawn: &Drawn) -> Vec<Piece> {
         let ((g, rank), (last, most)) = (self.place(groups, part.from), self.place(groups, part.to));
         let mut out = Vec::new();
-        for (i, (first, samples)) in groups.iter().enumerate().skip(g) {
+        for (i, Gop { samples, frames }) in groups.iter().enumerate().skip(g) {
             let from = if i == g { rank } else { 0 };
             let to = if i < last { samples.len() } else { most };
             if i > last || from >= to {
@@ -146,17 +170,17 @@ impl Film {
             if part.speed > 1 {
                 // One picture in so many, counted from the part's first.
                 let step = part.speed as usize;
-                let gone = (*first as usize + from).saturating_sub(part.from as usize);
+                let gone = (frames[from].start as usize).saturating_sub(part.from as usize);
                 let from = from + gone.next_multiple_of(step) - gone;
                 if from < to {
                     let goes_on = !out.is_empty();
-                    let (samples, first) = (samples.clone(), *first);
-                    out.push(Piece::Coded(Group { samples, keep: from..to, step, goes_on, first }));
+                    let (samples, frames) = (samples.clone(), frames.clone());
+                    out.push(Piece::Coded(Group { samples, keep: from..to, step, goes_on, frames }));
                 }
                 continue;
             }
             // All from the first with something on it are coded again, to the next keyframe.
-            let changed = |r: &usize| drawn.on(first + *r as u32);
+            let changed = |r: &usize| drawn.on(&frames[*r]);
             let coded = if from > 0 { from } else { (0..to).find(changed).unwrap_or(to) };
             // The start of a group can be copied, unless pictures after it are needed.
             let coded = if coded < samples.len() && !self.in_order(samples) { from } else { coded };
@@ -168,8 +192,8 @@ impl Film {
                 }
             }
             if coded < to {
-                let (samples, first) = (samples.clone(), *first);
-                let group = Group { samples, keep: coded..to, step: 1, goes_on: false, first };
+                let (samples, frames) = (samples.clone(), frames.clone());
+                let group = Group { samples, keep: coded..to, step: 1, goes_on: false, frames };
                 out.push(Piece::Coded(group));
             }
         }
@@ -428,6 +452,43 @@ async fn blocking<T: Send + 'static>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pictures_left_out_of_a_recording_dont_shift_those_after() {
+        // Of 120 at 30 a second, 3, 17, 18 and 40 aren't there; a keyframe every 10.
+        let film = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/skips.mp4");
+        let film = Film::open(File::open(film).unwrap()).unwrap();
+        assert_eq!((film.frame_rate, film.frames), (30.0, 120));
+        let groups = film.groups();
+        let frames: Vec<u32> = groups.iter().flat_map(|g| g.frames.iter().map(|f| f.start)).collect();
+        assert_eq!(frames, (0..120).filter(|f| ![3, 17, 18, 40].contains(f)).collect::<Vec<_>>());
+        // A frame is its own picture, or the next if it was left out.
+        let at = |frame| {
+            let (g, rank) = film.place(&groups, frame);
+            groups[g].frames[rank].start
+        };
+        assert_eq!([0, 3, 4, 17, 18, 39, 40, 41, 119].map(at), [0, 4, 4, 19, 19, 39, 41, 41, 119]);
+        // What's hidden from 18 up to 25 starts with 16, which is still there then.
+        let drawn = Drawn {
+            covers: vec![Cover {
+                from: 18,
+                to: 25,
+                x: 0.,
+                y: 0.,
+                w: 1.,
+                h: 1.,
+                kind: protocol::video::CoverKind::Fill,
+            }],
+            ..Default::default()
+        };
+        let part = CutPart { from: 0, to: 120, speed: 1 };
+        let Some(Piece::Coded(g)) =
+            film.pieces(&groups, &part, &drawn).into_iter().find(|p| matches!(p, Piece::Coded(_)))
+        else {
+            panic!("nothing's coded again")
+        };
+        assert_eq!(g.frames[g.keep.start], 16..19);
+    }
 
     #[test]
     fn files_for_cuts_at_the_same_time_dont_get_in_each_others_way() {

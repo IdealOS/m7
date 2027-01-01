@@ -88,7 +88,9 @@ pub struct Container {
     ahead: VecDeque<Packet>,
     /// Its keyframes' times in seconds, in order, if its index says.
     keyframes: Vec<f64>,
-    /// When the pictures given out are shown, if the file says (Matroska).
+    /// When the pictures given out are shown, if the file says: Matroska does, and an MP4
+    /// file whose pictures are shown in the order they're decoded (symphonia gives only
+    /// when that is).
     times: Option<Arc<Times>>,
 }
 
@@ -117,6 +119,10 @@ impl Container {
             Codec::H264 => avc_config(&record.data)?,
             Codec::H265 => hevc_config(&record.data)?,
         };
+        // What's shown in the order it's decoded in: then a picture's time is when it's shown.
+        let in_order = codec == Codec::H264
+            && crate::source::sps(&parameter_sets)
+                .is_some_and(|s| s.vui.reorder_and_kept.is_some_and(|(reorder, _)| reorder == 0));
         let nals = Nals { codec, length_size };
         let of_kind = |kind| {
             let tracks = reader.tracks().iter().filter(move |t| t.track_type() == Some(kind));
@@ -166,7 +172,7 @@ impl Container {
             params_first: true,
             ahead: VecDeque::new(),
             keyframes,
-            times: matroska.then(Arc::default),
+            times: (matroska || in_order).then(Arc::default),
         };
         while c.ahead.len() < RATE_SAMPLE {
             match c.read()? {
@@ -605,6 +611,25 @@ fn is_idr(sample: &[u8], length_size: usize) -> bool {
     nal_units(sample, length_size).any(|n| matches!(n, Ok(n) if n.first().is_some_and(|h| h & 0x1f == 5)))
 }
 
+/// How many frames long `times`, in order, are, if they're all whole frames apart: a
+/// screen recording leaves out a picture now and then, and the next is two after the last.
+fn steps(times: &[f64]) -> Option<usize> {
+    let mut gaps: Vec<f64> = times.windows(2).map(|w| w[1] - w[0]).collect();
+    gaps.sort_by(f64::total_cmp);
+    // From the shortest, which is one frame. Each makes the length of one surer, as times
+    // in a file can be rounded.
+    let (mut frames, mut length) = (0.0, 0.0);
+    for gap in gaps {
+        let n = if frames == 0.0 { 1.0 } else { (gap * frames / length).round() };
+        if frames > 0.0 && (gap * frames / length - n).abs() > 0.1 {
+            return None;
+        }
+        frames += n;
+        length += gap;
+    }
+    Some(frames as usize)
+}
+
 /// The frame rate presentation times (in any order) say, snapped to a common
 /// rate if it's close to one; `None` from fewer than two distinct times.
 pub(crate) fn frame_rate(times: &[f64]) -> Option<f64> {
@@ -615,7 +640,7 @@ pub(crate) fn frame_rate(times: &[f64]) -> Option<f64> {
     if t.len() < 2 || span <= 0.0 {
         return None;
     }
-    let rate = (t.len() - 1) as f64 / span;
+    let rate = steps(&t).unwrap_or(t.len() - 1) as f64 / span;
     let off = |r: f64| ((rate - r) / r).abs();
     Some(
         RATES
@@ -797,6 +822,16 @@ mod tests {
     }
 
     #[test]
+    fn so_do_an_mp4_files_if_theyre_shown_in_the_order_theyre_decoded() {
+        let mut c = clip("skips.mp4");
+        all(&mut c);
+        let times = c.times().unwrap();
+        let frames = std::iter::from_fn(|| times.pop()).map(|t| (t * 30.0).round() as u32);
+        assert_eq!(frames.take(5).collect::<Vec<_>>(), [0, 1, 2, 4, 5], "3 was left out");
+        assert!(clip("clip.mp4").times().is_none(), "B-frames");
+    }
+
+    #[test]
     fn a_matroska_files_pictures_have_their_own_times() {
         // 30 pictures at 30 a second, then 15 at 15, with B-frames.
         let mut c = clip("uneven.mkv");
@@ -845,6 +880,15 @@ mod tests {
         assert_eq!(frame_rate(&ntsc), Some(24000.0 / 1001.0));
         assert_eq!(frame_rate(&[0.0, 0.08]), Some(12.5), "not a common one: as it is");
         assert_eq!(frame_rate(&[1.0]), None);
+        // A screen recording, some of its pictures left out; in milliseconds too.
+        let skips = (0..60).filter(|i| ![3, 17, 18, 40].contains(i)).map(|i| f64::from(i) / 30.0);
+        let skips: Vec<f64> = skips.collect();
+        assert_eq!(frame_rate(&skips), Some(30.0));
+        let ms: Vec<f64> = skips.iter().map(|t| (t * 1000.0).round() / 1000.0).collect();
+        assert_eq!(frame_rate(&ms), Some(30.0));
+        // Not whole frames apart: what they come to.
+        let uneven = frame_rate(&[0.0, 0.04, 0.1, 0.16, 0.2, 0.27]).unwrap();
+        assert!((uneven - 5.0 / 0.27).abs() < 1e-9);
         assert_eq!(frame_rate(&[1.0, 1.0]), None);
     }
 }

@@ -4,7 +4,9 @@
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::io::Cursor;
+use std::ops::Range;
 
+use protocol::surface::{Colour, Matrix};
 use protocol::video::{Cover, Overlay};
 
 use crate::cover::{self, Picture};
@@ -20,6 +22,7 @@ pub struct Laid {
     luma: Vec<[u8; 2]>,
     /// The same as it was read, to work out the colour of pairs of pixels from.
     rgba: Vec<[u8; 4]>,
+    colour: Colour,
 }
 
 /// All that's drawn on a film: covers, and pictures over them with their PNGs' bytes.
@@ -34,38 +37,46 @@ impl Drawn {
         self.covers.is_empty() && self.overlays.is_empty()
     }
 
-    /// Whether there's something on frame `frame`.
-    pub fn on(&self, frame: u32) -> bool {
-        self.covers.iter().any(|c| (c.from..c.to).contains(&frame))
-            || self.overlays.iter().any(|(o, _)| (o.from..o.to).contains(&frame))
+    /// Whether there's something on a picture that's there for `frames`.
+    pub fn on(&self, frames: &Range<u32>) -> bool {
+        self.covers.iter().any(|c| meet(frames, c.from, c.to))
+            || self.overlays.iter().any(|(o, _)| meet(frames, o.from, o.to))
     }
 }
 
-/// Draws them on one frame after another. Only the pictures on the last one are kept
+/// Whether any of `frames` is from `from` up to `to`.
+fn meet(frames: &Range<u32>, from: u32, to: u32) -> bool {
+    frames.start < to && from < frames.end
+}
+
+/// Draws them on one picture after another. Only the pictures on the last one are kept
 /// decoded: there can be hundreds in a film.
 pub struct Pen<'a> {
     drawn: &'a Drawn,
+    /// How the film's values stand for colours.
+    colour: Colour,
     ready: HashMap<usize, Laid>,
 }
 
 impl<'a> Pen<'a> {
-    pub fn new(drawn: &'a Drawn) -> Self {
-        Self { drawn, ready: HashMap::new() }
+    pub fn new(drawn: &'a Drawn, colour: Colour) -> Self {
+        Self { drawn, colour, ready: HashMap::new() }
     }
 
-    pub fn draw(&mut self, frame: u32, picture: &mut Picture) -> Result<(), String> {
-        for c in self.drawn.covers.iter().filter(|c| (c.from..c.to).contains(&frame)) {
+    /// On the one that's there for `frames`.
+    pub fn draw(&mut self, frames: &Range<u32>, picture: &mut Picture) -> Result<(), String> {
+        for c in self.drawn.covers.iter().filter(|c| meet(frames, c.from, c.to)) {
             cover::hide(picture, c);
         }
         let overlays = &self.drawn.overlays;
-        self.ready.retain(|&i, _| (overlays[i].0.from..overlays[i].0.to).contains(&frame));
+        self.ready.retain(|&i, _| meet(frames, overlays[i].0.from, overlays[i].0.to));
         for (i, (o, png)) in overlays.iter().enumerate() {
-            if !(o.from..o.to).contains(&frame) {
+            if !meet(frames, o.from, o.to) {
                 continue;
             }
             let laid = match self.ready.entry(i) {
                 Entry::Occupied(e) => e.into_mut(),
-                Entry::Vacant(e) => e.insert(Laid::read(png)?),
+                Entry::Vacant(e) => e.insert(Laid::read(png, self.colour)?),
             };
             let place = |at: f64, side: usize| (at.clamp(0.0, 1.0) * side as f64).round() as usize;
             let (x, y) = (place(o.x, picture.width), place(o.y, picture.height));
@@ -80,18 +91,32 @@ fn part(v: u32, of: u32) -> u32 {
     (v * of + 127) / 255
 }
 
-/// Limited-range BT.709, as screen recordings are: brightness, and the two of colour.
-fn luma([r, g, b]: [f32; 3]) -> f32 {
-    16.0 + (0.2126 * r + 0.7152 * g + 0.0722 * b) * 219.0 / 255.0
+/// How much of brightness red and blue are, by a matrix; green is the rest.
+fn weights(m: Matrix) -> (f32, f32) {
+    match m {
+        Matrix::Bt709 => (0.2126, 0.0722),
+        Matrix::Bt601 => (0.299, 0.114),
+    }
 }
-fn chroma([r, g, b]: [f32; 3]) -> [f32; 2] {
-    let y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    [128.0 + (b - y) / 1.8556 * 224.0 / 255.0, 128.0 + (r - y) / 1.5748 * 224.0 / 255.0]
+
+/// A colour's brightness, from 0 to 255, and as a film in `colour` has it.
+fn luma([r, g, b]: [f32; 3], colour: Colour) -> (f32, f32) {
+    let (red, blue) = weights(colour.matrix);
+    let y = red * r + (1.0 - red - blue) * g + blue * b;
+    (y, if colour.full_range { y } else { 16.0 + y * 219.0 / 255.0 })
+}
+
+/// The two values of its colour.
+fn chroma(rgb @ [r, _, b]: [f32; 3], colour: Colour) -> [f32; 2] {
+    let ((red, blue), (y, _)) = (weights(colour.matrix), luma(rgb, colour));
+    let scale = if colour.full_range { 1.0 } else { 224.0 / 255.0 };
+    let value = |v: f32, weight: f32| (128.0 + (v - y) / (2.0 * (1.0 - weight)) * scale).clamp(0.0, 255.0);
+    [value(b, blue), value(r, red)]
 }
 
 impl Laid {
-    /// Read a PNG.
-    pub fn read(bytes: &[u8]) -> Result<Self, String> {
+    /// Read a PNG, to lay over a film in `colour`.
+    pub fn read(bytes: &[u8], colour: Colour) -> Result<Self, String> {
         let limits = png::Limits { bytes: MOST_PIXELS as usize * 4 };
         let mut decoder = png::Decoder::new_with_limits(Cursor::new(bytes), limits);
         decoder
@@ -114,11 +139,11 @@ impl Laid {
         let luma = rgba
             .iter()
             .map(|&[r, g, b, a]| {
-                let y = luma([r, g, b].map(f32::from)).round() as u32;
+                let y = luma([r, g, b].map(f32::from), colour).1.round() as u32;
                 [part(y, u32::from(a)) as u8, a]
             })
             .collect();
-        Ok(Self { width: width as usize, height: height as usize, luma, rgba })
+        Ok(Self { width: width as usize, height: height as usize, luma, rgba, colour })
     }
 
     /// Lay it over `picture`, its top left at `x`, `y`; what's past the edges is left out.
@@ -155,7 +180,7 @@ impl Laid {
                 if opacity == 0.0 {
                     continue;
                 }
-                let colour = chroma(sum.map(|s| s / opacity));
+                let colour = chroma(sum.map(|s| s / opacity), self.colour);
                 let much = opacity / (4.0 * 255.0);
                 for (to, own) in row[x + 2 * i..].iter_mut().zip(colour) {
                     *to = (own * much + f32::from(*to) * (1.0 - much)).round() as u8;
@@ -195,7 +220,9 @@ pub(crate) mod tests {
     #[test]
     fn its_blended_by_how_opaque_it_is() {
         let [white, clear, half] = [[255; 4], [255, 255, 255, 0], [255, 255, 255, 128]];
-        let laid = Laid::read(&png(4, &[white, clear, half, half, white, clear, half, half])).unwrap();
+        let laid =
+            Laid::read(&png(4, &[white, clear, half, half, white, clear, half, half]), Colour::default())
+                .unwrap();
         let (luma, chroma) = over(&laid, 4, 2);
         assert_eq!(luma[2 * STRIDE + 3..][..6], [100, 235, 100, 168, 168, 100]);
         assert!(chroma.iter().all(|&c| c == 128), "white, black and grey have no colour");
@@ -204,20 +231,25 @@ pub(crate) mod tests {
     #[test]
     fn a_colour_is_the_films_and_what_shows_through_doesnt_darken_it() {
         let [red, clear] = [[255, 0, 0, 255], [0, 0, 0, 0]];
-        let (luma, chroma) = over(&Laid::read(&png(2, &[red; 4])).unwrap(), 0, 0);
+        let (luma, chroma) = over(&Laid::read(&png(2, &[red; 4]), Colour::default()).unwrap(), 0, 0);
         assert_eq!((luma[0], chroma[0], chroma[1]), (63, 102, 240), "BT.709's red");
         // Half the pair's pixels: half the colour, not that of a red mixed with black.
-        let (_, chroma) = over(&Laid::read(&png(2, &[red, clear, red, clear])).unwrap(), 0, 0);
+        let (_, chroma) =
+            over(&Laid::read(&png(2, &[red, clear, red, clear]), Colour::default()).unwrap(), 0, 0);
         assert_eq!((chroma[0], chroma[1]), (115, 184));
+        // As the Pi's own screen recordings are.
+        let pi = Colour { matrix: Matrix::Bt601, full_range: true };
+        let (luma, chroma) = over(&Laid::read(&png(2, &[red; 4]), pi).unwrap(), 0, 0);
+        assert_eq!((luma[0], chroma[0], chroma[1]), (76, 85, 255), "full-range BT.601's red");
     }
 
     #[test]
     fn whats_past_the_edges_is_left_out() {
-        let laid = Laid::read(&png(5, &[[255; 4]; 25])).unwrap();
+        let laid = Laid::read(&png(5, &[[255; 4]; 25]), Colour::default()).unwrap();
         let (luma, _) = over(&laid, 13, 5);
         let white = |x: usize, y: usize| luma[y * STRIDE + x] == 235;
         assert!((0..H).all(|y| (0..STRIDE).all(|x| white(x, y) == ((12..16).contains(&x) && y >= 4))));
         assert!(over(&laid, 99, 99).0.iter().all(|&v| v == 100));
-        assert!(Laid::read(b"not one").is_err());
+        assert!(Laid::read(b"not one", Colour::default()).is_err());
     }
 }

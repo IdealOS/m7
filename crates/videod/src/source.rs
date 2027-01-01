@@ -326,7 +326,7 @@ pub(crate) const HLG: u8 = 18;
 
 /// The colour matrix and range a stream's own codes name (H.273), or why it can't be
 /// shown: high dynamic range needs its brightness mapped to the display's.
-fn coded_colour(transfer: u8, matrix: u8, full_range: bool) -> Result<Colour, String> {
+pub(crate) fn coded_colour(transfer: u8, matrix: u8, full_range: bool) -> Result<Colour, String> {
     if matches!(transfer, PQ | HLG) {
         return Err("HDR video can't be shown yet".into());
     }
@@ -337,6 +337,15 @@ fn coded_colour(transfer: u8, matrix: u8, full_range: bool) -> Result<Colour, St
 /// What an H.265 stream says of its colours.
 pub fn hevc_colour(c: &hevc::params::Colour) -> Result<Colour, String> {
     coded_colour(c.transfer, c.matrix, c.full_range)
+}
+
+/// What an H.264 stream starting with `first` (Annex B) says of itself.
+pub(crate) fn sps(first: &[u8]) -> Option<Arc<::h264::Sps>> {
+    let mut stream = ::h264::Sequence::new();
+    for unit in hevc::nal::in_stream(first) {
+        stream.parameters(&first[unit]).ok()?;
+    }
+    stream.sps().cloned()
 }
 
 /// What the stream starting with the access unit `first` says of its colours.
