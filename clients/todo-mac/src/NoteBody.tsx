@@ -1,5 +1,6 @@
 import { history, historyKeymap, indentLess, indentMore, insertNewline, standardKeymap } from "@codemirror/commands";
 import { Annotation, Compartment, EditorSelection, EditorState, Transaction } from "@codemirror/state";
+import { insertNewlineContinueMarkupCommand } from "@codemirror/lang-markdown";
 import { indentUnit } from "@codemirror/language";
 import { EditorView, keymap, placeholder } from "@codemirror/view";
 import type { Command } from "@codemirror/view";
@@ -56,6 +57,10 @@ const indent: Command = (view) => {
   return true;
 };
 
+/** Return in a list starts its next item, of the same kind: a box to check, unchecked, or
+ * the next number. In an item with nothing in it, it ends the list, or goes a level out. */
+const nextItem = keymap.of([{ key: "Enter", run: insertNewlineContinueMarkupCommand({ nonTightLists: false }) }]);
+
 interface Props {
   text: NoteText;
   format: Format;
@@ -82,7 +87,7 @@ export function NoteBody({ text, format, hidden }: Props) {
         extensions: [
           style.of([]),
           history(),
-          // Return only ends the line. After Escape, Tab goes on to the next control, as it
+          // Return only ends the line, but for a Markdown note's lists. After Escape, Tab goes on to the next control, as it
           // does everywhere else: CodeMirror sees to that.
           keymap.of([
             { key: "Enter", run: insertNewline, shift: insertNewline },
@@ -125,7 +130,7 @@ export function NoteBody({ text, format, hidden }: Props) {
       effects: e.style.reconfigure([
         noteStyle(format),
         indentUnit.of(unitOf(guessIndent(text.shown().value, format))),
-        format === "markdown" ? noteTasks : [],
+        format === "markdown" ? [noteTasks, nextItem] : [],
         isCode(format) ? [] : noteEmoji,
       ]),
     });

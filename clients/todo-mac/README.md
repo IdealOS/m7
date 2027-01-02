@@ -73,7 +73,7 @@ database at once.
   picked from those in use, or typed.
 - **Tab** in a note's text indents: a list's item or the selected lines by a level, and
   elsewhere at the caret. After Escape it goes to the next control. Shift-Command-U checks
-  and unchecks boxes.
+  and unchecks boxes. Return in a Markdown list starts its next item, and in an empty one ends it.
 - **Queries** are SQL over views of the documents (`crates/db/src/sql.rs`), and can read
   nothing else. They stop after five seconds.
 - **Devices** lends this Mac's mouse and keyboard to a device of the same vault, straight
