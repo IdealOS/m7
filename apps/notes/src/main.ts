@@ -27,11 +27,13 @@ import {
   effect,
   findAction,
   hstack,
+  icon,
   label,
   listStatus,
   memo,
   onCleanup,
   openWindow,
+  opens,
   scroll,
   select,
   signal,
@@ -51,9 +53,11 @@ import {
 import { formatNamed, formatName, formatOf, isCode, nextAfter, syntaxOf } from "../../editor/src/library.ts";
 import { preview } from "../../editor/src/preview.ts";
 import { allTags, parseTags, tagsOf } from "../../editor/src/tags.ts";
-import { archiving, changedTags, deletedTitle, findNotes, isArchived, isServerFile, newNote, NOTE, noteField, noteFormats, noteSnippet, noteTagLine, noteTitle, suggestedTags, typedTags } from "./notes.ts";
+import { byOrder, projectOf } from "../../todo/src/todo.ts";
+import { archiving, changedTags, deletedTitle, filing, findNotes, isArchived, isServerFile, newNote, NOTE, noteAboutLine, noteField, noteFormats, noteProject, noteSnippet, noteTitle, suggestedTags, typedTags } from "./notes.ts";
 
 const ANY_TAG = "Any tag";
+const NO_PROJECT = "No project";
 /** The lists of notes there are, as in the Companion. */
 const PLACES = [
   ["notes", "Notes"],
@@ -63,14 +67,17 @@ const PLACES = [
 type Place = (typeof PLACES)[number][0];
 /** The most deleted notes to list, as in the Companion. */
 const MOST_DELETED = 200;
-/** A row's height: its title and the start of its text, and its tags when any note shown has some. */
+/** A row's height: its title and the start of its text, and its project and tags when any note shown has some. */
 const ROW = 48;
-const ROW_WITH_TAGS = 66;
+const ROW_WITH_MORE = 66;
 
 /** What the window does by name, set once it's built. */
 let actions = (): AppAction[] => [];
 
-await openWindow({
+/** A note opened from another app (a project's, in Tasks), until it's shown: once the notes are here. */
+const [asked, setAsked] = signal<string | null>(null);
+
+const main = await openWindow({
   title: "Notes",
   width: 980,
   height: 680,
@@ -79,7 +86,12 @@ await openWindow({
   actions: () => actions(),
 }, () => {
   const notes = db.live({ type: NOTE, where: { remote: { $exists: false } }, orderBy: [["$updated", "desc"]], limit: 10_000 });
-  onCleanup(() => notes.close());
+  const projectDocs = db.live({ type: "Project", limit: 1_000 });
+  onCleanup(() => {
+    notes.close();
+    projectDocs.close();
+  });
+  const projects = memo(() => byOrder(projectDocs().map(projectOf)));
 
   const [search, setSearch] = signal("");
   const [picked, setPicked] = signal<string | null>(null);
@@ -144,6 +156,17 @@ await openWindow({
     open(id);
   };
 
+  effect(() => {
+    const id = asked();
+    if (id === null || !notes.ready()) return;
+    // One made just now may not be in the list yet.
+    if (!notes().some((d) => d.id === id)) return;
+    setAsked(null);
+    setSearch("");
+    setPicked(null);
+    follow(id);
+  });
+
   /** The note just made, whose title is ready to type. */
   let made: string | null = null;
   const create = async () => {
@@ -207,13 +230,13 @@ await openWindow({
     }
     return !serverFiles.get(key);
   };
-  let asked = 0;
+  let request = 0;
   const loadDeleted = async () => {
-    const mine = ++asked;
+    const mine = ++request;
     const { docs } = await db.deleted({ type: NOTE, system: true, limit: MOST_DELETED });
     const keep: DeletedDoc[] = [];
     for (const d of docs) if (await isNote(d)) keep.push(d);
-    if (mine === asked) setDeleted(keep);
+    if (mine === request) setDeleted(keep);
   };
   effect(() => {
     notes();
@@ -252,7 +275,8 @@ await openWindow({
 
   // --- The list ------------------------------------------------------------------
 
-  const tagged = memo(() => shown().some((d) => tagsOf(d).length > 0));
+  const about = (d: Doc) => noteAboutLine(d, projects());
+  const tall = memo(() => shown().some((d) => about(d) !== ""));
   const row = (i: number) => {
     const d = () => shown()[i];
     const text = (of: (d: Doc) => string) => () => (d() ? of(d()!) : "");
@@ -260,7 +284,7 @@ await openWindow({
       { gap: 2, padding: [6, 12], hidden: () => d() === undefined },
       label({ text: text(noteTitle), weight: "bold", truncate: true }),
       label({ text: text((d) => `${agoText(d.updated, now())}  ${noteSnippet(d) || "No text"}`), size: 12, color: "$muted", truncate: true }),
-      label({ text: text(noteTagLine), size: 12, color: "$muted", truncate: true, hidden: () => !d() || tagsOf(d()!).length === 0 }),
+      label({ text: text(about), size: 12, color: "$muted", truncate: true, hidden: () => !d() || about(d()!) === "" }),
     );
   };
   const emptiness = () => {
@@ -304,7 +328,7 @@ await openWindow({
     virtualList(
       {
         count: () => shown().length,
-        rowHeight: () => (tagged() ? ROW_WITH_TAGS : ROW),
+        rowHeight: () => (tall() ? ROW_WITH_MORE : ROW),
         grow: 1,
         hidden: inDeleted,
         selectable: "single",
@@ -392,6 +416,25 @@ await openWindow({
     );
   };
 
+  /** The project the note is in, if the window has any to choose from. */
+  const projectRow = (id: string): UiNode => {
+    const current = () => projects().find((p) => note() !== undefined && p.id === noteProject(note()!));
+    const choices = memo(() => projects().filter((p) => p.completed === null || p.id === current()?.id));
+    const name = (p: { title: string }) => p.title || "New project";
+    return hstack(
+      { gap: 6, align: "center", hidden: () => choices().length === 0 },
+      icon({ name: "folder", size: 14, color: "$muted" }),
+      select({
+        options: () => [NO_PROJECT, ...choices().map(name)],
+        value: () => (current() ? name(current()!) : NO_PROJECT),
+        onChange: (chosen) => {
+          const to = untrack(choices).find((p) => name(p) === chosen)?.id ?? null;
+          if (to !== (untrack(current)?.id ?? null)) void db.update(id, filing(to)).catch(fail);
+        },
+      }),
+    );
+  };
+
   const editor = (id: string): UiNode => {
     const format = () => (note() ? formatOf(note()!) : "plain");
     const title = textControl();
@@ -416,6 +459,7 @@ await openWindow({
         button({ icon: () => (archived() ? "archive-restore" : "archive"), label: () => (archived() ? "Unarchive" : "Archive"), onClick: () => void archive().catch(fail) }),
         button({ icon: "trash-2", label: "Delete", onClick: () => setConfirming(true) }),
       ),
+      projectRow(id),
       tagRow(id),
       textArea({
         bind: { doc: id, path: "body" },
@@ -471,3 +515,16 @@ await openWindow({
 
   return vstack({ grow: 1 }, hstack({ grow: 1, align: "stretch" }, strip, split({ ratio: 0.32, grow: 1 }, list, right)), confirm);
 });
+
+const stop = opens.onOpen(
+  (id, type) => {
+    if (type !== NOTE) return;
+    setAsked(id);
+    void main.raise();
+  },
+  (error) => {
+    if (error) console.error("Notes stopped hearing of documents:", error.message);
+  },
+);
+// Still listening, it would go on with no window, and show what it was sent nowhere.
+void main.closed.then(stop);

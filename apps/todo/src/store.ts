@@ -2,7 +2,8 @@
 // every change, each one a database write. The lists follow the live queries,
 // so a change shows once the database has it, from here or anywhere else.
 
-import { batch, countText, db, memo, onCleanup, signal } from "moxonkit";
+import { batch, countText, db, memo, onCleanup, opens, signal, type Doc } from "moxonkit";
+import { newNote, NOTE, notesIn } from "../../notes/src/notes.ts";
 import {
   addDays,
   AREA,
@@ -27,6 +28,9 @@ import {
   type View,
 } from "./todo.ts";
 import { CALENDAR, calendarsOf, EVENT, eventsByDay, eventsOf, type DayEvent } from "./events.ts";
+
+/** Where notes open: the Editor opens them too. */
+const NOTES_APP = "org.moxon-os.notes";
 
 /** Something that can be undone for a while: what it was, and the change sets that undo it. */
 interface Undoable {
@@ -79,6 +83,12 @@ export interface Store {
   completeProject(p: Project, done: boolean): void;
   removeProject(p: Project): void;
   removeArea(a: Area): void;
+  /** Project `id`'s notes, the most recently changed first. */
+  notes(id: string): Doc[];
+  /** Show a note in the Notes app. */
+  openNote(id: string): void;
+  /** Make a note in project `id`, and show it there. */
+  newNote(id: string): void;
 }
 
 export function createStore(): Store {
@@ -95,7 +105,16 @@ export function createStore(): Store {
     limit: 5_000,
   });
   const calendarDocs = db.live({ type: CALENDAR, fields: ["calendarId", "color", "hidden"], limit: 500 });
+  // The notes that are in a project, for its page.
+  const noteDocs = db.live({
+    type: NOTE,
+    where: { project: { $exists: true }, remote: { $exists: false } },
+    fields: ["title", "project", "archived"],
+    orderBy: [["$updated", "desc"]],
+    limit: 5_000,
+  });
   onCleanup(() => {
+    noteDocs.close();
     todoDocs.close();
     projectDocs.close();
     areaDocs.close();
@@ -127,6 +146,8 @@ export function createStore(): Store {
   onCleanup(() => clearTimeout(undoTimer));
 
   const fail = (e: Error) => setProblem(`Couldn't save that: ${e.message}`);
+  const failNote = (e: Error) => setProblem(`Couldn't open the note: ${e.message}`);
+  const showNote = (id: string) => opens.open(id, undefined, NOTES_APP);
   const update = (id: string, patch: Patch) => {
     setProblem("");
     db.update(id, patch).catch(fail);
@@ -269,7 +290,7 @@ export function createStore(): Store {
       if (done) for (const t of todos()) if (t.project === p.id && t.completed === null) update(t.id, completedPatch(true, now));
     },
     removeProject: (p) => {
-      // Its to-dos go with it, and come back with it.
+      // Its to-dos go with it, and come back with it. Its notes stay, in no project.
       const ids = [p.id, ...todos().filter((t) => t.project === p.id).map((t) => t.id)];
       if (view().kind === "project") setView({ kind: "today" });
       void removeAll(ids, `Deleted the project “${p.title || "New project"}”.`);
@@ -279,5 +300,8 @@ export function createStore(): Store {
       if (view().kind === "area") setView({ kind: "today" });
       void removeAll([a.id], `Deleted the area “${a.title || "New area"}”.`);
     },
+    notes: (id) => notesIn(noteDocs(), id),
+    openNote: (id) => void showNote(id).catch(failNote),
+    newNote: (id) => void db.put(NOTE, newNote(id)).then((d) => showNote(d.id)).catch(failNote),
   };
 }

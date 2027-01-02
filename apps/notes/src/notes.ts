@@ -7,6 +7,7 @@ import { FORMATS, isArchived } from "../../editor/src/library.ts";
 import type { Format } from "../../editor/src/library.ts";
 import { parseTags, tagsOf } from "../../editor/src/tags.ts";
 import { link, linkId } from "../../todo/src/todo.ts";
+import type { Project } from "../../todo/src/todo.ts";
 
 export const NOTE = "TextDocument";
 
@@ -63,6 +64,12 @@ export const noteTagLine = (d: Noted): string =>
   tagsOf(d)
     .map((t) => `#${t}`)
     .join(" ");
+
+/** A note's project and tags on one line, as the list shows them. */
+export function noteAboutLine(d: Noted, projects: readonly Project[]): string {
+  const project = projects.find((p) => p.id === noteProject(d));
+  return [project ? project.title || "New project" : "", noteTagLine(d)].filter((t) => t !== "").join(" · ");
+}
 
 /** The notes with every word of `query` in the title, body or tags, in any case. */
 export function findNotes<D extends Noted>(notes: readonly D[], query: string): readonly D[] {

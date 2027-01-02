@@ -28,3 +28,6 @@
 .flat { background: transparent; border-color: transparent; color: var(--muted); }
 .flat:hover { background: var(--control-hover); border-color: transparent; }
 .flat:pressed { background: var(--control-pressed); border-color: transparent; }
+/* A project's note: a plain line to press. */
+.note { background: transparent; border-color: transparent; }
+.note:hover { background: var(--control-hover); }

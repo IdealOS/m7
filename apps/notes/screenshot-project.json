@@ -1,0 +1,62 @@
+{
+  "docs": [
+    {
+      "type": "Project",
+      "as": "garden",
+      "data": {
+        "title": "Plan the spring garden",
+        "notes": "",
+        "order": 1
+      }
+    },
+    {
+      "type": "Project",
+      "as": "kitchen",
+      "data": {
+        "title": "Repaint the kitchen",
+        "notes": "",
+        "order": 2
+      }
+    },
+    {
+      "type": "TextDocument",
+      "data": {
+        "title": "Groceries",
+        "body": "Oranges, coffee beans\n",
+        "format": "plain",
+        "tags": [
+          "home"
+        ]
+      }
+    },
+    {
+      "type": "TextDocument",
+      "data": {
+        "title": "Seed order",
+        "body": "Peas, chard, two kinds of beans\n",
+        "format": "markdown",
+        "tags": [
+          "spring"
+        ],
+        "project": {
+          "$link": "@garden"
+        }
+      }
+    },
+    {
+      "type": "TextDocument",
+      "data": {
+        "title": "Raised beds",
+        "body": "# Raised beds\n\nTwo beds, 4 by 8 feet, a foot deep.\n\n- [x] Measure\n- [ ] Buy cedar boards\n",
+        "format": "markdown",
+        "tags": [],
+        "project": {
+          "$link": "@garden"
+        }
+      }
+    }
+  ],
+  "steps": [
+    "Raised beds"
+  ]
+}

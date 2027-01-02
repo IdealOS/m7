@@ -8,6 +8,8 @@
     "name": "Tasks",
     "autostart": false,
     "permissions": [
+      { "capability": "service:session" },
+      { "type": "TextDocument", "access": ["read", "create"] },
       { "type": "Todo", "access": ["read", "write", "create"] },
       { "type": "Project", "access": ["read", "write", "create"] },
       { "type": "Area", "access": ["read", "write", "create"] },
