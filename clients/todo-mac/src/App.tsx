@@ -10,6 +10,7 @@ import {
   isOpen,
   newTodo,
   orderAfter,
+  orderBefore,
   quickEntry,
   search,
   tagsFrom,
@@ -213,7 +214,7 @@ export function App({ backend, now = Date.now }: Props) {
   const add = async () => {
     // A search isn't a list, so what's added to one goes to the Inbox, with the tags it's for.
     const into: View = searching ? { kind: "inbox" } : view;
-    const data = newTodo(entry, into, today, orderAfter(s.todos));
+    const data = newTodo(entry, into, today, orderBefore(s.todos));
     if (!data) return;
     data.tags = tagsFrom([...searchedTags, ...quickEntry(entry).tags].join(","));
     const doc = await s.create(TODO, data);

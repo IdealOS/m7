@@ -13,6 +13,7 @@ import {
   movedTo,
   newTodo,
   orderAfter,
+  orderBefore,
   PROJECT,
   projectOf,
   TODO,
@@ -196,7 +197,7 @@ export function createStore(): Store {
       }
     },
     addTodo: (text) => {
-      const data = newTodo(text, view(), today(), orderAfter(todos()));
+      const data = newTodo(text, view(), today(), orderBefore(todos()));
       if (!data) return false;
       setProblem("");
       db.put(TODO, data).catch(fail);
@@ -208,7 +209,7 @@ export function createStore(): Store {
         setSearch("");
         if (view().kind === "logbook") setView({ kind: "inbox" });
       });
-      db.put(TODO, blankTodo(view(), today(), orderAfter(todos())))
+      db.put(TODO, blankTodo(view(), today(), orderBefore(todos())))
         .then((d) =>
           batch(() => {
             setFresh(d.id);
@@ -219,7 +220,8 @@ export function createStore(): Store {
     },
     addTodos: (texts) => {
       setProblem("");
-      let order = orderAfter(todos());
+      // Together on top, in the order they came.
+      let order = orderBefore(todos(), texts.length);
       for (const text of texts) {
         const data = newTodo(text, view(), today(), order);
         if (!data) continue;

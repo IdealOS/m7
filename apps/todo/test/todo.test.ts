@@ -17,6 +17,8 @@ import {
   movedTo,
   blankTodo,
   newTodo,
+  orderAfter,
+  orderBefore,
   parseDay,
   pastedTodos,
   progress,
@@ -227,6 +229,15 @@ test("quick entry takes #tags out of the title, and files the to-do where it was
 test("a new task goes in the list shown, without a title yet", () => {
   assert.deepEqual(blankTodo(view("today"), TODAY, 2), { title: "", notes: "", checklist: [], tags: [], start: "anytime", order: 2, when: TODAY });
   assert.equal(blankTodo(view("inbox"), TODAY, 1).start, "inbox");
+});
+
+test("a new to-do goes on top, several as a block, and a project at the end", () => {
+  const items = [{ order: 4 }, { order: -2 }, { order: 7 }];
+  assert.equal(orderBefore(items), -3);
+  // Three go at -5, -4 and -3.
+  assert.equal(orderBefore(items, 3), -5);
+  assert.ok(orderBefore([]) < orderAfter([]));
+  assert.equal(orderAfter(items), 8);
 });
 
 test("copied to-dos are lines of title and tags, and pasting them makes them again", () => {

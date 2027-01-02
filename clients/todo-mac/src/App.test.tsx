@@ -27,6 +27,20 @@ function setup(seed: Doc[] = []) {
 }
 
 describe("the To-Do window", () => {
+  it("adds a to-do on top of the list", async () => {
+    const { user } = setup([
+      todo("a", { title: "Old", start: "inbox" }),
+      todo("b", { title: "Older", start: "inbox" }),
+    ]);
+    const field = await screen.findByRole("textbox", { name: "New to-do" });
+    const first = () => within(screen.getAllByRole("row")[0]).getByRole("checkbox");
+    await user.type(field, "New{Enter}");
+    await waitFor(() => expect(first()).toHaveAccessibleName("Done: New"));
+    await waitFor(() => expect(field).toHaveValue(""));
+    await user.type(field, "Newer{Enter}");
+    await waitFor(() => expect(first()).toHaveAccessibleName("Done: Newer"));
+  });
+
   it("adds a to-do to the Inbox, with its #tags", async () => {
     const { backend, user } = setup();
     await user.type(await screen.findByRole("textbox", { name: "New to-do" }), "Buy milk #errand{Enter}");
