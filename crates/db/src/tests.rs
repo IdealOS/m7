@@ -2460,7 +2460,8 @@ fn thinning_in_batches_drops_what_one_pass_does() {
     };
     let r = Retention::default();
     let (mut whole, ids) = build();
-    let all = whole.thin_versions(NOW, &r, 0, i64::MAX).unwrap();
+    let cutoff = whole.thin_cutoff(NOW, &r).unwrap();
+    let all = whole.thin_versions(NOW, &r, cutoff, 0, i64::MAX).unwrap();
     assert_eq!(all.next, None);
     // Of each old day's d + 1 edits the last stays: 2 * (0 + 1 + … + 6) go.
     assert_eq!(all.versions, 42);
@@ -2469,7 +2470,7 @@ fn thinning_in_batches_drops_what_one_pass_does() {
         let (mut s, ids2) = build();
         let (mut versions, mut after, mut batches) = (0, 0, 0);
         loop {
-            let t = s.thin_versions(NOW, &r, after, rows).unwrap();
+            let t = s.thin_versions(NOW, &r, cutoff, after, rows).unwrap();
             versions += t.versions;
             batches += 1;
             let Some(next) = t.next else { break };
@@ -2482,6 +2483,45 @@ fn thinning_in_batches_drops_what_one_pass_does() {
             assert_eq!(kept(&s, b).len(), kept(&whole, a).len(), "{rows} rows a batch");
         }
     }
+}
+
+/// Thinning reads no version newer than the cutoff, and loses nothing by it: the
+/// cutoff is the newest change set a droppable version could share a day with.
+#[test]
+fn thinning_reads_only_versions_old_enough_to_go() {
+    let r = Retention::default();
+    let mut s = Store::open_in_memory().unwrap();
+    // Nothing old: nothing to read at all.
+    let young = s.create("Note", &obj(json!({"n": 0})), "t").unwrap().id;
+    for n in 0..5 {
+        edit_at(&mut s, &young, json!({"n": n + 1}), NOW - 3 * retention::DAY_MS + n);
+    }
+    assert_eq!(s.thin_cutoff(NOW, &r).unwrap(), 0);
+    assert_eq!(s.thin_versions(NOW, &r, 0, 0, i64::MAX).unwrap().versions, 0);
+
+    // A day that straddles the 30 days: edits just past them and one just short of
+    // them, all on one UTC day. A day keeps the last written of its versions, and
+    // nothing under 30 days old goes.
+    let edge = NOW - r.keep_all;
+    let start = edge - edge % retention::DAY_MS;
+    assert!(edge - start > 3 && start + retention::DAY_MS - edge > 1, "NOW is not at a day's edge");
+    let id = s.create("Note", &obj(json!({"n": 0})), "t").unwrap().id;
+    edit_at(&mut s, &id, json!({"n": 1}), edge - 2);
+    edit_at(&mut s, &id, json!({"n": 2}), edge - 1);
+    edit_at(&mut s, &id, json!({"n": 3}), edge + 1);
+    // One made since, which is never read; and then an old one written last, as
+    // after a clock was set back: the cutoff goes by the time, so it reaches it.
+    edit_at(&mut s, &id, json!({"n": 4}), NOW - retention::DAY_MS);
+    edit_at(&mut s, &id, json!({"n": 5}), edge - 3);
+    let cutoff = s.thin_cutoff(NOW, &r).unwrap();
+    let newest: i64 = s.conn.query_row("SELECT max(id) FROM change_sets", [], |row| row.get(0)).unwrap();
+    assert_eq!(cutoff, newest, "the newest old change set");
+    // The two old ones before the last written go. Reading every version (no
+    // cutoff) then finds nothing the cutoff left behind.
+    let with = s.thin_versions(NOW, &r, cutoff, 0, i64::MAX).unwrap().versions;
+    assert_eq!(with, 2);
+    assert_eq!(s.thin_versions(NOW, &r, i64::MAX, 0, i64::MAX).unwrap().versions, 0, "nothing was missed");
+    assert_eq!(s.get(&id).unwrap().data["n"], 5);
 }
 
 #[test]
