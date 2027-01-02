@@ -293,6 +293,10 @@ button {
 .todo-row[data-selected] {
   background: color-mix(in srgb, var(--accent) 18%, transparent);
 }
+.todo-today {
+  flex: none;
+  color: var(--accent);
+}
 .todo-title {
   flex: 1;
   overflow: hidden;

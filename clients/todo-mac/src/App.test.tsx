@@ -343,6 +343,28 @@ describe("a to-do's day", () => {
   });
 });
 
+describe("the mark of a to-do for today", () => {
+  it("is on those scheduled for today or left from before, in every list", async () => {
+    const { user } = setup([
+      todo("a", { title: "Water plants", when: "2026-12-11" }),
+      todo("b", { title: "Call mom", when: "2026-12-09" }),
+      todo("c", { title: "Pay the bill", deadline: "2026-12-11" }),
+      todo("d", { title: "Book flights", when: "2026-12-20" }),
+      todo("e", { title: "Fix the tap" }),
+    ]);
+    const marked = () =>
+      screen
+        .getAllByRole("row")
+        .filter((r) => within(r).queryByRole("img", { name: "Today" }))
+        .map((r) => within(r).getByRole("checkbox").getAttribute("aria-label"));
+    await user.click(await screen.findByRole("button", { name: /^Today/ }));
+    expect(screen.getAllByRole("row")).toHaveLength(3);
+    expect(marked().sort()).toEqual(["Done: Call mom", "Done: Water plants"]);
+    await user.click(screen.getByRole("button", { name: /^Anytime/ }));
+    expect(marked().sort()).toEqual(["Done: Call mom", "Done: Water plants"]);
+  });
+});
+
 describe("tags in capitals", () => {
   it("are the same tag in lower case, and are kept that way once changed", async () => {
     const { backend, user } = setup([
