@@ -76,7 +76,7 @@ async function show(picked: string | null = null) {
   const [name, setName] = signal<string | null>(picked);
   const opened: string[] = [];
   const window = openWindow({ title: "Music" }, () =>
-    artistsPage({}, {}, {
+    artistsPage({}, { eraseChoice: () => "Delete permanently…" }, {
       artists,
       picked: name,
       pick: setName,

@@ -42,26 +42,38 @@ const ERASE_BATCH = 1000;
 /** Many big files and restore points take a while on an SD card. */
 const ERASE_TIMEOUT = 5 * 60 * 1000;
 
+export interface EraseOptions {
+  /** Erase documents that sync too, from every device. */
+  everywhere?: boolean;
+}
+
 /** Remove documents for good, live or already deleted, with their history, their
  * copies in restore points and the blobs nothing else needs. **It can't be
  * undone**, so ask first; `remove` is what a plain Delete does. Resolves to what it
- * freed (`blob_bytes` is what the disk gains). Types that sync between devices are
- * refused. */
-export function erase(ids: readonly string[]): Promise<EraseResult> {
-  return eraseAll(ids, false);
+ * freed (`blob_bytes` is what the disk gains). Documents of types that sync
+ * (`syncTypes`) are refused, unless `everywhere`: then they and their files go from
+ * the user's other devices too, as each hears of it, so say that when asking. */
+export function erase(ids: readonly string[], options: EraseOptions = {}): Promise<EraseResult> {
+  return eraseAll(ids, false, options);
 }
 
 /** What `erase` of these documents would free now, changing nothing: to say so when
- * asking. */
-export function eraseSize(ids: readonly string[]): Promise<EraseResult> {
-  return eraseAll(ids, true);
+ * asking. `synced` is how many would go from the other devices too. */
+export function eraseSize(ids: readonly string[], options: EraseOptions = {}): Promise<EraseResult> {
+  return eraseAll(ids, true, options);
 }
 
-async function eraseAll(ids: readonly string[], dryRun: boolean): Promise<EraseResult> {
-  const total: EraseResult = { docs: 0, bytes: 0, blobs: 0, blob_bytes: 0 };
+/** Which of the document types this app reads all of sync with the user's other devices. */
+export function syncTypes(): Promise<string[]> {
+  return request<{ types: string[] }>("db", "sync_types").then((r) => r.types);
+}
+
+async function eraseAll(ids: readonly string[], dryRun: boolean, options: EraseOptions): Promise<EraseResult> {
+  const total: EraseResult = { docs: 0, synced: 0, bytes: 0, blobs: 0, blob_bytes: 0 };
   for (let i = 0; i < ids.length; i += ERASE_BATCH) {
-    const r = await request<EraseResult>("db", "erase", { ids: ids.slice(i, i + ERASE_BATCH), dry_run: dryRun }, { timeoutMs: ERASE_TIMEOUT });
+    const r = await request<EraseResult>("db", "erase", { ids: ids.slice(i, i + ERASE_BATCH), dry_run: dryRun, ...options }, { timeoutMs: ERASE_TIMEOUT });
     total.docs += r.docs;
+    total.synced += r.synced;
     total.bytes += r.bytes;
     total.blobs += r.blobs;
     total.blob_bytes += r.blob_bytes;

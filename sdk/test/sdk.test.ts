@@ -1303,10 +1303,10 @@ test("erasing many documents goes in batches, adding up what they free", async (
   const host = fresh();
   host.answer = (_to, _method, params) => {
     const n = (params as { ids: string[] }).ids.length;
-    return { docs: n, bytes: 10 * n, blobs: n, blob_bytes: 100 * n };
+    return { docs: n, synced: 1, bytes: 10 * n, blobs: n, blob_bytes: 100 * n };
   };
   const ids = Array.from({ length: 1001 }, (_, i) => `d${i}`);
-  assert.deepEqual(await db.erase(ids), { docs: 1001, bytes: 10_010, blobs: 1001, blob_bytes: 100_100 });
+  assert.deepEqual(await db.erase(ids), { docs: 1001, synced: 2, bytes: 10_010, blobs: 1001, blob_bytes: 100_100 });
   assert.deepEqual(host.requests.map((r) => r.params), [
     { ids: ids.slice(0, 1000), dry_run: false },
     { ids: ["d1000"], dry_run: false },
@@ -1314,6 +1314,9 @@ test("erasing many documents goes in batches, adding up what they free", async (
   host.requests.length = 0;
   assert.equal((await db.eraseSize(["a"])).blob_bytes, 100);
   assert.deepEqual(host.requests.map((r) => [r.to, r.method, r.params]), [["db", "erase", { ids: ["a"], dry_run: true }]]);
+  host.requests.length = 0;
+  await db.erase(["a"], { everywhere: true });
+  assert.deepEqual(host.requests.map((r) => r.params), [{ ids: ["a"], dry_run: false, everywhere: true }]);
 });
 
 test("the clipboard goes through the compositor", async () => {

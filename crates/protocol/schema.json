@@ -4020,6 +4020,10 @@
           "description": "Change nothing, and answer with what erasing them now would free.",
           "type": "boolean"
         },
+        "everywhere": {
+          "description": "Erase those of types this device syncs too, from every device that syncs them,\neach letting go of their files as it hears. Without it, such a document is refused.",
+          "type": "boolean"
+        },
         "ids": {
           "items": {
             "type": "string"
@@ -4056,10 +4060,17 @@
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
+        },
+        "synced": {
+          "description": "Of those, the ones that sync, and so go from the other devices too.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
         }
       },
       "required": [
         "docs",
+        "synced",
         "bytes",
         "blobs",
         "blob_bytes"

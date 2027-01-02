@@ -44,7 +44,7 @@ test("picking in the column browser narrows the songs and selects none", async (
       before = () => column().tracks;
       return { one: "Name", many: "Names", column, pick: picks[i][1] };
     });
-    const c = { playlists: () => [] };
+    const c = { playlists: () => [], eraseChoice: () => "Delete permanently…" };
     const p = { status: () => null };
     return songsPage(p, c, { songs: () => songs, browsing, columns, ratio: () => 0.3, setRatio: () => {} });
   });

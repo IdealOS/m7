@@ -20,6 +20,11 @@
 //!   document stays deleted with the edit in its history, and undoing the delete
 //!   on any device brings it back for all. A document deleted before its type
 //!   was synced has no mark, and doesn't sync.
+//! - **Erasing** everywhere ([`crate::erase()`]) writes `sys.erased` too. A device that
+//!   takes it in lets go of the document's files, as the one that erased it did; only
+//!   its Loro state stays, to tell devices that were away. Nothing brings an erased
+//!   document back, whatever else was done to it meanwhile. (A device from before this
+//!   sees a plain delete, and keeps the files.)
 //! - **Text fields** (see [`schemas::text_fields`]) are text from when a document is
 //!   made, and [`Store::set_sync_types`] converts those from before. A plain string
 //!   other devices have already becomes text when it's edited, in a way that gives
@@ -28,6 +33,8 @@
 //!   (see [`crate::refs`]).
 //! - **Links** to documents that haven't arrived yet are fine: `links` already
 //!   keeps a target's id whether or not it exists.
+
+use std::collections::HashSet;
 
 use loro::{ExportMode, LoroDoc, LoroValue, VersionVector};
 use protocol::db::valid_type;
@@ -39,6 +46,13 @@ use crate::{
     log_state, loro_json, now_ms, record_version, refs, restore_row, retention, schemas, write_tx,
     write_views,
 };
+
+/// What other devices erased that this one still has files of.
+#[derive(Debug, Default)]
+pub(crate) struct ErasedElsewhere {
+    pub ids: HashSet<String>,
+    pub blobs: HashSet<String>,
+}
 
 /// The Loro root map for the store's own fields, apart from `data`.
 pub const SYS: &str = "sys";
@@ -241,7 +255,11 @@ impl Store {
         // be ahead, but nothing here was changed in the future.
         let made = record.updated.map_or(now, |at| at.min(now));
         // Pictures and files stay on the device they're on: refer to them anyway.
-        let expect = |doc: &LoroDoc| refs::expect(&tx, &Value::Object(loro_json::read(doc)));
+        let expect = |doc: &LoroDoc| match is_erased(doc) {
+            true => Ok(()),
+            false => refs::expect(&tx, &Value::Object(loro_json::read(doc))),
+        };
+        let mut erased = None;
         let (row, changed) = match found {
             Some((_, doc_type, ..)) if doc_type != record.doc_type => {
                 return invalid(format!("document {} is a {doc_type}, not a {}", record.id, record.doc_type));
@@ -287,6 +305,9 @@ impl Store {
                             )?;
                         }
                     }
+                    if is_erased(&doc) {
+                        erased = Some(let_go(&tx, row)?);
+                    }
                     (row, true)
                 }
             }
@@ -327,6 +348,11 @@ impl Store {
         sent.merge(&meta.partial_end_vv);
         save_sent(&tx, row, &sent)?;
         tx.commit()?;
+        // If this process ends before it's seen to, the daily compaction deletes the files.
+        if let Some(blobs) = erased {
+            self.erased.ids.insert(record.id.clone());
+            self.erased.blobs.extend(blobs);
+        }
         Ok(changed)
     }
 }
@@ -372,6 +398,9 @@ pub(crate) fn mark_deleted(
     deleted: bool,
     set: i64,
 ) -> Result<()> {
+    if !deleted && is_erased(doc) {
+        return invalid("it was deleted permanently from every device");
+    }
     if !synced(tx, doc_type)? || is_deleted(doc) == deleted {
         return Ok(());
     }
@@ -381,9 +410,43 @@ pub(crate) fn mark_deleted(
     log_state(tx, row, doc, &before, set)
 }
 
-/// Whether `doc` is marked deleted (see [`mark_deleted`]).
+/// Mark document `row`, of a type that syncs, erased in its Loro state as part of change
+/// set `set`, and deleted, which is all a device from before erasing everywhere knows.
+pub(crate) fn mark_erased(tx: &Transaction, row: i64, doc: &LoroDoc, set: i64) -> Result<()> {
+    let before = doc.oplog_vv();
+    let sys = doc.get_map(SYS);
+    sys.insert("deleted", true)?;
+    sys.insert("erased", true)?;
+    doc.commit();
+    log_state(tx, row, doc, &before, set)
+}
+
+/// Forget every blob document `row`, erased, uses or used, in any version. Returns them.
+pub(crate) fn let_go(tx: &Transaction, row: i64) -> Result<Vec<String>> {
+    let blobs = tx
+        .prepare_cached(
+            "SELECT hash FROM version_blobs WHERE doc = ?1 UNION SELECT hash FROM blob_refs WHERE doc = ?1",
+        )?
+        .query_map([row], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    tx.prepare_cached("DELETE FROM version_blobs WHERE doc = ?1")?.execute([row])?;
+    refs::clear(tx, row)?;
+    Ok(blobs)
+}
+
+/// Whether `doc` is marked deleted (see [`mark_deleted`]), or erased, which is for good:
+/// undoing its delete on a device that hadn't heard doesn't bring it back.
 pub(crate) fn is_deleted(doc: &LoroDoc) -> bool {
-    matches!(doc.get_map(SYS).get("deleted"), Some(loro::ValueOrContainer::Value(LoroValue::Bool(true))))
+    marked(doc, "deleted") || is_erased(doc)
+}
+
+/// Whether `doc` is marked erased (see [`mark_erased`]).
+pub(crate) fn is_erased(doc: &LoroDoc) -> bool {
+    marked(doc, "erased")
+}
+
+fn marked(doc: &LoroDoc, key: &str) -> bool {
+    matches!(doc.get_map(SYS).get(key), Some(loro::ValueOrContainer::Value(LoroValue::Bool(true))))
 }
 
 fn import(doc: &LoroDoc, record: &Record) -> Result<()> {

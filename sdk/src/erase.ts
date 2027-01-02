@@ -1,10 +1,11 @@
 // Asks before documents are deleted for good, with their files, saying how much
 // space that frees. A plain `db.remove` can be undone, so its files stay on the
-// disk; this can't, and they go.
+// disk; this can't, and they go. Documents that sync go from the user's other
+// devices too, and then the dialog is about that.
 
 import { byteText } from "./bytes.ts";
-import { erase, eraseSize } from "./db.ts";
-import { signal, untrack } from "./signals.ts";
+import { erase, eraseSize, syncTypes } from "./db.ts";
+import { batch, signal, untrack } from "./signals.ts";
 import { button, dialog, each, hstack, label, vstack, type UiNode } from "./ui.ts";
 
 /** Documents to delete for good, if the user says so. */
@@ -16,10 +17,34 @@ export interface Erasing {
   ids: readonly string[];
 }
 
-/** What the dialog says: what goes, and what it frees once that's known. */
-export function eraseText(what: string, bytes: number | null): string {
+/** What a menu calls deleting documents for good; `synced` if they go from the other
+ * devices too. */
+export function eraseChoice(synced: boolean): string {
+  return synced ? "Delete permanently from all devices…" : "Delete permanently…";
+}
+
+/** Whether documents of `docType` sync, so that deleting one reaches the user's other
+ * devices: false until it's known. */
+export function syncs(docType: string): () => boolean {
+  const [yes, setYes] = signal(false);
+  syncTypes().then(
+    (types) => setYes(types.includes(docType)),
+    () => {}, // The dialog finds out for itself, and says.
+  );
+  return yes;
+}
+
+/** What the dialog says: what goes, and what it frees once that's known; `synced` if
+ * they go from the other devices too. */
+export function eraseText(what: string, bytes: number | null, synced = false): string {
   const frees =
     bytes === null ? "" : bytes === 0 ? " It frees no space: something else uses the files too." : ` It frees ${byteText(bytes)}.`;
+  if (synced) {
+    return (
+      `${what} deleted from this device now, and from each of your other devices the next time it syncs. ` +
+      `You can’t undo this on any of them. The sync server keeps its encrypted copy, and so do backups you already have.${frees.replace(/\.$/, " on this device.")}`
+    );
+  }
   return `${what} deleted from this device and its restore points. This can’t be undone.${frees}`;
 }
 
@@ -53,19 +78,25 @@ export function eraseDialog(p: EraseDialogProps): UiNode {
 
   function form({ name, what, ids }: Erasing): UiNode {
     const [bytes, setBytes] = signal<number | null>(null);
+    // Null until it's known, and nothing can be deleted before the dialog has said it.
+    const [synced, setSynced] = signal<boolean | null>(null);
     const [problem, setProblem] = signal("");
-    // Why they can't be deleted for good at all: those that sync can't.
-    const [refused, setRefused] = signal("");
-    eraseSize(ids).then(
-      (size) => setBytes(size.blob_bytes),
-      (e: Error) => setRefused(e.message),
+    eraseSize(ids, { everywhere: true }).then(
+      (size) => {
+        batch(() => {
+          setBytes(size.blob_bytes);
+          setSynced(size.synced > 0);
+        });
+      },
+      (e: Error) => setProblem(e.message),
     );
 
     const go = () => {
       setProblem("");
       setWorking(true);
       p.onErase?.(ids);
-      erase(ids).then(
+      // As the dialog said: refused if they began to sync since.
+      erase(ids, { everywhere: synced() === true }).then(
         () => {
           setWorking(false);
           p.close();
@@ -78,14 +109,22 @@ export function eraseDialog(p: EraseDialogProps): UiNode {
     };
     return vstack(
       { gap: 14 },
-      label({ text: () => (refused() === "" ? `Delete ${name} permanently?` : `${name} can’t be deleted permanently`), size: 18, weight: "bold" }),
-      label({ text: () => (refused() === "" ? eraseText(what, bytes()) : `${refused()}.`) }),
+      label({ text: () => (synced() ? `Permanently delete ${name} from all your devices?` : `Delete ${name} permanently?`), size: 18, weight: "bold" }),
+      label({
+        text: () => (synced() === null ? "Checking what this would delete…" : eraseText(what, bytes(), synced() === true)),
+        hidden: () => synced() === null && problem() !== "",
+      }),
       label({ text: problem, color: "$danger", hidden: () => problem() === "" }),
       hstack(
         { gap: 8, justify: "end" },
         label({ text: "Deleting…", color: "$muted", hidden: () => !working() }),
-        button({ label: () => (refused() === "" ? "Cancel" : "Close"), hidden: working, onClick: cancel }),
-        button({ label: "Delete Permanently", class: "danger", hidden: () => working() || refused() !== "", onClick: go }),
+        button({ label: "Cancel", hidden: working, onClick: cancel }),
+        button({
+          label: "Delete Permanently",
+          class: "danger",
+          hidden: () => working() || synced() === null,
+          onClick: go,
+        }),
       ),
     );
   }

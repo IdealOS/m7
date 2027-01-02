@@ -309,6 +309,10 @@ pub struct EraseParams {
     /// Change nothing, and answer with what erasing them now would free.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub dry_run: bool,
+    /// Erase those of types this device syncs too, from every device that syncs them,
+    /// each letting go of their files as it hears. Without it, such a document is refused.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub everywhere: bool,
 }
 
 /// Result of `erase`: what went, or would.
@@ -316,6 +320,8 @@ pub struct EraseParams {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct EraseResult {
     pub docs: u64,
+    /// Of those, the ones that sync, and so go from the other devices too.
+    pub synced: u64,
     /// Bytes freed inside the database and restore points, for other documents to
     /// use: the files keep their size.
     pub bytes: u64,

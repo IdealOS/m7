@@ -58,7 +58,7 @@ test("the album grid keeps its list and its rows when the columns change", async
   (globalThis as { __moxon?: unknown }).__moxon = host;
   const albums = Array.from({ length: 10 }, (_, i) => ({ key: `k${i}`, title: `Album ${i}`, artist: "Someone", tracks: [] }));
   const [cols, setCols] = signal(4);
-  const opened = openWindow({ title: "Music" }, () => albumGrid({}, {}, () => albums, cols, () => {}));
+  const opened = openWindow({ title: "Music" }, () => albumGrid({}, { eraseChoice: () => "Delete permanently…" }, () => albums, cols, () => {}));
   host.streams[0].part({ kind: "opened", window: 3, width: 800, height: 600 });
   await opened;
   await tick();
@@ -103,7 +103,7 @@ test("the album grid keeps the album first in view on top when the columns chang
   (globalThis as { __moxon?: unknown }).__moxon = host;
   const albums = Array.from({ length: 40 }, (_, i) => ({ key: `k${i}`, title: `Album ${i}`, artist: "Someone", tracks: [] }));
   const [cols, setCols] = signal(4);
-  const opened = openWindow({ title: "Music" }, () => albumGrid({}, {}, () => albums, cols, () => {}));
+  const opened = openWindow({ title: "Music" }, () => albumGrid({}, { eraseChoice: () => "Delete permanently…" }, () => albums, cols, () => {}));
   host.streams[0].part({ kind: "opened", window: 3, width: 800, height: 600 });
   await opened;
   await tick();
@@ -134,7 +134,7 @@ test("clicking an album's cover opens it, picture or not, as its title does", as
     { key: "without", title: "Without", artist: "Someone", tracks: [] },
   ];
   const opened: string[] = [];
-  const window = openWindow({ title: "Music" }, () => albumGrid({}, {}, () => albums, () => 2, (a) => opened.push(a.key)));
+  const window = openWindow({ title: "Music" }, () => albumGrid({}, { eraseChoice: () => "Delete permanently…" }, () => albums, () => 2, (a) => opened.push(a.key)));
   host.streams[0].part({ kind: "opened", window: 3, width: 800, height: 600 });
   await window;
   await tick();
@@ -159,7 +159,7 @@ test("an album's title and artist take one line each, however long, so tiles are
   (globalThis as { __moxon?: unknown }).__moxon = host;
   const artist = "Pyotr Ilyich Tchaikovsky; Berliner Philharmoniker, Sir Simon Rattle";
   const albums = [{ key: "n", title: "The Nutcracker, Op. 71 (Complete Ballet in Two Acts)", artist, tracks: [] }];
-  const window = openWindow({ title: "Music" }, () => albumGrid({}, {}, () => albums, () => 1, () => {}));
+  const window = openWindow({ title: "Music" }, () => albumGrid({}, { eraseChoice: () => "Delete permanently…" }, () => albums, () => 1, () => {}));
   host.streams[0].part({ kind: "opened", window: 3, width: 800, height: 600 });
   await window;
   await tick();

@@ -790,6 +790,47 @@ async fn sync_methods_carry_changes_between_two_dbds() {
     assert_eq!(bad.code(), "bad_request");
 }
 
+/// A device lets go of a file as it hears that another erased its document.
+#[tokio::test]
+async fn erasing_everywhere_frees_the_file_on_the_other_device() {
+    let (a, b) = (Setup::start("everywhere-a").await, Setup::start("everywhere-b").await);
+    let (ca, cb) = (a.client().await, b.client().await);
+    let mut hash = String::new();
+    for (s, c) in [(&a, &ca), (&b, &cb)] {
+        call(c, "set_sync_types", json!({"types": ["Film"]})).await.unwrap();
+        let file = file_with(&s.dir, b"a long film");
+        let put = c.request_with(SERVICE, "put_blob", Value::Null, vec![file], None).await.unwrap();
+        hash = put.result["hash"].as_str().unwrap().to_owned();
+    }
+    let path = |s: &Setup| s.dir.join("blobs").join(&hash[..2]).join(&hash[2..]);
+    let film = json!({"type": "Film", "data": {"video": {"$blob": hash}}});
+    let film = doc(call(&ca, "create", film).await.unwrap()).id;
+    let send = async || {
+        let out = call(&ca, "sync_outgoing", json!({"limit": 100, "max_bytes": 1 << 20})).await.unwrap();
+        let p = json!({"records": out["records"], "origin": "sync"});
+        assert_eq!(call(&cb, "sync_import", p).await.unwrap()["changed"], 1);
+        let p = json!({"ids": [film], "versions": out["versions"], "through": out["through"]});
+        call(&ca, "sync_sent", p).await.unwrap();
+    };
+    send().await;
+    call(&cb, "take_restore_point", Value::Null).await.unwrap();
+    let mut live = cb.request_stream(SERVICE, "watch", json!({"type": "Film"})).await.unwrap();
+    next_part(&mut live).await;
+    assert!(path(&a).exists() && path(&b).exists());
+
+    let done = call(&ca, "erase", json!({"ids": [film], "everywhere": true})).await.unwrap();
+    assert_eq!((&done["synced"], &done["blob_bytes"]), (&json!(1), &json!(11)));
+    assert!(!path(&a).exists() && path(&b).exists());
+    send().await;
+    assert!(!path(&b).exists());
+    let protocol::db::WatchEvent::Diff { removed, .. } = next_part(&mut live).await else {
+        panic!("not a diff")
+    };
+    assert_eq!(removed, std::slice::from_ref(&film));
+    let points = call(&cb, "restore_points", Value::Null).await.unwrap();
+    assert_eq!(points["points"][0]["docs"], 0, "the restore point forgot it");
+}
+
 /// Counts until dbd gives up on it, a few seconds later.
 const SLOW_READ: &str =
     "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n) SELECT count(*) FROM n";

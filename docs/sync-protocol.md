@@ -106,6 +106,13 @@ signing key and the server's address. Sealing and the wire format are
   download a file when they want it (`crates/backupd/src/offsite/files.rs`). If the
   weekly check finds one gone from the server, a device that has the file sends it
   and says where it is again.
+- **Erasing everywhere:** a delete is `deleted` in the document's `sys` map, which Undo on
+  any device takes back; its files stay for that. `erase` with `everywhere` sets
+  `erased` there too. A device that takes that in drops the document's files, and its
+  copies in restore points, and nothing brings it back: if another device undid the
+  delete meanwhile, it's still erased. The small Loro state stays, for devices that were
+  away. A device from before this (2027-01) sees a plain delete and keeps the files. The
+  server's sealed copies stay: devices can't delete there, by design (`docs/backup-server.md`).
 - **Notification:** none; devices poll `changes` (cheap: a cursor compare)
   every 30 to 60 seconds and when they make a change. A long-poll or WebSocket
   can come later without changing the records.

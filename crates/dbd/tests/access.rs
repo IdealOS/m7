@@ -119,7 +119,8 @@ async fn an_app_without_grants_gets_permission_denied() {
     assert!(denied(call(&app, "trim", json!({"type": "Note"})).await), "trims");
     assert!(denied(call(&app, "vacuum", Value::Null).await), "or vacuums");
     assert!(denied(call(&app, "bodies", json!({"apart": true})).await), "or moves bodies");
-    for m in ["sync_types", "sync_outgoing", "sync_sent", "sync_import", "set_sync_types"] {
+    assert_eq!(call(&app, "sync_types", Value::Null).await.unwrap(), json!({"types": []}), "of its types");
+    for m in ["sync_outgoing", "sync_sent", "sync_import", "set_sync_types"] {
         assert!(denied(call(&app, m, json!({})).await), "nor syncs: {m}");
     }
     assert!(denied(call(&app, "pin", json!({"id": note.id, "change_set": 1})).await));
@@ -341,6 +342,24 @@ async fn an_app_lists_and_brings_back_deleted_documents_of_a_type_it_may_change(
     call(&app, "put_back", then).await.unwrap();
     assert_eq!(call(&app, "get", json!({"id": note})).await.unwrap()["data"]["title"], "a");
     assert_eq!(gone(app.clone(), notes).await.unwrap()["docs"], json!([]));
+}
+
+#[tokio::test]
+async fn an_app_erases_everywhere_only_what_it_may_delete() {
+    let s = Setup::start("erase-everywhere").await;
+    let tool = s.bus.system().await;
+    let app = s.bus.app("org.example.videos").await;
+    call(&tool, "set_sync_types", json!({"types": ["Film", "Note"]})).await.unwrap();
+    let film = create(&tool, "Film", json!({"title": "imported"})).await.unwrap().id;
+    let all = json!({"ids": [film], "everywhere": true});
+    s.grant(&[("org.example.videos", Rule::data("Film", &[Access::Read]))]).await;
+    assert_eq!(call(&app, "sync_types", Value::Null).await.unwrap(), json!({"types": ["Film"]}));
+    assert!(denied(call(&app, "erase", all.clone()).await), "reading isn't enough");
+    s.grant(&[("org.example.videos", Rule::data("Film", &[Access::Read, Access::Write]))]).await;
+    let e = call(&app, "erase", json!({"ids": [film]})).await.unwrap_err();
+    assert_eq!(e.code(), "bad_request", "it has to say it means everywhere");
+    assert_eq!(call(&app, "erase", all).await.unwrap()["synced"], 1);
+    assert!(query(&app, json!({"type": "Film"})).await.is_empty());
 }
 
 #[tokio::test]

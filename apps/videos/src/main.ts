@@ -20,6 +20,7 @@ import {
   db,
   each,
   effect,
+  eraseChoice,
   hstack,
   image,
   label,
@@ -76,7 +77,6 @@ const ROW = POSTER_H + 16;
 /** The context menu of this device's videos. */
 const PLAY = "Play";
 const EDIT = "Edit";
-const ERASE = "Delete permanently…";
 
 const [size, setSize] = signal({ width: 1100, height: 720 });
 const [ratio, setRatio] = signal(0.2);
@@ -264,11 +264,11 @@ const win = await openWindow(options, () => {
           selected,
           onSelectionChange: (rows) => setPicked(rows.flatMap((i) => clips()[i]?.id ?? [])),
           onActivate: open,
-          contextMenu: [PLAY, EDIT, { action: "videos.delete" }, ERASE],
+          contextMenu: () => [PLAY, EDIT, { action: "videos.delete" }, eraseChoice(bin.synced())],
           onContextMenu: (o) => {
             if (o === PLAY) open(selected()[0]);
             else if (o === EDIT) edit(selected()[0]);
-            else if (o === ERASE) bin.ask(picks());
+            else if (o === eraseChoice(bin.synced())) bin.ask(picks());
           },
         },
         (row) => {

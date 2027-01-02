@@ -16,9 +16,11 @@
 //! and SQLite reuses the pages freed in the database rather than shrinking the file
 //! (see [`Store::vacuum`]).
 //!
-//! **Types this device syncs are refused.** Other devices hear of a delete from the
-//! document's own state (see `sync`), which erasing would destroy: the document would
-//! stay on them, and could come back from them. Delete those instead.
+//! **Types this device syncs** are erased from every device, or not at all. Other
+//! devices hear of it from the document's own state (see `sync`), so that stays, marked
+//! erased, without its files: each device lets go of them as it hears ([`let_go`]), and
+//! nothing brings the document back. A caller has to say it means that
+//! ([`Erase::everywhere`]).
 //!
 //! The newest row of `documents` can't go, since SQLite would give its number to the
 //! next document made. When it's one of those erased, an empty row takes its place,
@@ -29,7 +31,10 @@ use std::collections::{HashMap, HashSet};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use crate::reclaim::doc_bytes;
-use crate::{Blobs, Error, Points, Result, Store, find, invalid, now_ms, refs, sync, write_tx};
+use crate::{
+    Blobs, Error, Kind, Points, Result, Store, change_set, delete_row, find, invalid, load, now_ms,
+    record_version, refs, sync, write_tx,
+};
 
 /// The creator of the empty row left where the newest document was: not a name an
 /// app or service can have.
@@ -40,6 +45,8 @@ const EMPTY_ROW: &str = "$erased";
 pub struct Erased {
     /// Documents erased.
     pub docs: u64,
+    /// Of those, the ones of types this device syncs: erased from the other devices too.
+    pub synced: u64,
     /// What they took in the database and in restore points, in bytes: free for
     /// other documents.
     pub bytes: u64,
@@ -48,8 +55,18 @@ pub struct Erased {
     pub blob_bytes: u64,
 }
 
+/// How to [`erase`].
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Erase<'a> {
+    /// Change nothing: say what it would free.
+    pub dry_run: bool,
+    /// Erase those of types that sync from every device, as a change by this app or
+    /// service. Without it they're refused.
+    pub everywhere: Option<&'a str>,
+}
+
 /// Erase the documents `ids` for good from `store`, `points` and `blobs`: all of
-/// them, or none if one can't be. With `dry_run` nothing changes, and the result is
+/// them, or none if one can't be. With [`Erase::dry_run`] nothing changes, and the result is
 /// what erasing them now would free.
 ///
 /// No restore point may be taken meanwhile: one of the database as it was before
@@ -59,7 +76,7 @@ pub fn erase(
     points: Option<&mut Points>,
     blobs: &Blobs,
     ids: &[String],
-    dry_run: bool,
+    how: Erase,
 ) -> Result<Erased> {
     let ids: HashSet<&str> = ids.iter().map(String::as_str).collect();
     let tx = write_tx(&mut store.conn)?;
@@ -71,17 +88,29 @@ pub fn erase(
             .query_row([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
             .optional()?
             .ok_or_else(|| Error::NotFound(id.to_string()))?;
-        if synced.contains(&doc_type) {
+        let syncs = synced.contains(&doc_type);
+        if syncs && how.everywhere.is_none() {
             return invalid(format!(
                 "{doc_type} documents sync with other devices, so they can only be deleted, which keeps their files"
             ));
         }
-        rows.push((row, live));
+        rows.push((row, live, syncs));
     }
     let mut out = Erased { docs: rows.len() as u64, ..Erased::default() };
     let mut used = uncache(&tx, &ids)?;
     let newest: Option<i64> = tx.query_row("SELECT max(doc) FROM documents", [], |r| r.get(0))?;
-    for (row, live) in rows {
+    let mut set = None;
+    for (row, live, syncs) in rows {
+        if let Some(by) = how.everywhere.filter(|_| syncs) {
+            let now = now_ms();
+            let set = match set {
+                Some(s) => s,
+                None => *set.insert(change_set(&tx, now, by, None)?),
+            };
+            out.synced += 1;
+            used.extend(erase_everywhere(&tx, store.peer, row, live, set, now)?);
+            continue;
+        }
         used.extend(
             tx.prepare_cached(
                 "SELECT hash FROM version_blobs WHERE doc = ?1 UNION SELECT hash FROM blob_refs WHERE doc = ?1",
@@ -108,7 +137,60 @@ pub fn erase(
         [EMPTY_ROW],
     )?;
 
-    let forgotten = points.map(|p| p.forget(&tx, &ids, &mut used)).transpose()?;
+    drop_files(tx, points, blobs, &ids, used, how.dry_run, out)
+}
+
+/// Mark document `row`, of a type that syncs, erased, deleting it first if it's live.
+/// Returns the blobs it used. Its rows stay, for other devices to hear of it from.
+fn erase_everywhere(
+    tx: &Transaction,
+    peer: u64,
+    row: i64,
+    live: bool,
+    set: i64,
+    now: i64,
+) -> Result<Vec<String>> {
+    let doc = load(tx, row, peer)?;
+    let before = doc.oplog_frontiers();
+    sync::mark_erased(tx, row, &doc, set)?;
+    let after = doc.oplog_frontiers();
+    if live {
+        delete_row(tx, row, set, now, &after)?;
+    } else {
+        // A version, which is how `sync_outgoing` finds it.
+        record_version(tx, row, set, Kind::Update, &before, &after)?;
+    }
+    sync::let_go(tx, row)
+}
+
+/// Let go of the files of documents other devices erased, which [`Store::sync_import`]
+/// heard of, and of their copies in restore points. As with [`erase`], no restore point
+/// may be taken meanwhile. Does nothing if there are none.
+pub fn let_go(store: &mut Store, points: Option<&mut Points>, blobs: &Blobs) -> Result<Erased> {
+    let gone = std::mem::take(&mut store.erased);
+    if gone.ids.is_empty() {
+        return Ok(Erased::default());
+    }
+    let ids: HashSet<&str> = gone.ids.iter().map(String::as_str).collect();
+    let tx = write_tx(&mut store.conn)?;
+    let mut used = uncache(&tx, &ids)?;
+    used.extend(gone.blobs);
+    let n = ids.len() as u64;
+    drop_files(tx, points, blobs, &ids, used, false, Erased { docs: n, synced: n, ..Erased::default() })
+}
+
+/// The end of erasing documents `ids` in `tx`: take them out of restore points, and
+/// delete those of the blobs they `used` that nothing else needs.
+fn drop_files(
+    tx: Transaction,
+    points: Option<&mut Points>,
+    blobs: &Blobs,
+    ids: &HashSet<&str>,
+    mut used: HashSet<String>,
+    dry_run: bool,
+    mut out: Erased,
+) -> Result<Erased> {
+    let forgotten = points.map(|p| p.forget(&tx, ids, &mut used)).transpose()?;
     let held = forgotten.as_ref().map(|f| &f.held);
     let mut gone = Vec::new();
     for hash in used.iter().filter(|h| !held.is_some_and(|held| held.contains(*h))) {
@@ -257,7 +339,7 @@ mod tests {
 
         fn erase(&mut self, ids: &[&String]) -> Result<Erased> {
             let ids: Vec<String> = ids.iter().map(|s| s.to_string()).collect();
-            erase(&mut self.store, Some(&mut self.points), &self.blobs, &ids, false)
+            erase(&mut self.store, Some(&mut self.points), &self.blobs, &ids, Erase::default())
         }
 
         fn on_disk(&self, hash: &str) -> bool {
@@ -300,7 +382,14 @@ mod tests {
         let undo = s.store.delete(&deleted, "t").unwrap();
 
         let ids = [live.clone(), deleted.clone()];
-        let would = erase(&mut s.store, Some(&mut s.points), &s.blobs, &ids, true).unwrap();
+        let would = erase(
+            &mut s.store,
+            Some(&mut s.points),
+            &s.blobs,
+            &ids,
+            Erase { dry_run: true, ..Erase::default() },
+        )
+        .unwrap();
         assert!(s.store.get(&live).is_ok() && s.on_disk(&one), "a dry run changes nothing");
 
         let done = s.erase(&[&live, &deleted, &live]).unwrap();
@@ -339,6 +428,101 @@ mod tests {
         assert!(matches!(s.erase(&[&song, &note]), Err(Error::Invalid(_))));
         assert!(s.store.get(&song).is_ok() && s.store.get(&note).is_ok());
         assert_eq!(s.erase(&[&song]).unwrap().docs, 1);
+    }
+
+    /// Hand what each has to the others, as through the sync server, and let go of files.
+    fn exchange(all: &mut [&mut Setup]) {
+        for from in 0..all.len() {
+            let out = all[from].store.sync_outgoing(100).unwrap();
+            for to in (0..all.len()).filter(|to| *to != from) {
+                let to = &mut *all[to];
+                for r in &out.records {
+                    to.store.sync_import(r, "sync").unwrap();
+                }
+                let_go(&mut to.store, Some(&mut to.points), &to.blobs).unwrap();
+            }
+            all[from].store.sync_sent(&out).unwrap();
+        }
+    }
+
+    #[test]
+    fn erasing_everywhere_frees_the_files_on_every_device_and_lasts() {
+        let (mut a, mut b, mut c) = (setup("every-a"), setup("every-b"), setup("every-c"));
+        let files = |s: &mut Setup| (s.blob("audio"), s.blob("cover"), s.blob("other"));
+        let (audio, cover, other) = files(&mut a);
+        for s in [&mut b, &mut c] {
+            files(s);
+        }
+        for s in [&mut a, &mut b, &mut c] {
+            s.store.set_sync_types(&["Track"]).unwrap();
+        }
+        let song = a.song(&audio, &cover);
+        let kept = a.song(&other, &cover);
+        exchange(&mut [&mut a, &mut b, &mut c]);
+        b.take(NOW);
+
+        // C is away: it deletes the song, and takes that back.
+        let deleted = c.store.delete(&song, "t").unwrap();
+        c.store.undo(deleted, "t").unwrap();
+        let how = |dry_run| Erase { dry_run, everywhere: Some("t") };
+        let ids = [song.clone()];
+        let would = erase(&mut a.store, Some(&mut a.points), &a.blobs, &ids, how(true)).unwrap();
+        assert!(a.store.get(&song).is_ok() && a.on_disk(&audio), "a dry run changes nothing");
+        let done = erase(&mut a.store, Some(&mut a.points), &a.blobs, &ids, how(false)).unwrap();
+        assert_eq!(done, would);
+        assert_eq!((done.docs, done.synced, done.blobs), (1, 1, 1));
+        exchange(&mut [&mut a, &mut b]);
+        exchange(&mut [&mut a, &mut b, &mut c]);
+        // What A and B sent while C was away, which the server kept for it.
+        let all = a.store.loro(&song).unwrap().export(loro::ExportMode::Snapshot).unwrap();
+        let record = crate::Record {
+            id: song.clone(),
+            doc_type: "Track".into(),
+            created: 1,
+            updated: None,
+            bytes: all,
+        };
+        c.store.sync_import(&record, "sync").unwrap();
+        let_go(&mut c.store, Some(&mut c.points), &c.blobs).unwrap();
+        exchange(&mut [&mut a, &mut b, &mut c]);
+
+        for (name, s) in [("a", &mut a), ("b", &mut b), ("c", &mut c)] {
+            assert!(matches!(s.store.get(&song), Err(Error::NotFound(_))), "{name}");
+            assert!(!s.on_disk(&audio) && s.store.blob_info(&audio).is_err(), "{name}");
+            assert!(s.on_disk(&cover) && s.store.get(&kept).is_ok(), "{name}: another song needs it");
+            // Nothing brings it back.
+            let sets: Vec<i64> = s.store.history(&song).unwrap().iter().map(|v| v.change_set).collect();
+            for set in sets {
+                let _ = s.store.undo(set, "t");
+                assert!(s.store.put_back(&song, set, "t").is_err(), "{name}");
+            }
+            assert!(s.store.get(&song).is_err(), "{name}");
+            let all = protocol::db::DeletedParams { system: true, ..Default::default() };
+            assert!(s.store.deleted(&all).unwrap().docs.is_empty(), "{name}: nor offers to");
+            s.assert_no_leftovers();
+        }
+        assert_eq!(b.points.list().unwrap()[0].docs, 1, "B's restore point forgot it");
+    }
+
+    #[test]
+    fn one_already_deleted_is_erased_everywhere_too() {
+        let (mut a, mut b) = (setup("later-a"), setup("later-b"));
+        let (audio, cover) = (a.blob("audio"), a.blob("cover"));
+        b.blob("audio");
+        b.blob("cover");
+        for s in [&mut a, &mut b] {
+            s.store.set_sync_types(&["Track"]).unwrap();
+        }
+        let song = a.song(&audio, &cover);
+        exchange(&mut [&mut a, &mut b]);
+        a.store.delete(&song, "t").unwrap();
+        exchange(&mut [&mut a, &mut b]);
+        assert!(a.on_disk(&audio) && b.on_disk(&audio), "a plain delete keeps the files");
+        let how = Erase { dry_run: false, everywhere: Some("t") };
+        let done = erase(&mut a.store, Some(&mut a.points), &a.blobs, &[song], how).unwrap();
+        assert_eq!((done.synced, done.blobs), (1, 2));
+        exchange(&mut [&mut a, &mut b]);
+        assert!(!b.on_disk(&audio) && !b.on_disk(&cover));
     }
 
     #[test]

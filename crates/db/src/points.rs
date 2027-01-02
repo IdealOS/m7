@@ -537,6 +537,9 @@ impl Store {
                 }
             }
             let edited = doc.oplog_vv() != before.vv;
+            if deleted && sync::is_erased(&doc) {
+                continue;
+            }
             match (deleted, edited) {
                 (false, false) => out.same += 1,
                 (false, true) => {

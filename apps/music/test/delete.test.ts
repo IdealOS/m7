@@ -43,6 +43,8 @@ class FakeHost {
   gone = new Map<number, Doc>();
   /** Documents db won't delete. */
   refuses = new Set<string>();
+  /** The types that sync. */
+  syncs: string[] = [];
   /** The tracks audiod has in Up Next. */
   queue: string[];
   /** Tells the window what the compositor would. */
@@ -68,6 +70,7 @@ class FakeHost {
       this.tell(doc.type, { removed: [doc.id] });
       return { change_set: this.changeSet };
     }
+    if (to === "db" && method === "sync_types") return { types: this.syncs };
     if (to === "db" && method === "undo") {
       const doc = this.gone.get(params.change_set as number);
       if (!doc) throw new Error("no such change set");
@@ -93,6 +96,12 @@ class FakeHost {
 
   private tell(type: string, change: { added?: Doc[]; removed?: string[] }) {
     for (const w of this.watches) if (w.type === type) w.part({ kind: "diff", added: [], changed: [], removed: [], ...change });
+  }
+
+  /** The first tile of a grid: a stack with a context menu. */
+  tile(): number | undefined {
+    const stacks = new Set(this.ops.filter((op) => op.op === "create" && op.type === "vstack").map((op) => op.id));
+    return this.ops.find((op) => stacks.has(op.id) && Array.isArray(op.props?.context_menu))?.id;
   }
 
   /** The parameter `key` of each request `what`, in the order they came. */
@@ -132,9 +141,10 @@ interface App {
 /** Open a window showing `page` on the library, its first `rows` rows in view. */
 async function show(
   page: (p: unknown, c: Collection, tracks: () => Track[]) => UiNode,
-  { docs = LIBRARY, queue = [] as string[], rows = 5 } = {},
+  { docs = LIBRARY, queue = [] as string[], rows = 5, syncs = [] as string[] } = {},
 ): Promise<App> {
   const host = new FakeHost(docs, queue);
+  host.syncs = syncs;
   (globalThis as { __moxon?: unknown }).__moxon = host;
   let app: Omit<App, "host"> | undefined;
   const opened = openWindow({ title: "Music" }, () => {
@@ -190,8 +200,7 @@ test("a row's ⋯ menu deletes the selection if the row is in it, or else just t
 
 test("an album's context menu deletes all its songs, and no others", async () => {
   const { host, c, tracks } = await show(grid, { queue: ["d", "a", "c"], rows: 1 });
-  // A tile is a stack with a context menu; First's is the first.
-  const tile = host.ops.find((op) => op.op === "create" && op.type === "vstack" && Array.isArray(op.props?.context_menu))?.id;
+  const tile = host.tile();
   await host.does(tile, "context", DELETE);
   assert.deepEqual(host.sent("db.delete", "id"), ["a", "b", "c"]);
   assert.deepEqual(host.queue, ["d"]);
@@ -210,7 +219,7 @@ test("the album page's Delete button deletes all its songs, and no others", asyn
 
 test("Delete permanently only asks: nothing is deleted, or taken off Up Next, by choosing it", async () => {
   const untouched = (host: FakeHost) => {
-    assert.deepEqual(host.asked.filter((r) => r.what.startsWith("db.")), []);
+    assert.deepEqual(host.asked.filter((r) => r.what.startsWith("db.") && r.what !== "db.sync_types"), []);
     assert.deepEqual(host.queue, ["a", "b", "d"]);
   };
   const queue = () => ["a", "b", "d"];
@@ -221,10 +230,19 @@ test("Delete permanently only asks: nothing is deleted, or taken off Up Next, by
   untouched(list.host);
 
   const tiles = await show(grid, { queue: queue(), rows: 1 });
-  const tile = tiles.host.ops.find((op) => op.op === "create" && op.type === "vstack" && Array.isArray(op.props?.context_menu))?.id;
+  const tile = tiles.host.tile();
   await tiles.host.does(tile, "context", ERASE);
   assert.deepEqual(tiles.c.erasing(), { name: "“First”", what: "The songs and their files are", ids: ["a", "b", "c"] });
   untouched(tiles.host);
+});
+
+test("where songs sync, the menus say they go from all devices", async () => {
+  const everywhere = "Delete permanently from all devices…";
+  const { host, c } = await show(songs, { syncs: ["Track"] });
+  await host.does(tableOf(host), "selection", [[0, 0]]);
+  await host.does(tableOf(host), "context", everywhere);
+  assert.deepEqual(c.erasing()?.ids, ["a"]);
+  assert.equal(c.eraseChoice(), everywhere);
 });
 
 test("Undo undoes each song's change set, once", async () => {

@@ -323,6 +323,12 @@ fn handle_app(store: &mut Store, scope: &Scope, method: &str, params: Value) -> 
             handle_system(store, app, method, params)
         }
         method::SCHEMAS => handle_system(store, app, method, params),
+        method::SYNC_TYPES => {
+            // Of the types it reads all of, those whose deletes reach other devices.
+            let mut types = store.sync_types().map_err(err)?;
+            types.retain(|t| scope.read(t).is_empty());
+            Ok(to_value(SyncTypes { types }))
+        }
         method::TYPES => {
             // Only types it can read some of, counting only those it can.
             let mut types = std::collections::BTreeMap::new();
@@ -360,7 +366,6 @@ fn handle_app(store: &mut Store, scope: &Scope, method: &str, params: Value) -> 
         | method::TRIM
         | method::VACUUM
         | method::BODIES
-        | method::SYNC_TYPES
         | method::SET_SYNC_TYPES
         | method::SYNC_OUTGOING
         | method::SYNC_SENT
@@ -1382,9 +1387,10 @@ impl Worker {
                 return Err(error(bus_code::BAD_REQUEST, "erase doesn't take view_as: it only reads"));
             }
         };
+        let how = db::Erase { dry_run: p.dry_run, everywhere: p.everywhere.then_some(by) };
         // Held throughout, so no point is taken of the database as it was before.
         let mut points = self.points.as_ref().map(|p| p.points());
-        let done = db::erase(&mut self.store, points.as_deref_mut(), &self.blobs, &p.ids, p.dry_run);
+        let done = db::erase(&mut self.store, points.as_deref_mut(), &self.blobs, &p.ids, how);
         drop(points);
         let e = done.map_err(err)?;
         if !p.dry_run {
@@ -1395,7 +1401,13 @@ impl Worker {
                 e.blob_bytes >> 10
             );
         }
-        let answer = EraseResult { docs: e.docs, bytes: e.bytes, blobs: e.blobs, blob_bytes: e.blob_bytes };
+        let answer = EraseResult {
+            docs: e.docs,
+            synced: e.synced,
+            bytes: e.bytes,
+            blobs: e.blobs,
+            blob_bytes: e.blob_bytes,
+        };
         Ok((to_value(answer), if p.dry_run { Vec::new() } else { p.ids }))
     }
 
@@ -1625,6 +1637,18 @@ impl Worker {
                         Ok(false) => done.unchanged += 1,
                         Err(e) => done.skipped.push(SyncSkipped { id: record.id, why: e.to_string() }),
                     }
+                }
+                let mut points = self.points.as_ref().map(|p| p.points());
+                match db::let_go(&mut self.store, points.as_deref_mut(), &self.blobs) {
+                    Ok(e) if e.docs > 0 => log::info!(
+                        "dbd: {} documents were erased on another device, with {} blobs here ({} KB)",
+                        e.docs,
+                        e.blobs,
+                        e.blob_bytes >> 10
+                    ),
+                    Ok(_) => {}
+                    // The documents are gone; the daily compaction tries their files again.
+                    Err(e) => log::error!("dbd: files of documents erased on another device: {e}"),
                 }
                 Ok(to_value(done))
             }
