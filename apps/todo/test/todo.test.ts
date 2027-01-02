@@ -213,7 +213,7 @@ test("search finds words in titles, notes, checklists, tags and project titles",
 });
 
 test("quick entry takes #tags out of the title, and files the to-do where it was typed", () => {
-  assert.deepEqual(quickEntry("Buy milk #errands #Home"), { title: "Buy milk", tags: ["errands", "Home"] });
+  assert.deepEqual(quickEntry("Buy milk #errands #Home #HOME"), { title: "Buy milk", tags: ["errands", "home"] });
   assert.deepEqual(tagsFrom("home, #work  home,, errands"), ["home", "work", "errands"]);
   assert.equal(newTodo("  #only-tags ", view("inbox"), TODAY, 1), null);
   assert.deepEqual(newTodo("Milk", view("inbox"), TODAY, 3), { title: "Milk", notes: "", checklist: [], tags: [], start: "inbox", order: 3 });
@@ -231,10 +231,10 @@ test("a new task goes in the list shown, without a title yet", () => {
 
 test("copied to-dos are lines of title and tags, and pasting them makes them again", () => {
   const text = todosText([todo({ title: "Buy milk", tags: ["errands", "Home"] }), todo({ title: "Call Sam" })]);
-  assert.equal(text, "Buy milk #errands #Home\nCall Sam");
-  assert.deepEqual(pastedTodos(text), ["Buy milk #errands #Home", "Call Sam"]);
+  assert.equal(text, "Buy milk #errands #home\nCall Sam");
+  assert.deepEqual(pastedTodos(text), ["Buy milk #errands #home", "Call Sam"]);
   assert.deepEqual(pastedTodos("a\r\n\n  \n#only\nb"), ["a", "b"], "blank lines and tag-only lines make nothing");
-  assert.deepEqual(quickEntry(pastedTodos(text)[0]), { title: "Buy milk", tags: ["errands", "Home"] });
+  assert.deepEqual(quickEntry(pastedTodos(text)[0]), { title: "Buy milk", tags: ["errands", "home"] });
 });
 
 test("scheduling and moving change the fields that place a to-do", () => {

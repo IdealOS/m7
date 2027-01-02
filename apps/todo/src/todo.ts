@@ -127,8 +127,8 @@ export function todoOf(d: Doc): Todo {
     title: str(x.title),
     notes: str(x.notes),
     checklist: checklistOf(x.checklist),
-    // Added on two devices at once, a tag is there twice.
-    tags: Array.isArray(x.tags) ? [...new Set(x.tags.filter((t): t is string => typeof t === "string" && t.trim() !== ""))] : [],
+    // Added on two devices at once, a tag is there twice. Older ones may have capitals.
+    tags: Array.isArray(x.tags) ? [...new Set(x.tags.filter((t): t is string => typeof t === "string" && t.trim() !== "").map((t) => t.toLowerCase()))] : [],
     start,
     when: day(x.when),
     deadline: day(x.deadline),
@@ -428,12 +428,12 @@ export function search(all: Todo[], text: string, projectTitle: (id: string | nu
 
 export type Patch = Record<string, unknown>;
 
-/** Tags from what someone typed: separated by commas (or spaces), without `#`, each once. */
+/** Tags from what someone typed: separated by commas (or spaces), without `#`, in lower case, each once. */
 export function tagsFrom(text: string): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const raw of text.split(/[,\s]+/)) {
-    const tag = raw.replace(/^#+/, "").trim();
+    const tag = raw.replace(/^#+/, "").trim().toLowerCase();
     if (tag !== "" && !seen.has(fold(tag))) {
       seen.add(fold(tag));
       out.push(tag);

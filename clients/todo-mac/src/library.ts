@@ -2,6 +2,7 @@
 // file and thumbnail, and the words that go with it. And the list of them, a page at
 // a time, kept up to date with the database.
 
+import { tagsOf } from "../../../apps/editor/src/tags.ts";
 import type { Backend } from "./backend.ts";
 import { errorText } from "./hooks.ts";
 import type { Doc } from "./sdk-types.ts";
@@ -89,7 +90,6 @@ export function details(d: Doc): Detail[] {
   const pages = num(d, "pages");
   const taken = num(d, "taken");
   const made = num(d, "created");
-  const tags = d.data.tags;
   const all: Record<string, [string, string][]> = {
     Image: [
       ["Taken", taken === undefined ? "" : day(taken)],
@@ -120,7 +120,7 @@ export function details(d: Doc): Detail[] {
     Playlist: [["Songs", d.data.smart ? "Found by a rule, in the device's Music app" : String(count(d, "tracks"))]],
     Sound: [["Made by", d.data.melody ? "A melody" : "Synth Lab"]],
   };
-  const tagged: [string, string] = ["Tags", Array.isArray(tags) ? tags.join(", ") : ""];
+  const tagged: [string, string] = ["Tags", tagsOf(d).join(", ")];
   return [...(all[d.type] ?? []), tagged, ["Added", day(d.created)] as const]
     .filter(([, value]) => value !== "")
     .map(([name, value]) => ({ name, value }));

@@ -46,6 +46,7 @@ test("changing tags leaves the others, and has each once", () => {
   const d = note("A", "", ["home", "work", "home"]);
   assert.deepEqual(changedTags(d, { add: ["work", "new"] }), ["home", "work", "new"]);
   assert.deepEqual(changedTags(d, { remove: ["home"] }), ["work"]);
+  assert.deepEqual(changedTags(note("A", "", ["Home", "work"]), { add: ["HOME", "New"], remove: ["Work"] }), ["home", "new"]);
 });
 
 test("a comma ends a tag being typed", () => {

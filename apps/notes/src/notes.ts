@@ -65,7 +65,9 @@ export const noteFormats = (format: Format): readonly (readonly [Format, string]
 
 /** `d`'s tags with some added and some taken off. */
 export function changedTags(d: Noted, { add = [], remove = [] }: { add?: readonly string[]; remove?: readonly string[] }): string[] {
-  return [...new Set([...tagsOf(d).filter((t) => !remove.includes(t)), ...add])];
+  const lower = (tags: readonly string[]) => tags.map((t) => t.toLowerCase());
+  const gone = lower(remove);
+  return [...new Set([...tagsOf(d).filter((t) => !gone.includes(t)), ...lower(add)])];
 }
 
 /** What's typed in the field for adding tags: a comma ends a tag, so the tags to
@@ -80,5 +82,5 @@ export function typedTags(text: string): { add: string[]; left: string } {
 export function suggestedTags(known: readonly string[], tags: readonly string[], typed: string, most = 4): string[] {
   const text = typed.trim().toLowerCase();
   if (text === "") return [];
-  return known.filter((t) => t !== typed.trim() && !tags.includes(t) && t.toLowerCase().includes(text)).slice(0, most);
+  return known.filter((t) => t !== text && !tags.includes(t) && t.toLowerCase().includes(text)).slice(0, most);
 }
