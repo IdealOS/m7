@@ -2,7 +2,8 @@
 // chroma at half of it. BT.709, limited range.
 
 struct Place {
-    rect: vec4<f32>, // where the frame goes in the video: x, y, w, h (its pixels)
+    rect: vec4<f32>, // where it goes in the video: x, y, w, h (the video's pixels)
+    part: vec4<f32>, // the part of the frame that goes there: x, y, w, h (its texels)
     texels: vec2<f32>, // the frame's size
     linear: f32, // 1 if sampling it gives linear light (an sRGB texture)
     _pad: f32,
@@ -18,15 +19,16 @@ fn vs_main(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> {
 }
 
 // The frame's colour, as sRGB values, over a square of the video `size` pixels wide
-// around `at`. Black outside the frame.
+// around `at`. Black outside the part of it shown.
 fn colour(at: vec2<f32>, size: f32) -> vec3<f32> {
-    let uv = (at - place.rect.xy) / place.rect.zw;
-    if any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0)) {
+    let along = (at - place.rect.xy) / place.rect.zw;
+    if any(along < vec2<f32>(0.0)) || any(along > vec2<f32>(1.0)) {
         return vec3<f32>(0.0);
     }
+    let uv = (place.part.xy + along * place.part.zw) / place.texels;
     // Four samples, each of up to 2x2 texels: together the whole square's average, up to
     // one of 4x4. For a single texel they're all its middle, so nothing blurs.
-    let wide = place.texels / place.rect.zw * size;
+    let wide = place.part.zw / place.rect.zw * size;
     let off = select(wide / 4.0, max(wide - 1.0, vec2<f32>(0.0)) / 2.0, wide < vec2<f32>(2.0)) / place.texels;
     let sum = textureSampleLevel(frame, samp, uv - off, 0.0).rgb
         + textureSampleLevel(frame, samp, uv + off, 0.0).rgb

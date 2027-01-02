@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use super::pipeline::{self, Config, Pipeline};
 use super::v4l2;
 use crate::backend::kms::display::Display;
-use crate::film::{self, BITRATE, FPS, Film, Finishing, starts, tick};
+use crate::film::{self, Area, BITRATE, FPS, Film, Finishing, Shown, starts, tick};
 
 /// How long to wait at the end for pictures the hardware still has.
 const LAST: Duration = Duration::from_millis(300);
@@ -28,6 +28,11 @@ pub struct Recorder {
     missed: u64,
     /// A frame was drawn since it started, with all there is to see in it.
     drew: bool,
+    screen: (u32, u32),
+    /// The size of the part of the screen it began with, if it's not of it all.
+    size: Option<(u32, u32)>,
+    /// Its window isn't on the screen: the last picture stays.
+    away: bool,
 }
 
 /// Whether this machine codes video in a way this can use.
@@ -36,13 +41,20 @@ pub fn available() -> bool {
 }
 
 impl Recorder {
-    /// Set up the video hardware for `display`'s scanout buffers, and a file in `dir` with
-    /// the `sound` audiod writes to a pipe.
-    pub fn start(display: &Display, dir: &Path, sound: Option<PipeReader>) -> Result<Recorder, String> {
+    /// Set up the video hardware for `display`'s scanout buffers, or the `part` of them, and
+    /// a file in `dir` with the `sound` audiod writes to a pipe.
+    pub fn start(
+        display: &Display,
+        part: Option<Area>,
+        dir: &Path,
+        sound: Option<PipeReader>,
+    ) -> Result<Recorder, String> {
         let source = display.size();
         let exported = display.export_buffers()?;
         let pitch = exported.first().ok_or("no scanout buffers")?.1;
-        let stream = film::fit(source, pipeline::ENCODER_MAX);
+        let part = part.map(|p| film::first(p, source));
+        let size = part.map(|a| (a.w, a.h));
+        let stream = film::fit(size.unwrap_or(source), pipeline::ENCODER_MAX);
         let config = Config {
             source,
             pitch,
@@ -51,6 +63,7 @@ impl Recorder {
             bitrate: BITRATE,
             keyframe_every: FPS,
             force_isp: false,
+            part,
         };
         let pipe = Pipeline::new(&config, exported.into_iter().map(|(fd, _)| fd).collect())?;
         for warning in &pipe.warnings {
@@ -58,7 +71,17 @@ impl Recorder {
         }
         let film = Film::start(dir, stream, FPS, sound)?;
         log::info!("recording: {}x{} at {FPS} fps", stream.0, stream.1);
-        Ok(Recorder { pipe, film, began: None, next: 0, missed: 0, drew: false })
+        Ok(Recorder {
+            pipe,
+            film,
+            began: None,
+            next: 0,
+            missed: 0,
+            drew: false,
+            screen: source,
+            size,
+            away: false,
+        })
     }
 
     /// Before drawing into scanout buffer `index`: wait until it's been read.
@@ -71,9 +94,14 @@ impl Recorder {
         Ok(())
     }
 
-    /// A frame was drawn and flipped.
-    pub fn drew(&mut self) {
+    /// A frame was drawn and flipped; the recording is to have what's `shown` of it.
+    pub fn drew(&mut self, shown: Shown) -> Result<(), String> {
         self.drew = true;
+        self.away = shown == Shown::Nothing;
+        match (shown, self.size) {
+            (Shown::Part(p), Some(size)) => self.pipe.show(film::framed(p, size, self.screen)),
+            _ => Ok(()),
+        }
     }
 
     pub fn poll_fds(&self) -> Vec<libc::pollfd> {
@@ -90,7 +118,7 @@ impl Recorder {
     pub fn service(&mut self, front: Option<usize>, now: Instant) -> Result<(), String> {
         let packets = self.pipe.pump(Duration::ZERO)?;
         self.keep(packets);
-        let Some(front) = front.filter(|_| self.drew) else { return Ok(()) };
+        let Some(front) = front.filter(|_| self.drew && !self.away) else { return Ok(()) };
         let at = self.began.map_or(0, |began| tick(now.saturating_duration_since(began)));
         if at >= self.next && self.pipe.has_room(front) && self.pipe.submit(front, at)? {
             if self.began.is_none() {
@@ -106,7 +134,7 @@ impl Recorder {
     /// When [`Recorder::service`] next has a picture to hand over, if it waits only for
     /// that: while the hardware is busy its fds wake the loop instead.
     pub fn next_wake(&self, front: Option<usize>, now: Instant) -> Option<Instant> {
-        let front = front.filter(|_| self.drew)?;
+        let front = front.filter(|_| self.drew && !self.away)?;
         self.pipe.has_room(front).then(|| self.began.map_or(now, |began| began + starts(self.next)))
     }
 

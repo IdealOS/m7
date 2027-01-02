@@ -1,5 +1,6 @@
 //! Screenshots the user takes (the `screenshot` and `screenshot-area` actions):
-//! choosing what of the screen to take, with the pointer, and keeping the picture.
+//! choosing what of the screen to take, with the pointer, and keeping the picture. What to
+//! record is chosen the same way (`record-area`).
 //!
 //! Choosing draws one more layer over the frame, as the inspector's overlay is, so it
 //! takes no clicks and changes no app. A drag takes that area, a click the window under
@@ -12,6 +13,7 @@ use protocol::import::SavedCapture;
 use protocol::keymap::Standard;
 use protocol::scene::ClipImage;
 
+use super::recording::Of;
 use super::shots::To;
 use super::*;
 use crate::scene::{Layer, Node, QuadItem, Rgba};
@@ -30,12 +32,23 @@ const LABEL_SIZE: f32 = 13.0;
 const LABEL_H: f32 = 28.0;
 const LABEL_PAD: f32 = 12.0;
 const HOW: &str = "Drag over an area, or click a window. Enter takes the whole screen, Esc cancels.";
+const HOW_TO_RECORD: &str =
+    "Drag over an area to record, or click a window. Enter records the whole screen, Esc cancels.";
+
+/// What's done with the part of the screen chosen.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) enum For {
+    #[default]
+    Shot,
+    Recording,
+}
 
 /// What of the screen to take is being chosen.
 #[derive(Debug, Default)]
 pub(super) struct Choosing {
     /// Where the button went down, while it's held.
     from: Option<(f32, f32)>,
+    what: For,
 }
 
 /// The rectangle with corners `a` and `b`, in whole pixels, kept in a `w` by `h` screen.
@@ -66,13 +79,18 @@ pub(super) fn quad(rect: Rect, color: Rgba) -> QuadItem {
 impl Desktop {
     /// Start choosing what to take, or stop if that's what is going on.
     pub(super) fn choose_shot(&mut self) {
+        self.choose_part(For::Shot);
+    }
+
+    /// Start choosing a part of the screen, or stop if that's what is going on.
+    pub(super) fn choose_part(&mut self, what: For) {
         if self.stop_choosing() {
             return;
         }
         self.close_menu();
         self.hide_shortcuts();
         self.cancel_pending();
-        self.choosing = Some(Choosing::default());
+        self.choosing = Some(Choosing { from: None, what });
         self.scene.mark_dirty();
     }
 
@@ -88,27 +106,32 @@ impl Desktop {
     /// Input while choosing: all of it is the choice's.
     pub(super) fn choosing_input(&mut self, input: Input) -> Effect {
         let at = self.seat.cursor();
+        let what = self.choosing.as_ref().map_or(For::Shot, |c| c.what);
+        let (whole, part) = match what {
+            For::Shot => (Standard::Screenshot, Standard::ScreenshotArea),
+            For::Recording => (Standard::RecordScreen, Standard::RecordArea),
+        };
         match input {
             Input::Key { key, mods } => {
                 let chord = self.chord(key, mods);
                 let action = self.global_action(&chord);
-                if key == Key::Enter || action == Some(Standard::Screenshot.into()) {
-                    self.take_whole_screen();
+                if key == Key::Enter || action == Some(whole.into()) {
+                    self.choose_whole(what);
                 } else if key == Key::Escape
                     || action == Some(Standard::Cancel.into())
-                    || action == Some(Standard::ScreenshotArea.into())
+                    || action == Some(part.into())
                 {
                     self.stop_choosing();
                 }
             }
             Input::Button { pressed: true } => {
-                self.choosing = Some(Choosing { from: Some(at) });
+                self.choosing = Some(Choosing { from: Some(at), what });
                 self.scene.mark_dirty();
             }
             Input::Button { pressed: false } => {
                 // Without a press of its own: what started this was a press.
                 if let Some(from) = self.choosing.as_ref().and_then(|c| c.from) {
-                    self.choose(from, at);
+                    self.choose(what, from, at);
                 }
             }
             Input::Secondary { pressed: true } => {
@@ -125,18 +148,31 @@ impl Desktop {
     }
 
     /// Take what a press at `from` let go at `to` chose.
-    fn choose(&mut self, from: (f32, f32), to: (f32, f32)) {
+    fn choose(&mut self, what: For, from: (f32, f32), to: (f32, f32)) {
         if let Some(area) = self.drawn_out(from, to) {
-            return self.keep_shot(Some(area));
+            return match what {
+                For::Shot => self.keep_shot(Some(area)),
+                For::Recording => self.record(Of::Area(area)),
+            };
         }
         let window = self.wm.window_at(&self.scene, to.0, to.1);
-        let Some(window) = window else { return self.take_whole_screen() };
+        let Some(window) = window else { return self.choose_whole(what) };
         // All of it, though others were over it.
         if !wm::is_desktop_widget(&self.scene, window) {
             self.scene.raise(window);
             self.restack();
         }
-        self.keep_shot(self.shown_rect(window));
+        match what {
+            For::Shot => self.keep_shot(self.shown_rect(window)),
+            For::Recording => self.record(Of::Window(window)),
+        }
+    }
+
+    fn choose_whole(&mut self, what: For) {
+        match what {
+            For::Shot => self.take_whole_screen(),
+            For::Recording => self.record(Of::Screen),
+        }
     }
 
     /// The area dragged over, once it's more than a click.
@@ -229,7 +265,7 @@ impl Desktop {
 
     /// The layer that shows what would be taken, while that's being chosen.
     pub(super) fn choosing_layer(&mut self) -> Option<Layer> {
-        let from = self.choosing.as_ref()?.from;
+        let Choosing { from, what } = *self.choosing.as_ref()?;
         let at = self.seat.cursor();
         let (w, h) = self.seat.bounds();
         let area = from.and_then(|from| self.drawn_out(from, at));
@@ -253,6 +289,7 @@ impl Desktop {
                 let px = |v: f32| (v * self.pixel_scale).round();
                 format!("{} \u{d7} {}", px(r.w), px(r.h))
             }
+            None if what == For::Recording => HOW_TO_RECORD.to_owned(),
             None => HOW.to_owned(),
         };
         let style = self.scene.style(ROOT);

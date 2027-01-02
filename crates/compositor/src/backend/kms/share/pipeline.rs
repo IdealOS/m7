@@ -12,6 +12,12 @@
 //! The ISP step is skipped when the encoder can take the scanout buffers as they
 //! are: the screen fits within the encoder's limit and it reads XRGB.
 //!
+//! For a part of the screen ([`Config::part`]) the first step is the camera's ISP
+//! (bcm2835-isp) instead. It takes any rectangle of its input, which can change from one
+//! frame to the next ([`Pipeline::show`]); `bcm2835-codec` only takes one from the top
+//! left. It writes XRGB, which the encoder takes in any size: the rows YUV420 would need
+//! between its planes, to fill the last macroblocks, aren't there.
+//!
 //! A frame carries its sequence number as its V4L2 timestamp, which both devices copy
 //! from input to output, so each packet can be matched to when its frame was handed
 //! over.
@@ -25,12 +31,16 @@ use std::time::{Duration, Instant};
 
 use h264_encoder::colour::{Colour, say};
 
+use crate::film::Area;
+
 use super::v4l2::{
     self, BUF_TYPE_VIDEO_CAPTURE as CAPTURE, BUF_TYPE_VIDEO_OUTPUT as OUTPUT, Device, PixFormat,
 };
 
 /// The encoder's largest frame (H.264 level 4.2 at 1080p: 8,160 macroblocks).
 pub const ENCODER_MAX: (u32, u32) = (1920, 1080);
+/// The least the camera's ISP takes of its input, each way.
+pub const PART_MIN: u32 = 64;
 const ISP_BUFFERS: u32 = 3;
 const PACKET_BUFFERS: u32 = 4;
 /// Room for one coded frame. A keyframe of a busy 1080p desktop at high quality fits.
@@ -62,6 +72,8 @@ pub struct Config {
     pub keyframe_every: u32,
     /// Go through the ISP even when the encoder could read the buffers itself.
     pub force_isp: bool,
+    /// The part of the buffers to code, at least [`PART_MIN`] each way; `None` for all.
+    pub part: Option<Area>,
 }
 
 /// One coded frame.
@@ -79,12 +91,37 @@ pub struct Packet {
 /// The first stage: the ISP if there is one, else the encoder.
 struct Isp {
     dev: Device,
+    /// The camera's ISP has another node for what it makes.
+    made: Option<Device>,
+    /// Whether that's YUV, which is full range.
+    yuv: bool,
+    /// The part of its input it takes, if not all.
+    part: Option<Area>,
     /// The ISP's output buffers, exported for the encoder, and their length.
     exported: Vec<OwnedFd>,
     length: u32,
     bytes: u32,
     /// Output buffers queued on the ISP and not yet filled.
     queued: usize,
+}
+
+impl Isp {
+    /// The node whose CAPTURE queue has what it makes.
+    fn out(&self) -> &Device {
+        self.made.as_ref().unwrap_or(&self.dev)
+    }
+
+    fn take(&mut self, part: Area) -> Result<(), String> {
+        if self.part != Some(part) {
+            let want = v4l2::Rect { left: part.x as i32, top: part.y as i32, width: part.w, height: part.h };
+            let got = self.dev.set_selection(OUTPUT, v4l2::SEL_TGT_CROP, want)?;
+            if got != want {
+                return Err(format!("{} took {got:?} of the screen, not {want:?}", self.dev.card));
+            }
+            self.part = Some(part);
+        }
+        Ok(())
+    }
 }
 
 pub struct Pipeline {
@@ -120,7 +157,8 @@ impl Pipeline {
             return Err(format!("{} ({}) doesn't produce H.264", enc.path, enc.card));
         }
         let fits = config.stream == config.source;
-        let direct = pick(&enc_inputs, &v4l2::SCANOUT_FORMATS).filter(|_| fits && !config.force_isp);
+        let rgb = pick(&enc_inputs, &v4l2::SCANOUT_FORMATS);
+        let direct = rgb.filter(|_| fits && !config.force_isp && config.part.is_none());
         let source_length =
             sources.first().map(|fd| v4l2::dmabuf_size(fd.as_raw_fd())).transpose()?.unwrap_or(0);
         let (w, h) = config.source;
@@ -139,13 +177,60 @@ impl Pipeline {
             },
         )?;
 
-        let (isp, input_format, source_bytes) = match direct {
-            Some(format) => {
+        let (isp, input_format, source_bytes) = match (direct, config.part) {
+            (_, Some(part)) => {
+                let mid = rgb.ok_or("the encoder doesn't take RGB")?;
+                let isp = v4l2::named("bcm2835-isp-output0")?;
+                let made = v4l2::named("bcm2835-isp-capture0")?;
+                let format = v4l2::PIX_FMT_XBGR32;
+                let got = isp.set_format(OUTPUT, raw(w, h, format, config.pitch, v4l2::COLORSPACE_SRGB))?;
+                check_source(&got, config.pitch, source_length, &isp)?;
+                let enc_in = enc.set_format(OUTPUT, raw(sw, sh, mid, 0, v4l2::COLORSPACE_SRGB))?;
+                // Asked for the same as it reads, it swaps red and blue: checked on a Pi 4
+                // with the 6.18 kernel, by `share-probe --part`.
+                let want = PixFormat {
+                    sizeimage: enc_in.sizeimage,
+                    ..raw(sw, sh, v4l2::PIX_FMT_RGBX32, enc_in.bytesperline, v4l2::COLORSPACE_SRGB)
+                };
+                let out = made.set_format(CAPTURE, want)?;
+                let enc_in =
+                    enc.set_format(OUTPUT, raw(sw, sh, mid, out.bytesperline, v4l2::COLORSPACE_SRGB))?;
+                if (out.width, out.height, out.bytesperline) != (sw, sh, enc_in.bytesperline)
+                    || enc_in.sizeimage > out.sizeimage
+                {
+                    return Err(format!(
+                        "the ISP makes {}x{}, {} bytes/row, {} bytes; the encoder takes {sw}x{sh}, {} and {}",
+                        out.width,
+                        out.height,
+                        out.bytesperline,
+                        out.sizeimage,
+                        enc_in.bytesperline,
+                        enc_in.sizeimage
+                    ));
+                }
+                let n = made.request_buffers(CAPTURE, v4l2::MEMORY_MMAP, ISP_BUFFERS)?;
+                let exported = (0..n).map(|i| made.export(CAPTURE, i)).collect::<Result<Vec<_>, _>>()?;
+                let length = made.buffer_length(CAPTURE, 0)?;
+                isp.request_buffers(OUTPUT, v4l2::MEMORY_DMABUF, sources.len() as u32)?;
+                let mut stage = Isp {
+                    dev: isp,
+                    made: Some(made),
+                    yuv: false,
+                    part: None,
+                    exported,
+                    length,
+                    bytes: enc_in.sizeimage,
+                    queued: 0,
+                };
+                stage.take(part)?;
+                (Some(stage), format, got.sizeimage)
+            }
+            (Some(format), None) => {
                 let got = enc.set_format(OUTPUT, raw(w, h, format, config.pitch, v4l2::COLORSPACE_SRGB))?;
                 check_source(&got, config.pitch, source_length, &enc)?;
                 (None, format, got.sizeimage)
             }
-            None => {
+            (None, None) => {
                 let mid = pick(&enc_inputs, &[v4l2::PIX_FMT_YUV420, v4l2::PIX_FMT_NV12])
                     .ok_or("the encoder takes neither YUV420 nor NV12")?;
                 let isp = v4l2::find("bcm2835-codec-isp")?;
@@ -179,7 +264,16 @@ impl Pipeline {
                 let exported = (0..n).map(|i| isp.export(CAPTURE, i)).collect::<Result<Vec<_>, _>>()?;
                 let length = isp.buffer_length(CAPTURE, 0)?;
                 isp.request_buffers(OUTPUT, v4l2::MEMORY_DMABUF, sources.len() as u32)?;
-                let stage = Isp { dev: isp, exported, length, bytes: enc_in.sizeimage, queued: 0 };
+                let stage = Isp {
+                    dev: isp,
+                    made: None,
+                    yuv: true,
+                    part: None,
+                    exported,
+                    length,
+                    bytes: enc_in.sizeimage,
+                    queued: 0,
+                };
                 (Some(stage), format, source_bytes)
             }
         };
@@ -216,11 +310,11 @@ impl Pipeline {
         let mut isp = isp;
         if let Some(s) = &mut isp {
             for i in 0..s.exported.len() as u32 {
-                s.dev.queue_mmap(CAPTURE, i, 0, 0)?;
+                s.out().queue_mmap(CAPTURE, i, 0, 0)?;
             }
             s.queued = s.exported.len();
             s.dev.stream_on(OUTPUT)?;
-            s.dev.stream_on(CAPTURE)?;
+            s.out().stream_on(CAPTURE)?;
         }
 
         Ok(Pipeline {
@@ -254,8 +348,19 @@ impl Pipeline {
         }
         // An ISP input with no output buffer to go to would sit in the queue,
         // keeping the scanout buffer from the compositor.
-        let in_isp = self.held.iter().filter(|h| h.is_some()).count();
+        let in_isp = self.in_isp();
         self.isp.as_ref().is_none_or(|s| s.queued > in_isp)
+    }
+
+    /// Frames the ISP has: it reads them, or hasn't handed over what it made.
+    fn in_isp(&self) -> usize {
+        let held = self.held.iter().filter(|h| h.is_some()).count();
+        held.max(self.submitted.values().filter(|(_, made)| made.is_none()).count())
+    }
+
+    /// Code `part` of the frames handed over from now on, in a pipeline made for a part.
+    pub fn show(&mut self, part: Area) -> Result<(), String> {
+        self.isp.as_mut().filter(|s| s.made.is_some()).map_or(Ok(()), |s| s.take(part))
     }
 
     /// Hand over scanout buffer `index`, holding frame `seq`. Returns false, and
@@ -290,6 +395,9 @@ impl Pipeline {
             vec![libc::pollfd { fd: self.enc.raw_fd(), events: libc::POLLIN | libc::POLLOUT, revents: 0 }];
         if let Some(s) = &self.isp {
             fds.push(libc::pollfd { fd: s.dev.raw_fd(), events: libc::POLLIN | libc::POLLOUT, revents: 0 });
+            if let Some(made) = &s.made {
+                fds.push(libc::pollfd { fd: made.raw_fd(), events: libc::POLLIN, revents: 0 });
+            }
         }
         if self.in_flight() {
             let ms = timeout.as_millis().min(i32::MAX as u128) as i32;
@@ -302,7 +410,7 @@ impl Pipeline {
             while let Some(d) = s.dev.dequeue(OUTPUT, v4l2::MEMORY_DMABUF)? {
                 self.held[d.index as usize] = None;
             }
-            while let Some(d) = s.dev.dequeue(CAPTURE, v4l2::MEMORY_MMAP)? {
+            while let Some(d) = s.out().dequeue(CAPTURE, v4l2::MEMORY_MMAP)? {
                 s.queued -= 1;
                 if let Some(t) = self.submitted.get_mut(&d.stamp) {
                     t.1 = Some(Instant::now());
@@ -318,7 +426,7 @@ impl Pipeline {
             match &mut self.isp {
                 Some(s) => {
                     self.enc_busy[d.index as usize] = false;
-                    s.dev.queue_mmap(CAPTURE, d.index, 0, 0)?;
+                    s.out().queue_mmap(CAPTURE, d.index, 0, 0)?;
                     s.queued += 1;
                 }
                 None => self.held[d.index as usize] = None,
@@ -332,7 +440,7 @@ impl Pipeline {
                 out.push(Packet {
                     seq: d.stamp,
                     // Full range from the ISP, limited from the encoder's own conversion.
-                    data: say(data, Colour { full_range: self.isp.is_some(), ..BT601 })
+                    data: say(data, Colour { full_range: self.isp.as_ref().is_some_and(|s| s.yuv), ..BT601 })
                         .unwrap_or_else(|| data.to_vec()),
                     keyframe: d.flags & v4l2::BUF_FLAG_KEYFRAME != 0,
                     latency: now - sent,
@@ -359,6 +467,11 @@ impl Pipeline {
             && self.held.iter().any(Option::is_some)
         {
             fds.push(entry(s.dev.raw_fd()));
+        }
+        if let Some(made) = self.isp.as_ref().and_then(|s| s.made.as_ref())
+            && self.in_isp() > 0
+        {
+            fds.push(libc::pollfd { fd: made.raw_fd(), events: libc::POLLIN, revents: 0 });
         }
         fds
     }
@@ -401,7 +514,7 @@ impl Drop for Pipeline {
     fn drop(&mut self) {
         if let Some(s) = &self.isp {
             let _ = s.dev.stream_off(OUTPUT);
-            let _ = s.dev.stream_off(CAPTURE);
+            let _ = s.out().stream_off(CAPTURE);
         }
         let _ = self.enc.stream_off(OUTPUT);
         let _ = self.enc.stream_off(CAPTURE);

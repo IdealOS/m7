@@ -2408,6 +2408,7 @@ impl Desktop {
             );
             list.layers.push(layer);
         }
+        list.layers.extend(self.recorded_edge_layer());
         list.layers.extend(self.choosing_layer());
         list.layers.extend(self.pointer_layer());
         self.shots.append(&mut self.next_shots);

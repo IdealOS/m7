@@ -213,12 +213,41 @@ pub fn thread_data(thread_id: &str, emails: &[Doc]) -> Map<String, Value> {
     data
 }
 
+/// How long a `synced` time may stay as it is while nothing else changes. A sync
+/// every minute that found nothing new used to write the time anyway: seven
+/// documents a minute, each a change set kept in the history, and a live query
+/// fired in every app showing one (#1624). Apps say "synced 5 minutes ago" from
+/// it, so it may be this far behind.
+pub const SYNCED_EVERY_MS: i64 = 15 * 60 * 1000;
+
+/// Leave `new`'s `synced` time as `old` has it when nothing else in `new` differs
+/// from `old` and old's is under [`SYNCED_EVERY_MS`] before it: then writing `new`
+/// changes nothing.
+pub fn settle_synced(old: &Map<String, Value>, new: &mut Map<String, Value>) {
+    let (Some(was), Some(now)) =
+        (old.get("synced").and_then(Value::as_i64), new.get("synced").and_then(Value::as_i64))
+    else {
+        return;
+    };
+    let same = new.iter().all(|(k, v)| k == "synced" || old.get(k).unwrap_or(&Value::Null) == v);
+    if same && (0..SYNCED_EVERY_MS).contains(&(now - was)) {
+        new.insert("synced".into(), was.into());
+    }
+}
+
 /// Set `fields` on the account's document in `docs`, if it has one, writing
-/// only what changes (null removes a field).
+/// only what changes (null removes a field). A field with a `synced` time is
+/// written for that alone only every [`SYNCED_EVERY_MS`].
 pub async fn note(docs: &impl Docs, fields: Value) -> Result<()> {
     let q = Query { limit: Some(1), ..Query::all(ACCOUNT) };
     let Some(account) = docs.query(q).await?.into_iter().next() else { return Ok(()) };
-    let patch = changes(&account, fields.as_object().cloned().unwrap_or_default());
+    let mut fields = fields.as_object().cloned().unwrap_or_default();
+    for (k, v) in &mut fields {
+        if let (Some(old), Some(new)) = (account.data.get(k).and_then(Value::as_object), v.as_object_mut()) {
+            settle_synced(old, new);
+        }
+    }
+    let patch = changes(&account, fields);
     if !patch.is_empty() {
         docs.update(&account.id, patch).await?;
     }

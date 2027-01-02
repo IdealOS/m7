@@ -742,7 +742,7 @@ async fn start_services(
     store_assets(&mut store, &config.blobs, assets)?;
     tokio::spawn(dbd::serve(claim(protocol::db::SERVICE).await?, store, config));
 
-    let silent = audiod::Config { silent: true, volume: 0.0, ..Default::default() };
+    let silent = audiod::Config { silent: true, tone_input: true, volume: 0.0, ..Default::default() };
     let engine = audiod::Engine::start(&silent);
     tokio::task::spawn_local(audiod::serve(claim(protocol::audio::SERVICE).await?, engine));
     tokio::spawn(serve_sysmon(claim(protocol::sysmon::SERVICE).await?));

@@ -94,10 +94,12 @@ impl App {
             && let Some(r) = self.recorder.take()
         {
             self.desktop.recorded(r.finish(), over);
-        } else if wanted && self.recorder.is_none() {
+        } else if self.recorder.is_none()
+            && let Some(part) = self.desktop.recording_to_start()
+        {
             let size = (gpu.config.width, gpu.config.height);
             let (dir, sound) = (crate::film::dir(), self.desktop.recorded_sound());
-            match Recorder::start(&gpu.device, &gpu.queue, size, &dir, sound) {
+            match Recorder::start(&gpu.device, &gpu.queue, size, part, &dir, sound) {
                 Ok(r) => self.recorder = Some(r),
                 Err(e) => self.desktop.recording_failed(&e),
             }
@@ -167,7 +169,9 @@ impl App {
             return; // frame-level damage tracking: nothing changed, draw nothing
         }
         let frame = match gpu.surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(frame) => frame,
+            wgpu::CurrentSurfaceTexture::Success(frame) => Some(frame),
+            // Other windows cover it: a recording goes on all the same.
+            wgpu::CurrentSurfaceTexture::Occluded if self.recorder.is_some() => None,
             wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
                 gpu.window.request_redraw();
                 return;
@@ -187,7 +191,11 @@ impl App {
         };
 
         let started = Instant::now();
-        let view = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let texture = match &frame {
+            Some(frame) => frame.texture.clone(),
+            None => unseen(&gpu.device, &gpu.config),
+        };
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         // Asleep (see crate::sleep): a black window, as a turned-off display looks.
         let asleep = self.desktop.asleep();
@@ -222,11 +230,13 @@ impl App {
             self.desktop.set_buffer_bytes(gpu.renderer.buffer_bytes_by_root());
         }
         if let Some(r) = &mut self.recorder {
-            r.drew(&mut encoder, &frame.texture);
+            r.drew(&mut encoder, &texture, self.desktop.recorded_part());
         }
         gpu.queue.submit(Some(encoder.finish()));
-        gpu.window.pre_present_notify();
-        gpu.queue.present(frame);
+        if let Some(frame) = frame {
+            gpu.window.pre_present_notify();
+            gpu.queue.present(frame);
+        }
         self.desktop.scene.clear_dirty();
         self.desktop.set_soft(stats.soft > 0);
         self.timer.record(started.elapsed(), stats.quads, stats.texts);
@@ -384,6 +394,13 @@ impl ApplicationHandler<Wake> for App {
                 self.input(Input::Pinch { scale: (1.0 + delta).max(0.01) as f32 });
             }
             WindowEvent::RedrawRequested => self.redraw(),
+            // What was drawn for a recording meanwhile isn't in the window.
+            WindowEvent::Occluded(false) => {
+                self.desktop.scene.mark_dirty();
+                if let Some(gpu) = &self.gpu {
+                    gpu.window.request_redraw();
+                }
+            }
             _ => {}
         }
     }
@@ -433,6 +450,20 @@ impl ApplicationHandler<Wake> for App {
             ));
         }
     }
+}
+
+/// A texture like the window's, for a frame that only a recording sees.
+fn unseen(device: &wgpu::Device, config: &wgpu::SurfaceConfiguration) -> wgpu::Texture {
+    device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("unseen frame"),
+        size: wgpu::Extent3d { width: config.width, height: config.height, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: config.format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    })
 }
 
 /// winit's key as ours, if it's one the compositor uses.

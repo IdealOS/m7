@@ -107,6 +107,7 @@ pub fn run(o: &Options) -> Result<Vec<String>, String> {
         bitrate: (o.bitrate_mbps * 1e6) as u32,
         keyframe_every: o.fps * 2,
         force_isp: o.isp,
+        part: None,
     };
     let setup = Instant::now();
     let mut pipe = Pipeline::new(&config, exported.into_iter().map(|(fd, _)| fd).collect())?;

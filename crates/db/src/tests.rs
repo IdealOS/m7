@@ -2439,6 +2439,51 @@ fn compaction_keeps_recent_history_then_the_last_of_each_day_then_of_each_week()
     assert_eq!(s.thin_history(NOW, &Retention::default()).unwrap().0, 0);
 }
 
+/// Thinned a few documents at a time (as dbd does, so other requests get in
+/// between), history loses just what one pass over all of it drops.
+#[test]
+fn thinning_in_batches_drops_what_one_pass_does() {
+    let build = || {
+        let mut s = Store::open_in_memory().unwrap();
+        let mut ids = Vec::new();
+        for d in 0..7 {
+            let id = s.create("Note", &obj(json!({"n": 0})), "t").unwrap().id;
+            // Document d: d + 1 edits on each of two old days, and one recent.
+            for n in 0..=d {
+                edit_at(&mut s, &id, json!({"n": n + 1}), day(20500, n));
+                edit_at(&mut s, &id, json!({"n": n + 100}), day(20501, n));
+            }
+            edit_at(&mut s, &id, json!({"n": 999}), day(20590, 1));
+            ids.push(id);
+        }
+        (s, ids)
+    };
+    let r = Retention::default();
+    let (mut whole, ids) = build();
+    let all = whole.thin_versions(NOW, &r, 0, i64::MAX).unwrap();
+    assert_eq!(all.next, None);
+    // Of each old day's d + 1 edits the last stays: 2 * (0 + 1 + … + 6) go.
+    assert_eq!(all.versions, 42);
+
+    for rows in [1, 5, 11] {
+        let (mut s, ids2) = build();
+        let (mut versions, mut after, mut batches) = (0, 0, 0);
+        loop {
+            let t = s.thin_versions(NOW, &r, after, rows).unwrap();
+            versions += t.versions;
+            batches += 1;
+            let Some(next) = t.next else { break };
+            assert!(next > after, "each batch moves on");
+            after = next;
+        }
+        assert_eq!(versions, 42, "{rows} rows a batch");
+        assert!(batches > 1, "{rows} rows a batch took {batches}");
+        for (a, b) in ids.iter().zip(&ids2) {
+            assert_eq!(kept(&s, b).len(), kept(&whole, a).len(), "{rows} rows a batch");
+        }
+    }
+}
+
 #[test]
 fn compaction_drops_change_sets_once_nothing_needs_them() {
     let mut s = Store::open_in_memory().unwrap();

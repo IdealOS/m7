@@ -114,8 +114,10 @@ fn sync_recorder(
         && let Some(r) = recorder.take()
     {
         desktop.recorded(r.finish(), over);
-    } else if desktop.recording() && recorder.is_none() {
-        match Recording::start(display, target, desktop.recorded_sound()) {
+    } else if recorder.is_none()
+        && let Some(part) = desktop.recording_to_start()
+    {
+        match Recording::start(display, target, part, desktop.recorded_sound()) {
             Ok(r) => *recorder = Some(r),
             Err(e) => desktop.recording_failed(&e),
         }
@@ -984,8 +986,11 @@ impl FrameState {
             if let Some(s) = &mut self.share {
                 s.drew();
             }
-            if let Some(r) = &mut self.recorder {
-                r.drew(self.scanout.as_ref().map(|views| &views[buffer]));
+            if let Some(r) = &mut self.recorder
+                && let Err(e) =
+                    r.drew(self.scanout.as_ref().map(|views| &views[buffer]), self.desktop.recorded_part())
+            {
+                cut_recording(&mut self.recorder, &mut self.desktop, &e);
             }
             note_vblank(&self.display, &mut self.seen_vblank, &mut self.drag, &mut self.pacer, &self.reader);
             // From when its input was read, which is laid out before it's drawn.

@@ -124,6 +124,7 @@ impl Share {
             bitrate: BITRATE,
             keyframe_every: fps * 2,
             force_isp: false,
+            part: None,
         };
         let pipe = Pipeline::new(&config, exported.into_iter().map(|(fd, _)| fd).collect())?;
         for warning in &pipe.warnings {
