@@ -142,8 +142,12 @@ async fn an_accounts_rooms_show_and_can_be_written_in() {
             until(&c, "Message", "the oldest message", |m| m["text"] == "message 1").await;
             let five = until(&c, "Message", "the newest message", |m| m["text"] == "message 5").await;
             assert_eq!(five.data["sender"], json!({"id": ADA, "name": "Ada"}));
-            let den = until(&c, "Conversation", "its summary", |c| c["lastMessage"]["text"] == "message 5").await;
-            assert_eq!((&den.data["name"], &den.data["service"]), (&json!("The den"), &json!("matrix")));
+            // Its name may come after its messages.
+            let den = until(&c, "Conversation", "its summary", |c| {
+                c["lastMessage"]["text"] == "message 5" && c["name"] == "The den"
+            })
+            .await;
+            assert_eq!(den.data["service"], json!("matrix"));
             eventually("it's up to date", async || status(&c).await.accounts[0].state == State::Idle).await;
 
             // With nothing going on, nothing is written: on the device, that's an SD card.
