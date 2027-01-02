@@ -4,15 +4,18 @@
 //! [`bluesky`] talks to Bluesky, [`facets`] finds the links, mentions and tags
 //! in a post, [`pictures`] reads the pictures of one, [`timeline`] reads others' posts and
 //! [`thumbs`] fetches their pictures, and [`Sociald`] answers the bus, keeping each account's session
-//! in secretsd (see [`Secrets`]). Nothing is held in memory between requests,
+//! in secretsd (see [`Secrets`]), as [`schedule`] keeps the posts waiting for
+//! their time. No session is held in memory between requests,
 //! so a session refreshed by one post is the one the next post uses, and
 //! sociald starting before secretsd only fails the requests made meanwhile.
 
 pub mod bluesky;
+pub mod db;
 pub mod facets;
 pub mod fake;
 pub mod http;
 pub mod pictures;
+pub mod schedule;
 pub mod thumbs;
 pub mod timeline;
 
@@ -28,13 +31,14 @@ use protocol::bus::{Sender, code as bus_code};
 use protocol::social::{
     Account, AccountParams, AccountsResult, BLUESKY_DEFAULT_SERVER, BLUESKY_MAX_GRAPHEMES,
     ConnectBlueskyParams, DEFAULT_TIMELINE_LIMIT, FeedPicture, MAX_TIMELINE_LIMIT, Network, PictureParams,
-    PostParams, Posted, TimelinePage, TimelineParams, code, method,
+    PostParams, Posted, TimelinePage, TimelineParams, UnscheduleParams, code, method,
 };
 use serde_json::{Value, json};
 
 use bluesky::Session;
+use db::Db;
 use http::Http;
-use pictures::Blobs;
+use schedule::Schedule;
 use thumbs::{Fetcher, Missing};
 use tokio::sync::Semaphore;
 
@@ -122,7 +126,8 @@ pub struct Sociald<S: Secrets> {
     fetch: Fetcher,
     fetches: Semaphore,
     secrets: S,
-    blobs: Blobs,
+    db: Db,
+    schedule: Schedule,
 }
 
 /// A failure to reach secretsd.
@@ -159,8 +164,15 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
 }
 
 impl<S: Secrets> Sociald<S> {
-    pub fn new(http: Arc<dyn Http>, fetch: Fetcher, secrets: S, blobs: Blobs) -> Sociald<S> {
-        Sociald { http, fetch, fetches: Semaphore::new(thumbs::AT_ONCE), secrets, blobs }
+    pub fn new(http: Arc<dyn Http>, fetch: Fetcher, secrets: S, db: Db) -> Sociald<S> {
+        Sociald {
+            http,
+            fetch,
+            fetches: Semaphore::new(thumbs::AT_ONCE),
+            secrets,
+            db,
+            schedule: Schedule::default(),
+        }
     }
 
     /// The session kept for account `id`, or `not_found`.
@@ -228,6 +240,12 @@ impl<S: Secrets> Sociald<S> {
 
     /// Post for `app` (`None` for a tool or a service).
     pub async fn post(&self, p: PostParams, app: Option<&str>) -> Result<Posted, BusError> {
+        let (uri, session) = self.send(p, app, None).await?;
+        Ok(Posted { url: bluesky::post_url(&session.handle, &uri), uri })
+    }
+
+    /// Whether `p`'s text can be posted.
+    fn check_text(&self, p: &PostParams) -> Result<(), BusError> {
         if p.text.len() > MAX_TEXT_BYTES || bluesky_too_long(&p.text) {
             return Err(error(
                 code::TOO_LONG,
@@ -237,12 +255,24 @@ impl<S: Secrets> Sociald<S> {
         if p.text.trim().is_empty() && p.images.is_empty() {
             return Err(error(bus_code::BAD_REQUEST, "there's nothing to post"));
         }
-        let pictures = pictures::read(&self.blobs, p.images, app).await?;
+        Ok(())
+    }
+
+    /// Post `p` for `app`, under key `rkey` if one was chosen: its URI, and the
+    /// session it went with.
+    async fn send(
+        &self,
+        p: PostParams,
+        app: Option<&str>,
+        rkey: Option<String>,
+    ) -> Result<(String, Session), BusError> {
+        self.check_text(&p)?;
+        let pictures = pictures::read(&self.db, p.images, app).await?;
         let text = p.text;
-        let (uri, session) = self
-            .as_account(&p.account, move |http, s| bluesky::post(http, s, &text, &pictures, &bluesky::now()))
-            .await?;
-        Ok(Posted { url: bluesky::post_url(&session.handle, &uri), uri })
+        self.as_account(&p.account, move |http, s| {
+            bluesky::post(http, s, &text, &pictures, &bluesky::now(), rkey.as_deref())
+        })
+        .await
     }
 
     pub async fn timeline(&self, p: TimelineParams) -> Result<TimelinePage, BusError> {
@@ -267,7 +297,7 @@ impl<S: Secrets> Sociald<S> {
             Missing::Gone(why) => error(NOT_FOUND, why),
             Missing::Now(why) => error(code::UNAVAILABLE, why),
         })?;
-        let hash = self.blobs.keep(bytes, app).await.map_err(|e| error(code::UNAVAILABLE, e))?;
+        let hash = self.db.keep_blob(bytes, app).await.map_err(|e| error(code::UNAVAILABLE, e))?;
         Ok(FeedPicture { hash })
     }
 
@@ -299,6 +329,10 @@ impl<S: Secrets> Sociald<S> {
             method::CONNECT_BLUESKY => self.connect_bluesky(parse(params)?).await.map(to_value),
             method::DISCONNECT => self.disconnect(parse(params)?).await.map(|()| Value::Null),
             method::POST => self.post(parse(params)?, app).await.map(to_value),
+            method::SCHEDULE => self.schedule(parse(params)?, app).await.map(|()| Value::Null),
+            method::UNSCHEDULE => {
+                self.unschedule(&parse::<UnscheduleParams>(params)?.doc, app).await.map(|()| Value::Null)
+            }
             method::TIMELINE => self.timeline(parse(params)?).await.map(to_value),
             method::PICTURE => self.picture(parse(params)?, app).await.map(to_value),
             other => Err(error(bus_code::BAD_REQUEST, format!("social has no method {other:?}"))),
@@ -316,15 +350,18 @@ pub fn bluesky_too_long(text: &str) -> bool {
 /// [`fake::HANDLE`] connected). Call it inside a [`tokio::task::LocalSet`].
 pub async fn serve(bus: Client, http: Arc<dyn Http>, fetch: Fetcher, fake: bool) -> Result<(), String> {
     if fake {
-        serve_with(bus.clone(), Sociald::new(http, fetch, fake::secrets(), Blobs::Db(bus))).await
+        serve_with(bus.clone(), Sociald::new(http, fetch, fake::secrets(), Db::Bus(bus))).await
     } else {
-        serve_with(bus.clone(), Sociald::new(http, fetch, BusSecrets(bus.clone()), Blobs::Db(bus))).await
+        serve_with(bus.clone(), Sociald::new(http, fetch, BusSecrets(bus.clone()), Db::Bus(bus))).await
     }
 }
 
 async fn serve_with<S: Secrets + 'static>(bus: Client, sociald: Sociald<S>) -> Result<(), String> {
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };
     let sociald = Rc::new(sociald);
+    let s = sociald.clone();
+    let clock = || jiff::Timestamp::now().as_millisecond();
+    let schedule = tokio::task::spawn_local(async move { s.keep_schedule(&clock).await });
     while let Some(incoming) = requests.next().await {
         if let Incoming::Request { id, from, method, params, .. } = incoming {
             let (s, bus) = (sociald.clone(), bus.clone());
@@ -338,6 +375,7 @@ async fn serve_with<S: Secrets + 'static>(bus: Client, sociald: Sociald<S>) -> R
             });
         }
     }
+    schedule.abort();
     Ok(())
 }
 
@@ -360,8 +398,9 @@ mod tests {
             ("gif", b"GIF89a".to_vec()),
             ("huge", [&b"\xff\xd8\xff"[..], &vec![0; BLUESKY_MAX_IMAGE_BYTES]].concat()),
         ];
-        let blobs = Blobs::Memory(pictures.into_iter().map(|(h, b)| (h.to_string(), b)).collect());
-        (p.clone(), Sociald::new(p, Arc::new(crate::fake::Fake::default()), MemorySecrets::default(), blobs))
+        let blobs = pictures.into_iter().map(|(h, b)| (h.to_string(), b)).collect();
+        let db = Db::Memory(db::Memory { blobs, ..Default::default() });
+        (p.clone(), Sociald::new(p, Arc::new(crate::fake::Fake::default()), MemorySecrets::default(), db))
     }
 
     impl Sociald<MemorySecrets> {

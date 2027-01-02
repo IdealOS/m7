@@ -6,7 +6,8 @@
 
 import type { Doc } from "moxonkit";
 import { countText as counted } from "../../../sdk/src/count.ts";
-import { whenText } from "../../../sdk/src/date.ts";
+import { dateTimeText, parseIsoDate, whenText } from "../../../sdk/src/date.ts";
+import { addMinutes, formatIsoTime, parseIsoTime } from "../../../sdk/src/time.ts";
 import { keptPictures, type Sent, sentOf } from "./pictures.ts";
 
 /** The most characters a Bluesky post may have (graphemes). */
@@ -119,6 +120,10 @@ export interface Post {
   date: number;
   /** It was being posted when this was written. */
   sending: boolean;
+  /** When it's to go out; 0 if it isn't waiting to. */
+  scheduled: number;
+  /** When it was to have gone out, but the device was off or offline; else 0. */
+  missed: number;
   /** Its web page, once posted. */
   url: string;
   /** Why it failed, in words; "" once posted. */
@@ -134,9 +139,75 @@ export function postOf(d: Doc): Post {
     pictures: sentOf(d.data.images),
     date: num(d.data.date),
     sending: d.data.sending === true,
+    scheduled: num(d.data.scheduled),
+    missed: num(d.data.missed),
     url: str(d.data.url),
     error: str(d.data.error),
   };
+}
+
+// --- Scheduled posts --------------------------------------------------------------
+
+/** What the app says of the rule sociald keeps (`SCHEDULED_LATE_MS`, an hour). */
+export const SCHEDULE_RULE =
+  "It goes out then if this device is on and online. If it isn’t, it goes out when it’s back, up to an hour late. Later than that it isn’t sent: it’s kept under Scheduled for you to decide.";
+
+/** The posts under Scheduled: those missed, then those waiting, soonest first. */
+export function scheduledPosts(posts: readonly Post[]): Post[] {
+  const by = (key: "scheduled" | "missed") => posts.filter((p) => p[key] > 0).sort((a, b) => a[key] - b[key]);
+  return [...by("missed").filter((p) => p.scheduled === 0), ...by("scheduled")];
+}
+
+/** The posts under Posted: the rest, as they come. */
+export const postedPosts = (posts: readonly Post[]): Post[] => posts.filter((p) => p.scheduled === 0 && p.missed === 0);
+
+/** What to say of a post under Scheduled. */
+export function scheduleNote(p: Post, now: number, locale?: string): { text: string; bad: boolean } {
+  if (p.scheduled === 0) {
+    return { text: `Not posted: this device was off or offline at its time, ${dateTimeText(p.missed, locale)}.`, bad: true };
+  }
+  // sociald looks within seconds of the time.
+  if (now - p.scheduled > 2 * 60_000) return { text: `Was to go out ${dateTimeText(p.scheduled, locale)}. Still trying to reach Bluesky.`, bad: false };
+  return { text: `Goes out ${dateTimeText(p.scheduled, locale)}`, bad: false };
+}
+
+/** A day (`2027-01-02`) and a time of it (`09:30`), on this device's clock. */
+export interface When {
+  date: string;
+  time: string;
+}
+
+/** `ms` as a day and time. */
+export function whenOf(ms: number): When {
+  const d = new Date(ms);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return { date: `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`, time: formatIsoTime({ hour: d.getHours(), minute: d.getMinutes() }) };
+}
+
+/** What's offered first: the next hour that's at least half an hour away. */
+export function firstWhen(now: number): When {
+  const soon = whenOf(now + 90 * 60_000);
+  return { ...soon, time: formatIsoTime(addMinutes({ ...parseIsoTime(soon.time)!, minute: 0 }, 0)) };
+}
+
+/** `w` in ms; NaN if it's no day or time. */
+export function msOf(w: When): number {
+  const d = parseIsoDate(w.date);
+  const t = parseIsoTime(w.time);
+  return d?.year && t ? new Date(d.year, d.month - 1, d.day, t.hour, t.minute).getTime() : NaN;
+}
+
+/** Why a post can't be scheduled for `w`, or "". */
+export function whenProblem(w: When, now: number): string {
+  const at = msOf(w);
+  if (Number.isNaN(at)) return "Choose a day and a time.";
+  return at <= now ? "That time has passed." : "";
+}
+
+/** The SocialPost to keep for a post that waits until `at`. */
+export function scheduledDoc(a: Account, text: string, at: number, pictures: readonly Sent[]): Record<string, unknown> {
+  const { sending: _, ...doc } = postDoc(a, text, at, pictures);
+  return { ...doc, scheduled: at };
 }
 
 /** The SocialPost to keep for a post to `a` that's about to go. It's kept first,
@@ -182,6 +253,8 @@ export function errorWords(e: unknown): string {
       return `Bluesky takes at most ${BLUESKY_MAX} characters.`;
     case "too_big":
       return message || "A picture is too big for Bluesky.";
+    case "too_many":
+      return "Too many posts are waiting already.";
     case "unavailable":
       return message || "Couldn’t reach Bluesky. Try again in a while.";
     case "no_such_service":

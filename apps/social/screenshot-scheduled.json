@@ -1,0 +1,41 @@
+{
+  "docs": [
+    {
+      "type": "SocialPost",
+      "data": {
+        "network": "bluesky",
+        "account": "bluesky:did:plc:you-bsky-social",
+        "handle": "you.bsky.social",
+        "text": "Notes now has tags. Here they are beside the list. #moxon",
+        "date": 4102477200000,
+        "scheduled": 4102477200000,
+        "images": [
+          {
+            "blob": {
+              "$blob": {
+                "file": "../markup/screenshot/notes.png"
+              }
+            },
+            "w": 1200,
+            "h": 877,
+            "alt": "The Notes app"
+          }
+        ]
+      }
+    },
+    {
+      "type": "SocialPost",
+      "data": {
+        "network": "bluesky",
+        "account": "bluesky:did:plc:you-bsky-social",
+        "handle": "you.bsky.social",
+        "text": "Good morning from a Raspberry Pi.",
+        "date": 1796725800000,
+        "missed": 1796725800000
+      }
+    }
+  ],
+  "steps": [
+    "1 post wasn’t sent"
+  ]
+}

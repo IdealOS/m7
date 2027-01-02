@@ -245,6 +245,8 @@ fn document() -> Value {
     g.subschema_for::<protocol::social::AccountParams>();
     g.subschema_for::<protocol::social::PostParams>();
     g.subschema_for::<protocol::social::Posted>();
+    g.subschema_for::<protocol::social::ScheduleParams>();
+    g.subschema_for::<protocol::social::UnscheduleParams>();
     g.subschema_for::<protocol::social::TimelineParams>();
     g.subschema_for::<protocol::social::TimelinePage>();
     g.subschema_for::<protocol::social::PictureParams>();
@@ -474,6 +476,7 @@ fn document() -> Value {
         "MAX_ZIM_HITS": constant(protocol::zim::MAX_HITS.into(), "The most hits zimd's search answers with."),
         "SOCIAL_SERVICE": constant(protocol::social::SERVICE.into(), "The name sociald claims."),
         "MAX_TIMELINE_LIMIT": constant(protocol::social::MAX_TIMELINE_LIMIT.into(), "The most posts one social timeline page has."),
+        "SCHEDULED_LATE_MS": constant(protocol::social::SCHEDULED_LATE_MS.into(), "How late a scheduled social post may go out, in ms."),
         "BLUESKY_MAX_IMAGES": constant(protocol::social::BLUESKY_MAX_IMAGES.into(), "The most pictures a Bluesky post may have."),
         "BLUESKY_MAX_IMAGE_BYTES": constant(protocol::social::BLUESKY_MAX_IMAGE_BYTES.into(), "The largest picture Bluesky takes, in bytes."),
         "BLUESKY_MAX_ALT": constant(protocol::social::BLUESKY_MAX_ALT.into(), "The longest description of a Bluesky picture (graphemes)."),

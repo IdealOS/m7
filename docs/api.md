@@ -914,6 +914,8 @@ kept. An app password given instead is used as it is. Apps need `service:social`
 | `connect_bluesky` | `{handle, password, code?, server?}` | the account (`refused` for a wrong password, `code_needed` when Bluesky emailed a sign-in code) |
 | `disconnect` | `{account}` | null; ends the session at Bluesky too |
 | `post` | `{account, text, images?}` | `{uri, url}` (`too_long`, `too_big`, `signed_out`, `refused`, `unavailable`) |
+| `schedule` | `{doc, at, post}` | null: posts `post` (what `post` takes) at `at`, ms since the Unix epoch, telling the app's document `doc` how it went (`too_many` past 100, and `post`'s errors) |
+| `unschedule` | `{doc}` | null, whether or not it was scheduled (`refused` if it's being posted now) |
 | `timeline` | `{account, cursor?, limit?}` | `{posts, cursor?}`: the Following timeline, newest first, 30 a page (at most 100); each post `{uri, url, author, text, date, replies, reposts, likes, reposted_by?, reply_to?, images?, link?, quote?}` |
 | `picture` | `{url}` | `{hash}`: a timeline picture, as a PNG or JPEG in db (`not_found`, `unavailable`) |
 
@@ -925,6 +927,14 @@ size in pixels. With pictures the text may be empty. sociald reads them as the a
 asks, so a document the app may read has to name each blob: Social keeps its SocialPost
 before it posts. They're posted byte for byte, so an app posting photos draws them again
 first (`export_canvas`), which drops where they were taken.
+A scheduled post is kept by sociald (in secretsd), so it goes out whether or not the app is
+running. sociald sets `scheduled` (the time) in `doc`, and when it's done with removes that
+and sets one of `url` (with `date`), `error` in words, or `missed` (the time it was for). A
+post whose time passed while the device was off or offline goes out when it can, up to an
+hour late; after that it's `missed`, for the user to decide. Its key on Bluesky is chosen
+before it's first sent, and looked for before it's sent again, so it never goes out twice.
+Deleting `doc` takes the post back too.
+
 On the timeline, each of a post's `images` is `{alt, thumb?, width?, height?, video?}`; a
 `video` has only its picture. Give a `thumb` to `picture` to fetch it, as a JPEG, through
 the sandboxed net-fetch; only Bluesky's own picture servers are asked. The app that asks

@@ -39,6 +39,8 @@ pub const BLUESKY_DEFAULT_SERVER: &str = "https://bsky.social";
 /// | `connect_bluesky` | [`ConnectBlueskyParams`]   | [`Account`] (`refused` if Bluesky says no, `code_needed`) |
 /// | `disconnect`      | [`AccountParams`]          | null (`not_found` if there's no such account) |
 /// | `post`            | [`PostParams`]             | [`Posted`] (`signed_out`, `too_long`, `too_big`, `refused`, `unavailable`) |
+/// | `schedule`        | [`ScheduleParams`]         | null (`too_many`, and as `post` for one it couldn't send) |
+/// | `unschedule`      | [`UnscheduleParams`]       | null, whether or not it was scheduled (`refused` if it's being posted now) |
 /// | `timeline`        | [`TimelineParams`]         | [`TimelinePage`] (`signed_out`, `unavailable`) |
 /// | `picture`         | [`PictureParams`]          | [`FeedPicture`] (`not_found`, `unavailable`) |
 pub mod method {
@@ -46,9 +48,18 @@ pub mod method {
     pub const CONNECT_BLUESKY: &str = "connect_bluesky";
     pub const DISCONNECT: &str = "disconnect";
     pub const POST: &str = "post";
+    pub const SCHEDULE: &str = "schedule";
+    pub const UNSCHEDULE: &str = "unschedule";
     pub const TIMELINE: &str = "timeline";
     pub const PICTURE: &str = "picture";
 }
+
+/// The most posts that may be waiting for their time.
+pub const MAX_SCHEDULED: usize = 100;
+/// How late a scheduled post may go out, in ms: an hour. One whose time passed
+/// longer ago than that, while the device was off or offline, is left for the
+/// user to decide on.
+pub const SCHEDULED_LATE_MS: i64 = 60 * 60 * 1000;
 
 /// The most posts one `timeline` page has, and how many if not said.
 pub const MAX_TIMELINE_LIMIT: u32 = 100;
@@ -67,6 +78,8 @@ pub mod code {
     pub const TOO_LONG: &str = "too_long";
     /// A picture is bigger than the service takes, in bytes.
     pub const TOO_BIG: &str = "too_big";
+    /// [`super::MAX_SCHEDULED`] posts are waiting already.
+    pub const TOO_MANY: &str = "too_many";
     /// The service couldn't be reached, or answered with something odd.
     pub const UNAVAILABLE: &str = "unavailable";
 }
@@ -182,6 +195,32 @@ pub struct Posted {
     pub uri: String,
     /// Its web page, such as `https://bsky.app/profile/alice.bsky.social/post/3kxyz`.
     pub url: String,
+}
+
+/// `schedule`'s params: post `post` at `at`, whether or not the app is running.
+///
+/// The app keeps the post as the document `doc`, which names its pictures.
+/// sociald sets `scheduled` in it to the time, and tells how the post went by
+/// updating it, as the app, removing `scheduled` and setting one of `url` (and `date`, when it went), `error` (why
+/// it can't be posted, in words) or `missed` (the time it was for, more than
+/// [`SCHEDULED_LATE_MS`] ago). Without Bluesky in reach it keeps trying. A post
+/// whose document was deleted isn't sent.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ScheduleParams {
+    /// Scheduling the same document again replaces its post and time.
+    pub doc: String,
+    /// When, in ms since the Unix epoch. A time already past is now.
+    pub at: i64,
+    pub post: PostParams,
+}
+
+/// `unschedule`'s params.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct UnscheduleParams {
+    /// Its [`ScheduleParams::doc`].
+    pub doc: String,
 }
 
 /// `timeline`'s params: a page of the account's Following timeline.

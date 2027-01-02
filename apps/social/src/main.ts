@@ -14,6 +14,8 @@ import { photoPicker } from "../../../sdk/src/photopicker.ts";
 import { pictureOf } from "../../../sdk/src/picture.ts";
 import { pictures as postPictures, postedRow } from "./attach.ts";
 import { postedPictures, type Sent } from "./pictures.ts";
+import { scheduleDialog } from "./schedule.ts";
+import { countText as counted } from "../../../sdk/src/count.ts";
 import { thumbs as feedThumbs } from "./thumbs.ts";
 import {
   type AppWindow,
@@ -67,10 +69,17 @@ import {
   postNote,
   postOf,
   postProblem,
+  type Post,
+  postedPosts,
+  scheduledDoc,
+  scheduledPosts,
+  scheduleNote,
 } from "./social.ts";
 
 /** How long to wait for Bluesky: mentions are looked up before a post goes. */
 const TIMEOUT_MS = 60_000;
+const VIEWS = ["Timeline", "Scheduled", "Posted"] as const;
+type View = (typeof VIEWS)[number];
 /** How long a post may take, with four pictures sent from a slow connection. */
 const POST_TIMEOUT_MS = 300_000;
 
@@ -80,6 +89,10 @@ main = await openWindow({ title: "Social", width: 980, height: 660, style }, () 
   const postDocs = db.live({ type: "SocialPost", orderBy: [["date", "desc"]], limit: 500 });
   onCleanup(() => postDocs.close());
   const posts = memo(() => postDocs().map(postOf));
+  const posted = memo(() => postedPosts(posts()));
+  const waiting = memo(() => scheduledPosts(posts()));
+  const missedCount = () => waiting().filter((p) => p.scheduled === 0).length;
+  const chooseTime = scheduleDialog();
 
   const [accounts, setAccounts] = signal<Account[]>([]);
   const [loaded, setLoaded] = signal(false);
@@ -93,7 +106,7 @@ main = await openWindow({ title: "Social", width: 980, height: 660, style }, () 
   onCleanup(() => clearInterval(clock));
   const editor = textControl();
   const attached = postPictures({ window: () => main!, say: setProblem });
-  const [view, setView] = signal<"Timeline" | "Posted">("Timeline");
+  const [view, setView] = signal<View>("Timeline");
   const [readAs, setReadAs] = signal("");
   const [feed, setFeed] = signal<FeedPost[]>([]);
   /** The account the shown timeline is whose. */
@@ -159,6 +172,53 @@ main = await openWindow({ title: "Social", width: 980, height: 660, style }, () 
       );
     }),
   );
+
+  /** Keep the text and pictures to go out at `at`, a SocialPost for each
+   * chosen account. sociald sends them, and says in each how it went. */
+  const schedule = async (at: number) => {
+    const t = text();
+    const to = chosen();
+    if (!canPost(t, to, posting(), attached.list().length)) return;
+    setPosting(true);
+    setProblem("");
+    const failed: string[] = [];
+    try {
+      const sent = await attached.make();
+      for (const a of to) {
+        let kept: Doc | undefined;
+        try {
+          kept = await db.put("SocialPost", scheduledDoc(a, t, at, sent));
+          await hold(kept.id, a.id, t, sent, at);
+        } catch (e) {
+          if (kept) await db.remove(kept.id).catch(() => {});
+          failed.push(`@${a.handle}: Not scheduled: ${errorWords(e)}`);
+        }
+      }
+    } catch (e) {
+      failed.push((e as Error).message);
+    }
+    setPosting(false);
+    if (failed.length > 0) return setProblem(failed.join("\n"));
+    setText("");
+    attached.clear();
+    setView("Scheduled");
+  };
+  const hold = (doc: string, account: string, t: string, sent: readonly Sent[], at: number) =>
+    request("social", "schedule", { doc, at, post: { account, text: t, ...(sent.length > 0 ? { images: postedPictures(sent) } : {}) } }, { timeoutMs: TIMEOUT_MS });
+  /** Give a scheduled or missed post another time, or now: sociald puts it in the document. */
+  const moveTo = (p: Post, at: number) => {
+    setProblem("");
+    hold(p.id, p.account, p.text, p.pictures, at).catch((e: unknown) => setProblem(errorWords(e)));
+  };
+  const drop = async (p: Post) => {
+    setProblem("");
+    try {
+      await request("social", "unschedule", { doc: p.id });
+      await db.remove(p.id);
+    } catch (e) {
+      setProblem(errorWords(e));
+    }
+  };
 
   /** Post the text and pictures to each chosen account in turn, keeping a SocialPost for
    * each. The text stays if any failed, so it can be tried again. */
@@ -317,6 +377,13 @@ main = await openWindow({ title: "Social", width: 980, height: 660, style }, () 
       label({ text: () => count().text, class: () => (count().over ? "over" : ""), color: "$muted", grow: 1 }),
       button({ icon: "image-plus", label: "Add Picture", onClick: library.show }),
       button({
+        icon: "clock",
+        label: "Schedule…",
+        onClick: () => {
+          if (canPost(text(), chosen(), posting(), attached.list().length)) chooseTime.open(0, (at) => void schedule(at));
+        },
+      }),
+      button({
         icon: "send",
         label: () => (posting() ? "Posting…" : "Post"),
         class: "primary",
@@ -328,8 +395,8 @@ main = await openWindow({ title: "Social", width: 980, height: 660, style }, () 
 
   // --- What was posted ---------------------------------------------------------
 
-  const note = (p: ReturnType<typeof postOf>) => postNote(p, now(), POST_TIMEOUT_MS);
-  const postRow = (p: () => ReturnType<typeof postOf>) =>
+  const note = (p: Post) => postNote(p, now(), POST_TIMEOUT_MS);
+  const postRow = (p: () => Post) =>
     vstack(
       { gap: 4, padding: [10, 14] },
       hstack(
@@ -346,14 +413,36 @@ main = await openWindow({ title: "Social", width: 980, height: 660, style }, () 
       postedRow(() => p().pictures),
       label({ text: () => note(p()).text, class: () => (note(p()).bad ? "err" : ""), color: "$muted", size: 12, hidden: () => note(p()).text === "" }),
     );
+  const waitingRow = (p: () => Post) =>
+    vstack(
+      { gap: 6, padding: [10, 14] },
+      label({ text: () => `@${p().handle}`, size: 12, color: "$muted" }),
+      label({ text: () => p().text, hidden: () => p().text === "" }),
+      postedRow(() => p().pictures),
+      label({ text: () => scheduleNote(p(), now()).text, class: () => (scheduleNote(p(), now()).bad ? "err" : ""), size: 12 }),
+      hstack(
+        { gap: 6, wrap: true },
+        button({ label: "Post now", onClick: () => moveTo(p(), Date.now()) }),
+        button({ label: "Change time…", onClick: () => chooseTime.open(p().scheduled, (at) => moveTo(p(), at)) }),
+        button({ label: "Delete", onClick: () => void drop(p()) }),
+      ),
+    );
+  const planned = vstack(
+    { grow: 1, hidden: () => view() !== "Scheduled" },
+    vstack(
+      { padding: [0, 14], hidden: () => !postDocs.ready() || waiting().length > 0 },
+      label({ text: "Nothing scheduled. Write a post and click Schedule to have it go out later.", color: "$muted" }),
+    ),
+    scroll({ grow: 1 }, each(waiting, (p) => p.id, waitingRow)),
+  );
   const history = vstack(
     { grow: 1, hidden: () => view() !== "Posted" },
     label({
       text: "Nothing posted from here yet.",
       color: "$muted",
-      hidden: () => !postDocs.ready() || posts().length > 0,
+      hidden: () => !postDocs.ready() || posted().length > 0,
     }),
-    scroll({ grow: 1 }, each(posts, (p) => p.id, postRow)),
+    scroll({ grow: 1 }, each(posted, (p) => p.id, postRow)),
   );
 
   // --- The timeline --------------------------------------------------------------
@@ -473,7 +562,13 @@ main = await openWindow({ title: "Social", width: 980, height: 660, style }, () 
     { grow: 1 },
     hstack(
       { gap: 8, padding: [12, 14, 8, 14], align: "center" },
-      select({ options: ["Timeline", "Posted"], value: view, onChange: (v) => setView(v === "Posted" ? "Posted" : "Timeline") }),
+      select({ options: [...VIEWS], value: view, onChange: (v) => setView(VIEWS.find((x) => x === v) ?? "Timeline") }),
+      button({
+        icon: "triangle-alert",
+        label: () => counted(missedCount(), "post wasn’t sent", "posts weren’t sent"),
+        hidden: () => missedCount() === 0 || view() === "Scheduled",
+        onClick: () => setView("Scheduled"),
+      }),
       label({ text: "", grow: 1 }),
       select({
         options: readerOptions,
@@ -495,8 +590,9 @@ main = await openWindow({ title: "Social", width: 980, height: 660, style }, () 
       }),
     ),
     timeline,
+    planned,
     history,
   );
 
-  return vstack({ grow: 1 }, split({ ratio: 0.45, grow: 1 }, composer, reading), connectDialog, library.node);
+  return vstack({ grow: 1 }, split({ ratio: 0.45, grow: 1 }, composer, reading), connectDialog, library.node, ...chooseTime.nodes);
 });

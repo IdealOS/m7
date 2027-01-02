@@ -22,6 +22,14 @@ import {
   postNote,
   postOf,
   postProblem,
+  firstWhen,
+  msOf,
+  postedPosts,
+  scheduledDoc,
+  scheduledPosts,
+  scheduleNote,
+  whenOf,
+  whenProblem,
   tileSize,
   timelineOf,
   who,
@@ -82,7 +90,7 @@ test("a post is kept as it goes, then with where it went or why it didn't", () =
   const going = postDoc(alice, "hello", T, [picture]);
   const doc = (data: Record<string, unknown>): Doc => ({ id: "p1", type: "SocialPost", created: 0, updated: 0, data });
   const read = postOf(doc(going));
-  assert.deepEqual(read, { id: "p1", account: alice.id, handle: alice.handle, text: "hello", pictures: [picture], date: T, sending: true, url: "", error: "" });
+  assert.deepEqual(read, { id: "p1", account: alice.id, handle: alice.handle, text: "hello", pictures: [picture], date: T, sending: true, scheduled: 0, missed: 0, url: "", error: "" });
   assert.match(postByline(read, T), /^@alice\.bsky\.social · /);
   assert.deepEqual(postNote(read, T + 1000, 60_000), { text: "Posting…", bad: false });
   assert.match(postNote(read, T + 61_000, 60_000).text, /Check on Bluesky/, "Social closed before it heard");
@@ -189,4 +197,29 @@ test("the lines round a post", () => {
   assert.equal(countsLine({ ...a!, likes: 1234 }, "en-US"), "1 reply · 0 reposts · 1,234 likes");
   assert.equal(countsLine({ ...a!, likes: 1234 }, "de-DE"), "1 reply · 0 reposts · 1.234 likes");
   assert.equal(who({ handle: "x.example", name: "" }), "@x.example");
+});
+
+test("posts waiting for their time, and those missed", () => {
+  const at = new Date(2027, 0, 2, 9, 0).getTime();
+  const made = scheduledDoc(alice, "Later", at, []);
+  assert.deepEqual([made.scheduled, made.date, "sending" in made], [at, at, false]);
+  const of = (id: string, data: Record<string, unknown>) => postOf({ id, type: "SocialPost", data } as unknown as Doc);
+  const all = [of("late", { scheduled: at + 9 }), of("soon", { scheduled: at }), of("missed", { missed: at - 9 }), of("posted", { url: "u" })];
+  assert.deepEqual(scheduledPosts(all).map((p) => p.id), ["missed", "soon", "late"]);
+  assert.deepEqual(postedPosts(all).map((p) => p.id), ["posted"]);
+  assert.match(scheduleNote(all[1]!, at - 60_000, "en-US").text, /^Goes out .*9:00/);
+  assert.match(scheduleNote(all[1]!, at + 600_000, "en-US").text, /Still trying/);
+  const missed = scheduleNote(all[2]!, at, "en-US");
+  assert.ok(missed.bad && missed.text.startsWith("Not posted: this device was off or offline"));
+});
+
+test("the time chosen for a post", () => {
+  const at = new Date(2027, 0, 2, 9, 30).getTime();
+  assert.deepEqual(whenOf(at), { date: "2027-01-02", time: "09:30" });
+  assert.equal(msOf(whenOf(at)), at);
+  assert.deepEqual(firstWhen(at), { date: "2027-01-02", time: "11:00" });
+  assert.deepEqual(firstWhen(new Date(2027, 0, 2, 23, 10).getTime()), { date: "2027-01-03", time: "00:00" });
+  assert.equal(whenProblem(whenOf(at), at - 1), "");
+  assert.equal(whenProblem(whenOf(at), at), "That time has passed.");
+  assert.equal(whenProblem({ date: "", time: "09:30" }, at), "Choose a day and a time.");
 });
