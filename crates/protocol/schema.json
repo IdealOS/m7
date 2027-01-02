@@ -6701,7 +6701,7 @@
           "type": "object"
         },
         {
-          "description": "Loading the recognizer; the microphone isn't on yet (the microphone only,\nas are the two below).",
+          "description": "Opening the microphone, and loading the recognizer meanwhile (the\nmicrophone only, as are the two below).",
           "properties": {
             "state": {
               "const": "loading",
@@ -6714,10 +6714,13 @@
           "type": "object"
         },
         {
-          "description": "The microphone, called `input`, is on. Said again as someone starts and\nstops speaking.",
+          "description": "The microphone, called `input`, is on. Until the recognizer is `ready`,\nwhat's said is kept for it. Said again once it is, and as someone starts\nand stops speaking.",
           "properties": {
             "input": {
               "type": "string"
+            },
+            "ready": {
+              "type": "boolean"
             },
             "speaking": {
               "type": "boolean"
@@ -6730,7 +6733,8 @@
           "required": [
             "state",
             "input",
-            "speaking"
+            "speaking",
+            "ready"
           ],
           "type": "object"
         },

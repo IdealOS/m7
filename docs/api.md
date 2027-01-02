@@ -765,7 +765,7 @@ of up to 2,000 bytes one after another, and the item is Stop Speaking until it e
 | `speak` | `{voice, text, stream?}` | `{timing, firstSound, pieces}` once the speech has been heard; streamed, `{state: "synthesizing"}` then `{state: "speaking", timing, piece?}` (one for each piece with `stream`) first |
 | `stop` | none | null: the utterance under way stops (listening to the microphone finishes what was said) |
 | `recognizers` | none | `{recognizers, clips}`: each recognizer `{id, name, description, license, installed}`, each clip `{id, name, text, installed}` |
-| `listen` | `{recognizer, source}` | `{text, timing, speech?}`; streamed, `{state: "synthesizing"}` (a round trip only) then `{state: "recognizing", speech?}` first. From the microphone, always streamed: `{state: "loading"}`, `{state: "listening", input, speaking}` and `{state: "heard", text, timing}` |
+| `listen` | `{recognizer, source}` | `{text, timing, speech?}`; streamed, `{state: "synthesizing"}` (a round trip only) then `{state: "recognizing", speech?}` first. From the microphone, always streamed: `{state: "loading"}`, `{state: "listening", input, speaking, ready}` and `{state: "heard", text, timing}` |
 | `install` | none | null once the voices, recognizers and runtime are in; streamed, `{progress}` parts first |
 
 `timing` is `{total, generate, audio, rtf}` in seconds: from asking for
@@ -829,10 +829,11 @@ Whisper were tried too: Parakeet is more accurate but needs over 800 MB, and
 Whisper tiny is about 3x slower than Moonshine tiny on a Pi 4.
 
 With `{kind: "microphone"}`, `listen` hears the microphone audiod has chosen until
-it's stopped, and must be a streamed request. speechd loads the recognizer first
-(`loading`), and only then opens the microphone with audiod's `record`
-(`listening`, with its name as `input`, and again as someone starts and stops
-`speaking`). Silero VAD, built into speechd (`third_party/silero-vad`), splits the
+it's stopped, and must be a streamed request. speechd opens it with audiod's `record`
+(`loading`, then `listening` with its name as `input`) while the recognizer loads,
+which takes seconds on a Pi: what's said meanwhile, up to a minute, is kept in memory
+and heard once the recognizer is `ready`. `listening` comes again then, and as
+someone starts and stops `speaking`. Silero VAD, built into speechd (`third_party/silero-vad`), splits the
 sound at pauses of half a second, or after 20 s, and each utterance is recognized and
 sent (`heard`) soon after it's said, with the model kept loaded. `stop` closes the
 microphone, and the answer, with all the text, comes once the last words are

@@ -273,12 +273,13 @@ pub enum ListenPart {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         speech: Option<Timing>,
     },
-    /// Loading the recognizer; the microphone isn't on yet (the microphone only,
-    /// as are the two below).
+    /// Opening the microphone, and loading the recognizer meanwhile (the
+    /// microphone only, as are the two below).
     Loading,
-    /// The microphone, called `input`, is on. Said again as someone starts and
-    /// stops speaking.
-    Listening { input: String, speaking: bool },
+    /// The microphone, called `input`, is on. Until the recognizer is `ready`,
+    /// what's said is kept for it. Said again once it is, and as someone starts
+    /// and stops speaking.
+    Listening { input: String, speaking: bool, ready: bool },
     /// What was just said, up to a pause.
     Heard { text: String, timing: RecognitionTiming },
 }
@@ -343,8 +344,9 @@ mod tests {
             serde_json::from_value(json!({"recognizer": "r", "source": {"kind": "microphone"}})).unwrap();
         assert_eq!(p.source, ListenSource::Microphone);
         assert_eq!(
-            serde_json::to_value(ListenPart::Listening { input: "USB".into(), speaking: true }).unwrap(),
-            json!({"state": "listening", "input": "USB", "speaking": true})
+            serde_json::to_value(ListenPart::Listening { input: "USB".into(), speaking: true, ready: true })
+                .unwrap(),
+            json!({"state": "listening", "input": "USB", "speaking": true, "ready": true})
         );
         assert_eq!(
             serde_json::to_value(ListenPart::Recognizing { speech: None }).unwrap(),

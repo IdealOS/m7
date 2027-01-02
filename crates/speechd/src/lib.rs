@@ -624,12 +624,11 @@ impl<P: Player + Microphone> Speechd<P> {
                 let _ = tell.send(h);
             })
         });
-        // Given to audiod once the recognizer is loaded: the microphone isn't on
-        // before anything can hear it.
-        let mut pipe = Some(OwnedFd::from(write));
+        // On while the recognizer loads, which takes seconds: what's said
+        // meanwhile waits in the recognizer's process.
         let (opened, mut input) = oneshot::channel();
-        let mut opened = Some(opened);
-        let mut recording = None;
+        let mut recording = Some(Box::pin(self.player.record(app, OwnedFd::from(write), opened)));
+        let mut ready = false;
         let mut name: Option<String> = None;
         let mut closed = Ok(());
         let mut deadline = None;
@@ -641,13 +640,14 @@ impl<P: Player + Microphone> Speechd<P> {
                 heard = hearing.recv() => match heard {
                     None => break,
                     Some(Hearing::Ready) => {
-                        if let (Some(pipe), Some(opened)) = (pipe.take(), opened.take()) {
-                            recording = Some(Box::pin(self.player.record(app.clone(), pipe, opened)));
+                        ready = true;
+                        if let Some(input) = name.clone() {
+                            reply.part(to_value(ListenPart::Listening { input, speaking: false, ready })).await;
                         }
                     }
                     Some(Hearing::Speaking(speaking)) => {
                         let input = name.clone().unwrap_or_default();
-                        reply.part(to_value(ListenPart::Listening { input, speaking })).await;
+                        reply.part(to_value(ListenPart::Listening { input, speaking, ready })).await;
                     }
                     Some(Hearing::Heard { text, decode: d, audio: a }) => {
                         decode += d;
@@ -660,16 +660,22 @@ impl<P: Player + Microphone> Speechd<P> {
                 opened = &mut input, if name.is_none() && recording.is_some() => {
                     let input = opened.unwrap_or_default();
                     name = Some(input.clone());
-                    reply.part(to_value(ListenPart::Listening { input, speaking: false })).await;
+                    reply.part(to_value(ListenPart::Listening { input, speaking: false, ready })).await;
                 }
-                // The microphone closed by itself. What it heard is still told.
+                // The microphone closed by itself. What it heard is still told; if
+                // it never opened, nothing was, and the recognizer needn't load.
                 ended = async { recording.as_mut().expect("checked").await }, if recording.is_some() => {
+                    if let (Err(why), None) = (&ended, &name) {
+                        stop.store(true, Ordering::Relaxed);
+                        let _ = work.await;
+                        return Err(why.clone());
+                    }
                     closed = ended;
                     recording = None;
                     deadline = Some(tokio::time::Instant::now() + FINISH);
                 }
                 _ = &mut finished, if deadline.is_none() => {
-                    (recording, pipe) = (None, None);
+                    recording = None;
                     deadline = Some(tokio::time::Instant::now() + FINISH);
                 }
                 _ = async { tokio::time::sleep_until(deadline.expect("checked")).await }, if deadline.is_some() => {
@@ -981,6 +987,80 @@ mod tests {
         assert!(listening.iter().any(|p| p["speaking"] == true));
         assert!(listening.iter().any(|p| p["input"] == "Pretend"));
         assert!(s.current.borrow().is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Loads until told it has, then hears every byte there was.
+    #[derive(Default)]
+    struct Loads(AtomicBool);
+
+    impl Listener for Loads {
+        fn hear(
+            &self,
+            _: &listen::KnownRecognizer,
+            _: &mut File,
+            _: &AtomicBool,
+        ) -> Result<listen::Heard, Failed> {
+            unreachable!("only the microphone")
+        }
+
+        fn follow(
+            &self,
+            _: &listen::KnownRecognizer,
+            sound: OwnedFd,
+            stop: &AtomicBool,
+            tell: &mut dyn FnMut(Hearing),
+        ) -> Result<(), Failed> {
+            while !self.0.load(Ordering::Relaxed) {
+                if stop.load(Ordering::Relaxed) {
+                    return Err(Failed::Stopped);
+                }
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            tell(Hearing::Ready);
+            let mut heard = Vec::new();
+            std::io::Read::read_to_end(&mut File::from(sound), &mut heard).unwrap();
+            tell(Hearing::Heard { text: format!("{} bytes", heard.len()), decode: 0.1, audio: 1.0 });
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn the_microphone_is_on_while_the_recognizer_loads_and_nothing_said_is_lost() {
+        let (dir, wav) = setup("microphone-loading");
+        let listener = Arc::new(Loads::default());
+        let player = Pretend { secs: 0.0, played: Rc::default() };
+        let synth = Arc::new(synth::Fake::new(wav, Duration::ZERO));
+        let s = Rc::new(Speechd::new(dir.join("voices"), synth, listener.clone(), player));
+        run(async {
+            let parts = Rc::new(Parts::default());
+            let listening = tokio::task::spawn_local({
+                let (s, parts) = (s.clone(), parts.clone());
+                async move { s.handle(1, None, "listen", microphone(), parts.as_ref()).await }
+            });
+            let on = |ready: bool| {
+                let parts = parts.0.borrow();
+                parts
+                    .iter()
+                    .any(|p| p["state"] == "listening" && p["input"] == "Pretend" && p["ready"] == ready)
+            };
+            while !on(false) {
+                tokio::time::sleep(Duration::from_millis(2)).await;
+            }
+            // Stopped before it has loaded: what was said is still heard.
+            s.handle(2, None, "stop", Value::Null, &NoParts).await.unwrap();
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            assert!(!listening.is_finished() && !on(true));
+            listener.0.store(true, Ordering::Relaxed);
+            assert_eq!(listening.await.unwrap().unwrap()["text"], "64 bytes");
+            assert!(on(true));
+
+            // Refused the microphone, it doesn't wait for the recognizer.
+            listener.0.store(false, Ordering::Relaxed);
+            let refused = s.handle(3, Some(DENIED.into()), "listen", microphone(), parts.as_ref());
+            let refused = tokio::time::timeout(Duration::from_secs(5), refused).await.expect("at once");
+            assert_eq!(refused.unwrap_err().code, bus_code::PERMISSION_DENIED);
+        });
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

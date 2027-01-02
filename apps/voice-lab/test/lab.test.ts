@@ -129,13 +129,15 @@ test("listening moves from making the speech to recognizing, and says so", () =>
 });
 
 test("the microphone is heard an utterance at a time, until the last words are in", () => {
-  const on = onListenPart({ kind: "loading" }, { state: "listening", input: "USB Headset", speaking: false });
-  assert.match(listenPhaseText(on), /^Listening with USB Headset/);
-  const speaking = onListenPart(on, { state: "listening", input: "USB Headset", speaking: true });
+  const on = onListenPart({ kind: "loading" }, { state: "listening", input: "USB Headset", speaking: false, ready: false });
+  assert.match(listenPhaseText(on), /^Listening with USB Headset\. Go ahead: .* once the recognizer has loaded/);
+  const ready = onListenPart(on, { state: "listening", input: "USB Headset", speaking: false, ready: true });
+  assert.match(listenPhaseText(ready), /^Listening with USB Headset\. Say something/);
+  const speaking = onListenPart(on, { state: "listening", input: "USB Headset", speaking: true, ready: true });
   assert.equal(listenPhaseText(speaking), "Hearing you…");
   const heard = { state: "heard" as const, text: "Hello there.", timing: { total: 0.2, decode: 0.2, audio: 1, rtf: 0.2 } };
   assert.equal(onListenPart(speaking, heard), speaking, "it goes on listening");
-  assert.deepEqual(onListenPart({ kind: "finishing" }, { state: "listening", input: "", speaking: false }), { kind: "finishing" });
+  assert.deepEqual(onListenPart({ kind: "finishing" }, { state: "listening", input: "", speaking: false, ready: true }), { kind: "finishing" });
   assert.equal(addHeard(addHeard("", "Hello there."), "How are you?"), "Hello there. How are you?");
   const run = { n: 1, recognizer: "tiny", source: "the microphone", expected: "", heard: "Hello there. How are you?" };
   assert.equal(listenRunText(run, (id) => id), "tiny on the microphone: 5 words");
