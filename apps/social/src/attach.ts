@@ -57,6 +57,8 @@ export function pictures(o: { window: () => AppWindow; say: (problem: string) =>
       image({ blob: () => a().picture.blob, turn: () => a().picture.turn, w: TILE, min_w: TILE, h: TILE, fit: "cover", radius: 6 }),
       textArea({
         grow: 1,
+        w: 0,
+        min_w: 0,
         h: TILE,
         placeholder: "Describe it for people who can’t see it",
         value: () => a().alt,
