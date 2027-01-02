@@ -9,6 +9,7 @@ import {
   button,
   dialog,
   each,
+  eraseChoice,
   group,
   hstack,
   image,
@@ -76,8 +77,9 @@ function stage(p: Photo, w: () => number, h: () => number, turn: () => number, o
 export function viewer(lib: Library, size: () => { width: number; height: number }): UiNode {
   const [info, setInfo] = signal(false);
   const [shown, setShown] = signal<Shown>("loading");
-  // Which photo was last made the background, to say so on its button.
+  // Which photo was last made the background, to say so in the menu.
   const [background, setBackground] = signal<string | null>(null);
+  const backgroundChoice = () => (photo() !== undefined && shownBlob(photo()!) === background() ? "Background set" : "Set as background");
   // How many print jobs are shown over the photo.
   const [printRows, setPrintRows] = signal(0);
   const photo = () => lib.current();
@@ -187,23 +189,25 @@ export function viewer(lib: Library, size: () => { width: number; height: number
       button({ icon: "copy", label: "Copy", hidden: () => !photo() || clipItem(photo()!) === null, onClick: copy }),
       button({ icon: "printer", label: "Print", onClick: print }),
       button({
-        icon: "image",
-        label: () => (photo() !== undefined && shownBlob(photo()!) === background() ? "Background set" : "Set as background"),
-        onClick: () => {
-          const p = photo();
-          if (!p) return;
-          setAsBackground(shownBlob(p)).then(
-            () => setBackground(shownBlob(p)),
-            (e: unknown) => console.error(`set as background: ${e instanceof Error ? e.message : String(e)}`),
-          );
-        },
-      }),
-      button({
         icon: "trash-2",
         label: "Delete",
         onClick: () => {
           const p = photo();
-          if (p) lib.remove(p);
+          if (p) lib.remove([p]);
+        },
+      }),
+      menu({
+        icon: "ellipsis",
+        options: () => [backgroundChoice(), eraseChoice(lib.synced())],
+        onChoose: (what) => {
+          const p = photo();
+          if (!p) return;
+          if (what === eraseChoice(lib.synced())) lib.askErase([p]);
+          else
+            setAsBackground(shownBlob(p)).then(
+              () => setBackground(shownBlob(p)),
+              (e: unknown) => console.error(`set as background: ${e instanceof Error ? e.message : String(e)}`),
+            );
         },
       }),
       button({ icon: "x", label: "Close", onClick: () => lib.close() }),

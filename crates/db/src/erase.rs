@@ -13,8 +13,9 @@
 //!   The files go at once, without the day unused blobs are otherwise given.
 //!
 //! It can't be undone. Backups already on a drive keep what they hold, and a server's
-//! copy of files erased from every device goes 30 days later (see `erased_blobs`). SQLite reuses the pages freed in the database rather than shrinking the file
-//! (see [`Store::vacuum`]).
+//! copy of files erased from every device goes 30 days later (see `erased_blobs`).
+//! SQLite reuses the pages freed in the database rather than shrinking the file (see
+//! [`Store::vacuum`]).
 //!
 //! **Types this device syncs** are erased from every device, or not at all. Other
 //! devices hear of it from the document's own state (see `sync`), so that stays, marked
@@ -74,6 +75,9 @@ pub struct Erase<'a> {
 /// them, or none if one can't be. With [`Erase::dry_run`] nothing changes, and the result is
 /// what erasing them now would free.
 ///
+/// A PDF's pages are documents too, which go only if they're among `ids`
+/// ([`Store::with_pages`]).
+///
 /// No restore point may be taken meanwhile: one of the database as it was before
 /// would bring them back into the points.
 pub fn erase(
@@ -103,7 +107,6 @@ pub fn erase(
     }
     let mut out = Erased { docs: rows.len() as u64, ..Erased::default() };
     let mut used = uncache(&tx, &ids)?;
-    let newest: Option<i64> = tx.query_row("SELECT max(doc) FROM documents", [], |r| r.get(0))?;
     let mut set = None;
     for (row, live, syncs) in rows {
         if let Some(by) = how.everywhere.filter(|_| syncs) {
@@ -124,18 +127,7 @@ pub fn erase(
             .collect::<rusqlite::Result<Vec<_>>>()?,
         );
         out.bytes += doc_bytes(&tx, row)?;
-        if live {
-            tx.prepare_cached("DELETE FROM fts WHERE rowid = ?1")?.execute([row])?;
-            find::delete(&tx, row)?;
-        }
-        erase_row(&tx, row)?;
-        if Some(row) == newest {
-            tx.execute(
-                "INSERT INTO documents (doc, id, type, created, updated, deleted, creator)
-                 VALUES (?1, ?2, 'Erased', ?3, ?3, ?3, ?4)",
-                params![row, uuid::Uuid::now_v7().to_string(), now_ms(), EMPTY_ROW],
-            )?;
-        }
+        remove(&tx, row, live)?;
     }
     tx.execute(
         "DELETE FROM documents WHERE creator = ?1 AND doc < (SELECT max(doc) FROM documents)",
@@ -143,6 +135,24 @@ pub fn erase(
     )?;
 
     drop_files(tx, points, blobs, &ids, used, how, out)
+}
+
+/// Remove document `row`, leaving an empty row if it's the newest.
+pub(crate) fn remove(tx: &Transaction, row: i64, live: bool) -> Result<()> {
+    if live {
+        tx.prepare_cached("DELETE FROM fts WHERE rowid = ?1")?.execute([row])?;
+        find::delete(tx, row)?;
+    }
+    let newest: i64 = tx.prepare_cached("SELECT max(doc) FROM documents")?.query_row([], |r| r.get(0))?;
+    erase_row(tx, row)?;
+    if row == newest {
+        tx.execute(
+            "INSERT INTO documents (doc, id, type, created, updated, deleted, creator)
+             VALUES (?1, ?2, 'Erased', ?3, ?3, ?3, ?4)",
+            params![row, uuid::Uuid::now_v7().to_string(), now_ms(), EMPTY_ROW],
+        )?;
+    }
+    Ok(())
 }
 
 /// Mark document `row`, of a type that syncs, erased, deleting it first if it's live.
@@ -523,6 +533,87 @@ mod tests {
         }
         a.blob("audio");
         assert_eq!(erased(&a), [(audio, false)]);
+    }
+
+    #[test]
+    fn a_pdfs_words_leave_search_with_it_and_are_erased_with_it() {
+        let mut s = setup("pages");
+        let (file, other_file) = (s.blob("the pdf"), s.blob("the other pdf"));
+        let pdf = s
+            .store
+            .create(
+                "Document",
+                &obj(json!({"title": "Lease", "type": "application/pdf", "blob": {"$blob": file}})),
+                "t",
+            )
+            .unwrap()
+            .id;
+        let other = s
+            .store
+            .create(
+                "Document",
+                &obj(json!({"title": "Other", "type": "application/pdf", "blob": {"$blob": other_file}})),
+                "t",
+            )
+            .unwrap()
+            .id;
+        let page = |s: &mut Setup, of: &str, n: i64| {
+            let data = json!({"document": {"$link": of}, "page": n, "text": "the landlord agrees"});
+            s.store.create("DocumentText", &obj(data), "t").unwrap().id
+        };
+        let kept = page(&mut s, &other, 1);
+        let pages = [page(&mut s, &pdf, 1), page(&mut s, &pdf, 2)];
+        let ocr = json!({"document": {"$link": pdf}, "status": "not-needed"});
+        let ocr = s.store.create("DocumentOcr", &obj(ocr), "t").unwrap().id;
+        let taken = s.take(NOW);
+        let found = |s: &Setup| {
+            let hits = s.store.search("landlord", None, 10, &[]).unwrap();
+            let find = protocol::db::FindParams { text: "landlord".into(), ..Default::default() };
+            assert_eq!(s.store.find(&find).unwrap().len(), hits.len());
+            hits.len()
+        };
+        assert_eq!(found(&s), 3);
+
+        let undo = s.store.delete(&pdf, "t").unwrap();
+        assert_eq!(found(&s), 1, "only the other PDF's page");
+        s.store.undo(undo, "t").unwrap();
+        assert_eq!(found(&s), 3);
+
+        s.store.delete(&pdf, "t").unwrap();
+        let ids = s.store.with_pages(std::slice::from_ref(&pdf)).unwrap();
+        assert_eq!(ids.len(), 4);
+        erase(&mut s.store, Some(&mut s.points), &s.blobs, &ids, Erase::default()).unwrap();
+        for id in pages.iter().chain([&ocr, &pdf]) {
+            assert!(s.store.type_of_any(id).is_err());
+        }
+        assert!(s.store.get(&kept).is_ok() && !s.on_disk(&file));
+        let docs = s.points.read(taken, None).unwrap();
+        assert_eq!(docs.len(), 2, "nor in restore points: the other PDF and its page");
+        s.assert_no_leftovers();
+    }
+
+    #[test]
+    fn a_pdf_erased_on_another_device_takes_the_words_read_here() {
+        let (mut a, mut b) = (setup("pages-a"), setup("pages-b"));
+        for s in [&mut a, &mut b] {
+            s.blob("the pdf");
+            s.store.set_sync_types(&["Document"]).unwrap();
+        }
+        let file = a.blob("the pdf");
+        let pdf = json!({"title": "Lease", "type": "application/pdf", "blob": {"$blob": file}});
+        let pdf = a.store.create("Document", &obj(pdf), "t").unwrap().id;
+        exchange(&mut [&mut a, &mut b]);
+        let page = json!({"document": {"$link": pdf}, "page": 1, "text": "the landlord agrees"});
+        let page = b.store.create("DocumentText", &obj(page), "modeld").unwrap().id;
+        b.take(NOW);
+
+        let how = Erase { dry_run: false, everywhere: Some("t") };
+        erase(&mut a.store, Some(&mut a.points), &a.blobs, std::slice::from_ref(&pdf), how).unwrap();
+        exchange(&mut [&mut a, &mut b]);
+        assert!(b.store.type_of_any(&page).is_err() && !b.on_disk(&file));
+        assert!(b.store.search("landlord", None, 10, &[]).unwrap().is_empty());
+        assert_eq!(b.points.list().unwrap()[0].docs, 0, "nor in a restore point");
+        b.assert_no_leftovers();
     }
 
     #[test]

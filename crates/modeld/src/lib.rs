@@ -266,6 +266,12 @@ async fn look_at(bus: &Client, config: &Config, doc: &Doc) -> Result<(), String>
     let answers = tokio::task::spawn_blocking(move || ocr.read(blob, &asked))
         .await
         .map_err(|e| format!("the OCR thread failed: {e}"))?;
+    // Reading takes minutes. Deleted meanwhile, its words aren't to be kept.
+    let still: Result<Doc, String> = db_call(bus, db::method::GET, json!({"id": doc.id})).await;
+    if let Err(e) = still {
+        log::info!("modeld: document {} went while it was read: {e}", doc.id);
+        return Ok(());
+    }
     let mut got = Vec::new();
     let mut errors = Vec::new();
     for (page, answer) in read.iter().zip(

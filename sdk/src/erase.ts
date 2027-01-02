@@ -37,14 +37,16 @@ export function syncs(docType: string): () => boolean {
 /** What the dialog says: what goes, and what it frees once that's known; `synced` if
  * they go from the other devices too. */
 export function eraseText(what: string, bytes: number | null, synced = false): string {
-  const frees =
-    bytes === null ? "" : bytes === 0 ? " It frees no space: something else uses the files too." : ` It frees ${byteText(bytes)}.`;
   if (synced) {
+    // None, if something else uses the files, or they never came to this device.
+    const frees = bytes === null ? "" : ` It frees ${bytes === 0 ? "no space" : byteText(bytes)} on this device.`;
     return (
       `${what} deleted from this device now, and from each of your other devices the next time it syncs. ` +
-      `You can’t undo this on any of them. The sync server removes its encrypted copy of the files after 30 days. Backups you already have on a drive keep theirs.${frees.replace(/\.$/, " on this device.")}`
+      `You can’t undo this on any of them. After 30 days the sync server removes its encrypted copy of any files nothing else uses. Backups you already have on a drive keep theirs.${frees}`
     );
   }
+  const frees =
+    bytes === null ? "" : bytes === 0 ? " It frees no space: something else uses the files too." : ` It frees ${byteText(bytes)}.`;
   return `${what} deleted from this device and its restore points. This can’t be undone.${frees}`;
 }
 

@@ -30,6 +30,7 @@ pub mod live;
 mod put_away;
 pub use put_away::put_away;
 mod loro_json;
+mod pages;
 pub mod points;
 mod purge;
 pub mod query;

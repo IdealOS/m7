@@ -75,11 +75,6 @@ export function videoCount(n: number): string {
   return n === 0 ? "No videos" : countText(n, "video", "videos");
 }
 
-/** What to call these clips: “Beach day”, or "3 videos". */
-export function nameOf(clips: readonly Clip[]): string {
-  return clips.length === 1 ? `“${clips[0].title}”` : countText(clips.length, "video", "videos");
-}
-
 /** The clip to select once those with these `ids` are gone: the one after the
  * first of them, or the last if none follow. */
 export function afterDeleting(clips: readonly Clip[], ids: readonly string[]): string | undefined {

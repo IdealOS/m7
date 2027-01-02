@@ -6,7 +6,7 @@
 // The grid and the viewer follow the live queries, so a photo imported or
 // changed elsewhere shows at once.
 
-import { batch, countText, db, memo, onCleanup, signal } from "moxonkit";
+import { batch, countText, db, memo, onCleanup, signal, syncs, type Erasing } from "moxonkit";
 import { added, ALBUM, albumsOf, freshName, linksTo, moved, photosIn, without, type Album } from "./albums.ts";
 import { BACKGROUND_KEY, photoBackground } from "./background.ts";
 import { FIELDS, newestFirst, photoOf, stepped, turned, type Photo } from "./photos.ts";
@@ -62,8 +62,17 @@ export interface Library {
   setFavorite(p: Photo, on: boolean): void;
   /** Turn a photo `by` quarter turns clockwise (-1 is a quarter left), offering Undo. */
   turn(p: Photo, by: number): void;
-  /** Delete a photo, offering Undo for a while. The viewer moves to the next one. */
-  remove(p: Photo): void;
+  /** Delete photos, offering Undo for a while. The viewer moves to the next one. */
+  remove(photos: readonly Photo[]): void;
+  /** Photos sync, so deleting one reaches the user's other devices. */
+  synced: () => boolean;
+  /** Ask whether to delete photos for good, which the SDK's `eraseDialog` does. */
+  askErase(photos: readonly Photo[]): void;
+  /** What's being asked about, if anything. */
+  erasing: () => Erasing | null;
+  stopErasing(): void;
+  /** Photos (ids) are about to go: the viewer moves on from one, and none stays picked. */
+  letGo(ids: readonly string[]): void;
   /** What Undo would bring back ("Deleted 0201y"), or null when there's nothing to undo. */
   undoable: () => string | null;
   undo(): void;
@@ -97,14 +106,16 @@ export function createLibrary(): Library {
   });
 
   const [problem, setProblem] = signal("");
-  const [undoable, setUndoable] = signal<{ text: string; changeSet: number } | null>(null);
+  const [undoable, setUndoable] = signal<{ text: string; changeSets: readonly number[] } | null>(null);
+  const [erasing, setErasing] = signal<Erasing | null>(null);
+  const synced = syncs("Image");
   let undoTimer = -1;
   onCleanup(() => clearTimeout(undoTimer));
   const fail = (e: Error) => setProblem(`Couldn't save that: ${e.message}`);
-  /** Offer Undo of change set `changeSet`, saying `text`, for a while. */
-  const offer = (text: string, changeSet: number) => {
+  /** Offer Undo of change sets `changeSets`, saying `text`, for a while. */
+  const offer = (text: string, ...changeSets: number[]) => {
     clearTimeout(undoTimer);
-    setUndoable({ text, changeSet });
+    setUndoable({ text, changeSets });
     undoTimer = setTimeout(() => setUndoable(null), UNDO_FOR);
   };
   /** The change set of a document's latest change, which its Undo reverts. */
@@ -123,6 +134,21 @@ export function createLibrary(): Library {
       .catch(fail);
   };
   const count = (n: number) => (n === 1 ? "a photo" : countText(n, "photo", "photos"));
+  /** What to call photos being deleted. */
+  const nameOf = (ps: readonly Photo[]) => (ps.length === 1 && ps[0]!.caption ? `“${ps[0]!.caption}”` : count(ps.length));
+  const letGo = (ids: readonly string[]) => {
+    // The viewer goes on to the next photo that stays, or the one before at the end.
+    const open = openId();
+    const list = photos();
+    const at = list.findIndex((p) => p.id === open);
+    const stays = (p: Photo) => !ids.includes(p.id);
+    batch(() => {
+      if (open !== null && ids.includes(open)) {
+        setOpenId((list.slice(at + 1).find(stays) ?? list.slice(0, Math.max(0, at)).findLast(stays))?.id ?? null);
+      }
+      if (ids.some((id) => picked().has(id))) setPicked(new Set([...picked()].filter((id) => !ids.includes(id))));
+    });
+  };
 
   return {
     photos,
@@ -230,16 +256,28 @@ export function createLibrary(): Library {
         .then((cs) => offer(by < 0 ? "Turned left" : "Turned right", cs))
         .catch(fail);
     },
-    remove: (p) => {
+    remove: (ps) => {
+      if (ps.length === 0) return;
       setProblem("");
-      // The viewer goes on to the next photo, or the one before at the end.
-      const list = photos();
-      const at = list.findIndex((x) => x.id === p.id);
-      if (openId() === p.id) setOpenId((list[at + 1] ?? list[at - 1])?.id ?? null);
-      db.remove(p.id)
-        .then((changeSet) => offer(`Deleted ${p.caption || "a photo"}`, changeSet))
-        .catch(fail);
+      letGo(ps.map((p) => p.id));
+      void Promise.allSettled(ps.map((p) => db.remove(p.id))).then((results) => {
+        const went = ps.filter((_, i) => results[i]!.status === "fulfilled");
+        const sets = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+        const files = went.length === 1 ? "Its file is" : "Their files are";
+        // What did go can still come back when some of it couldn't.
+        if (went.length > 0) offer(`Deleted ${nameOf(went)}${synced() ? ` on all your devices. ${files} kept, so you can undo this.` : ""}`, ...sets);
+        const failed = results.find((r) => r.status === "rejected");
+        if (failed) fail(failed.reason as Error);
+      });
     },
+    synced,
+    askErase: (ps) => {
+      const what = ps.length === 1 ? "The photo and its file are" : "The photos and their files are";
+      if (ps.length > 0) setErasing({ name: ps.length === 1 && !ps[0]!.caption ? "this photo" : nameOf(ps), what, ids: ps.map((p) => p.id) });
+    },
+    erasing,
+    stopErasing: () => setErasing(null),
+    letGo,
     undoable: () => undoable()?.text ?? null,
     undo: () => {
       const u = undoable();
@@ -249,7 +287,7 @@ export function createLibrary(): Library {
         setProblem("");
       });
       clearTimeout(undoTimer);
-      db.undo(u.changeSet).catch(fail);
+      Promise.all(u.changeSets.map((n) => db.undo(n))).catch(fail);
     },
   };
 }
