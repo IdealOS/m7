@@ -1,14 +1,17 @@
 // Deleting this device's videos: from the library, which Undo takes back (their
 // files stay on the disk), or for good, which frees their space once the user
-// agrees. Made inside the window's build.
+// agrees. Where videos sync, either reaches the other devices, and says so. Made inside
+// the window's build.
 
-import { batch, button, db, eraseDialog, hstack, label, signal, type Erasing, type UiNode } from "moxonkit";
+import { batch, button, db, eraseDialog, hstack, label, signal, syncs, type Erasing, type UiNode } from "moxonkit";
 import { nameOf, type Clip } from "./videos.ts";
 
 export interface Deleting {
   /** What last went wrong, or "". */
   problem: () => string;
   canUndo: () => boolean;
+  /** Videos sync, so deleting one reaches the user's other devices. */
+  synced: () => boolean;
   remove(clips: readonly Clip[]): void;
   undo(): void;
   /** Ask whether to delete them for good. */
@@ -23,6 +26,7 @@ export function deleting(on: { gone: (ids: readonly string[]) => void; back: (id
   const [deleted, setDeleted] = signal<{ name: string; ids: string[]; changeSets: number[] } | null>(null);
   const [erasing, setErasing] = signal<Erasing | null>(null);
   const [problem, setProblem] = signal("");
+  const synced = syncs("Video");
   const fail = (e: unknown) => setProblem(e instanceof Error ? e.message : String(e));
 
   const undo = () => {
@@ -41,9 +45,16 @@ export function deleting(on: { gone: (ids: readonly string[]) => void; back: (id
       },
     );
   };
+  const said = () => {
+    const d = deleted();
+    if (!d) return "";
+    if (!synced()) return `Deleted ${d.name}.`;
+    return `Deleted ${d.name} on all your devices. ${d.ids.length === 1 ? "Its file is" : "Their files are"} kept, so you can undo this.`;
+  };
   return {
     problem,
     canUndo: () => deleted() !== null,
+    synced,
     remove: (clips) => {
       if (clips.length === 0) return;
       setProblem("");
@@ -65,7 +76,7 @@ export function deleting(on: { gone: (ids: readonly string[]) => void; back: (id
     notice: () =>
       hstack(
         { gap: 10, align: "center", padding: [8, 16], hidden: () => deleted() === null && problem() === "" },
-        label({ text: () => `Deleted ${deleted()?.name ?? ""}.`, truncate: true, hidden: () => deleted() === null }),
+        label({ text: said, truncate: true, hidden: () => deleted() === null }),
         button({ label: "Undo", onClick: undo, hidden: () => deleted() === null }),
         label({ text: () => `That didn’t work: ${problem()}`, color: "$danger", hidden: () => problem() === "" }),
       ),

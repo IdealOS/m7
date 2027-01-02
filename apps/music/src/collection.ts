@@ -3,7 +3,7 @@
 // changes them through db, so other windows (and other devices, later) see the
 // same thing. Made inside a window's build, so it stops when the window closes.
 
-import { db, onCleanup, signal, type Erasing } from "moxonkit";
+import { db, eraseChoice, onCleanup, signal, syncs, type Erasing } from "moxonkit";
 import { move, PLAYLIST, playlistData, playlistsOf, removeAt, linksTo, type Playlist, type Rule } from "./playlists.ts";
 
 /** Every rule, cleared: the base of a patch that replaces a smart playlist's rule. */
@@ -44,6 +44,8 @@ export interface Collection {
   /** Ask whether to delete songs for good, which the SDK's `eraseDialog` does; `name` is
    * what it calls them. */
   askErase(name: string, trackIds: readonly string[]): void;
+  /** What the menus call that. */
+  eraseChoice: () => string;
   /** What's being asked about, or null. */
   erasing(): Erasing | null;
   stopErasing(): void;
@@ -55,6 +57,7 @@ export function collection(): Collection {
   const [problem, setProblem] = signal("");
   const [deleted, setDeleted] = signal<{ name: string; changeSets: number[] } | null>(null);
   const [erasing, setErasing] = signal<Erasing | null>(null);
+  const synced = syncs("Track");
   const fail = (e: Error) => setProblem(e.message);
   const save = (id: string, patch: Record<string, unknown>) => {
     setProblem("");
@@ -112,6 +115,7 @@ export function collection(): Collection {
       const what = trackIds.length === 1 ? "The song and its file are" : "The songs and their files are";
       if (trackIds.length > 0) setErasing({ name, what, ids: trackIds });
     },
+    eraseChoice: () => eraseChoice(synced()),
     erasing,
     stopErasing: () => setErasing(null),
   };

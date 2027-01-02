@@ -173,6 +173,8 @@ impl Store {
                     crate::sync::mark_deleted(&tx, row, &doc_type, &doc, true, set)?;
                     delete_row(&tx, row, set, now, &doc.oplog_frontiers())?
                 }
+                // Erased since, on this device or another: it can't come back.
+                (Kind::Delete, true) if crate::sync::is_erased(&doc) => {}
                 // Undoing a delete restores, if it's still gone.
                 (Kind::Delete, true) => {
                     crate::sync::mark_deleted(&tx, row, &doc_type, &doc, false, set)?;

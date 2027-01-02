@@ -1868,11 +1868,18 @@ export type EraseParams = {
   ids: string[];
   /** Change nothing, and answer with what erasing them now would free. */
   dry_run?: boolean;
+  /**
+   * Erase those of types this device syncs too, from every device that syncs them,
+   * each letting go of their files as it hears. Without it, such a document is refused.
+   */
+  everywhere?: boolean;
 };
 
 /** Result of `erase`: what went, or would. */
 export type EraseResult = {
   docs: number;
+  /** Of those, the ones that sync, and so go from the other devices too. */
+  synced: number;
   /**
    * Bytes freed inside the database and restore points, for other documents to
    * use: the files keep their size.

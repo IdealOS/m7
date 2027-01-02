@@ -123,6 +123,8 @@ struct Args {
 /// `docs` go in the database ahead of these. With `"show": true` the picture takes in
 /// both windows, side by side say.
 ///
+/// `sync` lists the document types that sync with other devices, such as `["Video"]`.
+///
 /// `place` puts the app's own window at `{"x", "y", "w", "h"}` once it has drawn.
 ///
 /// The password vault always holds a few made-up logins, unlocked;
@@ -131,6 +133,7 @@ struct Setup {
     docs: Vec<Value>,
     changes: Vec<Value>,
     wakeups: Vec<Value>,
+    sync: Vec<String>,
     /// Files on the USB drive, by path, each with the file it holds the contents of
     /// (else it's empty); none: unplugged.
     drive: Vec<(String, Option<String>)>,
@@ -180,6 +183,7 @@ impl Default for Setup {
             docs: Vec::new(),
             changes: Vec::new(),
             wakeups: Vec::new(),
+            sync: Vec::new(),
             drive: Vec::new(),
             steps: Vec::new(),
             mail: false,
@@ -313,6 +317,10 @@ impl Setup {
             Some(Value::Bool(b)) => *b,
             Some(_) => return Err(at(&"\"fit\" is true or false")),
         };
+        let sync = list("sync")?
+            .iter()
+            .map(|t| t.as_str().map(str::to_owned).ok_or_else(|| at(&"\"sync\" lists document types")))
+            .collect::<Result<_, _>>()?;
         let wakeups = list("wakeups")?;
         for w in &wakeups {
             let ok = w.get("app").is_some_and(Value::is_string)
@@ -368,6 +376,7 @@ impl Setup {
             docs,
             changes: list("changes")?,
             wakeups,
+            sync,
             drive,
             steps,
             mail,
@@ -476,14 +485,15 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let (services_socket, services_dir) = (socket.clone(), dir.to_path_buf());
     let changes = setup.changes;
     let (docs, docs_dir, mail, chat, vault) = (setup.docs, setup.dir, setup.mail, setup.chat, setup.vault);
-    let (wakeups, pretend_import) = (setup.wakeups, setup.import);
+    let (wakeups, sync, pretend_import) = (setup.wakeups, setup.sync, setup.import);
     // The images the app ships with, beside its bundle, as installing stores them.
     let assets = args.bundle.parent().map(|d| d.join("assets")).unwrap_or_default();
     std::thread::spawn(move || {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
         let local = tokio::task::LocalSet::new();
         local.block_on(&rt, async move {
-            let seeds = Seeds { docs: &docs, changes: &changes, docs_dir: &docs_dir, wakeups: &wakeups };
+            let seeds =
+                Seeds { docs: &docs, changes: &changes, docs_dir: &docs_dir, wakeups: &wakeups, sync: &sync };
             let started = start_services(
                 &services_socket,
                 &services_dir,
@@ -710,6 +720,8 @@ struct Seeds<'a> {
     docs_dir: &'a Path,
     /// schedd's wakeups.
     wakeups: &'a [Value],
+    /// The types that sync.
+    sync: &'a [String],
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -726,7 +738,7 @@ async fn start_services(
     vault: Vault,
     pretend_import: Option<Value>,
 ) -> Result<(), String> {
-    let Seeds { docs, changes, docs_dir, wakeups } = seeds;
+    let Seeds { docs, changes, docs_dir, wakeups, sync } = seeds;
     let listener = tokio::net::UnixListener::bind(socket).map_err(|e| e.to_string())?;
     tokio::spawn(busd::serve(listener, Box::new(busd::AllowAll), None));
     let claim = async |name: &str| -> Result<Client, String> {
@@ -740,6 +752,10 @@ async fn start_services(
     let mut store = db::Store::open(&db_path).map_err(|e| e.to_string())?;
     seed(&mut store, &config.blobs, docs, changes, docs_dir)?;
     store_assets(&mut store, &config.blobs, assets)?;
+    if !sync.is_empty() {
+        let types: Vec<&str> = sync.iter().map(String::as_str).collect();
+        store.set_sync_types(&types).map_err(|e| e.to_string())?;
+    }
     tokio::spawn(dbd::serve(claim(protocol::db::SERVICE).await?, store, config));
 
     let silent = audiod::Config { silent: true, tone_input: true, volume: 0.0, ..Default::default() };

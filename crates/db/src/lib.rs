@@ -48,7 +48,7 @@ mod timeline;
 
 pub use blobs::{BlobInfo, Blobs};
 pub use cache::CacheUsage;
-pub use erase::{Erased, erase};
+pub use erase::{Erase, Erased, erase, let_go};
 pub use file::file_in;
 pub use history::FieldChange;
 pub use history::{ChangeSet, Version};
@@ -390,6 +390,9 @@ pub struct Store {
     missing_indexes: Vec<schemas::Index>,
     /// Checkpoints the write-ahead log, once asked to (see [`checkpoint`]).
     checkpointer: Option<checkpoint::Checkpointer>,
+    /// Documents other devices erased, as [`Store::sync_import`] hears of them, and the
+    /// blobs they used: [`let_go`] sees to their files.
+    erased: sync::ErasedElsewhere,
 }
 
 impl Store {
@@ -438,6 +441,7 @@ impl Store {
             indexes: Vec::new(),
             missing_indexes: Vec::new(),
             checkpointer: None,
+            erased: Default::default(),
         })
     }
 
@@ -461,7 +465,15 @@ impl Store {
         }
         let peer = read_peer(&conn)?;
         let indexes = indexes.to_vec();
-        let store = Store { conn, peer, guard: None, indexes, missing_indexes: missing, checkpointer: None };
+        let store = Store {
+            conn,
+            peer,
+            guard: None,
+            indexes,
+            missing_indexes: missing,
+            checkpointer: None,
+            erased: Default::default(),
+        };
         store.optimize()?;
         Ok(store)
     }

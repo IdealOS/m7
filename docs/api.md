@@ -61,7 +61,8 @@ lives in blobs, named by their SHA-256.
 | `update` | `{id, patch}` (a JSON merge patch) | the document |
 | `splice` | `{id, path, at, delete, insert}` | `{change_set}`: an edit to a text field, as collaborative text |
 | `delete` | `{id}` | `{change_set}`: its history stays, and `undo` of that brings it back |
-| `erase` | `{ids, dry_run?}` | `{docs, bytes, blobs, blob_bytes}`: documents gone for good, with their files (below); with `dry_run`, what that would free |
+| `sync_types` | none | `{types}`: of the types an app may read all of, those that sync with the user's other devices |
+| `erase` | `{ids, dry_run?, everywhere?}` | `{docs, synced, bytes, blobs, blob_bytes}`: documents gone for good, with their files (below); with `dry_run`, what that would free |
 | `query` | a query (below) | `{docs}`; `limit_exceeded` if the answer is over 4 MiB, the most a bus message holds (`search` and `find` too): ask for fewer documents or only some `fields`, or use `watch`, whose result comes in parts |
 | `search` | `{text, type?, limit?, fields?}` | `{docs}`: every word matches; each has its id, type, title, a snippet and the `fields` asked for |
 | `watch` | a query, streamed | the result, then each change: `{kind: "initial", docs}`, then `{kind: "diff", added, changed, removed, order?}` |
@@ -134,9 +135,12 @@ points, and deletes at once the blob files nothing else needs: no other document
 version, cache entry or document in a restore point. It can't be undone. Up to 1,000
 ids at a time, and either all go or none. An app may erase what it may delete; of
 deleted documents, those it made, or any of a type it may write without a filter.
-Types this device syncs are refused, since a delete travels in the document itself:
-erased here, it would stay on the other devices. Backups already on a drive or the
-backup server keep what they hold.
+Types this device syncs are refused, unless `everywhere`: a delete travels in the
+document itself, so its state stays, marked erased, and every device that syncs the type
+lets go of the file as it hears. Nothing brings it back on any of them, so the app says
+so when it asks (`synced` is how many of the documents that is; Moxonkit's `eraseDialog`
+does it). Backups already on a drive or the backup server keep what they hold, as does
+the server's sealed copy of a synced file.
 
 **System types** have JSON Schemas (`schemas/`): Album, App, Contact, Email, Image,
 Message, Palette, Playlist, Setting, Sound, SpellingWord, StyleSheet, TextDocument and Track. Writes of those types are

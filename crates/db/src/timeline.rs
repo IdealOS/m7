@@ -137,9 +137,16 @@ impl Store {
         rows.truncate(limit as usize);
         let docs = rows
             .into_iter()
-            .map(|(id, doc_type, at, origin, change_set)| {
-                let title = self.label(&id, true)?;
-                Ok(DeletedDoc { id, doc_type, title, at, origin, change_set })
+            .filter_map(|(id, doc_type, at, origin, change_set)| {
+                let doc = match self.loro(&id) {
+                    Ok(doc) => doc,
+                    Err(e) => return Some(Err(e)),
+                };
+                // One erased from every device can't be brought back.
+                (!sync::is_erased(&doc)).then(|| {
+                    let title = label_of(&loro_json::read(&doc));
+                    Ok(DeletedDoc { id, doc_type, title, at, origin, change_set })
+                })
             })
             .collect::<Result<_>>()?;
         Ok(DeletedResult { docs, more })

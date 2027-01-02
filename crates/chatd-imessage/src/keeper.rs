@@ -127,7 +127,7 @@ impl Keeper {
 
     async fn erase(&self, ids: Vec<String>) -> Result<()> {
         for ids in ids.chunks(ERASE_AT_ONCE) {
-            let p = EraseParams { ids: ids.to_vec(), dry_run: false };
+            let p = EraseParams { ids: ids.to_vec(), dry_run: false, everywhere: false };
             self.ask::<Value>(db::method::ERASE, to_value(p)).await?;
         }
         Ok(())
