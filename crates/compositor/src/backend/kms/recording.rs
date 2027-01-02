@@ -11,8 +11,8 @@ use crate::film::{self, Area, Finishing, Shown};
 use crate::headless::Offscreen;
 
 pub enum Recording {
-    Scanout(Recorder),
-    Grabbed(crate::recorder::Recorder),
+    Scanout(Box<Recorder>),
+    Grabbed(Box<crate::recorder::Recorder>),
 }
 
 /// Whether this machine codes video in a way this can use.
@@ -35,10 +35,10 @@ impl Recording {
     ) -> Result<Recording, String> {
         let dir = film::dir();
         if record::available() {
-            return Recorder::start(display, part, &dir, sound).map(Recording::Scanout);
+            return Recorder::start(display, part, &dir, sound).map(|r| Recording::Scanout(Box::new(r)));
         }
         crate::recorder::Recorder::start(target.device(), target.queue(), display.size(), part, &dir, sound)
-            .map(Recording::Grabbed)
+            .map(|r| Recording::Grabbed(Box::new(r)))
     }
 
     /// Before drawing into scanout buffer `index`: wait until it's been read.

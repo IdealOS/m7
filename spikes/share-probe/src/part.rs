@@ -49,8 +49,8 @@ fn frame(heap: &File, (w, h): (u32, u32), pitch: u32) -> Result<OwnedFd, String>
     // SAFETY: `ptr` maps `len` bytes until the munmap below.
     let bytes = unsafe { std::slice::from_raw_parts_mut(ptr as *mut u8, len) };
     for (y, row) in bytes.chunks_exact_mut(pitch as usize).enumerate() {
-        for (x, px) in row.chunks_exact_mut(4).take(w as usize).enumerate() {
-            px.copy_from_slice(&[(x / 16) as u8, (y / 8) as u8, 128, 255]);
+        for (x, px) in row.as_chunks_mut::<4>().0.iter_mut().take(w as usize).enumerate() {
+            *px = [(x / 16) as u8, (y / 8) as u8, 128, 255];
         }
     }
     // SAFETY: unmapping what mmap returned.
