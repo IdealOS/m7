@@ -387,6 +387,15 @@ describe("on a phone", () => {
     await waitFor(async () => expect((await backend.docs())[0].data.notes).toBe("after six"));
   });
 
+  it("has a to-do's tags just below its notes", async () => {
+    const { user } = phone([todo("a", { title: "Call mom", start: "inbox", tags: ["home"] })]);
+    await user.click(await screen.findByText("Call mom"));
+    const names = [...document.querySelectorAll(".detail .field")].map(
+      (f) => f.querySelector("label, .field-name, .react-aria-Label")?.textContent,
+    );
+    expect(names).toEqual(["Title", "Notes", "Tags", "When", "Deadline", "Project"]);
+  });
+
   /** A finger from `x`, 200 pixels down, `by` pixels across and `down` down. */
   const swipe = (on: Element, x: number, by: number, down = 0) => {
     const touch = (type: string, clientX: number, clientY: number) => {
