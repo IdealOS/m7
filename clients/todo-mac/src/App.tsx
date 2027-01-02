@@ -416,6 +416,7 @@ export function App({ backend, now = Date.now }: Props) {
           knownTags={tags}
           backTo={phone ? title : undefined}
           onChange={(patch, base) => s.update(selectedTodo.id, patch, base)}
+          onDone={(isDone) => done(selectedTodo, isDone)}
           onDelete={() => {
             setSelected(null);
             void s.remove(selectedTodo.id);

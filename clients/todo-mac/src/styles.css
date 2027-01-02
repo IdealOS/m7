@@ -299,6 +299,12 @@ button {
   border-color: var(--accent);
   color: #fff;
 }
+.detail-done {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+}
 .empty {
   color: var(--muted);
   padding: 20px 8px;
@@ -1821,6 +1827,9 @@ button {
   .done-box .box {
     width: 22px;
     height: 22px;
+  }
+  .detail-done {
+    margin: 0 8px 0 auto;
   }
   .sync-bar {
     padding: 8px 20px;

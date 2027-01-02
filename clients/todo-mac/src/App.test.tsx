@@ -112,6 +112,18 @@ describe("the To-Do window", () => {
     await waitFor(async () => expect(await backend.docs()).toHaveLength(0));
   });
 
+  it("marks a to-do done, and not done, in the detail panel", async () => {
+    const { backend, user } = setup([todo("a", { title: "Fix the tap", start: "inbox" })]);
+    await user.click(await screen.findByText("Fix the tap"));
+    const panel = within(screen.getByRole("complementary", { name: "To-do" }));
+    const completed = async () => (await backend.docs()).find((d) => d.id === "a")?.data.completed;
+    await user.click(panel.getByRole("checkbox", { name: "Done" }));
+    await waitFor(async () => expect(await completed()).toEqual(expect.any(Number)));
+    expect(screen.getByRole("checkbox", { name: "Done: Fix the tap" })).toBeChecked();
+    await user.click(panel.getByRole("checkbox", { name: "Done" }));
+    await waitFor(async () => expect(await completed()).toBeUndefined());
+  });
+
   it("joins the vault from the sync bar", async () => {
     const { user } = setup();
     expect(await screen.findByText(/hasn't joined your vault/)).toBeInTheDocument();

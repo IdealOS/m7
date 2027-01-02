@@ -1,8 +1,9 @@
-import { Check, FolderClosed } from "lucide-react";
-import { Checkbox, GridList, GridListItem } from "react-aria-components";
+import { FolderClosed } from "lucide-react";
+import { GridList, GridListItem } from "react-aria-components";
 import type { Selection } from "react-aria-components";
 import { checklistText, dayText, deadlineText, rowsFor } from "../../../apps/todo/src/todo.ts";
 import type { Day, Project, Row, Todo, View } from "../../../apps/todo/src/todo.ts";
+import { DoneBox } from "./DoneBox.tsx";
 
 interface Props {
   view: View;
@@ -81,16 +82,7 @@ export function TodoList({
         ].filter((s) => s !== "");
         return (
           <GridListItem className="todo-row" textValue={t.title || "New To-Do"}>
-            <Checkbox
-              className="done-box"
-              aria-label={`Done: ${t.title}`}
-              isSelected={t.completed !== null}
-              onChange={(done) => onDone(t, done)}
-            >
-              {({ isSelected }) => (
-                <span className="box">{isSelected && <Check size={12} strokeWidth={3} aria-hidden />}</span>
-              )}
-            </Checkbox>
+            <DoneBox label={`Done: ${t.title}`} isDone={t.completed !== null} onChange={(done) => onDone(t, done)} />
             <span className={t.completed !== null ? "todo-title done" : "todo-title"}>{t.title || "New To-Do"}</span>
             {meta.length > 0 && <span className="todo-meta">{meta.join(" · ")}</span>}
           </GridListItem>
