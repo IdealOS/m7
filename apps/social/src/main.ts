@@ -14,6 +14,7 @@ import { photoPicker } from "../../../sdk/src/photopicker.ts";
 import { pictureOf } from "../../../sdk/src/picture.ts";
 import { pictures as postPictures, postedRow } from "./attach.ts";
 import { postedPictures, type Sent } from "./pictures.ts";
+import { thumbs as feedThumbs } from "./thumbs.ts";
 import {
   type AppWindow,
   button,
@@ -22,7 +23,9 @@ import {
   db,
   dialog,
   each,
+  eachInRow,
   hstack,
+  image,
   label,
   memo,
   menu,
@@ -43,6 +46,7 @@ import {
 } from "moxonkit";
 import {
   type Account,
+  type FeedImage,
   type FeedPost,
   accountsOf,
   authorLine,
@@ -50,6 +54,7 @@ import {
   countsLine,
   imagesLine,
   morePosts,
+  tileSize,
   timelineOf,
   who,
   canPost,
@@ -96,6 +101,10 @@ main = await openWindow({ title: "Social", width: 980, height: 660, style }, () 
   const [cursor, setCursor] = signal("");
   const [loadingFeed, setLoadingFeed] = signal(false);
   const [feedProblem, setFeedProblem] = signal("");
+  const thumbs = feedThumbs(
+    (url) => request<{ hash: string }>("social", "picture", { url }, { timeoutMs: TIMEOUT_MS }).then((r) => r.hash),
+    signal<Readonly<Record<string, string | null>>>({}),
+  );
   /** Open a web page in the Web app. */
   const openInWeb = (url: string) => {
     if (url) void opens.openUrl(url).catch((e: Error) => setProblem(`Couldn’t open it in Web: ${e.message}`));
@@ -362,6 +371,7 @@ main = await openWindow({ title: "Social", width: 980, height: 660, style }, () 
       const params = more && cursor() ? { account: a.id, cursor: cursor() } : { account: a.id };
       const page = timelineOf(await request("social", "timeline", params, { timeoutMs: TIMEOUT_MS }));
       setFeed(more ? morePosts(feed(), page.posts) : page.posts);
+      thumbs.want(page.posts.flatMap((p) => p.images.map((i) => i.thumb)));
       setCursor(page.cursor);
       setFeedFor(a.id);
     } catch (e) {
@@ -388,6 +398,37 @@ main = await openWindow({ title: "Social", width: 980, height: 660, style }, () 
       ),
       button({ icon: "external-link", label: "Open", onClick: () => openInWeb(p()?.link?.url ?? "") }),
     );
+  const missing = (i: FeedImage) => thumbs.blob(i.thumb) === null;
+  /** A post's pictures, each in a box of its own shape from the start, so
+   * nothing moves as they come. */
+  const pictureRow = (p: () => FeedPost) =>
+    eachInRow(
+      () => p().images.filter((i) => !missing(i)),
+      (i) => i.thumb,
+      (i) => {
+        const size = () => tileSize(i(), p().images.length);
+        return vstack(
+          { w: () => size().w, h: () => size().h, class: "card" },
+          each(
+            () => [thumbs.blob(i().thumb) ?? ""].filter((b) => b !== ""),
+            (b) => b,
+            (b) =>
+              image({
+                blob: b,
+                w: () => size().w,
+                h: () => size().h,
+                fit: "cover",
+                radius: 6,
+                onClick: () => openInWeb(p().url),
+                onState: (s) => {
+                  if (s === "failed") thumbs.lost(i().thumb);
+                },
+              }),
+          ),
+        );
+      },
+      { gap: 6, wrap: true, hidden: () => p().images.every(missing) },
+    );
   const feedRow = (p: () => FeedPost) =>
     vstack(
       { gap: 6, padding: [10, 14] },
@@ -398,7 +439,8 @@ main = await openWindow({ title: "Social", width: 980, height: 660, style }, () 
         button({ icon: "external-link", label: "Open", onClick: () => openInWeb(p().url) }),
       ),
       label({ text: () => p().text, hidden: () => p().text === "" }),
-      label({ text: () => imagesLine(p()), size: 12, color: "$muted", hidden: () => imagesLine(p()) === "" }),
+      pictureRow(p),
+      label({ text: () => imagesLine(p(), missing), size: 12, color: "$muted", hidden: () => imagesLine(p(), missing) === "" }),
       linkBox(p),
       quoteBox(p),
       label({ text: () => countsLine(p()), size: 12, color: "$muted" }),

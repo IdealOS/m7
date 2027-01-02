@@ -40,12 +40,14 @@ pub const BLUESKY_DEFAULT_SERVER: &str = "https://bsky.social";
 /// | `disconnect`      | [`AccountParams`]          | null (`not_found` if there's no such account) |
 /// | `post`            | [`PostParams`]             | [`Posted`] (`signed_out`, `too_long`, `too_big`, `refused`, `unavailable`) |
 /// | `timeline`        | [`TimelineParams`]         | [`TimelinePage`] (`signed_out`, `unavailable`) |
+/// | `picture`         | [`PictureParams`]          | [`FeedPicture`] (`not_found`, `unavailable`) |
 pub mod method {
     pub const ACCOUNTS: &str = "accounts";
     pub const CONNECT_BLUESKY: &str = "connect_bluesky";
     pub const DISCONNECT: &str = "disconnect";
     pub const POST: &str = "post";
     pub const TIMELINE: &str = "timeline";
+    pub const PICTURE: &str = "picture";
 }
 
 /// The most posts one `timeline` page has, and how many if not said.
@@ -237,15 +239,51 @@ pub struct FeedPost {
     /// It replies to this person.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reply_to: Option<Author>,
-    /// Its pictures: each one's alt text ("" if none). Not fetched yet.
+    /// Its pictures, or a picture from its video.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub images: Vec<String>,
+    pub images: Vec<FeedImage>,
     /// A link card.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<LinkCard>,
     /// A post it quotes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quote: Option<Quote>,
+}
+
+/// A picture on a timeline's post. It isn't fetched with the page: ask for it
+/// with `picture`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct FeedImage {
+    /// What it shows, in words ("" if its poster didn't say).
+    pub alt: String,
+    /// The address to ask `picture` for; absent if it can't be fetched.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumb: Option<String>,
+    /// Its shape, width to height (not its size in pixels); absent if Bluesky doesn't know.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
+    /// It's a picture from a video.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub video: bool,
+}
+
+/// `picture`'s params.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PictureParams {
+    /// A [`FeedImage::thumb`]: sociald fetches from Bluesky's picture servers only.
+    pub url: String,
+}
+
+/// `picture`'s answer: a PNG or JPEG in db, which the app that asked may read
+/// for a day.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct FeedPicture {
+    pub hash: String,
 }
 
 /// A link card on a post: the page it links to, as the poster's app described it.

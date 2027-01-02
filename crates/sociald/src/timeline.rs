@@ -3,10 +3,11 @@
 //! the parts the Social app uses and leaves out anything it can't make sense
 //! of, rather than failing the page.
 
-use protocol::social::{Author, FeedPost, LinkCard, Quote, TimelinePage};
+use protocol::social::{Author, FeedImage, FeedPost, LinkCard, Quote, TimelinePage};
 use serde_json::Value;
 
 use crate::bluesky::post_url;
+use crate::thumbs;
 
 fn text(v: &Value, key: &str) -> String {
     v.get(key).and_then(Value::as_str).unwrap_or_default().to_string()
@@ -44,14 +45,30 @@ fn quote(record: &Value) -> Option<Quote> {
     })
 }
 
+/// A picture's view, or (`video`) a video's, whose picture is at `thumb`.
+fn image(v: &Value, thumb: &str, video: bool) -> FeedImage {
+    let side = |key| {
+        let n = v.get("aspectRatio")?.get(key)?.as_u64()?;
+        u32::try_from(n).ok().filter(|n| *n > 0)
+    };
+    let shape = side("width").zip(side("height"));
+    FeedImage {
+        alt: text(v, "alt"),
+        thumb: v.get(thumb).and_then(Value::as_str).and_then(thumbs::address),
+        width: shape.map(|(w, _)| w),
+        height: shape.map(|(_, h)| h),
+        video,
+    }
+}
+
 /// What an embed view adds to `post`: pictures, a link card, a quote.
 fn embed(e: &Value, post: &mut FeedPost) {
     match e.get("$type").and_then(Value::as_str).unwrap_or_default() {
         "app.bsky.embed.images#view" => {
             let images = e.get("images").and_then(Value::as_array).cloned().unwrap_or_default();
-            post.images = images.iter().map(|i| text(i, "alt")).collect();
+            post.images = images.iter().map(|i| image(i, "thumb", false)).collect();
         }
-        "app.bsky.embed.video#view" => post.images = vec![text(e, "alt")],
+        "app.bsky.embed.video#view" => post.images = vec![image(e, "thumbnail", true)],
         "app.bsky.embed.external#view" => {
             if let Some(x) = e.get("external") {
                 post.link = Some(LinkCard {
@@ -139,7 +156,10 @@ pub(crate) mod tests {
                     "author": {"did": "did:plc:cat", "handle": "cat.example", "displayName": ""},
                     "record": {"text": "Snow!", "createdAt": "not a time"},
                     "embed": {"$type": "app.bsky.embed.images#view",
-                              "images": [{"thumb": "https://cdn.example/t", "alt": "Snowy street"}, {"thumb": "https://cdn.example/u"}]},
+                              "images": [
+                                  {"thumb": "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:cat/t", "alt": "Snowy street",
+                                   "aspectRatio": {"width": 4000, "height": 3000}},
+                                  {"thumb": "https://cdn.example/u", "aspectRatio": {"width": 0, "height": 3}}]},
                     "indexedAt": "2026-12-11T14:00:00Z"},
                  "reason": {"$type": "app.bsky.feed.defs#reasonRepost", "by": {"handle": "bob.example", "displayName": "Bob"}}},
                 {"post": {
@@ -172,12 +192,28 @@ pub(crate) mod tests {
         let b = &p.posts[1];
         assert_eq!(b.author.name, None, "a blank display name is none");
         assert_eq!(b.date, millis("2026-12-11T14:00:00Z"), "indexedAt when createdAt is no time");
-        assert_eq!(b.images, vec!["Snowy street".to_string(), String::new()]);
+        let street = FeedImage {
+            alt: "Snowy street".into(),
+            thumb: Some("https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:cat/t@jpeg".into()),
+            width: Some(4000),
+            height: Some(3000),
+            video: false,
+        };
+        assert_eq!(b.images, vec![street, FeedImage::default()], "an address elsewhere isn't given");
         assert_eq!(b.reposted_by.as_ref().unwrap().handle, "bob.example");
         let c = &p.posts[2];
         assert_eq!(c.reply_to.as_ref().unwrap().handle, "eve.example");
         assert_eq!(c.quote.as_ref().unwrap().text, "Hot take");
-        assert_eq!(c.images, vec!["Chart".to_string()], "media beside a quote");
+        assert_eq!(c.images[0].alt, "Chart", "media beside a quote");
+    }
+
+    #[test]
+    fn a_video_gives_its_picture() {
+        let at = "https://video.bsky.app/watch/did/cid/thumbnail.jpg";
+        let v = json!({"$type": "app.bsky.embed.video#view", "thumbnail": at, "alt": "Waves",
+                       "aspectRatio": {"width": 1080, "height": 1620}});
+        let i = image(&v, "thumbnail", true);
+        assert_eq!((i.thumb.as_deref(), i.video, i.width), (Some(at), true, Some(1080)));
     }
 
     #[test]

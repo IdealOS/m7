@@ -212,6 +212,17 @@ export interface Author {
   name: string;
 }
 
+/** A picture on a post, or one from its video. */
+export interface FeedImage {
+  /** What it shows, in words ("" if its poster didn't say). */
+  alt: string;
+  /** What to ask sociald's `picture` for; "" if it can't be had. */
+  thumb: string;
+  /** Its shape, width over height; 0 if not known. */
+  shape: number;
+  video: boolean;
+}
+
 /** A post on the timeline, as sociald's `timeline` gives it. */
 export interface FeedPost {
   uri: string;
@@ -224,8 +235,7 @@ export interface FeedPost {
   likes: number;
   repostedBy: Author | null;
   replyTo: Author | null;
-  /** Each picture's alt text ("" if none). */
-  images: string[];
+  images: FeedImage[];
   link: { url: string; title: string; description: string } | null;
   quote: { author: Author | null; text: string } | null;
 }
@@ -236,6 +246,12 @@ const obj = (v: unknown): Record<string, unknown> | null =>
 function authorOf(v: unknown): Author | null {
   const a = obj(v);
   return a && typeof a.handle === "string" ? { handle: a.handle, name: str(a.name) } : null;
+}
+
+function feedImageOf(v: unknown): FeedImage {
+  const i = obj(v);
+  const [w, h] = [num(i?.width), num(i?.height)];
+  return { alt: str(i?.alt), thumb: str(i?.thumb), shape: w > 0 && h > 0 ? w / h : 0, video: i?.video === true };
 }
 
 function feedPostOf(v: unknown): FeedPost | null {
@@ -255,7 +271,7 @@ function feedPostOf(v: unknown): FeedPost | null {
     likes: num(p.likes),
     repostedBy: authorOf(p.reposted_by),
     replyTo: authorOf(p.reply_to),
-    images: Array.isArray(p.images) ? p.images.map(str) : [],
+    images: Array.isArray(p.images) ? p.images.map(feedImageOf) : [],
     link: link ? { url: str(link.url), title: str(link.title), description: str(link.description) } : null,
     quote: quote ? { author: authorOf(quote.author), text: str(quote.text) } : null,
   };
@@ -293,13 +309,31 @@ export function contextLine(p: FeedPost): string {
   return "";
 }
 
-/** Its pictures, as words until they can be shown: "2 pictures: Snow on…; A gull…". */
-export function imagesLine(p: FeedPost, locale?: string): string {
-  const n = p.images.length;
-  if (n === 0) return "";
-  const alts = p.images.filter((a) => a.trim() !== "");
-  const head = counted(n, "picture", "pictures", locale);
-  return alts.length > 0 ? `${head}: ${alts.join("; ")}` : head;
+/** The pictures that can't be shown (`missing`), in words, "2 pictures: Snow on…;
+ * A gull…", and where to watch a video, which only its picture is shown of. */
+export function imagesLine(p: FeedPost, missing: (i: FeedImage) => boolean, locale?: string): string {
+  const lines: string[] = [];
+  const gone = p.images.filter((i) => !i.video && missing(i));
+  if (gone.length > 0) {
+    const alts = gone.map((i) => i.alt.trim()).filter((a) => a !== "");
+    const head = counted(gone.length, "picture", "pictures", locale);
+    lines.push(alts.length > 0 ? `${head}: ${alts.join("; ")}` : head);
+  }
+  const video = p.images.find((i) => i.video);
+  if (video) {
+    const alt = missing(video) ? video.alt.trim() : "";
+    lines.push(`Video${alt ? `: ${alt}` : ""} · Open the post to watch it`);
+  }
+  return lines.join("\n");
+}
+
+/** How big a picture is shown, one of `of` on its post: its own shape, cropped
+ * only if it's very long or very tall. */
+export function tileSize(i: FeedImage, of: number): { w: number; h: number } {
+  const shape = Math.min(Math.max(i.shape || 4 / 3, 0.6), 2.4);
+  const [most_w, most_h] = of === 1 ? [360, 260] : [240, 160];
+  const h = Math.min(most_h, most_w / shape);
+  return { w: Math.round(h * shape), h: Math.round(h) };
 }
 
 /** Replies, reposts and likes, for the line under a post. */

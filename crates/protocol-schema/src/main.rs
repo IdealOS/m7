@@ -247,6 +247,8 @@ fn document() -> Value {
     g.subschema_for::<protocol::social::Posted>();
     g.subschema_for::<protocol::social::TimelineParams>();
     g.subschema_for::<protocol::social::TimelinePage>();
+    g.subschema_for::<protocol::social::PictureParams>();
+    g.subschema_for::<protocol::social::FeedPicture>();
     g.subschema_for::<protocol::chat::ChatStatus>();
     g.subschema_for::<protocol::chat::SignInParams>();
     g.subschema_for::<protocol::chat::SignInEvent>();

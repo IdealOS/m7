@@ -910,7 +910,8 @@ kept. An app password given instead is used as it is. Apps need `service:social`
 | `connect_bluesky` | `{handle, password, code?, server?}` | the account (`refused` for a wrong password, `code_needed` when Bluesky emailed a sign-in code) |
 | `disconnect` | `{account}` | null; ends the session at Bluesky too |
 | `post` | `{account, text, images?}` | `{uri, url}` (`too_long`, `too_big`, `signed_out`, `refused`, `unavailable`) |
-| `timeline` | `{account, cursor?, limit?}` | `{posts, cursor?}`: the Following timeline, newest first, 30 a page (at most 100); each post `{uri, url, author, text, date, replies, reposts, likes, reposted_by?, reply_to?, images, link?, quote?}` |
+| `timeline` | `{account, cursor?, limit?}` | `{posts, cursor?}`: the Following timeline, newest first, 30 a page (at most 100); each post `{uri, url, author, text, date, replies, reposts, likes, reposted_by?, reply_to?, images?, link?, quote?}` |
+| `picture` | `{url}` | `{hash}`: a timeline picture, as a PNG or JPEG in db (`not_found`, `unavailable`) |
 
 A post is plain text of at most 300 graphemes; links (`https://…`), mentions
 (`@alice.bsky.social`, looked up) and tags (`#moxon`) in it are made live.
@@ -920,8 +921,10 @@ size in pixels. With pictures the text may be empty. sociald reads them as the a
 asks, so a document the app may read has to name each blob: Social keeps its SocialPost
 before it posts. They're posted byte for byte, so an app posting photos draws them again
 first (`export_canvas`), which drops where they were taken.
-On the timeline, pictures come as their alt text only, for now; nothing is kept between
-pages. An expired session is refreshed once; if Bluesky refuses that too, the account
+On the timeline, each of a post's `images` is `{alt, thumb?, width?, height?, video?}`; a
+`video` has only its picture. Give a `thumb` to `picture` to fetch it, as a JPEG, through
+the sandboxed net-fetch; only Bluesky's own picture servers are asked. The app that asks
+may read the blob for a day. Nothing else is kept between pages. An expired session is refreshed once; if Bluesky refuses that too, the account
 stays listed with `signed_out` until it's connected again. `sociald --fake`
 answers from a pretend Bluesky without the network (the hosted session on a
 Mac runs it so).

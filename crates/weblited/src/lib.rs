@@ -18,15 +18,14 @@ use std::ops::ControlFlow;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
-use bus_client::service::{error, parse, put_blob, to_value};
+use bus_client::service::{error, parse, put_blob, share_blob, to_value};
 use bus_client::{Client, Incoming};
 use fetch::helper::Fetch;
 use fetch::{Fetched, Request, Response};
 use protocol::BusError;
 use protocol::bus::{Sender, code as bus_code};
-use protocol::db::{self, CacheBlobParams, DocsResult};
 use protocol::weblite::{
     MAX_POST, MAX_URL, WebLitePage, WebLiteParams, WebLitePicture, WebLiteTreeParams, code, method,
 };
@@ -205,7 +204,7 @@ impl Weblited {
         let bytes = blocking(move || picture(&fetch, &read, &url)).await??;
         let hash = put_blob(bus, bytes).await.map_err(|e| error(code::UNREADABLE, e))?;
         if let Some(Sender::App { app, .. }) = from {
-            share(bus, &hash, app).await.map_err(|e| error(code::UNREADABLE, e))?;
+            share_blob(bus, &hash, app, PICTURE_KEEP_MS).await.map_err(|e| error(code::UNREADABLE, e))?;
         }
         Ok(to_value(WebLitePicture { hash }))
     }
@@ -217,31 +216,12 @@ async fn keep_embedded(bus: &Client, from: Option<&Sender>, page: &mut WebLitePa
     for (name, bytes) in embedded {
         let Ok(hash) = put_blob(bus, bytes).await else { continue };
         if let Some(Sender::App { app, .. }) = from
-            && share(bus, &hash, app).await.is_err()
+            && share_blob(bus, &hash, app, PICTURE_KEEP_MS).await.is_err()
         {
             continue;
         }
         page.embedded.insert(name, hash);
     }
-}
-
-/// Let `app` read picture `hash`: an app reads a blob only through a document
-/// it may read, so it's kept for a while as a cached copy for the app's own
-/// `App` document, which every app may read. One that isn't installed (in
-/// app-shot) has none, and is left as it is.
-async fn share(bus: &Client, hash: &str, app: &str) -> Result<(), String> {
-    let query = json!({"type": "App", "where": {"id": app}, "fields": ["id"], "limit": 1});
-    let found = ask(bus, db::method::QUERY, query).await?;
-    let Some(doc) = parse::<DocsResult>(found).map_err(|e| e.message)?.docs.into_iter().next() else {
-        return Ok(());
-    };
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
-    let keep = CacheBlobParams { hash: hash.into(), doc: doc.id, expires: now + PICTURE_KEEP_MS };
-    ask(bus, db::method::CACHE_BLOB, to_value(keep)).await.map(|_| ())
-}
-
-async fn ask(bus: &Client, method: &str, params: Value) -> Result<Value, String> {
-    bus.request(db::SERVICE, method, params).await.map_err(|e| format!("db: {e}"))
 }
 
 /// Run `f` off the bus's thread.

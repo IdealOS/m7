@@ -831,8 +831,13 @@ async fn start_services(
         speechd::AudiodPlayer { bus: speech_bus.clone() },
     );
     tokio::task::spawn_local(speechd::serve(speech_bus, speech));
-    let social: std::sync::Arc<dyn sociald::http::Http> = std::sync::Arc::new(sociald::fake::Fake::default());
-    tokio::task::spawn_local(sociald::serve(claim(protocol::social::SERVICE).await?, social, true));
+    let social = std::sync::Arc::new(sociald::fake::Fake::default());
+    tokio::task::spawn_local(sociald::serve(
+        claim(protocol::social::SERVICE).await?,
+        social.clone(),
+        social,
+        true,
+    ));
     // The app connects without an identity here, so it's let in as the Passwords app.
     let passwords = passwordsd::Service::for_screenshots(sample_vault(vault)?);
     tokio::task::spawn_local(passwordsd::serve(claim(protocol::passwords::SERVICE).await?, passwords));

@@ -102,7 +102,7 @@ The Gmail account's mail: mailboxes and labels, threads, and each message in ful
 
 ### Social
 
-Write a post and send it to Bluesky, with up to four pictures, each with a description, and read the account's Following timeline.
+Write a post and send it to Bluesky, with up to four pictures, each with a description, and read the account's Following timeline, pictures and all.
 
 <img src="screenshots/apps/social.png" alt="Social" width="2028" height="1442" loading="lazy">
 
