@@ -281,6 +281,22 @@ describe("a new to-do while searching", () => {
   });
 });
 
+describe("a to-do's title", () => {
+  it("is one line however it's typed, and Enter saves it", async () => {
+    const { backend, user } = setup([todo("a", { title: "Fix the tap", start: "inbox" })]);
+    await user.click(await screen.findByText("Fix the tap"));
+    const field = screen.getByRole("textbox", { name: "Title" });
+    const title = async () => (await backend.docs()).find((d) => d.id === "a")?.data.title;
+    await user.type(field, " in the kitchen{Enter}");
+    await waitFor(async () => expect(await title()).toBe("Fix the tap in the kitchen"));
+    expect(field).toHaveValue("Fix the tap in the kitchen");
+    await user.clear(field);
+    await user.paste("Fix the tap\n  and the sink");
+    await user.keyboard("{Enter}");
+    await waitFor(async () => expect(await title()).toBe("Fix the tap and the sink"));
+  });
+});
+
 describe("a to-do's day", () => {
   const open = async () => {
     const all = setup([todo("a", { title: "Fix the tap", start: "inbox" })]);
