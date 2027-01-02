@@ -6,7 +6,7 @@
 // the player (player view.ts), a panel over the library: videod decodes it on
 // the device's hardware and the compositor shows its frames in a surface. One
 // video plays at a time; opening another, here or from Files, closes the one
-// before. Escape goes back.
+// before. Escape goes back. The selected ones can be deleted (deleting.ts).
 //
 // Under it, once signed in to a Jellyfin server (library.ts), are the
 // server's libraries as posters, which jellyfind keeps as documents; a series
@@ -37,6 +37,7 @@ import {
   toolbar,
   virtualList,
   vstack,
+  type AppAction,
   type Progress,
 } from "moxonkit";
 import {
@@ -59,11 +60,12 @@ import {
   type Item,
   type Place,
 } from "./jellyfin.ts";
+import { deleting } from "./deleting.ts";
 import { detailsButton, detailsPanel } from "./details.ts";
 import { detailsDialog, posterGrid, seriesPage, signInPanel } from "./library.ts";
 import { createPlayer } from "./player.ts";
 import { sidebar } from "./sidebar.ts";
-import { clipOf, details, FIELDS, newestFirst, videoCount } from "./videos.ts";
+import { afterDeleting, clipOf, details, FIELDS, newestFirst, videoCount } from "./videos.ts";
 import { playerView } from "./view.ts";
 
 /** A row's poster, 16:9. */
@@ -71,11 +73,19 @@ const POSTER_W = 128;
 const POSTER_H = 72;
 const ROW = POSTER_H + 16;
 
+/** The context menu of this device's videos. */
+const PLAY = "Play";
+const EDIT = "Edit";
+const ERASE = "Delete permanently…";
+
 const [size, setSize] = signal({ width: 1100, height: 720 });
 const [ratio, setRatio] = signal(0.2);
 const player = createPlayer();
 const [full, setFull] = signal(false);
 const [pointer, setPointer] = signal(true);
+
+// Given by the window's build, which knows what's selected.
+let actions = (): AppAction[] => [];
 
 const options = {
   title: "Videos",
@@ -87,6 +97,7 @@ const options = {
     setPointer(true);
   },
   onPointer: setPointer,
+  actions: () => actions(),
 };
 const win = await openWindow(options, () => {
   const docs = db.live({ type: "Video", fields: FIELDS, limit: 10_000 });
@@ -180,7 +191,28 @@ const win = await openWindow(options, () => {
     }
   };
 
-  const [selected, setSelected] = signal(0);
+  // Kept by id, not row: a recording that arrives moves the rows down, and Delete
+  // must still take the one that was selected. Until one is, it's the first.
+  const [picked, setPicked] = signal<readonly string[]>([]);
+  const selected = memo((): number[] => {
+    const ids = picked();
+    const rows = clips().flatMap((c, i) => (ids.includes(c.id) ? [i] : []));
+    return rows.length > 0 || clips().length === 0 ? rows : [0];
+  });
+  const picks = () => selected().map((i) => clips()[i]);
+  const bin = deleting({
+    gone: (ids) => {
+      if (!ids.some((id) => picked().includes(id)) && picked().length > 0) return;
+      const next = afterDeleting(clips(), ids);
+      setPicked(next === undefined ? [] : [next]);
+    },
+    back: setPicked,
+  });
+  const onDevice = () => place().kind === "device" && clips().length > 0;
+  actions = () => [
+    { id: "videos.delete", label: "Delete", enabled: onDevice(), run: () => bin.remove(picks()) },
+    { id: "undo", enabled: place().kind === "device" && bin.canUndo(), run: bin.undo },
+  ];
   const open = (row: number) => {
     const c = clips()[row];
     if (c) player.open(c.id);
@@ -204,10 +236,12 @@ const win = await openWindow(options, () => {
     toolbar(
       { align: "center" },
       label({ text: () => (docs.ready() ? videoCount(clips().length) : "Loading…"), color: "$muted", grow: 1 }),
-      button({ icon: "play", label: "Play", onClick: () => open(selected()), hidden: () => clips().length === 0 }),
-      button({ icon: "scissors", label: "Edit", onClick: () => edit(selected()), hidden: () => clips().length === 0 }),
+      button({ icon: "play", label: "Play", onClick: () => open(selected()[0]), hidden: () => clips().length === 0 }),
+      button({ icon: "scissors", label: "Edit", onClick: () => edit(selected()[0]), hidden: () => clips().length === 0 }),
+      button({ icon: "trash-2", label: "Delete", onClick: () => bin.remove(picks()), hidden: () => clips().length === 0 }),
       detailsButton(showDetails, () => setShowDetails(!showDetails()), () => clips().length === 0),
     ),
+    bin.notice(),
     vstack(
       { padding: 40, hidden: () => !docs.ready() || clips().length > 0 },
       label({
@@ -226,10 +260,16 @@ const win = await openWindow(options, () => {
           count: () => clips().length,
           rowHeight: ROW,
           grow: 1,
-          selectable: "single",
-          selected: () => [selected()],
-          onSelectionChange: (rows) => setSelected(rows[0] ?? 0),
+          selectable: "multiple",
+          selected,
+          onSelectionChange: (rows) => setPicked(rows.flatMap((i) => clips()[i]?.id ?? [])),
           onActivate: open,
+          contextMenu: [PLAY, EDIT, { action: "videos.delete" }, ERASE],
+          onContextMenu: (o) => {
+            if (o === PLAY) open(selected()[0]);
+            else if (o === EDIT) edit(selected()[0]);
+            else if (o === ERASE) bin.ask(picks());
+          },
         },
         (row) => {
           const clip = () => clips()[row];
@@ -254,7 +294,7 @@ const win = await openWindow(options, () => {
           );
         },
       ),
-      detailsPanel({ of: () => clips()[selected()]?.id ?? null, shown: () => showDetails() && place().kind === "device" }),
+      detailsPanel({ of: () => clips()[selected()[0]]?.id ?? null, shown: () => showDetails() && place().kind === "device" }),
     ),
   );
 
@@ -320,6 +360,7 @@ const win = await openWindow(options, () => {
         player.openItem(it.jid, name, resume ? (it.position ?? 0) : 0);
       },
     }),
+    bin.dialog(),
     playerView(player, playerTitle, size, { on: full, pointer, ask: (on) => void win.setFullScreen(on).catch(() => {}) }),
   );
 });

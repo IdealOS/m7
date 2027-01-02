@@ -3,7 +3,7 @@
 // changes them through db, so other windows (and other devices, later) see the
 // same thing. Made inside a window's build, so it stops when the window closes.
 
-import { db, onCleanup, signal } from "moxonkit";
+import { db, onCleanup, signal, type Erasing } from "moxonkit";
 import { move, PLAYLIST, playlistData, playlistsOf, removeAt, linksTo, type Playlist, type Rule } from "./playlists.ts";
 
 /** Every rule, cleared: the base of a patch that replaces a smart playlist's rule. */
@@ -16,12 +16,6 @@ const CLEARED: Record<keyof Required<Rule>, null> = {
   order: null,
   limit: null,
 };
-
-/** Songs to delete for good, if the listener says so. */
-export interface Erasing {
-  name: string;
-  trackIds: readonly string[];
-}
 
 export interface Collection {
   /** The listener's playlists (not the built-in ones), by name. */
@@ -47,7 +41,7 @@ export interface Collection {
   /** Delete songs from the library; `name` is what the notice calls them. */
   deleteTracks(name: string, trackIds: readonly string[]): void;
   restore(): void;
-  /** Ask whether to delete songs for good, which `eraseDialog` does; `name` is
+  /** Ask whether to delete songs for good, which the SDK's `eraseDialog` does; `name` is
    * what it calls them. */
   askErase(name: string, trackIds: readonly string[]): void;
   /** What's being asked about, or null. */
@@ -115,7 +109,8 @@ export function collection(): Collection {
       void Promise.all(d.changeSets.map((n) => db.undo(n))).catch(fail);
     },
     askErase: (name, trackIds) => {
-      if (trackIds.length > 0) setErasing({ name, trackIds });
+      const what = trackIds.length === 1 ? "The song and its file are" : "The songs and their files are";
+      if (trackIds.length > 0) setErasing({ name, what, ids: trackIds });
     },
     erasing,
     stopErasing: () => setErasing(null),

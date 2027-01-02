@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { Doc } from "moxonkit";
 import { readFileSync } from "node:fs";
 
-import { clipOf, clock, controlsShow, details, doubleClicks, fitted, frameAt, newestFirst, PLAYER_ACTIONS, seeker, videoCount } from "../src/videos.ts";
+import { afterDeleting, clipOf, clock, controlsShow, details, doubleClicks, fitted, frameAt, nameOf, newestFirst, PLAYER_ACTIONS, seeker, videoCount } from "../src/videos.ts";
 
 const doc = (id: string, data: Record<string, unknown>) => ({ id, type: "Video", data }) as unknown as Doc;
 
@@ -34,6 +34,20 @@ test("the library is the latest imported first, then by title", () => {
     { id: "d", title: "Made by hand" },
   ];
   assert.deepEqual(newestFirst(clips).map((c) => c.id), ["c", "b", "a", "d"]);
+});
+
+test("deleting videos selects the one after them, or the last one left", () => {
+  const clips = ["a", "b", "c", "d"].map((id) => ({ id, title: id.toUpperCase() }));
+  assert.equal(afterDeleting(clips, ["b"]), "c");
+  assert.equal(afterDeleting(clips, ["a", "b"]), "c");
+  assert.equal(afterDeleting(clips, ["a", "c"]), "b");
+  assert.equal(afterDeleting(clips, ["d"]), "c");
+  assert.equal(afterDeleting(clips, ["a", "b", "c", "d"]), undefined);
+});
+
+test("one video is called by its title, more by how many", () => {
+  assert.equal(nameOf([{ id: "a", title: "Beach day" }]), "“Beach day”");
+  assert.equal(nameOf([{ id: "a", title: "A" }, { id: "b", title: "B" }]), "2 videos");
 });
 
 test("times read as clocks, and a clip's line as length and size", () => {
@@ -68,7 +82,8 @@ test("the player's keys ask for its own actions", () => {
   assert.deepEqual(does("Left"), { kind: "skip", by: -5 });
   assert.deepEqual(does("Right"), { kind: "skip", by: 5 });
   assert.deepEqual(does("F"), { kind: "full" });
-  for (const id of Object.values(keymap)) assert.ok(PLAYER_ACTIONS.some((a) => a.id === id), `${id} is declared`);
+  // And one of the library's, in main.ts.
+  for (const id of Object.values(keymap)) assert.ok(id === "videos.delete" || PLAYER_ACTIONS.some((a) => a.id === id), `${id} is declared`);
 });
 
 test("two quick clicks are a double click, and a third starts over", () => {

@@ -7,5 +7,7 @@
   "Home": "videos.to-start",
   "Left": "videos.step-back",
   "Right": "videos.step-forward",
-  "F": "videos.full-screen"
+  "F": "videos.full-screen",
+  "Backspace": "videos.delete",
+  "Delete": "videos.delete"
 }

@@ -9,12 +9,11 @@
 // follows it whoever changes it (the top bar, `osctl audio`, another window).
 
 import style from "./style.css";
-import { batch, button, db, each, effect, findAction, hstack, icon, label, listStatus, memo, onCleanup, openWindow, signal, split, textControl, textField, virtualList, vstack, type AppAction } from "moxonkit";
+import { batch, button, db, each, effect, eraseDialog, findAction, hstack, icon, label, listStatus, memo, onCleanup, openWindow, signal, split, textControl, textField, virtualList, vstack, type AppAction } from "moxonkit";
 import { albumOf, artistOf, genreOf, shelve } from "./browse.ts";
 import { collection } from "./collection.ts";
 import { coverDialog } from "./covers.ts";
 import { playlistDialog, type Draft } from "./dialog.ts";
-import { eraseDialog } from "./erase.ts";
 import {
   albumMatches,
   albumsOf,
@@ -445,7 +444,8 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style,
     playerBar("bottom"),
     playlistDialog({ draft, setDraft, artists: () => artists().map((a) => a.name), genres: () => genres().map((g) => g.name), save: saveDraft }),
     coverDialog({ album: coverless, close: () => setCoverless(null), pick: (a, blob) => c.setCover(a.tracks.map((t) => t.id), blob) }),
-    eraseDialog(c, (ids) => unqueue(p, ids)),
+    // audiod couldn't play them, so they go off Up Next.
+    eraseDialog({ erasing: c.erasing, close: c.stopErasing, onErase: (ids) => unqueue(p, ids) }),
   );
 
   /** A playlist's page: its own tracks, or what a smart playlist's rule finds. */

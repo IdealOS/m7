@@ -217,13 +217,13 @@ test("Delete permanently only asks: nothing is deleted, or taken off Up Next, by
   const list = await show(songs, { queue: queue() });
   await list.host.does(tableOf(list.host), "selection", [[0, 0], [3, 3]]);
   await list.host.does(tableOf(list.host), "context", ERASE);
-  assert.deepEqual(list.c.erasing(), { name: "2 songs", trackIds: ["a", "d"] });
+  assert.deepEqual(list.c.erasing(), { name: "2 songs", what: "The songs and their files are", ids: ["a", "d"] });
   untouched(list.host);
 
   const tiles = await show(grid, { queue: queue(), rows: 1 });
   const tile = tiles.host.ops.find((op) => op.op === "create" && op.type === "vstack" && Array.isArray(op.props?.context_menu))?.id;
   await tiles.host.does(tile, "context", ERASE);
-  assert.deepEqual(tiles.c.erasing(), { name: "“First”", trackIds: ["a", "b", "c"] });
+  assert.deepEqual(tiles.c.erasing(), { name: "“First”", what: "The songs and their files are", ids: ["a", "b", "c"] });
   untouched(tiles.host);
 });
 
