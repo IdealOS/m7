@@ -1,8 +1,9 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { App } from "./App.tsx";
 import { memoryBackend } from "./backend.ts";
+import { pressMenu } from "./commands.ts";
 
 const start = () => {
   render(<App backend={memoryBackend()} />);
@@ -46,6 +47,56 @@ describe("the side panels", () => {
     await user.click(screen.getByRole("button", { name: "Query" }));
     await user.click(screen.getByRole("button", { name: "Hide the examples" }));
     expect(screen.getByRole("button", { name: "Show the examples" })).toBeInTheDocument();
+  });
+});
+
+describe("the to-do's panel", () => {
+  const panel = () => screen.getByRole("complementary", { name: "To-do" });
+  const edge = () => screen.getByRole("separator", { name: "Resize the to-do" });
+  const open = async () => {
+    const user = start();
+    await user.type(await screen.findByRole("textbox", { name: "New to-do" }), "Milk{Enter}");
+    await screen.findByRole("complementary", { name: "To-do" });
+    vi.spyOn(panel(), "getBoundingClientRect").mockImplementation(
+      () => ({ width: parseInt(panel().style.getPropertyValue("--panel-width") || "300") }) as DOMRect,
+    );
+    return user;
+  };
+
+  it("is made wider and narrower by its edge, and stays so", async () => {
+    Element.prototype.setPointerCapture = () => undefined;
+    const user = await open();
+    const drag = (...keys: string[]) =>
+      user.pointer([
+        { target: edge(), keys: "[MouseLeft>]", coords: { clientX: 500 } },
+        { target: edge(), coords: { clientX: 400 } },
+        ...keys.map((k) => ({ keys: k })),
+      ]);
+    await drag("[/MouseLeft]");
+    expect(panel().style.getPropertyValue("--panel-width")).toBe("400px");
+    act(() => edge().focus());
+    await user.keyboard("{ArrowRight}");
+    expect(panel().style.getPropertyValue("--panel-width")).toBe("380px");
+    cleanup();
+    await open();
+    expect(panel().style.getPropertyValue("--panel-width")).toBe("380px");
+    await userEvent.dblClick(edge());
+    expect(panel().style.getPropertyValue("--panel-width")).toBe("");
+  });
+});
+
+describe("the Mac's menus", () => {
+  it("do what their keys do", async () => {
+    start();
+    act(() => pressMenu("bigger"));
+    expect(scale()).toBeCloseTo(14 / 13);
+    act(() => pressMenu("usual-size"));
+    expect(scale()).toBe(1);
+    act(() => pressMenu("sidebar"));
+    expect(screen.getByRole("navigation", { name: "Lists" })).toHaveClass("collapsed");
+    act(() => pressMenu("sidebar"));
+    act(() => pressMenu("new"));
+    expect(await screen.findByRole("textbox", { name: "New to-do" })).toHaveFocus();
   });
 });
 

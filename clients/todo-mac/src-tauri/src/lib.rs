@@ -28,6 +28,8 @@ pub mod library;
 mod link;
 pub mod media;
 #[cfg(target_os = "macos")]
+mod menu;
+#[cfg(target_os = "macos")]
 pub mod messages;
 #[cfg(target_os = "ios")]
 mod pick;
@@ -614,6 +616,8 @@ pub fn run() {
             });
         })
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            menu::set(app)?;
             let (dir, cache, secrets): (_, _, Box<dyn Secrets>) = match throwaway_dir() {
                 Some(dir) => (dir.clone(), dir.join("cache"), Box::new(MemorySecrets::default())),
                 None => (app.path().app_data_dir()?, app.path().app_cache_dir()?, Box::new(Keychain)),

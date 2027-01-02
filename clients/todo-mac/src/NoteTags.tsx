@@ -24,7 +24,12 @@ export function NoteTags({ tags, known, parse = parseTags, onAdd, onRemove }: Pr
     // Back in the field if they couldn't be saved.
     void onAdd(more).then((saved) => saved || setTyped((now) => now || more.join(", ")));
   };
-  const suggested = known.filter((t) => !tags.includes(t)).map((t) => ({ id: t }));
+  // What was typed narrows them: the tags that start with it, then those with it further in.
+  const part = typed.trim().replace(/^#+/, "").toLowerCase();
+  const matching = known.filter((t) => !tags.includes(t) && t.includes(part));
+  const suggested = [...matching.filter((t) => t.startsWith(part)), ...matching.filter((t) => !t.startsWith(part))].map(
+    (t) => ({ id: t }),
+  );
   return (
     <div className="note-tags">
       {tags.length > 0 && (

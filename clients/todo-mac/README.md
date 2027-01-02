@@ -60,15 +60,20 @@ database at once.
 - **Columns** sort the library's lists. The order a list starts in comes from the database, a
   page at a time. Any other is by the words the window shows, so the window loads the whole
   list and sorts it (`src/library.ts`).
-- **The window** remembers which side panels are collapsed, and the size of its text:
+- **The window** remembers which side panels are collapsed, how wide a to-do's was made, and the size of its text:
   Command-Plus, Command-Minus and Command-0 (`src/stored.ts`). They're this Mac's own, and
   don't sync. Sizes in `styles.css` that should follow the text are multiplied by
   `--text-scale`; an iPhone's keep to its own.
 - **The sidebar** hides and comes back with the button at its top, or Control-Command-S.
+- **The menus** are Tauri's usual ones with the window's own commands added
+  (`src-tauri/src/menu.rs`). Picking one presses its keys in the window (`src/commands.ts`).
+- **Command-N** makes a note in Notes, and goes to the field for a new to-do elsewhere. In a
+  search for a tag, the new to-do gets the tag and goes to the Inbox.
 - **Searching to-dos** goes through all of them, by words, a tag or both. A to-do's tags are
   picked from those in use, or typed.
 - **Tab** in a note's text indents: a list's item or the selected lines by a level, and
-  elsewhere at the caret. After Escape it goes to the next control.
+  elsewhere at the caret. After Escape it goes to the next control. Shift-Command-U checks
+  and unchecks boxes.
 - **Queries** are SQL over views of the documents (`crates/db/src/sql.rs`), and can read
   nothing else. They stop after five seconds.
 - **Devices** lends this Mac's mouse and keyboard to a device of the same vault, straight

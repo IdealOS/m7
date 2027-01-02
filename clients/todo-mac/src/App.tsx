@@ -1,5 +1,6 @@
 import { ChevronLeft, Search, Send, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Button, Input, SearchField, TextField } from "react-aria-components";
 import {
   PROJECT,
@@ -9,12 +10,16 @@ import {
   isOpen,
   newTodo,
   orderAfter,
+  quickEntry,
   search,
+  tagsFrom,
   viewTitle,
+  words,
 } from "../../../apps/todo/src/todo.ts";
 import type { Project, Todo, View } from "../../../apps/todo/src/todo.ts";
 import { FEED, SENT_FILE } from "./backend.ts";
 import type { Backend } from "./backend.ts";
+import { pressMenu, useCommand } from "./commands.ts";
 import { Detail } from "./Detail.tsx";
 import { deviceName, usePhone, useStillPage } from "./device.ts";
 import { useControl } from "./control.ts";
@@ -38,7 +43,7 @@ import type { Doc } from "./sdk-types.ts";
 import { SendFiles } from "./SendFiles.tsx";
 import { useSending } from "./sending.ts";
 import { Sidebar } from "./Sidebar.tsx";
-import { useCollapsed, useSidebarKey, useTextSize } from "./stored.ts";
+import { useCollapsed, useTextSize } from "./stored.ts";
 import { useSwipeBack } from "./swipeBack.ts";
 import type { Back } from "./swipeBack.ts";
 import { SyncBar } from "./SyncBar.tsx";
@@ -98,7 +103,7 @@ export function App({ backend, now = Date.now }: Props) {
   useStillPage(phone);
   useTextSize(!phone);
   const [collapsed, onCollapse] = useCollapsed("sidebar");
-  useSidebarKey(!phone, () => onCollapse(!collapsed));
+  useCommand(!phone, { key: "s", ctrl: true }, () => onCollapse(!collapsed));
   const [browsing, setBrowsing] = useState(false);
   // The lists, under the screen that a swipe is moving off them.
   const [peeking, setPeeking] = useState(false);
@@ -132,6 +137,9 @@ export function App({ backend, now = Date.now }: Props) {
   const tag = pickedTag !== null && tags.includes(pickedTag) ? pickedTag : null;
   const searching = wanted.trim() !== "" || tag !== null;
   const found = searching ? findTodos(s.todos, s.projects, wanted, tag) : undefined;
+  // The tags searched for: picked, or typed whole.
+  const typedTags = [...quickEntry(wanted).tags, ...tagsFrom(wanted).slice(0, words(wanted).length === 1 ? 1 : 0)];
+  const searchedTags = [...new Set([...(tag === null ? [] : [tag]), ...typedTags.filter((t) => tags.includes(t))])];
   const title = searching ? "Search" : viewTitle(view, s.projects, s.areas);
   const selectedTodo = s.todos.find((t) => t.id === selected) ?? null;
   const project = view.kind === "project" && !searching ? s.projects.find((p) => p.id === view.id) : undefined;
@@ -195,8 +203,11 @@ export function App({ backend, now = Date.now }: Props) {
     backend.openLink(url).catch((e: unknown) => setProblem(errorText(e)));
   };
   const add = async () => {
-    const data = newTodo(entry, view, today, orderAfter(s.todos));
+    // A search isn't a list, so what's added to one goes to the Inbox, with the tags it's for.
+    const into: View = searching ? { kind: "inbox" } : view;
+    const data = newTodo(entry, into, today, orderAfter(s.todos));
     if (!data) return;
+    data.tags = tagsFrom([...searchedTags, ...quickEntry(entry).tags].join(","));
     const doc = await s.create(TODO, data);
     if (doc) {
       setEntry("");
@@ -204,6 +215,18 @@ export function App({ backend, now = Date.now }: Props) {
       if (!phone) setSelected(doc.id);
     }
   };
+  const quickEntryField = useRef<HTMLInputElement>(null);
+  const canAdd = searching ? searchedTags.length > 0 : view.kind !== "logbook";
+  /** Go to the field for a new to-do, in a list that has one. */
+  const startNew = () => {
+    // Leaving a field saves it.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (!inTodos || !canAdd) flushSync(() => show(view.kind === "logbook" ? { kind: "inbox" } : view));
+    quickEntryField.current?.focus();
+  };
+  // Notes has its own use for it.
+  useCommand(!phone && shown.at !== "notes" && !joining && !leaving, { key: "n" }, startNew);
+  useEffect(() => backend.onMenu(pressMenu), [backend]);
   const done = (t: Todo, isDone: boolean) => {
     void s.update(t.id, completedPatch(isDone, now()));
   };
@@ -377,10 +400,17 @@ export function App({ backend, now = Date.now }: Props) {
             {tags.length > 0 && <TagFilter tags={tags} tag={tag} onPick={pickTag} />}
           </div>
         )}
-        {view.kind !== "logbook" && !searching && (
+        {canAdd && (
           <TextField aria-label="New to-do" className="quick-entry" value={entry} onChange={setEntry}>
             <Input
-              placeholder={phone ? "New To-Do" : "New To-Do (Enter to add; #tags work)"}
+              ref={quickEntryField}
+              placeholder={
+                searchedTags.length > 0
+                  ? `New To-Do with ${searchedTags.map((t) => `#${t}`).join(" ")}`
+                  : phone
+                    ? "New To-Do"
+                    : "New To-Do (Enter to add; #tags work)"
+              }
               enterKeyHint="done"
               onKeyDown={(e) => e.key === "Enter" && void add()}
             />

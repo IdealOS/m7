@@ -78,7 +78,7 @@ interface Props {
   onLeave?: () => void;
 }
 
-/** The built-in lists, the notes, the feeds and the library, then the open projects, by area, and the devices. */
+/** The tasks' lists and open projects, by area, then the notes, the feeds, the library and the devices. */
 export function Sidebar(props: Props) {
   const { view, onView, notes, onNotes, section, onSection, devices, onDevices, messages, onMessages, sending, feeds } =
     props;
@@ -86,10 +86,7 @@ export function Sidebar(props: Props) {
   const n = counts(todos, today);
   const count = (k: ListKind) => (k === "inbox" ? n.inbox : k === "today" ? n.today : 0);
   const open = byOrder(projects.filter((p) => p.completed === null));
-  const groups: { area: Area | null; projects: Project[] }[] = [
-    { area: null, projects: open.filter((p) => p.area === null) },
-    ...byOrder(areas).map((area) => ({ area, projects: open.filter((p) => p.area === area.id) })),
-  ];
+  const unfiled = open.filter((p) => p.area === null);
   const entry = (key: string, label: string, Icon: LucideIcon, current: boolean, open: () => void, badge = 0) => (
     <li key={key}>
       <Button className="nav-item" aria-current={current ? "page" : undefined} onPress={open}>
@@ -101,10 +98,33 @@ export function Sidebar(props: Props) {
   );
   const item = (v: View, label: string, Icon: LucideIcon, badge = 0) =>
     entry(label + JSON.stringify(v), label, Icon, view !== null && sameView(v, view), () => onView(v), badge);
+  const projectItem = (p: Project) => item({ kind: "project", id: p.id }, p.title || "New Project", FolderClosed);
   return (
     <nav className={collapse?.collapsed ? "sidebar collapsed" : "sidebar"} aria-label="Lists">
       {collapse && <PanelToggle name="the sidebar" side="left" keys="Control+Meta+S" {...collapse} />}
-      <ul>{LISTS.map((l) => item({ kind: l.kind }, l.name, ICONS[l.kind], count(l.kind)))}</ul>
+      <section className="nav-tasks" aria-label="Tasks">
+        <h2 className="nav-heading">Tasks</h2>
+        <ul>{LISTS.map((l) => item({ kind: l.kind }, l.name, ICONS[l.kind], count(l.kind)))}</ul>
+        {unfiled.length > 0 && <ul aria-label="Projects">{unfiled.map(projectItem)}</ul>}
+        {byOrder(areas).map((area) => {
+          const title = viewTitle({ kind: "area", id: area.id }, projects, areas);
+          return (
+            <section key={area.id} aria-label={title}>
+              <Button
+                className="nav-area"
+                aria-current={view?.kind === "area" && view.id === area.id ? "page" : undefined}
+                onPress={() => onView({ kind: "area", id: area.id })}
+              >
+                {title}
+              </Button>
+              <ul>{open.filter((p) => p.area === area.id).map(projectItem)}</ul>
+            </section>
+          );
+        })}
+        <Button className="nav-add" onPress={onNewProject}>
+          <Plus size={16} aria-hidden /> New Project
+        </Button>
+      </section>
       {(onNotes || feeds) && (
         <ul>
           {onNotes && entry("notes", "Notes", NotebookPen, notes, onNotes)}
@@ -122,29 +142,12 @@ export function Sidebar(props: Props) {
         </section>
       )}
       {sending && <ul>{entry("send", "Send Files", Send, sending.current, () => sending.open(), sending.count)}</ul>}
-      {groups.map(({ area, projects: ps }) =>
-        area === null && ps.length === 0 ? null : (
-          <section key={area?.id ?? "projects"} aria-label={area?.title ?? "Projects"}>
-            {area ? (
-              <Button className="nav-heading" onPress={() => onView({ kind: "area", id: area.id })}>
-                {viewTitle({ kind: "area", id: area.id }, projects, areas)}
-              </Button>
-            ) : (
-              <h2 className="nav-heading">Projects</h2>
-            )}
-            <ul>{ps.map((p) => item({ kind: "project", id: p.id }, p.title || "New Project", FolderClosed))}</ul>
-          </section>
-        ),
-      )}
       {(onDevices || onMessages) && (
         <ul>
           {onDevices && entry("devices", "Devices", MonitorSmartphone, devices, onDevices)}
           {onMessages && entry("messages", "Messages", MessagesSquare, messages, onMessages)}
         </ul>
       )}
-      <Button className="nav-add" onPress={onNewProject}>
-        <Plus size={16} aria-hidden /> New Project
-      </Button>
       {onLeave && (
         <Button className="nav-add nav-leave" onPress={onLeave}>
           <LogOut size={16} aria-hidden /> Leave Your Vault…

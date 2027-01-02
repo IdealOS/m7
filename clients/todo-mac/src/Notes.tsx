@@ -33,6 +33,7 @@ import {
   noteTitle,
 } from "../../../apps/notes/src/notes.ts";
 import type { NoteField } from "../../../apps/notes/src/notes.ts";
+import { useCommand } from "./commands.ts";
 import type { DeletedNote } from "./backend.ts";
 import { since } from "./hooks.ts";
 import { NoteBody } from "./NoteBody.tsx";
@@ -115,6 +116,7 @@ export function Notes(p: Props) {
     setPreviewing(false);
     p.onSelect(id);
   };
+  useCommand(!p.onLists, { key: "n" }, () => void create());
   const go = (to: Place) => {
     setPlace(to);
     setQuery("");
