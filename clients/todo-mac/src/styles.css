@@ -282,6 +282,31 @@ button {
   padding: 4px 20px;
   outline: none;
 }
+/* A project's to-dos and its notes, which scroll together. */
+.project-page {
+  flex: 1;
+  overflow-y: auto;
+  position: relative;
+}
+.project-page .todo-list {
+  overflow: visible;
+}
+.project-notes {
+  padding: 10px 20px;
+}
+.project-notes header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+}
+.project-notes h2 {
+  margin: 0;
+  font-size: calc(16px * var(--text-scale));
+}
+.project-notes .react-aria-GridList {
+  outline: none;
+}
 .todo-row {
   display: flex;
   align-items: center;
@@ -970,7 +995,14 @@ button {
   background: color-mix(in srgb, var(--accent) 18%, transparent);
   color: var(--accent);
 }
+.app > .note {
+  border-left: 1px solid var(--line);
+}
+.note-project {
+  padding: 0 28px 6px;
+}
 .note-header .select-button,
+.note-project .select-button,
 .tag-filter .select-button {
   display: flex;
   align-items: center;
@@ -2159,8 +2191,22 @@ button {
   .note-title .title-input {
     font-size: 24px;
   }
-  .note-tags {
+  .app > .note {
+    border-left: 0;
+  }
+  .note-tags,
+  .note-project {
     padding: 0 20px 6px;
+  }
+  .note-project .select-button {
+    min-height: 44px;
+  }
+  .project-notes {
+    padding: 10px 12px;
+  }
+  .project-notes .icon-button {
+    min-width: 44px;
+    min-height: 44px;
   }
   .tag {
     min-height: 32px;

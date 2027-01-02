@@ -337,6 +337,37 @@ fn tags_changed_on_both_sides_while_apart_are_all_changed() {
 }
 
 #[test]
+fn a_notes_project_syncs_and_other_edits_leave_it() {
+    let dir = temp("note-project");
+    let server = BackupServer::start(dir.0.join("server"));
+    // The device syncs no to-dos, so it has the link and not the project.
+    let (mut pi, mac) = joined(&dir, &server, &["TextDocument"]);
+    let project = mac.create("Project", &obj(json!({"title": "Garden", "order": 1}))).unwrap().id;
+    let id = mac.create("TextDocument", &obj(json!({"title": "Beds", "body": "", "tags": []}))).unwrap().id;
+    mac.update(&id, &obj(json!({"project": {"$link": project}}))).unwrap();
+    mac.sync().unwrap();
+    pi.sync();
+    assert_eq!(pi.store.get(&id).unwrap().data["project"], json!({"$link": project}));
+
+    // As an app that doesn't know of projects changes a note: only what it means to.
+    pi.store.update(&id, &obj(json!({"tags": ["spring"]})), "test").unwrap();
+    assert!(splice(&mac, (&id, "body"), "", (0, 0), "Cedar").unwrap().applied);
+    pi.sync();
+    mac.sync().unwrap();
+    pi.sync();
+    for data in [&mac.notes().unwrap()[0].data, &pi.store.get(&id).unwrap().data] {
+        assert_eq!(data["project"], json!({"$link": project}));
+        assert_eq!((&data["tags"], &data["body"]), (&json!(["spring"]), &json!("Cedar")));
+    }
+
+    mac.update(&id, &obj(json!({"project": null}))).unwrap();
+    mac.sync().unwrap();
+    pi.sync();
+    assert!(!pi.store.get(&id).unwrap().data.contains_key("project"));
+    assert!(mac.update(&id, &obj(json!({"project": "Garden"}))).is_err(), "only a link");
+}
+
+#[test]
 fn only_a_notes_title_and_body_are_edited_as_text() {
     let dir = temp("fields");
     let mac = open_mac(&dir, Box::new(MemorySecrets::default())).unwrap();

@@ -44,6 +44,9 @@ Done in the pull request that adds this plan.
   database keeps them (`crates/db/src/body_refs.rs`), not the Editor.
 - Notes have tags, with a filter for the list. Tags changed on two devices at once
   are all kept (`docs/sync-protocol.md`).
+- A note can be in a project, as a to-do can: its `project` links to it. The project's
+  page has its notes below its to-dos, and makes new ones there. A project that isn't
+  here (to-dos sync apart from notes) reads as none, and the link stays.
 - The device has the same notes in its Notes app (`apps/notes`), laid out as here, with a
   preview (the Editor's), the archive, the deleted notes to put back and a list that can
   be hidden. Its preview shows no tables, and code in it isn't coloured. Both take

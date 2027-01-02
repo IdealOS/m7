@@ -6,6 +6,7 @@
 import { FORMATS, isArchived } from "../../editor/src/library.ts";
 import type { Format } from "../../editor/src/library.ts";
 import { parseTags, tagsOf } from "../../editor/src/tags.ts";
+import { link, linkId } from "../../todo/src/todo.ts";
 
 export const NOTE = "TextDocument";
 
@@ -19,8 +20,24 @@ interface Noted {
   data: Record<string, unknown>;
 }
 
-/** A new note, empty. */
-export const newNote = () => ({ title: "", body: "", format: "markdown", tags: [] });
+/** A new note, empty, in a project if it's made there. */
+export const newNote = (project?: string) => ({
+  title: "",
+  body: "",
+  format: "markdown",
+  tags: [],
+  ...(project === undefined ? {} : { project: link(project) }),
+});
+
+/** The project a note is in, if any. */
+export const noteProject = (d: Noted): string | null => linkId(d.data["project"]);
+
+/** What to change to put a note in a project, or in none. */
+export const filing = (project: string | null) => ({ project: link(project) });
+
+/** The notes in a project, without the archived ones. */
+export const notesIn = <D extends Noted>(notes: readonly D[], project: string): D[] =>
+  notes.filter((d) => noteProject(d) === project && !isArchived(d));
 
 export const noteField = (d: Noted, field: NoteField): string => {
   const text = d.data[field];

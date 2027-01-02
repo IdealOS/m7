@@ -4,7 +4,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Format } from "../../../apps/editor/src/library.ts";
-import { archiving, changedTags, newNote, NOTE, noteField } from "../../../apps/notes/src/notes.ts";
+import { archiving, changedTags, filing, newNote, NOTE, noteField } from "../../../apps/notes/src/notes.ts";
 import type { NoteField } from "../../../apps/notes/src/notes.ts";
 import type { Backend, DeletedNote, Patch } from "./backend.ts";
 import { errorText } from "./hooks.ts";
@@ -30,11 +30,13 @@ export interface NoteStore {
   start(): () => void;
   /** A note's title or body, to edit. */
   text(id: string, field: NoteField): NoteText;
-  /** A new, empty note's id, or null if it couldn't be made. */
-  create(): Promise<string | null>;
+  /** A new, empty note's id, or null if it couldn't be made. It goes in `project`, if given. */
+  create(project?: string): Promise<string | null>;
   /** Add and take off tags. Resolves to whether that was saved. */
   tag(id: string, change: { add?: readonly string[]; remove?: readonly string[] }): Promise<boolean>;
   setFormat(id: string, format: Format): Promise<boolean>;
+  /** Put a note in a project, or in none. */
+  setProject(id: string, project: string | null): Promise<boolean>;
   /** Put a note in the archive, or take it out. */
   archive(id: string, on: boolean): Promise<boolean>;
   /** Resolves to whether it was deleted. */
@@ -150,14 +152,15 @@ export function noteStore(backend: Backend): NoteStore {
       ofNote.set(field, text);
       return text;
     },
-    create: () =>
+    create: (project) =>
       inTurn(async () => {
-        const doc = await backend.create(NOTE, newNote());
+        const doc = await backend.create(NOTE, newNote(project));
         await load();
         return doc.id;
       }),
     tag: (id, change) => update(id, (d) => ({ tags: changedTags(d, change) })),
     setFormat: (id, format) => update(id, () => ({ format })),
+    setProject: (id, project) => update(id, () => filing(project)),
     archive: (id, on) => update(id, () => archiving(on)),
     remove: (id) => gone(id, (i) => backend.remove(i)),
     bringBack: (id) => gone(id, (i) => backend.bringBack(i)),
@@ -170,6 +173,6 @@ export function useNotes(backend: Backend): NotesState & Omit<NoteStore, "state"
   const [store] = useState(() => noteStore(backend));
   useEffect(() => store.start(), [store]);
   const state = useSyncExternalStore(store.subscribe, store.state);
-  const { text, create, tag, setFormat, archive, remove, bringBack, clearError } = store;
-  return { ...state, text, create, tag, setFormat, archive, remove, bringBack, clearError };
+  const { text, create, tag, setFormat, setProject, archive, remove, bringBack, clearError } = store;
+  return { ...state, text, create, tag, setFormat, setProject, archive, remove, bringBack, clearError };
 }
