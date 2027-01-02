@@ -291,6 +291,40 @@ describe("the notes", () => {
   });
 });
 
+describe("Return in a list", () => {
+  /** What Return makes of `text`, where | is the caret. */
+  const pressed = async (text: string, format = "markdown") => {
+    const at = text.indexOf("|");
+    const { open } = await setup([note("a", "Trip", text.replace("|", ""), undefined, { format })]);
+    const body = await open("Trip");
+    body.select(at);
+    fireEvent.keyDown(body.field, { key: "Enter", keyCode: 13 });
+    await body.type("!");
+    return body.value();
+  };
+
+  it.each([
+    ["a bullet", "- milk|", "- milk\n- !"],
+    ["another bullet", "* milk|", "* milk\n* !"],
+    ["the next number", "1. milk|", "1. milk\n2. !"],
+    ["a number in the middle", "1. milk|\n2. eggs", "1. milk\n2. !\n3. eggs"],
+    ["a box, unchecked", "- [x] milk|", "- [x] milk\n- [ ] !"],
+    ["a level in", "- milk\n    - oat|", "- milk\n    - oat\n    - !"],
+    ["the rest of a split item", "- milk |and eggs", "- milk\n- !and eggs"],
+    ["the end of the list, from an empty item", "- milk\n- |", "- milk\n!"],
+    ["the end of the list, from an empty box", "- [ ] milk\n- [ ] |", "- [ ] milk\n!"],
+    ["a level out, from an empty item", "- milk\n    - oat\n    - |", "- milk\n    - oat\n- !"],
+    ["only a line, outside a list", "milk|", "milk\n!"],
+    ["only a line, in code", "```\n- milk|\n```", "```\n- milk\n!\n```"],
+  ])("makes %s", async (_, text, after) => {
+    expect(await pressed(text)).toBe(after);
+  });
+
+  it("only ends the line in plain text", async () => {
+    expect(await pressed("- milk|", "plain")).toBe("- milk\n!");
+  });
+});
+
 describe("a note's format", () => {
   const styled = (field: HTMLElement, text: string) =>
     [...field.querySelectorAll("span")].some((s) => s.textContent === text && s.className !== "");
