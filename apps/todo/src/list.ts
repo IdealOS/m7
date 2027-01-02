@@ -15,6 +15,7 @@ import {
   memo,
   menu,
   rect,
+  scroll,
   signal,
   textArea,
   textControl,
@@ -26,6 +27,7 @@ import {
   type MenuItem,
   type UiNode,
 } from "moxonkit";
+import { noteTitle } from "../../notes/src/notes.ts";
 import type { Store } from "./store.ts";
 import { eventTimeText, type DayEvent } from "./events.ts";
 import {
@@ -51,6 +53,9 @@ import {
 } from "./todo.ts";
 
 const ROW = 46;
+/** A note of a project, and how many show before they scroll. */
+const NOTE_ROW = 34;
+const MOST_NOTES = 5;
 /** The actions done to the chosen rows, and their names in the rows' menu. */
 const COMPLETE = "todo.complete";
 const REOPEN = "todo.reopen";
@@ -223,8 +228,42 @@ export function listPane(s: Store, props: ListProps): ListPane {
       },
       (i) => rowView(s, () => rows()[i]),
     ),
+    each(
+      () => {
+        const v = s.view();
+        return v.kind === "project" && !searching() ? [v.id] : [];
+      },
+      (id) => id,
+      (id) => projectNotes(s, id()),
+    ),
   );
   return { node, actions };
+}
+
+/** A project's notes, below its to-dos. They open in Notes. */
+function projectNotes(s: Store, id: string): UiNode {
+  const notes = memo(() => s.notes(id));
+  return vstack(
+    { gap: 4, padding: [6, 0, 8, 0] },
+    hstack(
+      { gap: 8, align: "center", padding: [0, 4] },
+      label({ text: "Notes", size: 15, weight: "bold", grow: 1 }),
+      button({ icon: "plus", label: "New note", onClick: () => s.newNote(id) }),
+    ),
+    label({ text: "No notes yet.", color: "$muted", size: 12, hidden: () => notes().length > 0 }),
+    scroll(
+      { h: () => Math.min(notes().length, MOST_NOTES) * NOTE_ROW, hidden: () => notes().length === 0 },
+      each(
+        notes,
+        (d) => d.id,
+        (d) =>
+          hstack(
+            { h: NOTE_ROW, align: "center" },
+            button({ icon: "sticky-note", label: () => noteTitle(d()), class: "note", onClick: () => s.openNote(d().id) }),
+          ),
+      ),
+    ),
+  );
 }
 
 const viewKey = (v: View) => (v.kind === "project" || v.kind === "area" ? `${v.kind}:${v.id}` : v.kind);

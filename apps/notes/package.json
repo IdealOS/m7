@@ -7,9 +7,11 @@
     "id": "org.moxon-os.notes",
     "name": "Notes",
     "autostart": false,
+    "opens": ["TextDocument"],
     "permissions": [
       { "capability": "service:session" },
       { "type": "TextDocument", "access": ["read", "write", "create"] },
+      { "type": "Project", "access": ["read"] },
       { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["notes.list"] } } }
     ]
   },

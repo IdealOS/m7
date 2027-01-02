@@ -28,10 +28,10 @@ import { allTags, tagsOf } from "../../../apps/editor/src/tags.ts";
 import {
   deletedTitle,
   findNotes,
+  noteAboutLine,
   noteFormats,
   noteProject,
   noteSnippet,
-  noteTagLine,
   noteTitle,
 } from "../../../apps/notes/src/notes.ts";
 import type { NoteField } from "../../../apps/notes/src/notes.ts";
@@ -252,8 +252,8 @@ export function Notes(p: Props) {
                   <span className="note-about">
                     <span>{since(d.updated, p.now)}</span> {noteSnippet(d) || "No text"}
                   </span>
-                  {aboutNote(d, p.projects) !== "" && (
-                    <span className="note-about note-row-tags">{aboutNote(d, p.projects)}</span>
+                  {noteAboutLine(d, p.projects) !== "" && (
+                    <span className="note-about note-row-tags">{noteAboutLine(d, p.projects)}</span>
                   )}
                 </GridListItem>
               )}
@@ -283,12 +283,6 @@ export function Notes(p: Props) {
     </main>
   );
 }
-
-/** A note's project and tags on one line. */
-const aboutNote = (d: Doc, projects: readonly Project[]) => {
-  const project = projects.find((q) => q.id === noteProject(d));
-  return [project ? project.title || "New Project" : "", noteTagLine(d)].filter((t) => t !== "").join(" · ");
-};
 
 interface OpenProps {
   store: Pick<NoteStore, "text" | "tag" | "setFormat" | "setProject">;
