@@ -372,7 +372,7 @@ mod tests {
         for (folder, package) in [
             ("notes", r#"{"moxon": {"id": "org.moxon-os.notes"}}"#),
             ("broken", "not json"),
-            ("plain", r#"{"name": "no idealos here"}"#),
+            ("plain", r#"{"name": "no moxon here"}"#),
         ] {
             std::fs::create_dir_all(dir.join("apps").join(folder)).unwrap();
             std::fs::write(dir.join("apps").join(folder).join("package.json"), package).unwrap();

@@ -13,7 +13,7 @@ pub struct Viewport {
     params: Params,
     params_buffer: Buffer,
     pub(crate) bind_group: BindGroup,
-    /// m7: the paints' bind group (group 2), for a [`Cache::with_paint`] cache.
+    /// moxon: the paints' bind group (group 2), for a [`Cache::with_paint`] cache.
     pub(crate) paint: Option<BindGroup>,
 }
 
@@ -46,7 +46,7 @@ impl Viewport {
         }
     }
 
-    /// m7: the paints text is drawn with from now on, made by
+    /// moxon: the paints text is drawn with from now on, made by
     /// [`Cache::create_paint_bind_group`]: needed by a [`Cache::with_paint`] cache.
     pub fn set_paint(&mut self, paint: BindGroup) {
         self.paint = Some(paint);
@@ -60,7 +60,7 @@ impl Viewport {
         }
     }
 
-    /// m7: draw dark text heavier, by `weight` from 0 (as it is) to 2: its half-covered
+    /// moxon: draw dark text heavier, by `weight` from 0 (as it is) to 2: its half-covered
     /// edges are filled out, the more the darker it is.
     pub fn set_weight(&mut self, queue: &Queue, weight: f32) {
         if self.params.weight != weight {

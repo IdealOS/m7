@@ -38,13 +38,13 @@ struct Inner {
     vertex_buffers: [Option<wgpu::VertexBufferLayout<'static>>; 1],
     atlas_layout: BindGroupLayout,
     uniforms_layout: BindGroupLayout,
-    /// m7: a read-only storage buffer the paint shader reads (group 2).
+    /// moxon: a read-only storage buffer the paint shader reads (group 2).
     paint_layout: Option<BindGroupLayout>,
     pipeline_layout: PipelineLayout,
     cache: InnerCache,
 }
 
-/// m7: the paint a cache made with [`Cache::new`] has: none.
+/// moxon: the paint a cache made with [`Cache::new`] has: none.
 const NO_PAINT: &str = "
 fn painted(color: vec4<f32>, n: u32, frame: vec2<f32>) -> vec4<f32> {
     return color;
@@ -57,7 +57,7 @@ impl Cache {
         Self::make(device, None)
     }
 
-    /// m7: a cache whose text can be coloured by paints, such as gradients:
+    /// moxon: a cache whose text can be coloured by paints, such as gradients:
     /// `paint_wgsl` is WGSL that declares a read-only storage buffer at group 2,
     /// binding 0, and defines
     /// `fn painted(color: vec4<f32>, n: u32, frame: vec2<f32>) -> vec4<f32>`: a
@@ -69,7 +69,7 @@ impl Cache {
         Self::make(device, Some(paint_wgsl))
     }
 
-    /// m7: a bind group of `buffer`, the paints, for a [`Cache::with_paint`] cache.
+    /// moxon: a bind group of `buffer`, the paints, for a [`Cache::with_paint`] cache.
     pub fn create_paint_bind_group(&self, device: &Device, buffer: &Buffer) -> BindGroup {
         device.create_bind_group(&BindGroupDescriptor {
             layout: self
@@ -98,7 +98,7 @@ impl Cache {
 
         let shader = device.create_shader_module(ShaderModuleDescriptor {
             label: Some("glyphon shader"),
-            // m7: the shader, then its paint.
+            // moxon: the shader, then its paint.
             source: ShaderSource::Wgsl(Cow::Owned(format!(
                 "{}\n{}",
                 include_str!("shader.wgsl"),
@@ -140,7 +140,7 @@ impl Cache {
                     offset: mem::size_of::<u32>() as u64 * 6,
                     shader_location: 5,
                 },
-                // m7: its paint.
+                // moxon: its paint.
                 wgpu::VertexAttribute {
                     format: VertexFormat::Uint32,
                     offset: mem::size_of::<u32>() as u64 * 7,

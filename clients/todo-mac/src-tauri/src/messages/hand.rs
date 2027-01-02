@@ -280,6 +280,6 @@ mod tests {
 
     #[test]
     fn an_app_that_isnt_running_cant_be_asked_about() {
-        assert_eq!(permission("org.idealos.there-is-no-such-app", false), Permission::Unknown);
+        assert_eq!(permission("org.moxon-os.there-is-no-such-app", false), Permission::Unknown);
     }
 }

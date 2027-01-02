@@ -22,7 +22,7 @@ pub(crate) struct InnerAtlas {
     pub glyph_cache: LruCache<GlyphonCacheKey, GlyphDetails, Hasher>,
     pub glyphs_in_use: HashSet<GlyphonCacheKey, Hasher>,
     pub max_texture_dimension_2d: u32,
-    /// m7: the atlas's pixels on the CPU, `size` rows of `size * channels` bytes.
+    /// moxon: the atlas's pixels on the CPU, `size` rows of `size * channels` bytes.
     /// New glyphs are put here, and [`InnerAtlas::upload`] sends what changed in
     /// one write: a write per glyph cost ~300 µs on the Pi's GPU.
     pixels: Vec<u8>,
@@ -182,7 +182,7 @@ impl InnerAtlas {
             view_formats: &[],
         });
 
-        // m7: the glyphs keep their places, so the old pixels are copied into the
+        // moxon: the glyphs keep their places, so the old pixels are copied into the
         // bigger ones and uploaded, not every glyph rasterized again.
         let channels = self.num_channels();
         let (old, new) = (self.size as usize * channels, new_size as usize * channels);
@@ -306,7 +306,7 @@ impl TextAtlas {
         }
     }
 
-    /// m7: the bytes the two atlases' textures take on the GPU.
+    /// moxon: the bytes the two atlases' textures take on the GPU.
     pub fn texture_bytes(&self) -> u64 {
         [&self.mask_atlas, &self.color_atlas]
             .iter()
@@ -332,7 +332,7 @@ impl TextAtlas {
         did_grow
     }
 
-    /// m7: upload the glyphs put into either atlas since the last upload.
+    /// moxon: upload the glyphs put into either atlas since the last upload.
     pub(crate) fn upload(&mut self, queue: &Queue) {
         self.mask_atlas.upload(queue);
         self.color_atlas.upload(queue);
