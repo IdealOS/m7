@@ -909,12 +909,18 @@ kept. An app password given instead is used as it is. Apps need `service:social`
 | `accounts` | none | `{accounts}`: each `{id, network, handle, signed_out?}`, by handle |
 | `connect_bluesky` | `{handle, password, code?, server?}` | the account (`refused` for a wrong password, `code_needed` when Bluesky emailed a sign-in code) |
 | `disconnect` | `{account}` | null; ends the session at Bluesky too |
-| `post` | `{account, text}` | `{uri, url}` (`too_long`, `signed_out`, `refused`, `unavailable`) |
+| `post` | `{account, text, images?}` | `{uri, url}` (`too_long`, `too_big`, `signed_out`, `refused`, `unavailable`) |
 | `timeline` | `{account, cursor?, limit?}` | `{posts, cursor?}`: the Following timeline, newest first, 30 a page (at most 100); each post `{uri, url, author, text, date, replies, reposts, likes, reposted_by?, reply_to?, images, link?, quote?}` |
 
 A post is plain text of at most 300 graphemes; links (`https://…`), mentions
 (`@alice.bsky.social`, looked up) and tags (`#moxon`) in it are made live.
-Pictures come as their alt text only, for now; nothing is kept between
+It may have up to 4 `images`, each `{blob, alt?, width, height}`: the hash of a PNG or
+JPEG in db of at most 2 MB (`too_big`), a description of at most 2,000 graphemes, and its
+size in pixels. With pictures the text may be empty. sociald reads them as the app that
+asks, so a document the app may read has to name each blob: Social keeps its SocialPost
+before it posts. They're posted byte for byte, so an app posting photos draws them again
+first (`export_canvas`), which drops where they were taken.
+On the timeline, pictures come as their alt text only, for now; nothing is kept between
 pages. An expired session is refreshed once; if Bluesky refuses that too, the account
 stays listed with `signed_out` until it's connected again. `sociald --fake`
 answers from a pretend Bluesky without the network (the hosted session on a

@@ -102,7 +102,7 @@ The Gmail account's mail: mailboxes and labels, threads, and each message in ful
 
 ### Social
 
-Write a post and send it to Bluesky, and read the account's Following timeline.
+Write a post and send it to Bluesky, with up to four pictures, each with a description, and read the account's Following timeline.
 
 <img src="screenshots/apps/social.png" alt="Social" width="2028" height="1442" loading="lazy">
 
@@ -134,7 +134,7 @@ Captions over a cat, or over any picture from Photos or the clipboard, with a bu
 
 ### Markup
 
-A simple editor for pictures, screenshots above all: crop one, draw arrows, boxes and words on it, highlight it, and blur what's private. It's saved as a new picture in Photos, or copied to paste into another app.
+A simple editor for pictures, screenshots above all: crop one, draw arrows, boxes and words on it, highlight it, and blur what's private. It's saved as a new picture in Photos, copied to paste into another app, or put on a post in Social.
 
 <img src="screenshots/apps/markup.png" alt="Markup" width="2268" height="1604" loading="lazy">
 

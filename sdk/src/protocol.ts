@@ -36,8 +36,17 @@ export const AUDIO_SERVICE = "audio";
 /** The name backupd claims. */
 export const BACKUP_SERVICE = "backup";
 
+/** The longest description of a Bluesky picture (graphemes). */
+export const BLUESKY_MAX_ALT = 2000;
+
 /** The most characters (graphemes) a Bluesky post may have. */
 export const BLUESKY_MAX_GRAPHEMES = 300;
+
+/** The most pictures a Bluesky post may have. */
+export const BLUESKY_MAX_IMAGES = 4;
+
+/** The largest picture Bluesky takes, in bytes. */
+export const BLUESKY_MAX_IMAGE_BYTES = 2000000;
 
 /** How long a Bluetooth scan runs, unless stopped sooner. */
 export const BLUETOOTH_SCAN_SECONDS = 30;
@@ -3945,15 +3954,41 @@ export type PlayState =
   | "stopped";
 
 /**
- * `post`'s params: plain text, posted as it is. Links (`https://…`),
+ * A picture to post: a PNG or JPEG of at most `BLUESKY_MAX_IMAGE_BYTES`,
+ * posted byte for byte, so without anything in it that isn't to be public
+ * (where a photo was taken, say).
+ */
+export type PostImage = {
+  /**
+   * Its blob's hash in db. The app must be able to read it there: a
+   * document the app may read has to name it.
+   */
+  blob: string;
+  /** Its size in pixels, so its place is kept while it loads. */
+  width: number;
+  height: number;
+  /**
+   * What it shows, for people who can't see it ("" if not said): at most
+   * `BLUESKY_MAX_ALT` graphemes.
+   */
+  alt?: string;
+};
+
+/**
+ * `post`'s params: plain text, posted as it is, and pictures. Links (`https://…`),
  * mentions (`@alice.bsky.social`) and tags (`#moxon`) in it are found and
  * made live; a mention of a handle that doesn't exist stays plain text.
  */
 export type PostParams = {
   /** Its `id`. */
   account: string;
-  /** At most `BLUESKY_MAX_GRAPHEMES` graphemes for Bluesky, and not blank. */
+  /**
+   * At most `BLUESKY_MAX_GRAPHEMES` graphemes for Bluesky, and not blank
+   * unless there are pictures.
+   */
   text: string;
+  /** Pictures shown with it, in order: at most `BLUESKY_MAX_IMAGES`. */
+  images?: PostImage[];
 };
 
 /** `post`'s answer: where the post is. */

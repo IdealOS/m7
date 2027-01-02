@@ -8,6 +8,8 @@
 //! named in the DID document the session comes with, which may not be the
 //! server the user signed in through (bsky.social hands accounts out to many).
 
+use std::sync::Arc;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -276,6 +278,51 @@ pub fn resolve_handle(http: &dyn Http, pds: &str, handle: &str) -> Option<String
     v.get("did").and_then(Value::as_str).filter(|d| d.starts_with("did:")).map(str::to_string)
 }
 
+/// A picture to post, read and checked.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Picture {
+    pub mime: &'static str,
+    pub bytes: Arc<[u8]>,
+    pub alt: String,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// The MIME type of the pictures posted, told by their first bytes.
+pub fn picture_type(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+        Some("image/jpeg")
+    } else if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else {
+        None
+    }
+}
+
+/// Put `p` on the account's server: what a record refers to it by. One no
+/// record refers to is deleted there after a while.
+fn upload(http: &dyn Http, s: &Session, p: &Picture) -> Result<Value, Error> {
+    let body = Body::File(p.mime, p.bytes.clone());
+    let v = xrpc(http, &s.pds, "com.atproto.repo.uploadBlob", Some(&s.access), &[], body)
+        .map_err(|e| failed(e, "sending a picture"))?;
+    v.get("blob")
+        .filter(|b| b.is_object())
+        .cloned()
+        .ok_or(Error::Unavailable("Bluesky didn't say where a picture went".into()))
+}
+
+/// The embed showing `pictures`, each with what [`upload`] gave for it.
+fn images_embed(pictures: &[Picture], blobs: Vec<Value>) -> Value {
+    let images: Vec<Value> = pictures
+        .iter()
+        .zip(blobs)
+        .map(|(p, blob)| {
+            json!({"image": blob, "alt": p.alt, "aspectRatio": {"width": p.width, "height": p.height}})
+        })
+        .collect();
+    json!({"$type": "app.bsky.embed.images", "images": images})
+}
+
 /// A post's record: `text`, its facets, and when.
 pub fn post_record(text: &str, facets: Vec<Value>, created_at: &str) -> Value {
     let mut record = json!({"$type": "app.bsky.feed.post", "text": text, "createdAt": created_at});
@@ -327,15 +374,27 @@ pub fn authed<T>(
     }
 }
 
-/// Post `text` as `session`: find its links, mentions and tags, look the
-/// mentions up, and create the record. The post's `at://` URI.
-pub fn post(http: &dyn Http, session: &Session, text: &str, created_at: &str) -> Outcome<String> {
+/// Post `text` and `pictures` as `session`: find its links, mentions and
+/// tags, look the mentions up, upload the pictures, and create the record.
+/// The post's `at://` URI.
+pub fn post(
+    http: &dyn Http,
+    session: &Session,
+    text: &str,
+    pictures: &[Picture],
+    created_at: &str,
+) -> Outcome<String> {
     let spans = facets::find(text);
     let facets = facets::facets(&spans, |h| resolve_handle(http, &session.pds, h));
     let record = post_record(text, facets, created_at);
-    let body = json!({"repo": session.did, "collection": "app.bsky.feed.post", "record": record});
     authed(http, session, |s| {
-        xrpc(http, &s.pds, "com.atproto.repo.createRecord", Some(&s.access), &[], Body::Json(body.clone()))
+        let mut record = record.clone();
+        if !pictures.is_empty() {
+            let blobs = pictures.iter().map(|p| upload(http, s, p)).collect::<Result<Vec<_>, _>>()?;
+            record["embed"] = images_embed(pictures, blobs);
+        }
+        let body = json!({"repo": s.did, "collection": "app.bsky.feed.post", "record": record});
+        xrpc(http, &s.pds, "com.atproto.repo.createRecord", Some(&s.access), &[], Body::Json(body))
             .map_err(|e| failed(e, "posting"))
             .and_then(|v| {
                 v.get("uri")
@@ -530,7 +589,7 @@ pub(crate) mod tests {
                 json!({"uri": "at://did:plc:alice/app.bsky.feed.post/3k1", "cid": "c"}),
             ),
         ]);
-        let out = post(&p, &alice(), "hi @bob.example https://x.example #t", "2026-12-11T15:00:00.000Z");
+        let out = post(&p, &alice(), "hi @bob.example https://x.example #t", &[], "2026-12-11T15:00:00.000Z");
         assert_eq!(out.result, Ok("at://did:plc:alice/app.bsky.feed.post/3k1".into()));
         assert!(out.session.is_none());
         let create = &p.asked_for("createRecord")[0];
@@ -557,7 +616,7 @@ pub(crate) mod tests {
             ),
             ("com.atproto.server.refreshSession", 200, session_json("a2")),
         ]);
-        let out = post(&p, &alice(), "plain", "t");
+        let out = post(&p, &alice(), "plain", &[], "t");
         assert_eq!(out.result, Ok("at://did:plc:alice/app.bsky.feed.post/3k2".into()));
         let fresh = out.session.unwrap();
         assert_eq!(fresh.access, "a2");
@@ -574,7 +633,7 @@ pub(crate) mod tests {
             ("com.atproto.repo.createRecord", 400, expired.clone()),
             ("com.atproto.server.refreshSession", 400, expired),
         ]);
-        let out = post(&p, &alice(), "plain", "t");
+        let out = post(&p, &alice(), "plain", &[], "t");
         assert_eq!(out.result, Err(Error::SignedOut));
         assert!(out.session.unwrap().signed_out);
         // A refusal of the post itself is not a sign-out.
@@ -583,7 +642,7 @@ pub(crate) mod tests {
             400,
             json!({"error": "InvalidRequest", "message": "Record/text must not be longer than 300 graphemes"}),
         )]);
-        let out = post(&p, &alice(), "plain", "t");
+        let out = post(&p, &alice(), "plain", &[], "t");
         assert_eq!(
             out.result,
             Err(Error::Refused("Record/text must not be longer than 300 graphemes".into()))

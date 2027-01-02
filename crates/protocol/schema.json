@@ -9317,15 +9317,52 @@
         }
       ]
     },
+    "PostImage": {
+      "description": "A picture to post: a PNG or JPEG of at most `BLUESKY_MAX_IMAGE_BYTES`,\nposted byte for byte, so without anything in it that isn't to be public\n(where a photo was taken, say).",
+      "properties": {
+        "alt": {
+          "description": "What it shows, for people who can't see it (\"\" if not said): at most\n`BLUESKY_MAX_ALT` graphemes.",
+          "type": "string"
+        },
+        "blob": {
+          "description": "Its blob's hash in db. The app must be able to read it there: a\ndocument the app may read has to name it.",
+          "type": "string"
+        },
+        "height": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "width": {
+          "description": "Its size in pixels, so its place is kept while it loads.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "blob",
+        "width",
+        "height"
+      ],
+      "type": "object"
+    },
     "PostParams": {
-      "description": "`post`'s params: plain text, posted as it is. Links (`https://…`),\nmentions (`@alice.bsky.social`) and tags (`#moxon`) in it are found and\nmade live; a mention of a handle that doesn't exist stays plain text.",
+      "description": "`post`'s params: plain text, posted as it is, and pictures. Links (`https://…`),\nmentions (`@alice.bsky.social`) and tags (`#moxon`) in it are found and\nmade live; a mention of a handle that doesn't exist stays plain text.",
       "properties": {
         "account": {
           "description": "Its `id`.",
           "type": "string"
         },
+        "images": {
+          "description": "Pictures shown with it, in order: at most `BLUESKY_MAX_IMAGES`.",
+          "items": {
+            "$ref": "#/$defs/PostImage"
+          },
+          "type": "array"
+        },
         "text": {
-          "description": "At most `BLUESKY_MAX_GRAPHEMES` graphemes for Bluesky, and not blank.",
+          "description": "At most `BLUESKY_MAX_GRAPHEMES` graphemes for Bluesky, and not blank\nunless there are pictures.",
           "type": "string"
         }
       },
@@ -16720,9 +16757,21 @@
       "description": "The name backupd claims.",
       "value": "backup"
     },
+    "BLUESKY_MAX_ALT": {
+      "description": "The longest description of a Bluesky picture (graphemes).",
+      "value": 2000
+    },
     "BLUESKY_MAX_GRAPHEMES": {
       "description": "The most characters (graphemes) a Bluesky post may have.",
       "value": 300
+    },
+    "BLUESKY_MAX_IMAGES": {
+      "description": "The most pictures a Bluesky post may have.",
+      "value": 4
+    },
+    "BLUESKY_MAX_IMAGE_BYTES": {
+      "description": "The largest picture Bluesky takes, in bytes.",
+      "value": 2000000
     },
     "BLUETOOTH_SCAN_SECONDS": {
       "description": "How long a Bluetooth scan runs, unless stopped sooner.",

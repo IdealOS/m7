@@ -11,8 +11,10 @@
     "permissions": [
       { "capability": "service:social" },
       { "capability": "service:session" },
-      { "type": "SocialPost", "access": ["read", "write", "create"] }
-    ]
+      { "type": "SocialPost", "access": ["read", "write", "create"] },
+      { "type": "Image", "access": ["read"] }
+    ],
+    "opens": ["Image"]
   },
   "scripts": {
     "build": "node ../../tools/build-app.ts .",
