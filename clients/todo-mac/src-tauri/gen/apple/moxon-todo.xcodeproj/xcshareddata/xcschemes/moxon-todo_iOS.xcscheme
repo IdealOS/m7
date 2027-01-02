@@ -16,7 +16,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "8BAA98A07C0ACDCD4A863DE7"
+               BlueprintIdentifier = "EAF2590B1DF710E7B2DD32F2"
                BuildableName = "moxon-todo_iOS.app"
                BlueprintName = "moxon-todo_iOS"
                ReferencedContainer = "container:moxon-todo.xcodeproj">
@@ -33,7 +33,7 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "8BAA98A07C0ACDCD4A863DE7"
+            BlueprintIdentifier = "EAF2590B1DF710E7B2DD32F2"
             BuildableName = "moxon-todo_iOS.app"
             BlueprintName = "moxon-todo_iOS"
             ReferencedContainer = "container:moxon-todo.xcodeproj">
@@ -70,7 +70,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "8BAA98A07C0ACDCD4A863DE7"
+            BlueprintIdentifier = "EAF2590B1DF710E7B2DD32F2"
             BuildableName = "moxon-todo_iOS.app"
             BlueprintName = "moxon-todo_iOS"
             ReferencedContainer = "container:moxon-todo.xcodeproj">
@@ -101,7 +101,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "8BAA98A07C0ACDCD4A863DE7"
+            BlueprintIdentifier = "EAF2590B1DF710E7B2DD32F2"
             BuildableName = "moxon-todo_iOS.app"
             BlueprintName = "moxon-todo_iOS"
             ReferencedContainer = "container:moxon-todo.xcodeproj">

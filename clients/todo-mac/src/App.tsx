@@ -50,6 +50,7 @@ import { SyncBar } from "./SyncBar.tsx";
 import { TagFilter } from "./TagFilter.tsx";
 import { TodoList } from "./TodoList.tsx";
 import { useToday } from "./today.ts";
+import { useWidgetTaps, useWidgets } from "./widget.ts";
 
 interface Props {
   backend: Backend;
@@ -132,6 +133,7 @@ export function App({ backend, now = Date.now }: Props) {
   const sending = useSending(backend, showSend);
   const inTodos = shown.at === "todos";
   const today = useToday(now);
+  useWidgets(backend, s.loaded, s.todos, s.projects, today);
   const tags = [...new Set(s.todos.flatMap((t) => t.tags))].sort((a, b) => a.localeCompare(b));
   // Every to-do, once none has the tag any more.
   const tag = pickedTag !== null && tags.includes(pickedTag) ? pickedTag : null;
@@ -152,6 +154,12 @@ export function App({ backend, now = Date.now }: Props) {
     setBrowsing(false);
     setPlace({ at: "todos" });
   };
+  useWidgetTaps(backend, (tap) => {
+    // Leaving a field saves it.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    flushSync(() => show({ kind: tap.list }));
+    setSelected(tap.todo ?? null);
+  });
   const searchFor = (text: string) => {
     setWanted(text);
     setSelected(null);

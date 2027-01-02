@@ -4,7 +4,7 @@ description = "Moxon Companion: the device's to-dos and notes on a Mac, synced t
 version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
-rust-version = "1.90"
+rust-version = "1.94"
 publish = false
 
 # Built on its own (Tauri and WebKit are only for this app), like crates/browser-host.
@@ -18,7 +18,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+# 2.13 tells of a link that started the app on an iPhone: a tap in a widget.
+tauri = { version = "2.13", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 log = "0.4"

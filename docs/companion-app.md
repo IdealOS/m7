@@ -51,6 +51,21 @@ Done in the pull request that adds this plan.
 - `Core` re-reads the vault from the start when it syncs a new type, as backupd
   does (`offsite::sync::cursor_for`).
 
+### Widgets on the iPhone
+
+- For the Home Screen (small, medium, large) and the Lock Screen (a count, a line, a short
+  list). Each shows Today, Inbox or Anytime. A tap opens the list, or the to-do that was
+  tapped.
+- They're a program of their own, in Swift (`src-tauri/gen/apple/Widgets`). They read neither
+  the database nor the vault's keys. The app leaves them only what they show: counts, and a
+  few titles, projects and deadlines for a week of days, so Today is right past midnight
+  (`src/widget.ts`).
+- That's kept in the Keychain, in a group the app shares with them, not synced and not in
+  backups. The app's own group must come first in its entitlements: the vault's keys go there.
+- They change when the app runs. A to-do changed on another device shows in them once the
+  iPhone's app has been opened and has synced.
+- Leaving the vault empties them.
+
 ## 3. Database
 
 - The Mac syncs the records of `Document`, `Image`, `Album`, `Track`, `Video`,

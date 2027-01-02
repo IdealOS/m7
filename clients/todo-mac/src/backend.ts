@@ -3,10 +3,12 @@
 // running the window alone in a browser.
 
 import { spliced } from "../../../apps/editor/src/text.ts";
+import { deviceName } from "./device.ts";
 import { LIBRARY_TYPES, libraryTitle } from "./library.ts";
 import type { Kind, Next, Page } from "./library.ts";
 import { charsOf, merge } from "./merge.ts";
 import type { Doc } from "./sdk-types.ts";
+import type { WidgetTap } from "./widget.ts";
 
 export type Patch = Record<string, unknown>;
 
@@ -331,6 +333,14 @@ export interface Backend {
   askForNames(): Promise<void>;
   /** Calls `f` when how it stands has changed. */
   onMessageSharing(f: () => void): () => void;
+  /** Whether there are widgets that show to-dos, as on an iPhone. */
+  hasWidgets: boolean;
+  /** Have the widgets show `tasks`: a `WidgetTasks` (widget.ts), as JSON. */
+  showInWidgets(tasks: string): Promise<void>;
+  /** What was last tapped in a widget, once. */
+  widgetTap(): Promise<WidgetTap | null>;
+  /** Calls `f` when there's a tap to ask for. */
+  onWidgetTap(f: () => void): () => void;
 }
 
 /** Under Tauri: the app's commands. */
@@ -426,6 +436,12 @@ export async function tauriBackend(): Promise<Backend> {
       await invoke("ask_for_names");
     },
     onMessageSharing: (f) => subscribe<null>("message-sharing", () => f()),
+    hasWidgets: deviceName() !== "Mac",
+    showInWidgets: async (tasks) => {
+      await invoke("show_in_widgets", { tasks });
+    },
+    widgetTap: () => invoke<WidgetTap | null>("widget_tap"),
+    onWidgetTap: (f) => subscribe<null>("widget-tap", () => f()),
   };
 }
 
@@ -470,6 +486,10 @@ export interface MemoryBackend extends Backend {
   /** The files on their way are these now. */
   setOutbox(o: Outbox): void;
   drag(d: Dragged): void;
+  /** What the widgets show now, as JSON. */
+  inWidgets(): string | null;
+  /** Something was tapped in a widget. */
+  tapWidget(tap: WidgetTap): void;
 }
 
 /** Documents in memory: tests, and the window alone in a browser (`npm run dev`). */
@@ -485,6 +505,9 @@ export function memoryBackend(
   const statusListeners = new Set<(s: SyncStatus) => void>();
   const sendingListeners = new Set<() => void>();
   const dragListeners = new Set<(d: Dragged) => void>();
+  const tapListeners = new Set<() => void>();
+  let tapped: WidgetTap | null = null;
+  let inWidgets: string | null = null;
   const setOutbox = (o: Outbox) => {
     outbox = o;
     for (const f of sendingListeners) f();
@@ -574,6 +597,22 @@ export function memoryBackend(
     setOutbox,
     drag: (d) => {
       for (const f of dragListeners) f(d);
+    },
+    hasWidgets: true,
+    showInWidgets: async (tasks) => void (inWidgets = tasks),
+    widgetTap: async () => {
+      const tap = tapped;
+      tapped = null;
+      return tap;
+    },
+    onWidgetTap: (f) => {
+      tapListeners.add(f);
+      return () => void tapListeners.delete(f);
+    },
+    inWidgets: () => inWidgets,
+    tapWidget: (tap) => {
+      tapped = tap;
+      for (const f of tapListeners) f();
     },
     docs: async () => every((d) => TODO_TYPES.includes(d.type)),
     notes: async () => every((d) => d.type === NOTE && !("remote" in d.data)),

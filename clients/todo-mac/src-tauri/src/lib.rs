@@ -15,6 +15,9 @@
 //! It's told `files-dragged` as some are dragged over it or added, and `sending-changed` when the
 //! files on their way change.
 //!
+//! On an iPhone, the window says what the widgets show, and is told `widget-tap` when a
+//! to-do is tapped in one ([`widget`]).
+//!
 //! The library's commands run off the main thread, as a download or a query may take a
 //! while. Its pictures come through the `library:` scheme, which serves nothing but
 //! blobs, named by their hashes, that are pictures.
@@ -36,6 +39,7 @@ mod pick;
 #[cfg(target_os = "ios")]
 mod preview;
 pub mod send;
+pub mod widget;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -72,6 +76,7 @@ use crate::messages::link::{Relay, Status as MessagesStatus};
 #[cfg(target_os = "macos")]
 use crate::messages::share::{self, Sharing};
 use crate::send::Outbox;
+use crate::widget::Tap;
 
 /// How often it syncs.
 pub const SYNC_EVERY: Duration = Duration::from_secs(60);
@@ -111,6 +116,7 @@ fn join(
 async fn leave(webview: tauri::Webview, core: State<'_, Arc<Core>>, anyway: bool) -> Result<Status, String> {
     let status = aside(core, move |c| c.leave(anyway)).await?;
     // The library's pictures, which the web view may keep.
+    widget::clear();
     if let Err(e) = webview.clear_all_browsing_data() {
         log::warn!("clearing the web view's data: {e}");
     }
@@ -483,6 +489,22 @@ fn files_added(added: State<Added>) -> bool {
     added.0.swap(false, Ordering::Relaxed)
 }
 
+/// Have the widgets show `tasks`. Only an iPhone has them.
+#[tauri::command]
+fn show_in_widgets(tasks: String) -> Result<(), String> {
+    widget::show(&tasks)
+}
+
+/// What was tapped in a widget, until the window asks for it. Like [`Added`], it may be
+/// what started the app.
+#[derive(Default)]
+struct Tapped(Mutex<Option<Tap>>);
+
+#[tauri::command]
+fn widget_tap(tapped: State<Tapped>) -> Option<Tap> {
+    tapped.0.lock().expect("tapped lock").take()
+}
+
 /// Copy the files at `paths` into the outbox and send them, out of the way. `refused` says
 /// why others can't be.
 fn send_files(app: &AppHandle, paths: Vec<PathBuf>, refused: Vec<String>) {
@@ -502,6 +524,13 @@ fn send_files(app: &AppHandle, paths: Vec<PathBuf>, refused: Vec<String>) {
         let _ = app.emit("sending-changed", ());
         app.state::<Kick>().send();
     });
+}
+
+/// Tell the window of a tap in a widget.
+#[cfg(target_os = "ios")]
+fn tell_tap(app: &AppHandle, tap: Tap) {
+    *app.state::<Tapped>().0.lock().expect("tapped lock") = Some(tap);
+    let _ = app.emit("widget-tap", ());
 }
 
 /// Answer `library://localhost/HASH` with the picture.
@@ -608,6 +637,8 @@ pub fn run() {
     // tells of them before `setup`.
     #[cfg(any(target_os = "macos", target_os = "ios"))]
     let mut early: Vec<PathBuf> = Vec::new();
+    #[cfg(target_os = "ios")]
+    let mut early_tap: Option<Tap> = None;
     builder
         .register_asynchronous_uri_scheme_protocol("library", |ctx, request, responder| {
             let app = ctx.app_handle().clone();
@@ -627,6 +658,7 @@ pub fn run() {
             let (tx, rx) = mpsc::channel();
             app.manage(core.clone());
             app.manage(Added::default());
+            app.manage(Tapped::default());
             app.manage(Kick(Mutex::new(tx.clone())));
             #[cfg(target_os = "macos")]
             app.manage(start_control(app.handle(), core.clone()));
@@ -707,7 +739,9 @@ pub fn run() {
             stop_sending,
             clear_refused,
             pick_files,
-            files_added
+            files_added,
+            show_in_widgets,
+            widget_tap
         ])
         .build(tauri::generate_context!())
         .expect("the Companion app failed to start")
@@ -716,6 +750,14 @@ pub fn run() {
             match _event {
                 // Dropped on the Dock icon, or shared from another app.
                 tauri::RunEvent::Opened { urls } => {
+                    #[cfg(target_os = "ios")]
+                    if let Some(tap) = urls.iter().find_map(widget::tap) {
+                        match _app.try_state::<Kick>() {
+                            Some(_) => tell_tap(_app, tap),
+                            None => early_tap = Some(tap),
+                        }
+                        return;
+                    }
                     let paths = urls.iter().filter_map(|u| u.to_file_path().ok());
                     if _app.try_state::<Kick>().is_some() {
                         send_files(_app, paths.collect(), Vec::new());
@@ -723,8 +765,14 @@ pub fn run() {
                         early.extend(paths);
                     }
                 }
-                tauri::RunEvent::Ready if !early.is_empty() => {
-                    send_files(_app, std::mem::take(&mut early), Vec::new())
+                tauri::RunEvent::Ready => {
+                    if !early.is_empty() {
+                        send_files(_app, std::mem::take(&mut early), Vec::new());
+                    }
+                    #[cfg(target_os = "ios")]
+                    if let Some(tap) = early_tap.take() {
+                        tell_tap(_app, tap);
+                    }
                 }
                 #[cfg(target_os = "macos")]
                 tauri::RunEvent::Exit => _app.state::<Control>().stop(),
