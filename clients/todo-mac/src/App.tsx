@@ -442,6 +442,7 @@ export function App({ backend, now = Date.now }: Props) {
             onSelect={setSelected}
             onOpenProject={(id) => show({ kind: "project", id })}
             onDone={done}
+            onMove={(moves) => void s.updateAll(moves)}
           />
         )}
         {syncBar}

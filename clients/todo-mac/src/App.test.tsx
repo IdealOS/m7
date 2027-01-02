@@ -379,6 +379,58 @@ describe("the mark of a to-do for today", () => {
   });
 });
 
+describe("moving a to-do in its list", () => {
+  const seed = [
+    todo("a", { title: "First", order: 1 }),
+    todo("b", { title: "Second", order: 2 }),
+    todo("c", { title: "Third", order: 3, when: "2026-12-20" }),
+    todo("d", { title: "Fourth", order: 4 }),
+  ];
+  const names = () =>
+    screen.getAllByRole("row").map((r) => within(r).getByRole("checkbox").getAttribute("aria-label")?.slice(6));
+  const list = async (name: RegExp) => {
+    const all = setup(seed);
+    await all.user.click(await screen.findByRole("button", { name }));
+    return all;
+  };
+
+  it("goes by Option and an arrow, and stays at the ends", async () => {
+    const { backend, user } = await list(/^Anytime/);
+    expect(names()).toEqual(["First", "Second", "Fourth"]);
+    await user.click(screen.getByText("First"));
+    act(() => screen.getAllByRole("row")[0].focus());
+    await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
+    expect(names()).toEqual(["First", "Second", "Fourth"]);
+    await user.keyboard("{Alt>}{ArrowDown}{/Alt}");
+    await waitFor(() => expect(names()).toEqual(["Second", "First", "Fourth"]));
+    // Saved as an order between its neighbours'.
+    const order = async () => (await backend.docs()).find((d) => d.id === "a")?.data.order;
+    await waitFor(async () => expect(await order()).toBe(3));
+  });
+
+  it("isn't for a list with an order of its own, nor for what a search found", async () => {
+    const { user } = await list(/^Anytime/);
+    const movable = () => screen.getAllByRole("row").filter((r) => r.classList.contains("movable")).length;
+    expect(movable()).toBe(3);
+    await user.type(screen.getByRole("searchbox", { name: "Search to-dos" }), "first");
+    await waitFor(() => expect(screen.getAllByRole("row")).toHaveLength(1));
+    expect(movable()).toBe(0);
+    await user.click(screen.getByRole("button", { name: /^Upcoming/ }));
+    expect(screen.getByText("Third")).toBeVisible();
+    expect(movable()).toBe(0);
+  });
+
+  it("puts it back, and says why, when it can't be saved", async () => {
+    const { backend, user } = await list(/^Anytime/);
+    vi.spyOn(backend, "update").mockRejectedValue(new Error("the disk is full"));
+    await user.click(screen.getByText("First"));
+    act(() => screen.getAllByRole("row")[0].focus());
+    await user.keyboard("{Alt>}{ArrowDown}{/Alt}");
+    expect(await screen.findByText(/the disk is full/)).toBeVisible();
+    await waitFor(() => expect(names()).toEqual(["First", "Second", "Fourth"]));
+  });
+});
+
 describe("tags in capitals", () => {
   it("are the same tag in lower case, and are kept that way once changed", async () => {
     const { backend, user } = setup([

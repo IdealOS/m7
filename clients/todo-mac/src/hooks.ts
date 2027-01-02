@@ -21,6 +21,8 @@ export interface TodoState {
   create(type: string, data: Patch): Promise<Doc | null>;
   /** Resolves to whether it was saved. */
   update(id: string, patch: Patch, base?: Texts): Promise<boolean>;
+  /** Several at once. They show before they're saved, so what was dragged stays where it's let go. */
+  updateAll(patches: [string, Patch][]): Promise<void>;
   remove(id: string): Promise<void>;
 }
 
@@ -62,6 +64,17 @@ export function useTodos(backend: Backend): TodoState {
     clearError: () => setError(null),
     create: (type, data) => act(() => backend.create(type, data)),
     update: async (id, patch, base) => (await act(() => backend.update(id, patch, base))) !== null,
+    updateAll: async (patches) => {
+      if (patches.length === 0) return;
+      const patch = new Map(patches);
+      setDocs((was) => was?.map((d) => ({ ...d, data: { ...d.data, ...patch.get(d.id) } })) ?? null);
+      const saved = await act(async () => {
+        for (const [id, p] of patches) await backend.update(id, p);
+        return true;
+      });
+      // Back to how they are.
+      if (!saved) await act(async () => {});
+    },
     remove: async (id) => void (await act(() => backend.remove(id))),
   };
 }

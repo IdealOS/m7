@@ -113,9 +113,11 @@ export function useSwipeBack(root: RefObject<HTMLElement | null>, back: Back | n
         const sideways = x > 0 && x > Math.abs(y) * (swipe.edge ? 1 : 2);
         const held = !swipe.edge && e.timeStamp - swipe.at > HELD;
         const going = latest.current;
+        // A row picked up follows the finger by itself.
+        const dragging = app.querySelector(".lifted") !== null;
         const screen = going && app.querySelector<HTMLElement>(going.screen);
         // Not cancelable: the page is scrolling already.
-        if (!sideways || held || !screen || !e.cancelable) {
+        if (!sideways || held || dragging || !screen || !e.cancelable) {
           swipe = null;
           return;
         }
