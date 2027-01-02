@@ -453,7 +453,7 @@ export const FEED = "Feed";
 const FEED_ITEM = "FeedItem";
 const TODO_TYPES = ["Todo", "Project", "Area"];
 /** A note's fields that `update` sets. */
-const NOTE_FIELDS = ["tags", "format", "archived"];
+const NOTE_FIELDS = ["tags", "format", "archived", "project"];
 
 /** What the library needs besides documents, when they're in memory. */
 export interface MemoryLibrary {

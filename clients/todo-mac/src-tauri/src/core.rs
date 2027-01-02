@@ -36,7 +36,7 @@ pub const SENT_FILE: &str = "SentFile";
 /// A note's fields that [`Core::splice`] edits: collaborative text in its schema.
 pub const NOTE_TEXTS: [&str; 2] = ["title", "body"];
 /// A note's fields that [`Core::update`] sets.
-pub const NOTE_FIELDS: [&str; 3] = ["tags", "format", "archived"];
+pub const NOTE_FIELDS: [&str; 4] = ["tags", "format", "archived", "project"];
 /// The document types this app shows and syncs.
 pub const TYPES: &[&str] = &[
     "Todo", "Project", "Area", NOTE, "Document", "Image", "Album", "Video", "Sound", "Track", "Playlist",

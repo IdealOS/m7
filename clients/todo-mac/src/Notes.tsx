@@ -21,6 +21,7 @@ import {
   ToggleButtonGroup,
 } from "react-aria-components";
 import type { Selection } from "react-aria-components";
+import type { Project } from "../../../apps/todo/src/todo.ts";
 import { formatOf, isArchived, nextAfter } from "../../../apps/editor/src/library.ts";
 import type { Format } from "../../../apps/editor/src/library.ts";
 import { allTags, tagsOf } from "../../../apps/editor/src/tags.ts";
@@ -28,6 +29,7 @@ import {
   deletedTitle,
   findNotes,
   noteFormats,
+  noteProject,
   noteSnippet,
   noteTagLine,
   noteTitle,
@@ -42,6 +44,7 @@ import type { Follow } from "./NotePreview.tsx";
 import { NoteTags } from "./NoteTags.tsx";
 import type { NoteText } from "./noteText.ts";
 import type { NoteStore, NotesState } from "./noteStore.ts";
+import { ProjectChoice } from "./ProjectChoice.tsx";
 import { PanelToggle } from "./PanelToggle.tsx";
 import type { Doc } from "./sdk-types.ts";
 import { useCollapsed } from "./stored.ts";
@@ -55,6 +58,8 @@ interface Props extends NotesState {
   create(): Promise<string | null>;
   tag: NoteStore["tag"];
   setFormat: NoteStore["setFormat"];
+  setProject: NoteStore["setProject"];
+  projects: readonly Project[];
   archive: NoteStore["archive"];
   remove: NoteStore["remove"];
   bringBack: NoteStore["bringBack"];
@@ -225,7 +230,7 @@ export function Notes(p: Props) {
               className="notes-list"
               aria-label={place === "archive" ? "Archived notes" : "Notes"}
               items={found}
-              dependencies={[p.now]}
+              dependencies={[p.now, p.projects]}
               selectionMode="single"
               selectionBehavior="replace"
               disallowEmptySelection
@@ -247,31 +252,23 @@ export function Notes(p: Props) {
                   <span className="note-about">
                     <span>{since(d.updated, p.now)}</span> {noteSnippet(d) || "No text"}
                   </span>
-                  {tagsOf(d).length > 0 && <span className="note-about note-row-tags">{noteTagLine(d)}</span>}
+                  {aboutNote(d, p.projects) !== "" && (
+                    <span className="note-about note-row-tags">{aboutNote(d, p.projects)}</span>
+                  )}
                 </GridListItem>
               )}
             </GridList>
           )}
         </section>
         {note ? (
-          <NoteEditor
+          <OpenNote
             key={note.id}
-            title={p.text(note.id, "title")}
-            body={p.text(note.id, "body")}
-            name={noteTitle(note)}
+            store={p}
+            note={note}
+            known={tags}
+            projects={p.projects}
             isNew={note.id === made}
-            format={formatOf(note)}
-            onFormat={(format) => void p.setFormat(note.id, format)}
-            tags={
-              <NoteTags
-                tags={tagsOf(note)}
-                known={tags}
-                onAdd={(add) => p.tag(note.id, { add })}
-                onRemove={(remove) => void p.tag(note.id, { remove })}
-              />
-            }
-            onBack={p.onLists && (() => p.onSelect(null))}
-            archived={isArchived(note)}
+            back={p.onLists && { to: "Notes", go: () => p.onSelect(null) }}
             previewing={previewing}
             onPreview={setPreviewing}
             follow={p.follow}
@@ -284,6 +281,60 @@ export function Notes(p: Props) {
       </div>
       {p.children}
     </main>
+  );
+}
+
+/** A note's project and tags on one line. */
+const aboutNote = (d: Doc, projects: readonly Project[]) => {
+  const project = projects.find((q) => q.id === noteProject(d));
+  return [project ? project.title || "New Project" : "", noteTagLine(d)].filter((t) => t !== "").join(" · ");
+};
+
+interface OpenProps {
+  store: Pick<NoteStore, "text" | "tag" | "setFormat" | "setProject">;
+  note: Doc;
+  /** The tags there are, to suggest. */
+  known: readonly string[];
+  projects: readonly Project[];
+  isNew: boolean;
+  /** On a phone, the screen this covers. */
+  back?: { to: string; go(): void };
+  /** Beside something else, closes it. */
+  onClose?: () => void;
+  previewing: boolean;
+  onPreview(on: boolean): void;
+  follow: Follow;
+  onArchive(): void;
+  onDelete(): void;
+}
+
+/** A note, open to edit. */
+export function OpenNote({ store, note, known, projects, ...rest }: OpenProps) {
+  return (
+    <NoteEditor
+      {...rest}
+      title={store.text(note.id, "title")}
+      body={store.text(note.id, "body")}
+      name={noteTitle(note)}
+      format={formatOf(note)}
+      onFormat={(format) => void store.setFormat(note.id, format)}
+      project={
+        <ProjectChoice
+          project={noteProject(note)}
+          projects={projects}
+          onPick={(project) => void store.setProject(note.id, project)}
+        />
+      }
+      tags={
+        <NoteTags
+          tags={tagsOf(note)}
+          known={known}
+          onAdd={(add) => store.tag(note.id, { add })}
+          onRemove={(remove) => void store.tag(note.id, { remove })}
+        />
+      }
+      archived={isArchived(note)}
+    />
   );
 }
 
@@ -351,10 +402,11 @@ interface EditorProps extends FormatProps {
   body: NoteText;
   name: string;
   isNew: boolean;
-  /** The note's tags, to change. */
+  /** The note's project and its tags, to change. */
+  project: ReactNode;
   tags: ReactNode;
-  /** On a phone, goes back to the list this covers. */
-  onBack?: () => void;
+  back?: OpenProps["back"];
+  onClose?: () => void;
   /** It's shown as it reads, if it's Markdown, rather than to edit. */
   previewing: boolean;
   onPreview(on: boolean): void;
@@ -370,10 +422,12 @@ function NoteEditor({
   body,
   name,
   isNew,
+  project,
   tags,
   format,
   onFormat,
-  onBack,
+  back,
+  onClose,
   previewing,
   onPreview,
   follow,
@@ -386,9 +440,9 @@ function NoteEditor({
   const preview = canPreview && previewing;
   return (
     <section className="note" aria-label="Note">
-      {onBack && (
-        <Button className="back-button" onPress={onBack}>
-          <ChevronLeft size={22} aria-hidden /> Notes
+      {back && (
+        <Button className="back-button" onPress={back.go}>
+          <ChevronLeft size={22} aria-hidden /> {back.to}
         </Button>
       )}
       <header className="note-header">
@@ -437,7 +491,13 @@ function NoteEditor({
             </Dialog>
           </Modal>
         </DialogTrigger>
+        {onClose && (
+          <Button className="icon-button" aria-label="Close note" onPress={onClose}>
+            <X size={16} aria-hidden />
+          </Button>
+        )}
       </header>
+      {project}
       {tags}
       {/* The editor stays, with its undo history and its place. */}
       <NoteBody text={body} format={format} hidden={preview} />

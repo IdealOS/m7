@@ -29,15 +29,17 @@ import { Feeds } from "./Feeds.tsx";
 import { useFeeds } from "./feedStore.ts";
 import { errorText, useSyncStatus, useTodos, useTypes } from "./hooks.ts";
 import { JoinDialog } from "./Join.tsx";
-import { NOTE } from "../../../apps/notes/src/notes.ts";
+import { NOTE, notesIn } from "../../../apps/notes/src/notes.ts";
+import { allTags } from "../../../apps/editor/src/tags.ts";
 import { LeaveDialog } from "./Leave.tsx";
 import { LIBRARY_TYPES } from "./library.ts";
 import type { Section } from "./library.ts";
 import { Library } from "./Library.tsx";
 import { MessageSharing } from "./MessageSharing.tsx";
 import { useMessageSharing } from "./messageSharing.ts";
-import { Notes } from "./Notes.tsx";
+import { Notes, OpenNote } from "./Notes.tsx";
 import { useNotes } from "./noteStore.ts";
+import { ProjectNotes } from "./ProjectNotes.tsx";
 import { Query } from "./Query.tsx";
 import { useQuery } from "./query.ts";
 import type { Doc } from "./sdk-types.ts";
@@ -95,6 +97,9 @@ export function App({ backend, now = Date.now }: Props) {
   const sync = useSyncStatus(backend);
   const [view, setView] = useState<View>({ kind: "inbox" });
   const [selected, setSelected] = useState<string | null>(null);
+  // The note open beside its project, or over it on a phone, and whether it was just made.
+  const [projectNote, setProjectNote] = useState<{ id: string; isNew: boolean } | null>(null);
+  const [previewing, setPreviewing] = useState(false);
   const [entry, setEntry] = useState("");
   const [joining, setJoining] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -146,14 +151,36 @@ export function App({ backend, now = Date.now }: Props) {
   const title = searching ? "Search" : viewTitle(view, s.projects, s.areas);
   const selectedTodo = s.todos.find((t) => t.id === selected) ?? null;
   const project = view.kind === "project" && !searching ? s.projects.find((p) => p.id === view.id) : undefined;
+  const projectNotes = project && hasNotes ? notesIn(notes.notes, project.id) : [];
+  // Found in every note: it stays open when it's put in another project.
+  const openNote = (inTodos && project && notes.notes.find((d) => d.id === projectNote?.id)) || null;
 
   const show = (v: View) => {
     setView(v);
     setWanted("");
     setPickedTag(null);
     setSelected(null);
+    setProjectNote(null);
     setBrowsing(false);
     setPlace({ at: "todos" });
+  };
+  const selectTodo = (id: string | null) => {
+    setProjectNote(null);
+    setSelected(id);
+  };
+  const openProjectNote = (id: string, isNew = false) => {
+    setSelected(null);
+    setPreviewing(false);
+    setProjectNote({ id, isNew });
+  };
+  const closeNote = () => {
+    // Leaving a field saves it.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    setProjectNote(null);
+  };
+  const newProjectNote = async (id: string) => {
+    const made = await notes.create(id);
+    if (made !== null) openProjectNote(made, true);
   };
   useWidgetTaps(backend, (tap) => {
     // Leaving a field saves it.
@@ -163,11 +190,11 @@ export function App({ backend, now = Date.now }: Props) {
   });
   const searchFor = (text: string) => {
     setWanted(text);
-    setSelected(null);
+    selectTodo(null);
   };
   const pickTag = (t: string | null) => {
     setPickedTag(t);
-    setSelected(null);
+    selectTodo(null);
   };
   const onLists = phone ? () => setBrowsing(true) : undefined;
   const showNotes = () => {
@@ -221,7 +248,7 @@ export function App({ backend, now = Date.now }: Props) {
     if (doc) {
       setEntry("");
       // On a phone it would cover the list, and the next to-do to add.
-      if (!phone) setSelected(doc.id);
+      if (!phone) selectTodo(doc.id);
     }
   };
   const quickEntryField = useRef<HTMLInputElement>(null);
@@ -253,13 +280,15 @@ export function App({ backend, now = Date.now }: Props) {
   const uncover =
     inTodos && selectedTodo
       ? closeTodo
-      : shown.at === "notes" && notes.notes.some((n) => n.id === note)
-        ? () => setNote(null)
-        : shown.at === "feeds" && feeds.items.some((i) => i.id === feeds.article?.id)
-          ? () => feeds.open(null)
-          : shown.at === "library" && shown.doc
-            ? () => setPlace({ ...shown, doc: null })
-            : null;
+      : openNote
+        ? closeNote
+        : shown.at === "notes" && notes.notes.some((n) => n.id === note)
+          ? () => setNote(null)
+          : shown.at === "feeds" && feeds.items.some((i) => i.id === feeds.article?.id)
+            ? () => feeds.open(null)
+            : shown.at === "library" && shown.doc
+              ? () => setPlace({ ...shown, doc: null })
+              : null;
   const back: Back | null =
     !phone || browsing
       ? null
@@ -278,6 +307,23 @@ export function App({ backend, now = Date.now }: Props) {
   const syncBar = (
     <SyncBar sync={sync} now={now()} onJoin={() => setJoining(true)} onSync={() => void backend.syncNow()} />
   );
+
+  const list = (
+    <TodoList
+      view={view}
+      title={title}
+      todos={s.todos}
+      projects={s.projects}
+      today={today}
+      found={found}
+      selected={selected}
+      onSelect={selectTodo}
+      onOpenProject={(id) => show({ kind: "project", id })}
+      onDone={done}
+      onMove={(moves) => void s.updateAll(moves)}
+    />
+  );
+  const follow = { onOpenLink: openLink, onOpenDoc: (id: string) => void showDoc(id), pictureUrl: backend.pictureUrl };
 
   return (
     <div className={phone ? "app phone" : "app"} ref={app}>
@@ -307,11 +353,12 @@ export function App({ backend, now = Date.now }: Props) {
       {shown.at === "notes" && !(phone && browsing) && (
         <Notes
           {...notes}
+          projects={s.projects}
           selected={note}
           onSelect={setNote}
           now={now()}
           onLists={onLists}
-          follow={{ onOpenLink: openLink, onOpenDoc: (id) => void showDoc(id), pictureUrl: backend.pictureUrl }}
+          follow={follow}
           problem={problem}
           onProblemSeen={() => setProblem(null)}
         >
@@ -374,7 +421,11 @@ export function App({ backend, now = Date.now }: Props) {
           </p>
         </div>
       )}
-      <main className="main" hidden={!inTodos || (phone && browsing)} inert={phone && selectedTodo !== null}>
+      <main
+        className="main"
+        hidden={!inTodos || (phone && browsing)}
+        inert={phone && (selectedTodo !== null || openNote !== null)}
+      >
         {phone && (
           <Button className="back-button" onPress={() => setBrowsing(true)}>
             <ChevronLeft size={22} aria-hidden /> Lists
@@ -430,21 +481,31 @@ export function App({ backend, now = Date.now }: Props) {
             {s.error} <Button onPress={s.clearError}>Dismiss</Button>
           </p>
         )}
-        {s.loaded && (
-          <TodoList
-            view={view}
-            title={title}
-            todos={s.todos}
-            projects={s.projects}
-            today={today}
-            found={found}
-            selected={selected}
-            onSelect={setSelected}
-            onOpenProject={(id) => show({ kind: "project", id })}
-            onDone={done}
-            onMove={(moves) => void s.updateAll(moves)}
-          />
+        {project && notes.error && (
+          <p className="error" role="alert">
+            {notes.error} <Button onPress={notes.clearError}>Dismiss</Button>
+          </p>
         )}
+        {project && problem && (
+          <p className="error" role="alert">
+            {problem} <Button onPress={() => setProblem(null)}>Dismiss</Button>
+          </p>
+        )}
+        {s.loaded &&
+          (project && hasNotes ? (
+            <div className="project-page">
+              {list}
+              <ProjectNotes
+                notes={projectNotes}
+                selected={openNote?.id ?? null}
+                onSelect={(id) => openProjectNote(id)}
+                onNew={() => void newProjectNote(project.id)}
+                now={now()}
+              />
+            </div>
+          ) : (
+            list
+          ))}
         {syncBar}
       </main>
       {selectedTodo && inTodos && (
@@ -462,6 +523,30 @@ export function App({ backend, now = Date.now }: Props) {
             void s.remove(selectedTodo.id);
           }}
           onClose={() => setSelected(null)}
+        />
+      )}
+      {openNote && (
+        <OpenNote
+          key={openNote.id}
+          store={notes}
+          note={openNote}
+          known={allTags(notes.notes)}
+          projects={s.projects}
+          isNew={projectNote?.isNew ?? false}
+          // A project's name may not fit beside the buttons.
+          back={phone ? { to: "Back", go: closeNote } : undefined}
+          onClose={phone ? undefined : closeNote}
+          previewing={previewing}
+          onPreview={setPreviewing}
+          follow={follow}
+          onArchive={() => {
+            closeNote();
+            void notes.archive(openNote.id, true);
+          }}
+          onDelete={() => {
+            closeNote();
+            void notes.remove(openNote.id);
+          }}
         />
       )}
       <JoinDialog backend={backend} isOpen={joining} onClose={() => setJoining(false)} />

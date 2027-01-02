@@ -17,9 +17,16 @@ export function sampleDocs(now: number): Doc[] {
     data,
   });
   const HOUR = 3_600_000;
-  const note = (title: string, body: string, hoursAgo: number, tags: string[] = [], format = "markdown"): Doc => {
+  const note = (
+    title: string,
+    body: string,
+    hoursAgo: number,
+    tags: string[] = [],
+    format = "markdown",
+    more = {},
+  ): Doc => {
     const at = now - hoursAgo * HOUR;
-    return { ...doc("TextDocument", { title, body, format, tags }), created: at, updated: at };
+    return { ...doc("TextDocument", { title, body, format, tags, ...more }), created: at, updated: at };
   };
   const home = doc("Area", { title: "Home", order: 1 });
   const garden = doc("Project", { title: "Spring garden", notes: "", area: { $link: home.id }, order: 1 });
@@ -72,6 +79,8 @@ Stop for smoked fish on the way back: [the place by the bridge](https://example.
       "Two beds, 4 by 8 feet, a foot deep.\n\nCedar boards, and a cubic yard and a half of soil.",
       5,
       ["garden"],
+      "markdown",
+      { project: { $link: garden.id } },
     ),
     note("Bread, second try", "Less water this time: 340 g for 500 g of flour.\nProof overnight in the fridge.", 26, [
       "recipes",
