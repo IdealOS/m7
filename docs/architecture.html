@@ -363,7 +363,7 @@ const N = [
   { id: "dbd", name: "Database", sub: "crates/db · crates/dbd", layer: "services", status: "built", ms: ["M3", "M5", "M6", "M7"],
     summary: "The document store at the center of the system, served on the bus as db. Every app's data, history and blobs live here.",
     points: ["Loro documents in SQLite, with a JSON copy for queries and FTS5 for search", "Live queries stream diffs; history keeps every version; undo is a new change", "Enforces each app's grants on every read and write"],
-    facts: [["Bus name", "db"], ["On the device", "/data/db/idealos.db, with points/ and blobs/"], ["Pi 3B+", "create 4.9 ms p50; FTS rare word 2.3 ms"]],
+    facts: [["Bus name", "db"], ["On the device", "/data/db/moxon.db, with points/ and blobs/"], ["Pi 3B+", "create 4.9 ms p50; FTS rare word 2.3 ms"]],
     gaps: ["Deleted documents keep their blobs: there's no purge yet"],
     rel: ["busd", "permd", "compositor", "app-host", "backupd"] },
   { id: "permd", name: "permd", sub: "crates/permd", layer: "services", status: "built", ms: ["M6"],

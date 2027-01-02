@@ -5,7 +5,7 @@
 //! What counts:
 //! - **Links**: `https://…` and `http://…`, to the next space, less any
 //!   punctuation that ends a sentence (`.`, `,`, `)` and the like). Bare
-//!   domains (`example.com`) stay text, so a sentence like "see idealos.dev"
+//!   domains (`example.com`) stay text, so a sentence like "see example.dev"
 //!   only links if it's written out.
 //! - **Mentions**: `@` and a handle with a dot in it (`@alice.bsky.social`),
 //!   at the start or after a space or `(`. Each is looked up; one that isn't
@@ -166,15 +166,15 @@ mod tests {
     #[test]
     fn offsets_are_utf8_bytes_after_emoji_and_accents() {
         // 👋🏽 is 8 bytes and one grapheme; é is 2 bytes.
-        let text = "👋🏽 café @Alice.bsky.social #idealos https://x.example";
+        let text = "👋🏽 café @Alice.bsky.social #moxon https://x.example";
         let spans = find(text);
         assert_eq!(spans.len(), 3);
         assert_eq!(spans[0].start, "👋🏽 café ".len());
         assert_eq!(spans[0].start, 15);
         assert_eq!(spans[0].kind, Kind::Mention("alice.bsky.social".into()));
-        assert_eq!(&text[spans[1].start..spans[1].end], "#idealos");
+        assert_eq!(&text[spans[1].start..spans[1].end], "#moxon");
         assert_eq!(spans[2].end, text.len(), "a link at the very end");
-        assert_eq!(graphemes(text), 52, "the waving hand is one");
+        assert_eq!(graphemes(text), 50, "the waving hand is one");
     }
 
     #[test]

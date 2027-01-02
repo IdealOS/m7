@@ -6,7 +6,7 @@
         "network": "bluesky",
         "account": "bluesky:did:plc:you-bsky-social",
         "handle": "you.bsky.social",
-        "text": "Snow on the desktop now falls on the windows too. Small things. #idealos",
+        "text": "Snow on the desktop now falls on the windows too. Small things. #moxon",
         "date": 1796636400000,
         "url": "https://bsky.app/profile/you.bsky.social/post/fake1"
       }
@@ -25,6 +25,6 @@
   ],
   "steps": [
     "What’s happening?",
-    { "type": "Writing a post from the Social app on @friend.bsky.social's recommendation: https://josh.earth #idealos" }
+    { "type": "Writing a post from the Social app on @friend.bsky.social's recommendation: https://josh.earth #moxon" }
   ]
 }
