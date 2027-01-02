@@ -2890,11 +2890,23 @@ export type ListenPart =
    * The recognizer is listening; `speech` is how long making the speech took
    * (a round trip only).
    */
-  | { state: "recognizing"; speech?: Timing | null };
+  | { state: "recognizing"; speech?: Timing | null }
+  /**
+   * Loading the recognizer; the microphone isn't on yet (the microphone only,
+   * as are the two below).
+   */
+  | { state: "loading" }
+  /**
+   * The microphone, called `input`, is on. Said again as someone starts and
+   * stops speaking.
+   */
+  | { state: "listening"; input: string; speaking: boolean }
+  /** What was just said, up to a pause. */
+  | { state: "heard"; text: string; timing: RecognitionTiming };
 
 /** `listen`'s answer. */
 export type ListenResult = {
-  /** What the recognizer heard. */
+  /** What the recognizer heard: from the microphone, every utterance. */
   text: string;
   timing: RecognitionTiming;
   /** How long making the speech took (a round trip only). */
@@ -2906,7 +2918,9 @@ export type ListenSource =
   /** A `Clip`, by its id. */
   | { kind: "clip"; id: string }
   /** Speech made from `text` with a `Voice` (not played): a round trip. */
-  | { kind: "speech"; voice: string; text: string };
+  | { kind: "speech"; voice: string; text: string }
+  /** The microphone audiod has chosen, until it's stopped. */
+  | { kind: "microphone" };
 
 /** How far a page has loaded. */
 export type Load =
@@ -4427,7 +4441,10 @@ export type RaiseWindowResult = {
 
 /** How long recognizing took, in seconds. */
 export type RecognitionTiming = {
-  /** From starting the runtime to having the text, loading the model included. */
+  /**
+   * From starting the runtime to having the text, loading the model included.
+   * For an utterance from the microphone, from its end: the same as `decode`.
+   */
   total: number;
   /** Recognizing, without loading the model. */
   decode: number;
@@ -4473,6 +4490,13 @@ export type RecordOpened = {
 
 /** Params of `record`. */
 export type RecordParams = {
+  /**
+   * The app a service is recording for (speechd, when an app asks it to
+   * listen). That app must hold `microphone`, as if it had asked itself, and
+   * it's who `status` says is recording. An app's own requests are always for
+   * itself, whatever this says.
+   */
+  for_app?: string | null;
   /** Samples a second, within `RECORD_RATES` (default `RECORD_RATE`). */
   rate?: number | null;
 };

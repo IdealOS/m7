@@ -182,6 +182,12 @@ pub struct RecordParams {
     /// Samples a second, within [`RECORD_RATES`] (default [`RECORD_RATE`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rate: Option<u32>,
+    /// The app a service is recording for (speechd, when an app asks it to
+    /// listen). That app must hold `microphone`, as if it had asked itself, and
+    /// it's who `status` says is recording. An app's own requests are always for
+    /// itself, whatever this says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub for_app: Option<String>,
 }
 
 /// The first part of `record`'s stream. audiod writes mono `f32` samples,

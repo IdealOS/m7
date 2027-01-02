@@ -5,12 +5,14 @@
 //! [`engine`], a sandboxed process that keeps a voice's model loaded, in
 //! sherpa-onnx or (the voice built in) [`heart`], and runs sherpa-onnx's programs; [`listen`]
 //! knows the recognizers and sample clips, and hears speech with the runtime's
-//! recognizer; [`Speechd`] answers the bus, one utterance at a time, and has a
+//! recognizer, and [`hearing`] hears the microphone as it's spoken to (audiod
+//! opens it: [`Microphone`]); [`Speechd`] answers the bus, one utterance at a time, and has a
 //! [`Player`] (audiod, in [`AudiodPlayer`]) play what was made, a piece at a
 //! time (cut by [`pieces`]) when it's asked to `stream`. [`install`]
 //! fetches the runtime, voices and recognizers into the voices directory.
 
 pub mod engine;
+pub mod hearing;
 mod heart;
 pub mod install;
 pub mod listen;
@@ -21,6 +23,7 @@ pub mod voices;
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::fs::File;
+use std::os::fd::OwnedFd;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -28,10 +31,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use bus_client::service::{error, parse, to_value};
-use bus_client::{Client, Incoming};
+use bus_client::{CallError, Client, Incoming};
 use protocol::BusError;
-use protocol::audio::{self, SoundEvent, SoundSetParams};
-use protocol::bus::code as bus_code;
+use protocol::audio::{self, RecordOpened, RecordParams, SoundEvent, SoundSetParams};
+use protocol::bus::{Sender, code as bus_code};
 use protocol::speech::{
     ListenParams, ListenPart, ListenResult, ListenSource, MAX_TEXT, Piece, RecognitionTiming,
     RecognizersResult, SpeakParams, SpeakPart, SpeakResult, Timing, VoicesResult, code, method,
@@ -39,7 +42,7 @@ use protocol::speech::{
 use serde_json::Value;
 use tokio::sync::oneshot;
 
-use listen::Listener;
+use listen::{Hearing, Listener};
 use synth::{Failed, Made, Synth};
 
 /// How long a voice not spoken with stays loaded: it can take about 200 MB.
@@ -51,14 +54,28 @@ pub trait Player {
     fn play(&self, wav: File) -> impl Future<Output = Result<(), String>>;
 }
 
-/// Plays through audiod, as its sound (a video's sound is played the same way).
+/// Records the microphone. A trait so tests can listen without audiod.
+pub trait Microphone {
+    /// Write what the microphone hears to `pipe`, for `app` (who must be allowed
+    /// to listen) or for a tool, telling `opened` its name once it's on. Ends only
+    /// when the microphone closes by itself; dropping the future closes it.
+    fn record(
+        &self,
+        app: Option<String>,
+        pipe: OwnedFd,
+        opened: oneshot::Sender<String>,
+    ) -> impl Future<Output = Result<(), BusError>>;
+}
+
+/// Plays through audiod, as its sound (a video's sound is played the same way),
+/// and records with its microphone.
 pub struct AudiodPlayer {
     pub bus: Client,
 }
 
 impl Player for AudiodPlayer {
     async fn play(&self, wav: File) -> Result<(), String> {
-        let fds = vec![std::os::fd::OwnedFd::from(wav)];
+        let fds = vec![OwnedFd::from(wav)];
         let mut stream = self
             .bus
             .request_stream_with(audio::SERVICE, audio::method::SOUND, Value::Null, fds)
@@ -88,6 +105,49 @@ impl Player for AudiodPlayer {
     }
 }
 
+impl Microphone for AudiodPlayer {
+    async fn record(
+        &self,
+        app: Option<String>,
+        pipe: OwnedFd,
+        opened: oneshot::Sender<String>,
+    ) -> Result<(), BusError> {
+        let params = to_value(RecordParams { rate: Some(hearing::RATE), for_app: app });
+        let mut stream = self
+            .bus
+            .request_stream_with(audio::SERVICE, audio::method::RECORD, params, vec![pipe])
+            .await
+            .map_err(from_audiod)?;
+        let mut opened = Some(opened);
+        loop {
+            match stream.next().await {
+                Some(Ok(v)) => match serde_json::from_value::<RecordOpened>(v) {
+                    Ok(o) => {
+                        if let Some(tell) = opened.take() {
+                            let _ = tell.send(o.input);
+                        }
+                    }
+                    Err(e) => log::warn!("speechd: audiod said something odd: {e}"),
+                },
+                Some(Err(e)) => return Err(from_audiod(e)),
+                None => return Ok(()),
+            }
+        }
+    }
+}
+
+/// audiod's own error, which says why in words (no microphone, another app
+/// listening, not allowed to), or that it can't be reached.
+fn from_audiod(e: CallError) -> BusError {
+    match e {
+        CallError::Bus(e) => e,
+        other => error(code::FAILED, format!("the sound service can't be reached: {other}")),
+    }
+}
+
+/// How long the last words have to be recognized once the microphone is closed.
+const FINISH: Duration = Duration::from_secs(30);
+
 /// The utterance under way.
 struct Current {
     /// Its number, to tell it from a later one.
@@ -98,6 +158,9 @@ struct Current {
     stop: Arc<AtomicBool>,
     /// Sent (or dropped) to stop it playing.
     cancel: oneshot::Sender<()>,
+    /// Sent by the first `stop`, for the microphone to close and the last words
+    /// to be recognized. None for everything else, which just stops.
+    finish: Option<oneshot::Sender<()>>,
 }
 
 /// The install under way.
@@ -126,6 +189,11 @@ pub struct Speechd<P: Player> {
 /// `speak`'s states).
 pub trait Reply {
     fn part(&self, part: Value) -> impl Future<Output = ()>;
+
+    /// Whether anyone hears the parts, and can cancel.
+    fn streamed(&self) -> bool {
+        true
+    }
 }
 
 /// No parts: a request that wasn't streamed.
@@ -133,6 +201,10 @@ pub struct NoParts;
 
 impl Reply for NoParts {
     async fn part(&self, _: Value) {}
+
+    fn streamed(&self) -> bool {
+        false
+    }
 }
 
 /// A streamed request's parts, sent on the bus.
@@ -147,7 +219,7 @@ impl Reply for BusParts {
     }
 }
 
-impl<P: Player> Speechd<P> {
+impl<P: Player + Microphone> Speechd<P> {
     pub fn new(voices: PathBuf, synth: Arc<dyn Synth>, listener: Arc<dyn Listener>, player: P) -> Speechd<P> {
         Speechd {
             voices,
@@ -173,10 +245,12 @@ impl<P: Player> Speechd<P> {
         self
     }
 
-    /// Answer `method` for request `request`, sending any parts to `reply`.
+    /// Answer `method` for request `request` from `app` (None for a tool or a
+    /// service), sending any parts to `reply`.
     pub async fn handle(
         &self,
         request: u64,
+        app: Option<String>,
         method: &str,
         params: Value,
         reply: &impl Reply,
@@ -187,7 +261,13 @@ impl<P: Player> Speechd<P> {
                 Ok(to_value(VoicesResult { voices }))
             }
             method::STOP => {
-                self.stop();
+                let finish = self.current.borrow_mut().as_mut().and_then(|c| c.finish.take());
+                match finish {
+                    Some(finish) => {
+                        let _ = finish.send(());
+                    }
+                    None => self.stop(),
+                }
                 Ok(Value::Null)
             }
             method::SPEAK => self.speak(request, parse(params)?, reply).await,
@@ -195,7 +275,7 @@ impl<P: Player> Speechd<P> {
                 recognizers: listen::RECOGNIZERS.iter().map(|r| r.describe(&self.voices)).collect(),
                 clips: listen::CLIPS.iter().map(|c| c.describe(&self.voices)).collect(),
             })),
-            method::LISTEN => self.listen(request, parse(params)?, reply).await,
+            method::LISTEN => self.listen(request, app, parse(params)?, reply).await,
             method::INSTALL => self.install(request, reply).await,
             other => Err(error(bus_code::BAD_REQUEST, format!("speech has no method {other:?}"))),
         }
@@ -288,7 +368,7 @@ impl<P: Player> Speechd<P> {
         self.count.set(n);
         let stop = synth::stop_flag();
         let (cancel, cancelled) = oneshot::channel();
-        *self.current.borrow_mut() = Some(Current { n, request, stop: stop.clone(), cancel });
+        *self.current.borrow_mut() = Some(Current { n, request, stop: stop.clone(), cancel, finish: None });
         (n, stop, cancelled)
     }
 
@@ -434,7 +514,13 @@ impl<P: Player> Speechd<P> {
         answer
     }
 
-    async fn listen(&self, request: u64, p: ListenParams, reply: &impl Reply) -> Result<Value, BusError> {
+    async fn listen(
+        &self,
+        request: u64,
+        app: Option<String>,
+        p: ListenParams,
+        reply: &impl Reply,
+    ) -> Result<Value, BusError> {
         let recognizer = listen::find(&p.recognizer)
             .ok_or_else(|| error(bus_code::BAD_REQUEST, format!("no recognizer {:?}", p.recognizer)))?;
         if !recognizer.installed(&self.voices) {
@@ -453,6 +539,16 @@ impl<P: Player> Speechd<P> {
                 Source::Clip(File::open(&path).map_err(|_| not_installed(clip.name, &self.voices))?)
             }
             ListenSource::Speech { voice, text } => Source::Speech(self.voice_for(&voice, &text)?, text),
+            // Not streamed, nobody would hear it, and it might never be stopped.
+            ListenSource::Microphone if !reply.streamed() => {
+                return Err(error(
+                    bus_code::BAD_REQUEST,
+                    "listening to the microphone must be sent as a streamed request",
+                ));
+            }
+            ListenSource::Microphone => {
+                return self.listen_to_microphone(request, app, recognizer, reply).await;
+            }
         };
         let (n, stop, _cancelled) = self.begin(request);
         let answer = async {
@@ -470,22 +566,134 @@ impl<P: Player> Speechd<P> {
                 .await
                 .map_err(|e| error(code::FAILED, format!("listening stopped: {e}")))?
                 .map_err(failed)?;
-            let rtf = if heard.audio > 0.0 { heard.decode / heard.audio } else { 0.0 };
+            let timing = recognition(heard.total, heard.decode, heard.audio);
             log::info!(
-                "speechd: {} heard {:.2} s of speech in {:.2} s ({:.2} s with loading; RTF {rtf:.2})",
+                "speechd: {} heard {:.2} s of speech in {:.2} s ({:.2} s with loading; RTF {:.2})",
                 recognizer.id,
                 heard.audio,
                 heard.decode,
-                heard.total
+                heard.total,
+                timing.rtf
             );
-            let timing =
-                RecognitionTiming { total: heard.total, decode: heard.decode, audio: heard.audio, rtf };
             Ok(to_value(ListenResult { text: heard.text, timing, speech }))
         }
         .await;
         self.end(n);
         answer
     }
+
+    /// Recognize what's said to the microphone for `app`, an utterance at a time,
+    /// until it's stopped.
+    async fn listen_to_microphone(
+        &self,
+        request: u64,
+        app: Option<String>,
+        recognizer: &'static listen::KnownRecognizer,
+        reply: &impl Reply,
+    ) -> Result<Value, BusError> {
+        let (n, stop, mut cancelled) = self.begin(request);
+        let (finish, finished) = oneshot::channel();
+        if let Some(c) = self.current.borrow_mut().as_mut() {
+            c.finish = Some(finish);
+        }
+        // Dropping it closes the microphone; the recognizer's stop flag is set too.
+        let answer = tokio::select! {
+            answer = self.hear_microphone(app, recognizer, stop, finished, reply) => answer,
+            _ = &mut cancelled => Err(stopped()),
+        };
+        self.end(n);
+        answer
+    }
+
+    async fn hear_microphone(
+        &self,
+        app: Option<String>,
+        recognizer: &'static listen::KnownRecognizer,
+        stop: Arc<AtomicBool>,
+        mut finished: oneshot::Receiver<()>,
+        reply: &impl Reply,
+    ) -> Result<Value, BusError> {
+        let started = Instant::now();
+        reply.part(to_value(ListenPart::Loading)).await;
+        let (read, write) =
+            std::io::pipe().map_err(|e| error(code::FAILED, format!("can't make a pipe: {e}")))?;
+        let (tell, mut hearing) = tokio::sync::mpsc::unbounded_channel();
+        let (listener, flag) = (self.listener.clone(), stop.clone());
+        let work = tokio::task::spawn_blocking(move || {
+            listener.follow(recognizer, read.into(), &flag, &mut |h| {
+                let _ = tell.send(h);
+            })
+        });
+        // Given to audiod once the recognizer is loaded: the microphone isn't on
+        // before anything can hear it.
+        let mut pipe = Some(OwnedFd::from(write));
+        let (opened, mut input) = oneshot::channel();
+        let mut opened = Some(opened);
+        let mut recording = None;
+        let mut name: Option<String> = None;
+        let mut closed = Ok(());
+        let mut deadline = None;
+        let mut texts: Vec<String> = Vec::new();
+        let (mut decode, mut audio) = (0.0, 0.0);
+        loop {
+            tokio::select! {
+                // Until the recognizer has ended, all told.
+                heard = hearing.recv() => match heard {
+                    None => break,
+                    Some(Hearing::Ready) => {
+                        if let (Some(pipe), Some(opened)) = (pipe.take(), opened.take()) {
+                            recording = Some(Box::pin(self.player.record(app.clone(), pipe, opened)));
+                        }
+                    }
+                    Some(Hearing::Speaking(speaking)) => {
+                        let input = name.clone().unwrap_or_default();
+                        reply.part(to_value(ListenPart::Listening { input, speaking })).await;
+                    }
+                    Some(Hearing::Heard { text, decode: d, audio: a }) => {
+                        decode += d;
+                        audio += a;
+                        let timing = recognition(d, d, a);
+                        reply.part(to_value(ListenPart::Heard { text: text.clone(), timing })).await;
+                        texts.push(text);
+                    }
+                },
+                opened = &mut input, if name.is_none() && recording.is_some() => {
+                    let input = opened.unwrap_or_default();
+                    name = Some(input.clone());
+                    reply.part(to_value(ListenPart::Listening { input, speaking: false })).await;
+                }
+                // The microphone closed by itself. What it heard is still told.
+                ended = async { recording.as_mut().expect("checked").await }, if recording.is_some() => {
+                    closed = ended;
+                    recording = None;
+                    deadline = Some(tokio::time::Instant::now() + FINISH);
+                }
+                _ = &mut finished, if deadline.is_none() => {
+                    (recording, pipe) = (None, None);
+                    deadline = Some(tokio::time::Instant::now() + FINISH);
+                }
+                _ = async { tokio::time::sleep_until(deadline.expect("checked")).await }, if deadline.is_some() => {
+                    stop.store(true, Ordering::Relaxed);
+                    break;
+                }
+            }
+        }
+        drop(recording);
+        work.await.map_err(|e| error(code::FAILED, format!("listening stopped: {e}")))?.map_err(failed)?;
+        closed?;
+        log::info!(
+            "speechd: {} heard {} utterances, {audio:.2} s of speech in {decode:.2} s",
+            recognizer.id,
+            texts.len()
+        );
+        let timing = recognition(started.elapsed().as_secs_f64(), decode, audio);
+        Ok(to_value(ListenResult { text: texts.join(" "), timing, speech: None }))
+    }
+}
+
+fn recognition(total: f64, decode: f64, audio: f64) -> RecognitionTiming {
+    let rtf = if audio > 0.0 { decode / audio } else { 0.0 };
+    RecognitionTiming { total, decode, audio, rtf }
 }
 
 /// How much longer than it's expected to take making a piece may take without
@@ -548,13 +756,17 @@ pub async fn serve(bus: Client, speechd: Speechd<AudiodPlayer>) -> Result<(), St
         };
         let Some(incoming) = incoming else { break };
         match incoming {
-            Incoming::Request { id, method, params, stream, .. } => {
+            Incoming::Request { id, from, method, params, stream, .. } => {
+                let app = match from {
+                    Some(Sender::App { app, .. }) => Some(app),
+                    _ => None,
+                };
                 let (s, bus) = (speechd.clone(), bus.clone());
                 tokio::task::spawn_local(async move {
                     let answer = if stream {
-                        s.handle(id, &method, params, &BusParts { bus: bus.clone(), id }).await
+                        s.handle(id, app, &method, params, &BusParts { bus: bus.clone(), id }).await
                     } else {
-                        s.handle(id, &method, params, &NoParts).await
+                        s.handle(id, app, &method, params, &NoParts).await
                     };
                     let _ = bus.respond(id, answer).await;
                 });
@@ -580,6 +792,28 @@ mod tests {
             tokio::time::sleep(Duration::from_secs_f64(self.secs)).await;
             self.played.set(self.played.get() + 1);
             Ok(())
+        }
+    }
+
+    /// The app it isn't allowed to listen for.
+    const DENIED: &str = "org.example.denied";
+
+    /// Someone speaks for a moment, and the microphone stays on.
+    impl Microphone for Pretend {
+        async fn record(
+            &self,
+            app: Option<String>,
+            pipe: OwnedFd,
+            opened: oneshot::Sender<String>,
+        ) -> Result<(), BusError> {
+            if app.as_deref() == Some(DENIED) {
+                return Err(error(bus_code::PERMISSION_DENIED, "no"));
+            }
+            use std::io::Write;
+            let mut pipe = File::from(pipe);
+            let _ = opened.send("Pretend".into());
+            pipe.write_all(&[0; 64]).unwrap();
+            std::future::pending().await
         }
     }
 
@@ -638,14 +872,14 @@ mod tests {
     fn lists_the_voices_and_whether_each_is_installed() {
         let (dir, wav) = setup("list");
         let (s, _) = speechd(dir.join("voices"), wav.clone(), 0, 0.0);
-        let v = run(s.handle(1, "voices", Value::Null, &NoParts)).unwrap();
+        let v = run(s.handle(1, None, "voices", Value::Null, &NoParts)).unwrap();
         assert_eq!(v["voices"][0]["id"], "piper-lessac-medium");
         assert_eq!(v["voices"][0]["installed"], true);
         assert_eq!(v["voices"][1]["sampleRate"], 24_000);
         let (s, _) = speechd(dir.join("elsewhere"), wav, 0, 0.0);
-        let v = run(s.handle(1, "voices", Value::Null, &NoParts)).unwrap();
+        let v = run(s.handle(1, None, "voices", Value::Null, &NoParts)).unwrap();
         assert_eq!(v["voices"][1]["installed"], false);
-        let e = run(s.handle(2, "speak", say("kitten-nano", "hi"), &NoParts)).unwrap_err();
+        let e = run(s.handle(2, None, "speak", say("kitten-nano", "hi"), &NoParts)).unwrap_err();
         assert_eq!(e.code, code::NOT_INSTALLED);
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -655,7 +889,7 @@ mod tests {
         let (dir, wav) = setup("speak");
         let (s, played) = speechd(dir.join("voices"), wav, 20, 0.05);
         let parts = Parts::default();
-        let answer = run(s.handle(1, "speak", say("kitten-nano", "Hello there"), &parts)).unwrap();
+        let answer = run(s.handle(1, None, "speak", say("kitten-nano", "Hello there"), &parts)).unwrap();
         assert_eq!(played.get(), 1);
         let parts = parts.0.into_inner();
         assert_eq!(parts[0]["state"], "synthesizing");
@@ -672,10 +906,13 @@ mod tests {
         for params in
             [say("nope", "hi"), say("kitten-nano", "  \n"), say("kitten-nano", &"x".repeat(MAX_TEXT + 1))]
         {
-            let e = run(s.handle(1, "speak", params, &NoParts)).unwrap_err();
+            let e = run(s.handle(1, None, "speak", params, &NoParts)).unwrap_err();
             assert_eq!(e.code, bus_code::BAD_REQUEST);
         }
-        assert_eq!(run(s.handle(1, "sing", Value::Null, &NoParts)).unwrap_err().code, bus_code::BAD_REQUEST);
+        assert_eq!(
+            run(s.handle(1, None, "sing", Value::Null, &NoParts)).unwrap_err().code,
+            bus_code::BAD_REQUEST
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -687,23 +924,23 @@ mod tests {
             // Stopped while playing, by a newer one.
             let first = tokio::task::spawn_local({
                 let s = s.clone();
-                async move { s.handle(1, "speak", say("kitten-nano", "one"), &NoParts).await }
+                async move { s.handle(1, None, "speak", say("kitten-nano", "one"), &NoParts).await }
             });
             tokio::time::sleep(Duration::from_millis(100)).await;
             let second = tokio::task::spawn_local({
                 let s = s.clone();
-                async move { s.handle(2, "speak", say("piper-lessac-medium", "two"), &NoParts).await }
+                async move { s.handle(2, None, "speak", say("piper-lessac-medium", "two"), &NoParts).await }
             });
             assert_eq!(first.await.unwrap().unwrap_err().code, code::STOPPED);
             // Stopped by `stop`.
             tokio::time::sleep(Duration::from_millis(100)).await;
-            s.handle(3, "stop", Value::Null, &NoParts).await.unwrap();
+            s.handle(3, None, "stop", Value::Null, &NoParts).await.unwrap();
             assert_eq!(second.await.unwrap().unwrap_err().code, code::STOPPED);
             // Stopped while being made, by its request's cancel; another request's
             // cancel doesn't touch it.
             let third = tokio::task::spawn_local({
                 let s = s.clone();
-                async move { s.handle(4, "speak", say("kitten-nano", "three"), &NoParts).await }
+                async move { s.handle(4, None, "speak", say("kitten-nano", "three"), &NoParts).await }
             });
             tokio::time::sleep(Duration::from_millis(2)).await;
             s.cancelled(99);
@@ -713,6 +950,73 @@ mod tests {
         });
         assert_eq!(played.get(), 0, "none was heard to its end");
         assert!(s.current.borrow().is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    fn microphone() -> Value {
+        serde_json::json!({ "recognizer": "moonshine-v2-tiny", "source": { "kind": "microphone" } })
+    }
+
+    #[test]
+    fn hears_the_microphone_until_its_stopped_and_answers_with_all_of_it() {
+        let (dir, wav) = setup("microphone");
+        let (s, _) = speechd(dir.join("voices"), wav, 10, 0.0);
+        let parts = Rc::new(Parts::default());
+        let answer = run(async {
+            let listening = tokio::task::spawn_local({
+                let (s, parts) = (s.clone(), parts.clone());
+                async move { s.handle(1, None, "listen", microphone(), parts.as_ref()).await }
+            });
+            while !parts.0.borrow().iter().any(|p| p["state"] == "heard") {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            assert!(!listening.is_finished(), "it goes on");
+            s.handle(2, None, "stop", Value::Null, &NoParts).await.unwrap();
+            listening.await.unwrap().unwrap()
+        });
+        assert_eq!(answer["text"], "heard it");
+        let parts = parts.0.borrow();
+        assert_eq!(parts[0]["state"], "loading");
+        let listening: Vec<_> = parts.iter().filter(|p| p["state"] == "listening").collect();
+        assert!(listening.iter().any(|p| p["speaking"] == true));
+        assert!(listening.iter().any(|p| p["input"] == "Pretend"));
+        assert!(s.current.borrow().is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_microphone_closes_at_once_for_a_cancel_or_a_newer_utterance() {
+        let (dir, wav) = setup("microphone-cancel");
+        let (s, _) = speechd(dir.join("voices"), wav, 10, 0.0);
+        run(async {
+            for newer in [false, true] {
+                let parts = Rc::new(Parts::default());
+                let listening = tokio::task::spawn_local({
+                    let (s, parts) = (s.clone(), parts.clone());
+                    async move { s.handle(1, None, "listen", microphone(), parts.as_ref()).await }
+                });
+                while !parts.0.borrow().iter().any(|p| p["state"] == "listening") {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+                if newer {
+                    s.handle(2, None, "speak", say("kitten-nano", "hi"), &NoParts).await.unwrap();
+                } else {
+                    s.cancelled(1);
+                }
+                assert_eq!(listening.await.unwrap().unwrap_err().code, code::STOPPED);
+            }
+        });
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_microphone_is_refused_as_audiod_says_and_must_be_streamed() {
+        let (dir, wav) = setup("microphone-refused");
+        let (s, _) = speechd(dir.join("voices"), wav, 10, 0.0);
+        let e = run(s.handle(1, Some(DENIED.into()), "listen", microphone(), &Parts::default())).unwrap_err();
+        assert_eq!(e.code, bus_code::PERMISSION_DENIED);
+        let e = run(s.handle(1, None, "listen", microphone(), &NoParts)).unwrap_err();
+        assert_eq!(e.code, bus_code::BAD_REQUEST);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -752,6 +1056,17 @@ mod tests {
     struct LoggedPlayer {
         secs: f64,
         events: Arc<Events>,
+    }
+
+    impl Microphone for LoggedPlayer {
+        async fn record(
+            &self,
+            _: Option<String>,
+            _: OwnedFd,
+            _: oneshot::Sender<String>,
+        ) -> Result<(), BusError> {
+            unreachable!("nothing listens")
+        }
     }
 
     impl Player for LoggedPlayer {
@@ -814,7 +1129,7 @@ mod tests {
         assert_eq!(pieces::pieces(THREE).len(), 3);
         let (dir, s, events) = streaming("stream", 30, 0.2, None);
         let parts = Parts::default();
-        let answer = run(s.handle(1, "speak", stream_say(THREE), &parts)).unwrap();
+        let answer = run(s.handle(1, None, "speak", stream_say(THREE), &parts)).unwrap();
         let names = events.names();
         assert_eq!(names[0], "make Hello.");
         // Every piece is made before the first has been heard: the rest are
@@ -842,7 +1157,7 @@ mod tests {
     #[test]
     fn without_stream_it_plays_once_all_is_made() {
         let (dir, s, events) = streaming("whole", 30, 0.01, None);
-        let answer = run(s.handle(1, "speak", say("kitten-nano", THREE), &NoParts)).unwrap();
+        let answer = run(s.handle(1, None, "speak", say("kitten-nano", THREE), &NoParts)).unwrap();
         assert_eq!(events.names().len(), 3, "one make, one play: {:?}", events.names());
         assert_eq!(answer["pieces"], 1);
         assert!(answer["firstSound"].as_f64().unwrap() >= 0.03);
@@ -857,10 +1172,10 @@ mod tests {
         run(async {
             let speaking = tokio::task::spawn_local({
                 let s = s.clone();
-                async move { s.handle(1, "speak", stream_say(THREE), &NoParts).await }
+                async move { s.handle(1, None, "speak", stream_say(THREE), &NoParts).await }
             });
             tokio::time::sleep(Duration::from_millis(90)).await;
-            s.handle(2, "stop", Value::Null, &NoParts).await.unwrap();
+            s.handle(2, None, "stop", Value::Null, &NoParts).await.unwrap();
             assert_eq!(speaking.await.unwrap().unwrap_err().code, code::STOPPED);
             // Long enough for a third piece to have been started, were it going to be.
             tokio::time::sleep(Duration::from_millis(100)).await;
@@ -876,7 +1191,7 @@ mod tests {
     #[test]
     fn a_piece_that_fails_ends_it_after_the_ones_before_are_heard() {
         let (dir, s, events) = streaming("stream-fail", 5, 0.05, Some(1));
-        let e = run(s.handle(1, "speak", stream_say(THREE), &NoParts)).unwrap_err();
+        let e = run(s.handle(1, None, "speak", stream_say(THREE), &NoParts)).unwrap_err();
         assert_eq!(e.code, code::FAILED);
         assert!(e.message.contains("no lexicon"), "{}", e.message);
         let names = events.names();
@@ -935,10 +1250,10 @@ mod tests {
             let parts = Rc::new(Parts::default());
             let first = tokio::task::spawn_local({
                 let (s, parts) = (s.clone(), parts.clone());
-                async move { s.handle(1, "install", Value::Null, parts.as_ref()).await }
+                async move { s.handle(1, None, "install", Value::Null, parts.as_ref()).await }
             });
             tokio::time::sleep(Duration::from_millis(50)).await;
-            let e = s.handle(2, "install", Value::Null, &NoParts).await.unwrap_err();
+            let e = s.handle(2, None, "install", Value::Null, &NoParts).await.unwrap_err();
             assert_eq!(e.code, code::BUSY);
             s.cancelled(1);
             assert_eq!(first.await.unwrap().unwrap_err().code, code::STOPPED);
@@ -959,16 +1274,16 @@ mod tests {
     fn lists_the_recognizers_and_clips() {
         let (dir, wav) = setup("recognizers");
         let (s, _) = speechd(dir.join("voices"), wav.clone(), 0, 0.0);
-        let v = run(s.handle(1, "recognizers", Value::Null, &NoParts)).unwrap();
+        let v = run(s.handle(1, None, "recognizers", Value::Null, &NoParts)).unwrap();
         assert_eq!(v["recognizers"][0]["id"], "moonshine-v2-tiny");
         assert_eq!(v["recognizers"][0]["installed"], true);
         assert_eq!(v["clips"][0]["id"], "jfk");
         assert_eq!(v["clips"][0]["installed"], true);
         let (s, _) = speechd(dir.join("elsewhere"), wav, 0, 0.0);
-        let v = run(s.handle(1, "recognizers", Value::Null, &NoParts)).unwrap();
+        let v = run(s.handle(1, None, "recognizers", Value::Null, &NoParts)).unwrap();
         assert_eq!(v["recognizers"][1]["installed"], false);
         let clip = serde_json::json!({"kind": "clip", "id": "jfk"});
-        let e = run(s.handle(2, "listen", hear("moonshine-v2-tiny", clip), &NoParts)).unwrap_err();
+        let e = run(s.handle(2, None, "listen", hear("moonshine-v2-tiny", clip), &NoParts)).unwrap_err();
         assert_eq!(e.code, code::NOT_INSTALLED);
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -979,13 +1294,13 @@ mod tests {
         let (s, played) = speechd(dir.join("voices"), wav, 10, 0.05);
         let parts = Parts::default();
         let clip = serde_json::json!({"kind": "clip", "id": "jfk"});
-        let answer = run(s.handle(1, "listen", hear("moonshine-v2-base", clip), &parts)).unwrap();
+        let answer = run(s.handle(1, None, "listen", hear("moonshine-v2-base", clip), &parts)).unwrap();
         assert_eq!(answer["text"], "heard it");
         assert_eq!(answer["timing"]["audio"], 1.0);
         assert!(answer.get("speech").is_none());
         assert_eq!(parts.0.take(), vec![serde_json::json!({"state": "recognizing"})]);
         let speech = serde_json::json!({"kind": "speech", "voice": "kitten-nano", "text": "Hello"});
-        let answer = run(s.handle(2, "listen", hear("moonshine-v2-tiny", speech), &parts)).unwrap();
+        let answer = run(s.handle(2, None, "listen", hear("moonshine-v2-tiny", speech), &parts)).unwrap();
         assert_eq!(answer["speech"]["audio"], 1.0);
         let parts = parts.0.into_inner();
         assert_eq!(parts[0]["state"], "synthesizing");
@@ -1010,16 +1325,16 @@ mod tests {
             ),
             hear("moonshine-v2-tiny", serde_json::json!({"kind": "microphone"})),
         ] {
-            let e = run(s.handle(1, "listen", params, &NoParts)).unwrap_err();
+            let e = run(s.handle(1, None, "listen", params, &NoParts)).unwrap_err();
             assert_eq!(e.code, bus_code::BAD_REQUEST);
         }
         run(async {
             let listening = tokio::task::spawn_local({
                 let s = s.clone();
-                async move { s.handle(1, "listen", hear("moonshine-v2-tiny", clip), &NoParts).await }
+                async move { s.handle(1, None, "listen", hear("moonshine-v2-tiny", clip), &NoParts).await }
             });
             tokio::time::sleep(Duration::from_millis(50)).await;
-            s.handle(2, "stop", Value::Null, &NoParts).await.unwrap();
+            s.handle(2, None, "stop", Value::Null, &NoParts).await.unwrap();
             assert_eq!(listening.await.unwrap().unwrap_err().code, code::STOPPED);
         });
         std::fs::remove_dir_all(&dir).unwrap();

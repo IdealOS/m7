@@ -18,7 +18,7 @@
 use std::collections::VecDeque;
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::io::{BufRead, BufReader, Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
@@ -27,6 +27,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
+use crate::hearing;
 use crate::heart::{self, Heart};
 use crate::synth::{Failed, MAX_WAV, RUNTIME_MEMORY, RUNTIME_TIME, RUNTIME_USER, last_lines, spawn};
 use crate::voices::{self, Known, Model, NICE, THREADS};
@@ -213,18 +214,23 @@ fn read_speech(r: &mut impl BufRead) -> Option<Result<Speech, String>> {
     Some(Ok(Speech { rate: reply.rate, pcm, generate: reply.generate }))
 }
 
-/// If this process was started as the engine, be it, and never return. A program
+/// If this process was started as the engine, or to hear speech ([`hearing`]), be
+/// that, and never return. A program
 /// that makes speech with a [`crate::synth::Runtime`] calls this first in `main`.
 pub fn serve_if_asked() {
-    let mut args = std::env::args_os().skip(1);
-    if args.next().is_none_or(|a| a != FLAG) {
-        return;
-    }
-    let (Some(voice), Some(dir)) = (args.next(), args.next()) else {
-        eprintln!("usage: speechd {FLAG} VOICE VOICES");
-        std::process::exit(2);
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    let Some(flag) = args.first().filter(|a| *a == FLAG || *a == hearing::FLAG) else { return };
+    let done = match &args[1..] {
+        [voice, dir] if flag == FLAG => serve(&voice.to_string_lossy(), Path::new(dir)),
+        [recognizer, dir, vad] if flag == hearing::FLAG => {
+            hearing::serve(&recognizer.to_string_lossy(), Path::new(dir), Path::new(vad))
+        }
+        _ => {
+            eprintln!("usage: speechd {FLAG} VOICE VOICES | {} RECOGNIZER VOICES VAD", hearing::FLAG);
+            std::process::exit(2);
+        }
     };
-    match serve(&voice.to_string_lossy(), &PathBuf::from(dir)) {
+    match done {
         Ok(()) => std::process::exit(0),
         Err(why) => {
             eprintln!("{why}");
@@ -233,26 +239,35 @@ pub fn serve_if_asked() {
     }
 }
 
-/// Load `voice` and answer each line of the input.
-fn serve(voice: &str, dir: &Path) -> Result<(), String> {
-    let voice = voices::find(voice).ok_or_else(|| format!("no voice {voice:?}"))?;
-    // Keep the output for the speech alone: whatever the library prints goes
-    // with the errors.
+/// This process's output, kept for what it says alone: whatever the library
+/// prints goes with the errors from here on.
+pub(crate) fn output_aside() -> Result<std::fs::File, String> {
     // SAFETY: dup and dup2 on this process's own standard descriptors, and the
     // new one is owned by nothing else.
-    let mut out = unsafe {
+    unsafe {
         use std::os::fd::FromRawFd;
         let out = libc::dup(1);
         if out < 0 || libc::dup2(2, 1) < 0 {
             return Err(format!("can't set the output aside: {}", std::io::Error::last_os_error()));
         }
-        std::fs::File::from_raw_fd(out)
-    };
-    // Before the voice is loaded: the library's threads start then, and take it on.
+        Ok(std::fs::File::from_raw_fd(out))
+    }
+}
+
+/// Run at [`NICE`]. Called before a model is loaded: the library's threads start
+/// then, and take it on.
+pub(crate) fn stand_back() {
     // SAFETY: setpriority(2) on this process takes only numbers.
     if unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, NICE) } < 0 {
         eprintln!("can't stand back for other programs: {}", std::io::Error::last_os_error());
     }
+}
+
+/// Load `voice` and answer each line of the input.
+fn serve(voice: &str, dir: &Path) -> Result<(), String> {
+    let voice = voices::find(voice).ok_or_else(|| format!("no voice {voice:?}"))?;
+    let mut out = output_aside()?;
+    stand_back();
     let mut speaker = if voice.model == Model::Heart {
         Speaker::Heart(Heart::load()?)
     } else {
@@ -286,6 +301,29 @@ impl Speaker {
     }
 }
 
+/// sherpa-onnx's C library, open. Never closed: the process's end is.
+pub(crate) struct Library(*mut c_void);
+
+impl Library {
+    /// Open the one in `dir`, the voices directory.
+    pub(crate) fn open(dir: &Path) -> Result<Library, String> {
+        let library = cstring(&dir.join(voices::LIBRARY).to_string_lossy())?;
+        // SAFETY: the path is a NUL-terminated string; a null handle is checked.
+        let handle = unsafe { libc::dlopen(library.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL) };
+        if handle.is_null() {
+            return Err(format!("can't open the speech library: {}", dl_error()));
+        }
+        Ok(Library(handle))
+    }
+
+    /// Where its function `name` is: never null.
+    pub(crate) fn symbol(&self, name: &CStr) -> Result<*mut c_void, String> {
+        // SAFETY: the handle is open, and the name NUL-terminated.
+        let s = unsafe { libc::dlsym(self.0, name.as_ptr()) };
+        if s.is_null() { Err(format!("the speech library has no {name:?}")) } else { Ok(s) }
+    }
+}
+
 /// A voice loaded by sherpa-onnx's C library.
 struct Tts {
     tts: *const c_void,
@@ -297,17 +335,7 @@ impl Tts {
     /// Open the library in `dir` and load `voice`. Neither is ever let go: the
     /// engine's end is.
     fn load(voice: &Known, dir: &Path) -> Result<Tts, String> {
-        let library = cstring(&dir.join(voices::LIBRARY).to_string_lossy())?;
-        // SAFETY: the path is a NUL-terminated string; a null handle is checked.
-        let handle = unsafe { libc::dlopen(library.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL) };
-        if handle.is_null() {
-            return Err(format!("can't open the speech library: {}", dl_error()));
-        }
-        let symbol = |name: &CStr| {
-            // SAFETY: the handle is open, and the name NUL-terminated.
-            let s = unsafe { libc::dlsym(handle, name.as_ptr()) };
-            if s.is_null() { Err(format!("the speech library has no {name:?}")) } else { Ok(s) }
-        };
+        let library = Library::open(dir)?;
         // The strings the configuration points into, kept until it's been read.
         let files: Vec<CString> =
             voice.model_files(dir).iter().map(|f| cstring(&f.to_string_lossy())).collect::<Result<_, _>>()?;
@@ -338,13 +366,13 @@ impl Tts {
         // copies what it needs from it, and null is checked.
         unsafe {
             let create: unsafe extern "C" fn(*const c::TtsConfig) -> *const c_void =
-                std::mem::transmute(symbol(c"SherpaOnnxCreateOfflineTts")?);
+                std::mem::transmute(library.symbol(c"SherpaOnnxCreateOfflineTts")?);
             let generate = std::mem::transmute::<
                 *mut c_void,
                 unsafe extern "C" fn(*const c_void, *const c_char, i32, f32) -> *const c::GeneratedAudio,
-            >(symbol(c"SherpaOnnxOfflineTtsGenerate")?);
+            >(library.symbol(c"SherpaOnnxOfflineTtsGenerate")?);
             let free = std::mem::transmute::<*mut c_void, unsafe extern "C" fn(*const c::GeneratedAudio)>(
-                symbol(c"SherpaOnnxDestroyOfflineTtsGeneratedAudio")?,
+                library.symbol(c"SherpaOnnxDestroyOfflineTtsGeneratedAudio")?,
             );
             let tts = create(&config);
             if tts.is_null() {
@@ -379,8 +407,8 @@ fn pcm16(samples: &[f32]) -> Vec<u8> {
     samples.iter().flat_map(|s| ((s.clamp(-1.0, 1.0) * 32_767.0) as i16).to_le_bytes()).collect()
 }
 
-fn cstring(s: &str) -> Result<CString, String> {
-    CString::new(s).map_err(|_| "a NUL character can't be spoken".into())
+pub(crate) fn cstring(s: &str) -> Result<CString, String> {
+    CString::new(s).map_err(|_| "a NUL character can't be in it".into())
 }
 
 /// Why the last `dlopen` failed.
@@ -518,6 +546,7 @@ mod tests {
     use super::*;
     use crate::synth::stop_flag;
     use std::mem::{offset_of, size_of};
+    use std::path::PathBuf;
 
     #[test]
     fn the_c_layouts_are_the_headers() {

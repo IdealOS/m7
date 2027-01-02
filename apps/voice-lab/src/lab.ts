@@ -170,15 +170,18 @@ export type ListenPhase =
   | { kind: "idle" }
   | { kind: "synthesizing" }
   | { kind: "recognizing"; speech?: Timing }
+  | { kind: "loading" }
+  | { kind: "listening"; input: string; speaking: boolean }
+  | { kind: "finishing" }
   | { kind: "failed"; message: string };
 
 /** A finished (or failed) listen, newest first in the list. */
 export interface ListenRun {
   n: number;
   recognizer: string;
-  /** What was heard: a clip's name, or the voice of a round trip. */
+  /** What was heard: a clip's name, the voice of a round trip, or the microphone. */
   source: string;
-  /** What was said, to count the words heard wrong against. */
+  /** What was said, to count the words heard wrong against: empty for the microphone, as nobody knows. */
   expected: string;
   heard?: string;
   timing?: RecognitionTiming;
@@ -186,20 +189,54 @@ export interface ListenRun {
   error?: string;
 }
 
-/** The phase after a streamed `listen` part. */
-export function onListenPart(part: ListenPart): ListenPhase {
-  return part.state === "synthesizing" ? { kind: "synthesizing" } : { kind: "recognizing", speech: part.speech ?? undefined };
+/** The phase after a streamed `listen` part, from `phase`. */
+export function onListenPart(phase: ListenPhase, part: ListenPart): ListenPhase {
+  // Asked to stop, it may still say that the speaking did.
+  if (phase.kind === "finishing") return phase;
+  switch (part.state) {
+    case "synthesizing":
+    case "loading":
+      return { kind: part.state };
+    case "recognizing":
+      return { kind: "recognizing", speech: part.speech ?? undefined };
+    case "listening":
+      return { kind: "listening", input: part.input, speaking: part.speaking };
+    case "heard":
+      return phase;
+  }
+}
+
+/** The transcript so far with an utterance added. */
+export function addHeard(transcript: string, utterance: string): string {
+  return transcript ? `${transcript} ${utterance}` : utterance;
+}
+
+/** What went wrong listening to the microphone, in words. */
+export function microphoneErrorText(code: string | undefined, message: string | undefined): string {
+  switch (code) {
+    case "busy":
+      return "Another app is using the microphone.";
+    case "no_input":
+      return "No microphone is connected, or the one chosen in Settings isn't.";
+    case "permission_denied":
+      return "Voice Lab may not use the microphone. Allow it in Settings, Permissions.";
+    default:
+      return errorText(code, message);
+  }
 }
 
 /** The source menu's first choice: speech made from the text. */
 export const ROUND_TRIP = "Speech made from the text (round trip)";
 
-/** The choices of what to hear: a round trip, then each installed clip. */
+/** What's said to the microphone, as it's said. */
+export const MICROPHONE = "Microphone";
+
+/** The choices of what to hear: the microphone, a round trip, then each installed clip. */
 export function sourceOptions(clips: Clip[]): string[] {
-  return [ROUND_TRIP, ...clips.filter((c) => c.installed).map((c) => c.name)];
+  return [MICROPHONE, ROUND_TRIP, ...clips.filter((c) => c.installed).map((c) => c.name)];
 }
 
-/** The clip a source label names, or undefined for a round trip. */
+/** The clip a source label names, or undefined for the other sources. */
 export function clipFor(clips: Clip[], label: string): Clip | undefined {
   return clips.find((c) => c.name === label);
 }
@@ -263,6 +300,12 @@ export function listenPhaseText(phase: ListenPhase): string {
       return "Making the speech to hear…";
     case "recognizing":
       return phase.speech ? `Listening to ${secs(phase.speech.audio)} of speech…` : "Listening…";
+    case "loading":
+      return "Loading the recognizer. The microphone isn't on yet.";
+    case "listening":
+      return phase.speaking ? "Hearing you…" : `Listening with ${phase.input || "the microphone"}. Say something, and Stop when you're done.`;
+    case "finishing":
+      return "Recognizing the last words…";
     case "failed":
       return phase.message;
   }
@@ -272,7 +315,8 @@ export function listenPhaseText(phase: ListenPhase): string {
 export function listenRunText(run: ListenRun, recognizerName: (id: string) => string): string {
   const head = `${recognizerName(run.recognizer)} on ${run.source}`;
   if (run.error) return `${head}: ${run.error}`;
-  const parts = [errorsText(run.expected, run.heard ?? ""), run.timing ? `RTF ${run.timing.rtf.toFixed(2)}` : ""];
+  const said = words(run.heard ?? "").length;
+  const parts = [run.expected ? errorsText(run.expected, run.heard ?? "") : countText(said, "word", "words"), run.timing ? `RTF ${run.timing.rtf.toFixed(2)}` : ""];
   return `${head}: ${parts.filter((p) => p).join(", ")}`;
 }
 

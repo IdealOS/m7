@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import type { Clip, Recognizer, Timing, Voice } from "moxonkit";
 import {
+  addHeard,
   addListenRun,
   anyMissing,
   addRun,
@@ -16,6 +17,8 @@ import {
   listenPhaseText,
   listenRunText,
   MAX_RUNS,
+  MICROPHONE,
+  microphoneErrorText,
   onListenPart,
   onPart,
   phaseText,
@@ -109,20 +112,35 @@ test("word errors count substitutions, drops and additions, ignoring case and pu
   assert.equal(errorsText("", "anything"), "");
 });
 
-test("the sources are a round trip, then each installed clip", () => {
+test("the sources are the microphone, a round trip, then each installed clip", () => {
   const jfk: Clip = { id: "jfk", name: "JFK", text: "Ask not", installed: true };
   const gone: Clip = { id: "x", name: "Gone", text: "", installed: false };
-  assert.deepEqual(sourceOptions([jfk, gone]), [ROUND_TRIP, "JFK"]);
+  assert.deepEqual(sourceOptions([jfk, gone]), [MICROPHONE, ROUND_TRIP, "JFK"]);
   assert.equal(clipFor([jfk], "JFK"), jfk);
   assert.equal(clipFor([jfk], ROUND_TRIP), undefined);
 });
 
 test("listening moves from making the speech to recognizing, and says so", () => {
-  const p = onListenPart({ state: "recognizing", speech: timing });
+  const p = onListenPart({ kind: "idle" }, { state: "recognizing", speech: timing });
   assert.deepEqual(p, { kind: "recognizing", speech: timing });
   assert.equal(listenPhaseText(p), "Listening to 2.76 s of speech…");
-  assert.equal(listenPhaseText(onListenPart({ state: "synthesizing" })), "Making the speech to hear…");
-  assert.equal(listenPhaseText(onListenPart({ state: "recognizing" })), "Listening…");
+  assert.equal(listenPhaseText(onListenPart({ kind: "idle" }, { state: "synthesizing" })), "Making the speech to hear…");
+  assert.equal(listenPhaseText(onListenPart({ kind: "idle" }, { state: "recognizing" })), "Listening…");
+});
+
+test("the microphone is heard an utterance at a time, until the last words are in", () => {
+  const on = onListenPart({ kind: "loading" }, { state: "listening", input: "USB Headset", speaking: false });
+  assert.match(listenPhaseText(on), /^Listening with USB Headset/);
+  const speaking = onListenPart(on, { state: "listening", input: "USB Headset", speaking: true });
+  assert.equal(listenPhaseText(speaking), "Hearing you…");
+  const heard = { state: "heard" as const, text: "Hello there.", timing: { total: 0.2, decode: 0.2, audio: 1, rtf: 0.2 } };
+  assert.equal(onListenPart(speaking, heard), speaking, "it goes on listening");
+  assert.deepEqual(onListenPart({ kind: "finishing" }, { state: "listening", input: "", speaking: false }), { kind: "finishing" });
+  assert.equal(addHeard(addHeard("", "Hello there."), "How are you?"), "Hello there. How are you?");
+  const run = { n: 1, recognizer: "tiny", source: "the microphone", expected: "", heard: "Hello there. How are you?" };
+  assert.equal(listenRunText(run, (id) => id), "tiny on the microphone: 5 words");
+  assert.match(microphoneErrorText("busy", "x is recording"), /Another app/);
+  assert.equal(microphoneErrorText("stopped", undefined), "Stopped.");
 });
 
 test("a listen's row and timing read in words", () => {

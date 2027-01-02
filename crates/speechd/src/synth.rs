@@ -87,6 +87,16 @@ impl Runtime {
         &self.voices
     }
 
+    /// The program to run as a helper: this one.
+    pub(crate) fn program(&self) -> &Path {
+        &self.program
+    }
+
+    /// Whether what it runs is sandboxed.
+    pub(crate) fn sandboxed(&self) -> bool {
+        self.sandboxed
+    }
+
     /// Where each run's directory goes.
     pub fn scratch(&self) -> &Path {
         &self.scratch

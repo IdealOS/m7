@@ -9430,7 +9430,9 @@ dependencies = [
 name = "speechd"
 version = "0.1.0"
 dependencies = [
+ "audiod",
  "bus-client",
+ "busd",
  "bzip2",
  "libc",
  "log",

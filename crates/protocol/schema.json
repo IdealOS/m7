@@ -6699,6 +6699,61 @@
             "state"
           ],
           "type": "object"
+        },
+        {
+          "description": "Loading the recognizer; the microphone isn't on yet (the microphone only,\nas are the two below).",
+          "properties": {
+            "state": {
+              "const": "loading",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The microphone, called `input`, is on. Said again as someone starts and\nstops speaking.",
+          "properties": {
+            "input": {
+              "type": "string"
+            },
+            "speaking": {
+              "type": "boolean"
+            },
+            "state": {
+              "const": "listening",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "input",
+            "speaking"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "What was just said, up to a pause.",
+          "properties": {
+            "state": {
+              "const": "heard",
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "timing": {
+              "$ref": "#/$defs/RecognitionTiming"
+            }
+          },
+          "required": [
+            "state",
+            "text",
+            "timing"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -6717,7 +6772,7 @@
           "description": "How long making the speech took (a round trip only)."
         },
         "text": {
-          "description": "What the recognizer heard.",
+          "description": "What the recognizer heard: from the microphone, every utterance.",
           "type": "string"
         },
         "timing": {
@@ -6768,6 +6823,19 @@
             "kind",
             "voice",
             "text"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The microphone audiod has chosen, until it's stopped.",
+          "properties": {
+            "kind": {
+              "const": "microphone",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
           ],
           "type": "object"
         }
@@ -10663,7 +10731,7 @@
           "type": "number"
         },
         "total": {
-          "description": "From starting the runtime to having the text, loading the model included.",
+          "description": "From starting the runtime to having the text, loading the model included.\nFor an utterance from the microphone, from its end: the same as `decode`.",
           "format": "double",
           "type": "number"
         }
@@ -10753,6 +10821,13 @@
     "RecordParams": {
       "description": "Params of `record`.",
       "properties": {
+        "for_app": {
+          "description": "The app a service is recording for (speechd, when an app asks it to\nlisten). That app must hold `microphone`, as if it had asked itself, and\nit's who `status` says is recording. An app's own requests are always for\nitself, whatever this says.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "rate": {
           "description": "Samples a second, within `RECORD_RATES` (default `RECORD_RATE`).",
           "format": "uint32",

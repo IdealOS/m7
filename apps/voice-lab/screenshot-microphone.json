@@ -1,0 +1,3 @@
+{
+  "steps": ["Recognize", "Speech made from the text (round trip)", "Microphone", "Listen"]
+}

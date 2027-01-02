@@ -402,14 +402,16 @@ with `output_changed` as `synth` does. A WebAssembly app has this from its host,
 `sound` and `play` in [app.wit](../sdk/wit/app.wit), with no pipe to see to.
 
 audiod also records. `inputs` lists the microphones (`{inputs: [{id, name, kind}],
-current?}`), and `record` (streamed, params `{rate?}`) listens with the current one: its
+current?}`), and `record` (streamed, params `{rate?, for_app?}`) listens with the current one: its
 pipe, whose writing end is the descriptor given, gets mono `f32` samples at `rate` Hz (8000
 to 48000, or 16000 when not said, as speech recognition takes), whatever the microphone's own
 rate and channels. The stream's first part is `{rate, input}`, and recording stops when it's
 cancelled or the pipe's reading end closes. audiod never waits for the reader: sound that
 doesn't fit in the pipe is dropped. One caller records at a time (`busy`); with no microphone, or
 one unplugged while recording, the error is `no_input`. An app needs the `microphone`
-capability as well as `service:audio`, and losing it stops a recording at once. While something
+capability as well as `service:audio`, and losing it stops a recording at once. A service
+recording because an app asked it to gives that app's id as `for_app`: the app then needs `microphone`
+just the same, and is the one `status` names. While something
 records, `recording` in the status says who. The microphone is open only then. The top bar
 shows a microphone and the app's name meanwhile, which no app can cover, and a press opens
 Settings at Permissions. Over a full-screen window, a note says it as recording starts.
@@ -761,9 +763,9 @@ of up to 2,000 bytes one after another, and the item is Stop Speaking until it e
 | --- | --- | --- |
 | `voices` | none | `{voices}`: each `{id, name, description, license, sampleRate, installed}` |
 | `speak` | `{voice, text, stream?}` | `{timing, firstSound, pieces}` once the speech has been heard; streamed, `{state: "synthesizing"}` then `{state: "speaking", timing, piece?}` (one for each piece with `stream`) first |
-| `stop` | none | null: the utterance under way stops |
+| `stop` | none | null: the utterance under way stops (listening to the microphone finishes what was said) |
 | `recognizers` | none | `{recognizers, clips}`: each recognizer `{id, name, description, license, installed}`, each clip `{id, name, text, installed}` |
-| `listen` | `{recognizer, source}` | `{text, timing, speech?}`; streamed, `{state: "synthesizing"}` (a round trip only) then `{state: "recognizing", speech?}` first |
+| `listen` | `{recognizer, source}` | `{text, timing, speech?}`; streamed, `{state: "synthesizing"}` (a round trip only) then `{state: "recognizing", speech?}` first. From the microphone, always streamed: `{state: "loading"}`, `{state: "listening", input, speaking}` and `{state: "heard", text, timing}` |
 | `install` | none | null once the voices, recognizers and runtime are in; streamed, `{progress}` parts first |
 
 `timing` is `{total, generate, audio, rtf}` in seconds: from asking for
@@ -811,8 +813,8 @@ a time: another while one is under way gets `busy`. A voice that isn't there is 
 runtime failed, with its last words) and `stopped`. `speechd --fake WAV`
 "speaks" every utterance as WAV, without the runtime.
 
-`listen` hears a `source` with a recognizer. There's no microphone yet, so the
-source is a sample clip, `{kind: "clip", id}` (its `text` is what's said in it),
+`listen` hears a `source` with a recognizer. The
+source is the microphone (below), a sample clip, `{kind: "clip", id}` (its `text` is what's said in it),
 or speech speechd makes and doesn't play, `{kind: "speech", voice, text}`: a
 round trip, to test a voice and a recognizer together (`speech` is then its
 `timing`). The answer's `timing` is `{total, decode, audio, rtf}`, as `speak`'s
@@ -825,6 +827,22 @@ run by the same runtime's `sherpa-onnx-offline`, sandboxed the same way:
 them, and the clip `jfk`, beside the voices (about 190 MB more). Parakeet and
 Whisper were tried too: Parakeet is more accurate but needs over 800 MB, and
 Whisper tiny is about 3x slower than Moonshine tiny on a Pi 4.
+
+With `{kind: "microphone"}`, `listen` hears the microphone audiod has chosen until
+it's stopped, and must be a streamed request. speechd loads the recognizer first
+(`loading`), and only then opens the microphone with audiod's `record`
+(`listening`, with its name as `input`, and again as someone starts and stops
+`speaking`). Silero VAD, built into speechd (`third_party/silero-vad`), splits the
+sound at pauses of half a second, or after 20 s, and each utterance is recognized and
+sent (`heard`) soon after it's said, with the model kept loaded. `stop` closes the
+microphone, and the answer, with all the text, comes once the last words are
+recognized; a second `stop`, a cancel, or a newer utterance ends it at once with
+`stopped`. An app needs the `microphone` grant as well as `service:speech`: speechd
+records `for_app`, so audiod checks the app's grant, ends the recording when it's
+taken away, and names the app in `recording`, as the top bar shows. audiod's errors
+(`no_input`, `busy`, `permission_denied`) are the answer's. The sound goes through a
+pipe from audiod straight to the recognizer's sandboxed process
+(`speechd --hear`), and is written nowhere.
 
 ## net: networking
 
