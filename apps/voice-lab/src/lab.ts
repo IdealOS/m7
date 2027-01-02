@@ -225,10 +225,10 @@ export function microphoneErrorText(code: string | undefined, message: string | 
   }
 }
 
-/** The source menu's first choice: speech made from the text. */
+/** Speech made from the text. */
 export const ROUND_TRIP = "Speech made from the text (round trip)";
 
-/** What's said to the microphone, as it's said. */
+/** What's said to the microphone, as it's said: the source to start with. */
 export const MICROPHONE = "Microphone";
 
 /** The choices of what to hear: the microphone, a round trip, then each installed clip. */
