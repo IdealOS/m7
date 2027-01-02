@@ -1,6 +1,7 @@
 //! Each picture sent to Markup, as a new screenshot is, gets a window of its own, and one
-//! sent again comes forward in the window it has. A picture nothing was done to isn't
-//! kept once its window is closed.
+//! sent again comes forward in the window it has. Post sends it on to Social as it is,
+//! without another copy in Photos. A picture nothing was done to isn't kept once its
+//! window is closed.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -57,7 +58,8 @@ async fn each_picture_gets_a_window_of_its_own() {
     db.claim(dbs::SERVICE).await.unwrap();
     tokio::spawn(dbd::serve(db, store, config));
 
-    // Session, which passes on the pictures this test sends.
+    // Session, which passes on the pictures this test sends, and hears what Markup opens.
+    let (opening, mut opened) = mpsc::unbounded_channel::<Value>();
     let (send, mut sent) = mpsc::unbounded_channel::<String>();
     let sessiond = claim(session::SERVICE).await;
     let mut requests = sessiond.take_requests().unwrap();
@@ -67,6 +69,10 @@ async fn each_picture_gets_a_window_of_its_own() {
             tokio::select! {
                 incoming = requests.next() => match incoming {
                     Some(Incoming::Request { id, method, .. }) if method == session::method::OPENS => opens = Some(id),
+                    Some(Incoming::Request { id, method, params, .. }) if method == session::method::OPEN => {
+                        let _ = opening.send(params);
+                        let _ = sessiond.respond(id, Ok(json!({"app": "org.moxon-os.social"}))).await;
+                    }
                     Some(Incoming::Request { id, .. }) => {
                         let e = BusError { code: code::BAD_REQUEST.into(), message: "not in this test".into() };
                         let _ = sessiond.respond(id, Err(e)).await;
@@ -119,7 +125,7 @@ async fn each_picture_gets_a_window_of_its_own() {
     let Asked::Window(first) = next(&mut asked).await else { panic!("the first picture's window") };
     send.send(two).unwrap();
     let Asked::Window(second) = next(&mut asked).await else { panic!("the second picture's window") };
-    send.send(one).unwrap();
+    send.send(one.clone()).unwrap();
     assert_eq!(next(&mut asked).await, Asked::Raise(1), "it's in the first window already");
 
     let client = Client::connect(&socket).await.unwrap();
@@ -129,6 +135,12 @@ async fn each_picture_gets_a_window_of_its_own() {
         found["docs"].as_array().unwrap().clone()
     };
     assert_eq!(kept().await.len(), 2, "both would be there after a restart");
+    let post = json!({"kind": "event", "node": 1, "event": "action", "value": {"id": "markup.post"}});
+    compositor.stream(first, post).await.unwrap();
+    let sent_on = tokio::time::timeout(LONGEST, opened.recv()).await.expect("Markup posts it").unwrap();
+    assert_eq!(sent_on, json!({"doc": one, "app": "org.moxon-os.social"}));
+    let photos = client.request(dbs::SERVICE, dbs::method::QUERY, json!({"type": "Image"})).await.unwrap();
+    assert_eq!(photos["docs"].as_array().unwrap().len(), 2, "no copy of a picture nothing was done to");
     for id in [first, second] {
         compositor.stream(id, json!({"kind": "close"})).await.unwrap();
     }

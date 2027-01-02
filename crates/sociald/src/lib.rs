@@ -2,7 +2,7 @@
 //! posts to them for apps.
 //!
 //! [`bluesky`] talks to Bluesky, [`facets`] finds the links, mentions and tags
-//! in a post, and [`Sociald`] answers the bus, keeping each account's session
+//! in a post, [`pictures`] reads the pictures of one, and [`Sociald`] answers the bus, keeping each account's session
 //! in secretsd (see [`Secrets`]). Nothing is held in memory between requests,
 //! so a session refreshed by one post is the one the next post uses, and
 //! sociald starting before secretsd only fails the requests made meanwhile.
@@ -11,6 +11,7 @@ pub mod bluesky;
 pub mod facets;
 pub mod fake;
 pub mod http;
+pub mod pictures;
 pub mod timeline;
 
 use std::cell::RefCell;
@@ -21,7 +22,7 @@ use std::sync::Arc;
 use bus_client::service::{error, parse, to_value};
 use bus_client::{CallError, Client, Incoming};
 use protocol::BusError;
-use protocol::bus::code as bus_code;
+use protocol::bus::{Sender, code as bus_code};
 use protocol::social::{
     Account, AccountParams, AccountsResult, BLUESKY_DEFAULT_SERVER, BLUESKY_MAX_GRAPHEMES,
     ConnectBlueskyParams, DEFAULT_TIMELINE_LIMIT, MAX_TIMELINE_LIMIT, Network, PostParams, Posted,
@@ -31,6 +32,7 @@ use serde_json::{Value, json};
 
 use bluesky::Session;
 use http::Http;
+use pictures::Blobs;
 
 /// The longest handle `connect_bluesky` takes, in bytes (a DNS name's limit).
 pub const MAX_HANDLE: usize = 253;
@@ -114,6 +116,7 @@ impl Secrets for MemorySecrets {
 pub struct Sociald<S: Secrets> {
     http: Arc<dyn Http>,
     secrets: S,
+    blobs: Blobs,
 }
 
 /// A failure to reach secretsd.
@@ -150,8 +153,8 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
 }
 
 impl<S: Secrets> Sociald<S> {
-    pub fn new(http: Arc<dyn Http>, secrets: S) -> Sociald<S> {
-        Sociald { http, secrets }
+    pub fn new(http: Arc<dyn Http>, secrets: S, blobs: Blobs) -> Sociald<S> {
+        Sociald { http, secrets, blobs }
     }
 
     /// The session kept for account `id`, or `not_found`.
@@ -217,19 +220,21 @@ impl<S: Secrets> Sociald<S> {
         blocking(move || bluesky::sign_out(&*http, &session)).await
     }
 
-    pub async fn post(&self, p: PostParams) -> Result<Posted, BusError> {
+    /// Post for `app` (`None` for a tool or a service).
+    pub async fn post(&self, p: PostParams, app: Option<&str>) -> Result<Posted, BusError> {
         if p.text.len() > MAX_TEXT_BYTES || bluesky_too_long(&p.text) {
             return Err(error(
                 code::TOO_LONG,
                 format!("Bluesky takes at most {BLUESKY_MAX_GRAPHEMES} characters"),
             ));
         }
-        if p.text.trim().is_empty() {
+        if p.text.trim().is_empty() && p.images.is_empty() {
             return Err(error(bus_code::BAD_REQUEST, "there's nothing to post"));
         }
+        let pictures = pictures::read(&self.blobs, p.images, app).await?;
         let text = p.text;
         let (uri, session) = self
-            .as_account(&p.account, move |http, s| bluesky::post(http, s, &text, &bluesky::now()))
+            .as_account(&p.account, move |http, s| bluesky::post(http, s, &text, &pictures, &bluesky::now()))
             .await?;
         Ok(Posted { url: bluesky::post_url(&session.handle, &uri), uri })
     }
@@ -267,12 +272,13 @@ impl<S: Secrets> Sociald<S> {
         Ok((out.result.map_err(bluesky_error)?, used))
     }
 
-    pub async fn handle(&self, m: &str, params: Value) -> Result<Value, BusError> {
+    /// Answer method `m`, asked by `app` (`None` for a tool or a service).
+    pub async fn handle_for(&self, app: Option<&str>, m: &str, params: Value) -> Result<Value, BusError> {
         match m {
             method::ACCOUNTS => self.accounts().await.map(to_value),
             method::CONNECT_BLUESKY => self.connect_bluesky(parse(params)?).await.map(to_value),
             method::DISCONNECT => self.disconnect(parse(params)?).await.map(|()| Value::Null),
-            method::POST => self.post(parse(params)?).await.map(to_value),
+            method::POST => self.post(parse(params)?, app).await.map(to_value),
             method::TIMELINE => self.timeline(parse(params)?).await.map(to_value),
             other => Err(error(bus_code::BAD_REQUEST, format!("social has no method {other:?}"))),
         }
@@ -289,9 +295,9 @@ pub fn bluesky_too_long(text: &str) -> bool {
 /// [`fake::HANDLE`] connected). Call it inside a [`tokio::task::LocalSet`].
 pub async fn serve(bus: Client, http: Arc<dyn Http>, fake: bool) -> Result<(), String> {
     if fake {
-        serve_with(bus.clone(), Sociald::new(http, fake::secrets())).await
+        serve_with(bus.clone(), Sociald::new(http, fake::secrets(), Blobs::Db(bus))).await
     } else {
-        serve_with(bus.clone(), Sociald::new(http, BusSecrets(bus))).await
+        serve_with(bus.clone(), Sociald::new(http, BusSecrets(bus.clone()), Blobs::Db(bus))).await
     }
 }
 
@@ -299,10 +305,14 @@ async fn serve_with<S: Secrets + 'static>(bus: Client, sociald: Sociald<S>) -> R
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };
     let sociald = Rc::new(sociald);
     while let Some(incoming) = requests.next().await {
-        if let Incoming::Request { id, method, params, .. } = incoming {
+        if let Incoming::Request { id, from, method, params, .. } = incoming {
             let (s, bus) = (sociald.clone(), bus.clone());
             tokio::task::spawn_local(async move {
-                let answer = s.handle(&method, params).await;
+                let app = match &from {
+                    Some(Sender::App { app, .. }) => Some(app.as_str()),
+                    _ => None,
+                };
+                let answer = s.handle_for(app, &method, params).await;
                 let _ = bus.respond(id, answer).await;
             });
         }
@@ -313,7 +323,9 @@ async fn serve_with<S: Secrets + 'static>(bus: Client, sociald: Sociald<S>) -> R
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bluesky::tests::{Pretend, session_json};
+    use crate::bluesky::tests::{Pretend, json_of, session_json};
+    use crate::http::Body;
+    use protocol::social::{BLUESKY_MAX_ALT, BLUESKY_MAX_IMAGE_BYTES};
 
     fn run<T>(f: impl std::future::Future<Output = T>) -> T {
         tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(f)
@@ -321,7 +333,20 @@ mod tests {
 
     fn sociald(answers: &[(&'static str, u16, Value)]) -> (Arc<Pretend>, Sociald<MemorySecrets>) {
         let p = Arc::new(Pretend::new(answers));
-        (p.clone(), Sociald::new(p, MemorySecrets::default()))
+        let pictures = [
+            ("png", b"\x89PNG\r\n\x1a\n and so on".to_vec()),
+            ("jpeg", b"\xff\xd8\xff and so on".to_vec()),
+            ("gif", b"GIF89a".to_vec()),
+            ("huge", [&b"\xff\xd8\xff"[..], &vec![0; BLUESKY_MAX_IMAGE_BYTES]].concat()),
+        ];
+        let blobs = Blobs::Memory(pictures.into_iter().map(|(h, b)| (h.to_string(), b)).collect());
+        (p.clone(), Sociald::new(p, MemorySecrets::default(), blobs))
+    }
+
+    impl Sociald<MemorySecrets> {
+        async fn handle(&self, m: &str, params: Value) -> Result<Value, BusError> {
+            self.handle_for(None, m, params).await
+        }
     }
 
     const ALICE: &str = "bluesky:did:plc:alice";
@@ -426,6 +451,66 @@ mod tests {
             let e = s.handle("post", json!({"account": "mail:x", "text": "hi"})).await.unwrap_err();
             assert_eq!(e.code, NOT_FOUND);
             assert!(s.handle("delete_everything", Value::Null).await.is_err());
+        });
+    }
+
+    #[test]
+    fn pictures_are_uploaded_then_named_by_the_post_with_their_descriptions() {
+        let blob =
+            |n: u32| json!({"$type": "blob", "ref": {"$link": format!("b{n}")}, "mimeType": "x", "size": n});
+        let (p, s) = sociald(&[
+            ("com.atproto.server.createSession", 200, session_json("a1")),
+            ("com.atproto.server.refreshSession", 200, session_json("a2")),
+            ("com.atproto.repo.uploadBlob", 400, json!({"error": "ExpiredToken"})),
+            ("com.atproto.repo.uploadBlob", 200, json!({"blob": blob(1)})),
+            ("com.atproto.repo.uploadBlob", 200, json!({"blob": blob(2)})),
+            (
+                "com.atproto.repo.createRecord",
+                200,
+                json!({"uri": "at://did:plc:alice/app.bsky.feed.post/3k"}),
+            ),
+        ]);
+        run(async {
+            let app = json!({"handle": "alice.bsky.social", "password": "abcd-efgh-ijkl-mnop"});
+            s.handle("connect_bluesky", app).await.unwrap();
+            // No words: a picture is enough.
+            let post = json!({"account": ALICE, "text": "", "images": [
+                {"blob": "png", "alt": " A window ", "width": 1200, "height": 800},
+                {"blob": "jpeg", "width": 3, "height": 4}]});
+            s.handle("post", post).await.unwrap();
+            let sent = p.asked_for("uploadBlob");
+            assert_eq!(sent.len(), 3, "the first again once the session was refreshed");
+            assert!(matches!(&sent[1].body, Body::File("image/png", b) if b.ends_with(b"and so on")));
+            assert!(matches!(&sent[2].body, Body::File("image/jpeg", _)));
+            assert_eq!(sent[2].bearer.as_deref(), Some("a2"));
+            let create = p.asked_for("createRecord");
+            assert_eq!(create.len(), 1);
+            let embed = &json_of(&create[0])["record"]["embed"];
+            let want = json!({"$type": "app.bsky.embed.images", "images": [
+                {"image": blob(1), "alt": "A window", "aspectRatio": {"width": 1200, "height": 800}},
+                {"image": blob(2), "alt": "", "aspectRatio": {"width": 3, "height": 4}}]});
+            assert_eq!(*embed, want);
+        });
+    }
+
+    #[test]
+    fn pictures_bluesky_wouldnt_take_are_refused_before_anything_is_sent() {
+        let (p, s) = sociald(&[]);
+        run(async {
+            let why = async |images: Value| {
+                let post = json!({"account": ALICE, "text": "hi", "images": images});
+                s.handle("post", post).await.unwrap_err().code
+            };
+            let png = json!({"blob": "png", "width": 1, "height": 1});
+            assert_eq!(why(json!([png, png, png, png, png])).await, bus_code::BAD_REQUEST);
+            assert_eq!(why(json!([{"blob": "huge", "width": 1, "height": 1}])).await, code::TOO_BIG);
+            assert_eq!(why(json!([{"blob": "gif", "width": 1, "height": 1}])).await, bus_code::BAD_REQUEST);
+            assert_eq!(why(json!([{"blob": "png", "width": 0, "height": 1}])).await, bus_code::BAD_REQUEST);
+            assert_eq!(why(json!([{"blob": "gone", "width": 1, "height": 1}])).await, NOT_FOUND);
+            let long = "é".repeat(BLUESKY_MAX_ALT + 1);
+            let wordy = json!([{"blob": "png", "alt": long, "width": 1, "height": 1}]);
+            assert_eq!(why(wordy).await, bus_code::BAD_REQUEST);
+            assert!(p.asked.lock().unwrap().is_empty());
         });
     }
 

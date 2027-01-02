@@ -66,6 +66,8 @@ impl Http for Fake {
                 ok(json!({"did": format!("did:plc:{}", handle.replace('.', "-"))}))
             }
             ("app.bsky.feed.getTimeline", _) => ok(timeline()),
+            ("com.atproto.repo.uploadBlob", Body::File(mime, bytes)) => ok(json!({"blob": {
+                "$type": "blob", "ref": {"$link": "fake"}, "mimeType": mime, "size": bytes.len()}})),
             ("com.atproto.repo.createRecord", Body::Json(b)) => {
                 let n = self.posts.fetch_add(1, Ordering::Relaxed) + 1;
                 let repo = b["repo"].as_str().unwrap_or("did:plc:someone");

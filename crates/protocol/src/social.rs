@@ -21,6 +21,13 @@ pub const SERVICE: &str = "social";
 /// reader sees as one character: an emoji with skin tone and all).
 pub const BLUESKY_MAX_GRAPHEMES: usize = 300;
 
+/// The most pictures a Bluesky post may have.
+pub const BLUESKY_MAX_IMAGES: usize = 4;
+/// The largest picture Bluesky takes, in bytes (`app.bsky.embed.images`).
+pub const BLUESKY_MAX_IMAGE_BYTES: usize = 2_000_000;
+/// The longest description (alt text) of a picture, in graphemes, as Bluesky's own app has it.
+pub const BLUESKY_MAX_ALT: usize = 2000;
+
 /// The server a Bluesky handle signs in through when none is given.
 pub const BLUESKY_DEFAULT_SERVER: &str = "https://bsky.social";
 
@@ -31,7 +38,7 @@ pub const BLUESKY_DEFAULT_SERVER: &str = "https://bsky.social";
 /// | `accounts`        | none                       | [`AccountsResult`] |
 /// | `connect_bluesky` | [`ConnectBlueskyParams`]   | [`Account`] (`refused` if Bluesky says no, `code_needed`) |
 /// | `disconnect`      | [`AccountParams`]          | null (`not_found` if there's no such account) |
-/// | `post`            | [`PostParams`]             | [`Posted`] (`signed_out`, `too_long`, `refused`, `unavailable`) |
+/// | `post`            | [`PostParams`]             | [`Posted`] (`signed_out`, `too_long`, `too_big`, `refused`, `unavailable`) |
 /// | `timeline`        | [`TimelineParams`]         | [`TimelinePage`] (`signed_out`, `unavailable`) |
 pub mod method {
     pub const ACCOUNTS: &str = "accounts";
@@ -56,6 +63,8 @@ pub mod code {
     pub const SIGNED_OUT: &str = "signed_out";
     /// The post is longer than the service takes.
     pub const TOO_LONG: &str = "too_long";
+    /// A picture is bigger than the service takes, in bytes.
+    pub const TOO_BIG: &str = "too_big";
     /// The service couldn't be reached, or answered with something odd.
     pub const UNAVAILABLE: &str = "unavailable";
 }
@@ -128,7 +137,7 @@ pub struct AccountParams {
     pub account: String,
 }
 
-/// `post`'s params: plain text, posted as it is. Links (`https://…`),
+/// `post`'s params: plain text, posted as it is, and pictures. Links (`https://…`),
 /// mentions (`@alice.bsky.social`) and tags (`#moxon`) in it are found and
 /// made live; a mention of a handle that doesn't exist stays plain text.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -136,8 +145,30 @@ pub struct AccountParams {
 pub struct PostParams {
     /// Its [`Account::id`].
     pub account: String,
-    /// At most [`BLUESKY_MAX_GRAPHEMES`] graphemes for Bluesky, and not blank.
+    /// At most [`BLUESKY_MAX_GRAPHEMES`] graphemes for Bluesky, and not blank
+    /// unless there are pictures.
     pub text: String,
+    /// Pictures shown with it, in order: at most [`BLUESKY_MAX_IMAGES`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<PostImage>,
+}
+
+/// A picture to post: a PNG or JPEG of at most [`BLUESKY_MAX_IMAGE_BYTES`],
+/// posted byte for byte, so without anything in it that isn't to be public
+/// (where a photo was taken, say).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PostImage {
+    /// Its blob's hash in db. The app must be able to read it there: a
+    /// document the app may read has to name it.
+    pub blob: String,
+    /// What it shows, for people who can't see it ("" if not said): at most
+    /// [`BLUESKY_MAX_ALT`] graphemes.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub alt: String,
+    /// Its size in pixels, so its place is kept while it loads.
+    pub width: u32,
+    pub height: u32,
 }
 
 /// `post`'s answer: where the post is.

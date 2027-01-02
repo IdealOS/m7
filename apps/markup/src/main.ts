@@ -56,7 +56,7 @@ async function openPicture(id: string): Promise<void> {
       return samePicture(e.picture, picture) && worked(e);
     });
     if (before) return await show({ source: { doc: before }, told: "This is how you left it. Undo won’t go further back." });
-    await show({ source: { edit: opened(picture, typeof doc.data.caption === "string" ? doc.data.caption : "") } });
+    await show({ source: { edit: opened(picture, typeof doc.data.caption === "string" ? doc.data.caption : "") }, from: id });
   } catch (e) {
     await show({ source: null, problem: (e as Error).message });
   }

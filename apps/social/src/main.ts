@@ -1,7 +1,8 @@
 // Social: write a post and send it to Bluesky (LinkedIn later, see #613).
 //
 // The left side is the composer: the connected accounts to post to, the text,
-// a count of its characters against Bluesky's 300, and Post. The right side is
+// its pictures (from Photos, pasted, or opened here from Markup or Files), a
+// count of its characters against Bluesky's 300, and Post. The right side is
 // either the account's Following timeline, read a page at a time from sociald,
 // or what was posted from here, newest first, each a SocialPost document with a
 // link to the post, or why it failed. Accounts are sociald's (`service:social`): Connect
@@ -9,8 +10,14 @@
 // only the session, in secretsd. The app never holds a token.
 
 import style from "./style.css";
+import { photoPicker } from "../../../sdk/src/photopicker.ts";
+import { pictureOf } from "../../../sdk/src/picture.ts";
+import { pictures as postPictures, postedRow } from "./attach.ts";
+import { postedPictures, type Sent } from "./pictures.ts";
 import {
+  type AppWindow,
   button,
+  type Doc,
   checkbox,
   db,
   dialog,
@@ -23,6 +30,7 @@ import {
   openHelp,
   openWindow,
   opens,
+  type PasteEvent,
   request,
   scroll,
   select,
@@ -48,16 +56,22 @@ import {
   connectProblem,
   countText,
   errorWords,
+  outcomeOf,
   postByline,
   postDoc,
+  postNote,
   postOf,
   postProblem,
 } from "./social.ts";
 
-/** How long a post may take: mentions are looked up first. */
-const POST_TIMEOUT_MS = 60_000;
+/** How long to wait for Bluesky: mentions are looked up before a post goes. */
+const TIMEOUT_MS = 60_000;
+/** How long a post may take, with four pictures sent from a slow connection. */
+const POST_TIMEOUT_MS = 300_000;
 
-await openWindow({ title: "Social", width: 980, height: 660, style }, () => {
+/** The window, once it's open. */
+let main: AppWindow | undefined;
+main = await openWindow({ title: "Social", width: 980, height: 660, style }, () => {
   const postDocs = db.live({ type: "SocialPost", orderBy: [["date", "desc"]], limit: 500 });
   onCleanup(() => postDocs.close());
   const posts = memo(() => postDocs().map(postOf));
@@ -73,6 +87,7 @@ await openWindow({ title: "Social", width: 980, height: 660, style }, () => {
   const clock = setInterval(() => setNow(Date.now()), 60_000);
   onCleanup(() => clearInterval(clock));
   const editor = textControl();
+  const attached = postPictures({ window: () => main!, say: setProblem });
   const [view, setView] = signal<"Timeline" | "Posted">("Timeline");
   const [readAs, setReadAs] = signal("");
   const [feed, setFeed] = signal<FeedPost[]>([]);
@@ -108,26 +123,67 @@ await openWindow({ title: "Social", width: 980, height: 660, style }, () => {
   const choose = (id: string, on: boolean) =>
     setChosenIds(on ? [...chosenIds().filter((x) => x !== id), id] : chosenIds().filter((x) => x !== id));
 
-  /** Post the text to each chosen account in turn, keeping a SocialPost for
+  // --- Pictures in ---------------------------------------------------------------
+
+  const attach = (d: Doc) => {
+    const p = pictureOf(d.data);
+    if (p) attached.add(p, d.data.type === "image/png");
+    else setProblem("That picture couldn’t be read.");
+  };
+  const library = photoPicker({ onPick: (_, d) => attach(d), fail: (e) => setProblem(e.message) });
+  const paste = (e: PasteEvent) => {
+    if (e.image) attached.add({ blob: e.image.blob, w: e.image.width, h: e.image.height, turn: 0 }, e.image.mime === "image/png");
+    else if (e.files?.length) setProblem("Copy the picture itself, from Photos say, and paste that.");
+  };
+  // Pictures sent here from Markup, or opened with Social from Files.
+  onCleanup(
+    opens.onOpen((id, type) => {
+      if (type !== "Image") return;
+      db.get(id).then(
+        (d) => {
+          if (d) attach(d);
+          else setProblem("That picture is gone.");
+          void main?.raise();
+          editor.focus();
+        },
+        (e: Error) => setProblem(`That picture couldn’t be opened: ${e.message}`),
+      );
+    }),
+  );
+
+  /** Post the text and pictures to each chosen account in turn, keeping a SocialPost for
    * each. The text stays if any failed, so it can be tried again. */
   const post = async () => {
     const t = text();
     const to = chosen();
-    if (!canPost(t, to, posting())) return;
+    if (!canPost(t, to, posting(), attached.list().length)) return;
     setPosting(true);
     setProblem("");
     const failed: string[] = [];
+    let sent: Sent[];
+    try {
+      sent = await attached.make();
+    } catch (e) {
+      setPosting(false);
+      return setProblem((e as Error).message);
+    }
     for (const a of to) {
-      const date = Date.now();
+      let kept: Doc;
+      try {
+        kept = await db.put("SocialPost", postDoc(a, t, Date.now(), sent));
+      } catch (e) {
+        failed.push(`@${a.handle}: Not posted, as it couldn’t be kept: ${(e as Error).message}`);
+        continue;
+      }
       let outcome: { url: string } | { error: string };
       try {
-        const r = await request<{ url: string }>("social", "post", { account: a.id, text: t }, { timeoutMs: POST_TIMEOUT_MS });
+        const r = await request<{ url: string }>("social", "post", { account: a.id, text: t, ...(sent.length > 0 ? { images: postedPictures(sent) } : {}) }, { timeoutMs: POST_TIMEOUT_MS });
         outcome = { url: r.url };
       } catch (e) {
         outcome = { error: errorWords(e) };
         failed.push(`@${a.handle}: ${outcome.error}`);
       }
-      await db.put("SocialPost", postDoc(a, t, date, outcome)).catch((e: Error) => failed.push(`Not kept: ${e.message}`));
+      await db.update(kept.id, outcomeOf(outcome)).catch((e: Error) => failed.push(`Not kept: ${e.message}`));
     }
     setPosting(false);
     if (failed.length > 0) {
@@ -135,6 +191,7 @@ await openWindow({ title: "Social", width: 980, height: 660, style }, () => {
       void loadAccounts(); // one may have been signed out
     } else {
       setText("");
+      attached.clear();
       editor.focus();
     }
   };
@@ -171,7 +228,7 @@ await openWindow({ title: "Social", width: 980, height: 660, style }, () => {
     setConnectNote("Connecting…");
     try {
       const params = { handle: handle(), password: password(), ...(authCode().trim() ? { code: authCode() } : {}) };
-      const a = accountsOf({ accounts: [await request("social", "connect_bluesky", params, { timeoutMs: POST_TIMEOUT_MS })] })[0];
+      const a = accountsOf({ accounts: [await request("social", "connect_bluesky", params, { timeoutMs: TIMEOUT_MS })] })[0];
       closeConnect();
       await loadAccounts();
       if (a) choose(a.id, true);
@@ -229,9 +286,9 @@ await openWindow({ title: "Social", width: 980, height: 660, style }, () => {
 
   const count = memo(() => countText(text()));
   /** What's wrong: the last post's or account's failure, else why this text can't go. */
-  const shownProblem = () => problem() || (text().trim() ? postProblem(text(), chosen()) : "");
+  const shownProblem = () => problem() || (text().trim() || attached.list().length > 0 ? postProblem(text(), chosen()) : "");
   const composer = vstack(
-    { gap: 10, padding: 16, grow: 1 },
+    { gap: 10, padding: 16, grow: 1, onPaste: paste },
     label({ text: "Post to", weight: "bold" }),
     each(accounts, (a) => a.id, accountRow, { gap: 4 }),
     label({
@@ -245,9 +302,11 @@ await openWindow({ title: "Social", width: 980, height: 660, style }, () => {
       button({ icon: "circle-help", label: "Help", onClick: () => void openHelp({ title: "Social Help" }) }),
     ),
     textArea({ placeholder: "What’s happening?", value: text, onChange: setText, grow: 1, min_h: 160, control: editor }),
+    ...attached.nodes,
     hstack(
       { gap: 10, align: "center" },
       label({ text: () => count().text, class: () => (count().over ? "over" : ""), color: "$muted", grow: 1 }),
+      button({ icon: "image-plus", label: "Add Picture", onClick: library.show }),
       button({
         icon: "send",
         label: () => (posting() ? "Posting…" : "Post"),
@@ -260,6 +319,7 @@ await openWindow({ title: "Social", width: 980, height: 660, style }, () => {
 
   // --- What was posted ---------------------------------------------------------
 
+  const note = (p: ReturnType<typeof postOf>) => postNote(p, now(), POST_TIMEOUT_MS);
   const postRow = (p: () => ReturnType<typeof postOf>) =>
     vstack(
       { gap: 4, padding: [10, 14] },
@@ -273,8 +333,9 @@ await openWindow({ title: "Social", width: 980, height: 660, style }, () => {
           onClick: () => openInWeb(p().url),
         }),
       ),
-      label({ text: () => p().text }),
-      label({ text: () => `Not posted: ${p().error}`, class: "err", size: 12, hidden: () => p().error === "" }),
+      label({ text: () => p().text, hidden: () => p().text === "" }),
+      postedRow(() => p().pictures),
+      label({ text: () => note(p()).text, class: () => (note(p()).bad ? "err" : ""), color: "$muted", size: 12, hidden: () => note(p()).text === "" }),
     );
   const history = vstack(
     { grow: 1, hidden: () => view() !== "Posted" },
@@ -299,7 +360,7 @@ await openWindow({ title: "Social", width: 980, height: 660, style }, () => {
     setFeedProblem("");
     try {
       const params = more && cursor() ? { account: a.id, cursor: cursor() } : { account: a.id };
-      const page = timelineOf(await request("social", "timeline", params, { timeoutMs: POST_TIMEOUT_MS }));
+      const page = timelineOf(await request("social", "timeline", params, { timeoutMs: TIMEOUT_MS }));
       setFeed(more ? morePosts(feed(), page.posts) : page.posts);
       setCursor(page.cursor);
       setFeedFor(a.id);
@@ -395,5 +456,5 @@ await openWindow({ title: "Social", width: 980, height: 660, style }, () => {
     history,
   );
 
-  return vstack({ grow: 1 }, split({ ratio: 0.45, grow: 1 }, composer, reading), connectDialog);
+  return vstack({ grow: 1 }, split({ ratio: 0.45, grow: 1 }, composer, reading), connectDialog, library.node);
 });

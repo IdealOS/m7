@@ -3,7 +3,7 @@
 
 import style from "./style.css";
 import {
-  batch, button, buttonGroup, canvas, db, each, effect, group, hstack, image, label, memo, openWindow, setClipboard, signal, textControl, textField, toggle, untrack, vstack,
+  batch, button, buttonGroup, canvas, db, each, effect, group, hstack, image, label, memo, openWindow, opens, setClipboard, signal, textControl, textField, toggle, untrack, vstack,
   type AppAction, type AppWindow, type CanvasView, type PasteEvent, type UiNode,
 } from "moxonkit";
 import { photoPicker } from "../../../sdk/src/photopicker.ts";
@@ -12,11 +12,13 @@ import { fitText, newId } from "../../../sdk/src/shapes.ts";
 import { fitView, zoomed } from "../../../sdk/src/shapetools.ts";
 import type { Box } from "../../../sdk/src/svg.ts";
 import { board, fitOn } from "./board.ts";
-import { beside, captionOf, grain, type Mark, MOST_PX, opened, smallOf, whole } from "./edit.ts";
+import { beside, captionOf, type Edit, grain, type Mark, MOST_PX, opened, smallOf, whole } from "./edit.ts";
 import { markNode } from "./marknode.ts";
 import { COLORS, FIRST_PEN, type Pen, penOf, restyled, SIZES, type Tool } from "./marks.ts";
 import { openStore, type Source } from "./store.ts";
 
+/** The app that posts pictures. */
+const SOCIAL = "org.moxon-os.social";
 const WIDTH = 1100;
 const HEIGHT = 760;
 /** The two bars over the picture and the line under it. */
@@ -38,6 +40,8 @@ const TOOLS: readonly { tool: Tool; icon: string; name: string; hint: string }[]
 /** What a window opens with. */
 export interface Opening {
   readonly source: Source;
+  /** The `Image` document the edit it starts with was made from. */
+  readonly from?: string;
   /** What its foot says at first. */
   readonly told?: string;
   readonly problem?: string;
@@ -74,6 +78,8 @@ export async function openMarkup(o: Opening): Promise<MarkupWindow> {
   const words = textControl();
   const keys = textControl();
   let sheet: UiNode | undefined;
+  /** The `Image` document that looks as `edit` did: saved from it, or what it was opened from. */
+  let inPhotos: { readonly edit: Edit; readonly id: string } | undefined = o.from ? { edit: untrack(edit), id: o.from } : undefined;
 
   const picture = () => edit().picture;
   const room = () => ({ w: size().width, h: size().height - BARS });
@@ -203,27 +209,33 @@ export async function openMarkup(o: Opening): Promise<MarkupWindow> {
       .finally(() => (blurring = ""));
   };
 
-  const make = async (then: (blob: string, size: Box) => Promise<string>) => {
+  const make = async (then: (blob: string, size: Box, of: Edit) => Promise<string>) => {
     if (!untrack(picture) || untrack(busy)) return;
     if (untrack(tool) === "crop") choose("select");
     select(untrack(selection));
-    const { crop: kept } = untrack(edit);
+    const of = untrack(edit);
+    const { crop: kept } = of;
     if (Math.max(kept.w, kept.h) > MOST_PX) return setProblem(`It’s ${kept.w} × ${kept.h}. Crop it to ${MOST_PX} pixels a side or less to save it.`);
     setBusy(true);
     try {
       // One saved as soon as something's blurred has the blur in it, not a grey box.
       await blurred;
-      say(await then(await exported("sheet"), kept));
+      say(await then(await exported("sheet"), kept, of));
     } catch (e) {
       fail(e as Error);
     } finally {
       setBusy(false);
     }
   };
+  const keep = async (blob: string, { w, h }: Box, of: Edit): Promise<string> => {
+    const caption = captionOf(of);
+    const { id } = await db.put("Image", { blob: { $blob: blob }, type: "image/png", width: w, height: h, taken: Date.now(), ...(caption ? { caption } : {}) });
+    inPhotos = { edit: of, id };
+    return id;
+  };
   const save = () =>
-    make(async (blob, { w, h }) => {
-      const caption = captionOf(untrack(edit));
-      await db.put("Image", { blob: { $blob: blob }, type: "image/png", width: w, height: h, taken: Date.now(), ...(caption ? { caption } : {}) });
+    make(async (blob, size, of) => {
+      await keep(blob, size, of);
       return "Saved as a new picture in Photos.";
     });
   const copy = () =>
@@ -232,6 +244,19 @@ export async function openMarkup(o: Opening): Promise<MarkupWindow> {
       await setClipboard({ text: "", image: { blob, mime: "image/png", width: w, height: h } });
       return "Copied. Paste it into Mail, Chat or Writer.";
     });
+
+  /** Put it on a post in Social, which takes a picture from Photos: saved there first, if
+   * it isn't there as it looks now. */
+  const post = async () => {
+    const there = inPhotos;
+    if (untrack(tool) !== "crop" && there?.edit === untrack(edit)) {
+      return opens.open(there.id, undefined, SOCIAL).then(() => say("It’s on a post in Social."), fail);
+    }
+    await make(async (blob, size, of) => {
+      await opens.open(await keep(blob, size, of), undefined, SOCIAL);
+      return "Saved to Photos, and on a post in Social.";
+    });
+  };
 
   /** What's exported, made only for that: the part that's kept, at its own size. */
   const page = (what: "sheet" | "small"): UiNode => {
@@ -266,6 +291,7 @@ export async function openMarkup(o: Opening): Promise<MarkupWindow> {
     { id: "markup.fit", label: "Show the Whole Picture", enabled: has(), run: fit },
     { id: "markup.pan", label: "Pan the Picture", hold: setPanning },
     { id: "markup.save", label: "Save to Photos", enabled: has(), run: () => void save() },
+    { id: "markup.post", label: "Post Picture", enabled: has(), run: () => void post() },
     { id: "markup.copy", label: "Copy Picture", enabled: has(), run: () => void copy() },
     ...TOOLS.map((t) => ({ id: `markup.${t.tool}`, label: `${t.name} Tool`, enabled: has(), run: () => choose(t.tool) })),
     { id: "markup.delete", label: "Delete Mark", enabled: some(), run: remove },
@@ -279,7 +305,7 @@ export async function openMarkup(o: Opening): Promise<MarkupWindow> {
       width: WIDTH,
       height: HEIGHT,
       style,
-      menu: [{ action: "markup.save" }, { action: "markup.copy" }, { action: "markup.fit" }],
+      menu: [{ action: "markup.save" }, { action: "markup.copy" }, { action: "markup.post" }, { action: "markup.fit" }],
       actions,
       keep: () => store.id(),
       onClose: () => {
@@ -324,6 +350,7 @@ export async function openMarkup(o: Opening): Promise<MarkupWindow> {
         label({ text: "", w: 8 }),
         button({ icon: "folder-open", label: "Open…", onClick: library.show }),
         button({ icon: "copy", label: "Copy", hidden: () => !has(), onClick: () => void copy() }),
+        button({ icon: "send", label: "Post", hidden: () => !has(), onClick: () => void post() }),
         button({ icon: "image-down", label: "Save to Photos", class: "primary", hidden: () => !has(), onClick: () => void save() }),
       );
       const canFill = () => (some() ? selected().some((m) => (m.kind === "rect" || m.kind === "ellipse") && !m.blur) : tool() === "rect" || tool() === "ellipse");

@@ -7,6 +7,7 @@
 import type { Doc } from "moxonkit";
 import { countText as counted } from "../../../sdk/src/count.ts";
 import { whenText } from "../../../sdk/src/date.ts";
+import { keptPictures, type Sent, sentOf } from "./pictures.ts";
 
 /** The most characters a Bluesky post may have (graphemes). */
 export const BLUESKY_MAX = 300;
@@ -102,9 +103,9 @@ export function postProblem(text: string, chosen: Account[]): string {
   return "";
 }
 
-/** Whether Post can be pressed. */
-export function canPost(text: string, chosen: Account[], posting: boolean): boolean {
-  return !posting && text.trim() !== "" && postProblem(text, chosen) === "";
+/** Whether Post can be pressed: with words, or with `pictures` of them. */
+export function canPost(text: string, chosen: Account[], posting: boolean, pictures = 0): boolean {
+  return !posting && (text.trim() !== "" || pictures > 0) && postProblem(text, chosen) === "";
 }
 
 /** A SocialPost document: one post to one account, kept so the app can show
@@ -114,7 +115,10 @@ export interface Post {
   account: string;
   handle: string;
   text: string;
+  pictures: Sent[];
   date: number;
+  /** It was being posted when this was written. */
+  sending: boolean;
   /** Its web page, once posted. */
   url: string;
   /** Why it failed, in words; "" once posted. */
@@ -127,21 +131,35 @@ export function postOf(d: Doc): Post {
     account: str(d.data.account),
     handle: str(d.data.handle),
     text: str(d.data.text),
+    pictures: sentOf(d.data.images),
     date: num(d.data.date),
+    sending: d.data.sending === true,
     url: str(d.data.url),
     error: str(d.data.error),
   };
 }
 
-/** The SocialPost to keep for a post to `a`, and how it went. */
+/** The SocialPost to keep for a post to `a` that's about to go. It's kept first,
+ * as sociald may read only pictures that a document of this app names. */
 export function postDoc(
   a: Account,
   text: string,
   date: number,
-  outcome: { url: string } | { error: string },
+  pictures: readonly Sent[] = [],
 ): Record<string, unknown> {
-  const base = { network: a.network, account: a.id, handle: a.handle, text, date };
-  return "url" in outcome ? { ...base, url: outcome.url } : { ...base, error: outcome.error };
+  return { network: a.network, account: a.id, handle: a.handle, text, date, sending: true, ...(pictures.length > 0 ? { images: keptPictures(pictures) } : {}) };
+}
+
+/** What changes in its SocialPost once a post has gone, or hasn't. */
+export const outcomeOf = (outcome: { url: string } | { error: string }): Record<string, unknown> => ({ sending: null, ...outcome });
+
+/** What to say of a post that hasn't a page: why it failed, that it's going, or
+ * that Social stopped (at least `patience` ms ago) before hearing. */
+export function postNote(p: Post, now: number, patience: number): { text: string; bad: boolean } {
+  if (p.error) return { text: `Not posted: ${p.error}`, bad: true };
+  if (!p.sending) return { text: "", bad: false };
+  if (now - p.date < patience) return { text: "Posting…", bad: false };
+  return { text: "Social closed before hearing whether this was posted. Check on Bluesky before posting it again.", bad: true };
 }
 
 /** The line over a post in the history: who, and when. */
@@ -162,6 +180,8 @@ export function errorWords(e: unknown): string {
       return "Bluesky emailed you a sign-in code. Type it below and connect again.";
     case "too_long":
       return `Bluesky takes at most ${BLUESKY_MAX} characters.`;
+    case "too_big":
+      return message || "A picture is too big for Bluesky.";
     case "unavailable":
       return message || "Couldn’t reach Bluesky. Try again in a while.";
     case "no_such_service":

@@ -16,8 +16,10 @@ import {
   graphemeCount,
   imagesLine,
   morePosts,
+  outcomeOf,
   postByline,
   postDoc,
+  postNote,
   postOf,
   postProblem,
   timelineOf,
@@ -73,16 +75,33 @@ test("what can be posted where", () => {
   assert.equal(canPost("hi", [gone], false), false);
 });
 
-test("a post is kept with where it went, or why it didn't", () => {
-  const ok = postDoc(alice, "hello", 1000, { url: "https://bsky.app/profile/alice.bsky.social/post/3k" });
-  assert.deepEqual(ok, { network: "bluesky", account: alice.id, handle: alice.handle, text: "hello", date: 1000, url: "https://bsky.app/profile/alice.bsky.social/post/3k" });
-  const bad = postDoc(alice, "hello", 1000, { error: "Bluesky said no." });
-  assert.equal(bad.error, "Bluesky said no.");
-  assert.equal("url" in bad, false);
-  const doc: Doc = { id: "p1", type: "SocialPost", created: 0, updated: 0, data: { ...bad, date: "soon" } };
-  assert.deepEqual(postOf(doc), { id: "p1", account: alice.id, handle: alice.handle, text: "hello", date: 0, url: "", error: "Bluesky said no." });
+test("a post is kept as it goes, then with where it went or why it didn't", () => {
   const T = Date.UTC(2026, 11, 11, 15, 0);
-  assert.match(postByline(postOf({ ...doc, data: ok }), T), /^@alice\.bsky\.social · /);
+  const picture = { blob: "b1", w: 1200, h: 800, alt: "A window" };
+  const going = postDoc(alice, "hello", T, [picture]);
+  const doc = (data: Record<string, unknown>): Doc => ({ id: "p1", type: "SocialPost", created: 0, updated: 0, data });
+  const read = postOf(doc(going));
+  assert.deepEqual(read, { id: "p1", account: alice.id, handle: alice.handle, text: "hello", pictures: [picture], date: T, sending: true, url: "", error: "" });
+  assert.match(postByline(read, T), /^@alice\.bsky\.social · /);
+  assert.deepEqual(postNote(read, T + 1000, 60_000), { text: "Posting…", bad: false });
+  assert.match(postNote(read, T + 61_000, 60_000).text, /Check on Bluesky/, "Social closed before it heard");
+
+  const gone = postOf(doc({ ...going, ...outcomeOf({ url: "https://bsky.app/p/3k" }) }));
+  assert.equal(gone.url, "https://bsky.app/p/3k");
+  assert.deepEqual(postNote(gone, T + 61_000, 60_000), { text: "", bad: false });
+  const bad = postOf(doc({ ...going, ...outcomeOf({ error: "Bluesky said no." }) }));
+  assert.deepEqual(postNote(bad, T, 60_000), { text: "Not posted: Bluesky said no.", bad: true });
+
+  // Ones from before there were pictures.
+  assert.equal("images" in postDoc(alice, "hello", T), false);
+  const old = postOf(doc({ account: alice.id, handle: alice.handle, text: "hi", date: "soon", url: "https://x.example" }));
+  assert.deepEqual([old.pictures, old.date, old.sending], [[], 0, false]);
+});
+
+test("a picture can go without words", () => {
+  assert.equal(canPost("", [alice], false, 1), true);
+  assert.equal(canPost("", [alice], false, 0), false);
+  assert.equal(canPost("", [], false, 1), false);
 });
 
 test("errors in words, by sociald's codes", () => {

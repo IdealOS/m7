@@ -6,6 +6,7 @@
 //! [`MAX_BODY`] of an answer.
 
 use std::io::Read;
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::Value;
@@ -30,6 +31,8 @@ pub enum Body {
     Empty,
     /// A POST of this JSON.
     Json(Value),
+    /// A POST of a file's bytes, of this MIME type.
+    File(&'static str, Arc<[u8]>),
 }
 
 /// An answer: its status and its body, as text.
@@ -88,6 +91,13 @@ impl Http for Https {
                     r = r.header("Authorization", a);
                 }
                 r.send(body.to_string())
+            }
+            Body::File(mime, bytes) => {
+                let mut r = self.agent.post(&req.url).header("Content-Type", *mime);
+                if let Some(a) = &auth {
+                    r = r.header("Authorization", a);
+                }
+                r.send(&bytes[..])
             }
         };
         let mut resp = sent.map_err(|e| e.to_string())?;
