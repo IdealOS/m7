@@ -363,6 +363,40 @@ async fn an_app_erases_everywhere_only_what_it_may_delete() {
 }
 
 #[tokio::test]
+async fn an_app_erases_a_pdf_and_its_words_go_though_it_may_only_read_those() {
+    use std::io::Write;
+    let s = Setup::start("erase-pdf").await;
+    let tool = s.bus.system().await;
+    let app = s.bus.app("org.example.reader").await;
+    let path = s.dir.join("lease.pdf");
+    std::fs::File::create(&path).unwrap().write_all(b"%PDF a lease").unwrap();
+    let file = std::fs::File::open(&path).unwrap();
+    let put = tool.request_with(SERVICE, "put_blob", Value::Null, vec![file.into()], None).await.unwrap();
+    let data = json!({"type": "application/pdf", "blob": {"$blob": put.result["hash"]}});
+    let pdf = create(&tool, "Document", data).await.unwrap().id;
+    let page = json!({"document": {"$link": pdf}, "page": 1, "text": "the landlord agrees"});
+    create(&tool, "DocumentText", page).await.unwrap();
+    s.grant(&[
+        ("org.example.reader", Rule::data("Document", &[Access::Read, Access::Write])),
+        ("org.example.reader", Rule::data("DocumentText", &[Access::Read])),
+    ])
+    .await;
+    let found = async || {
+        let hits = call(&app, "search", json!({"text": "landlord"})).await.unwrap();
+        hits["docs"].as_array().unwrap().len()
+    };
+    assert_eq!(found().await, 1);
+
+    let deleted = call(&app, "delete", json!({"id": pdf})).await.unwrap();
+    assert_eq!(found().await, 0);
+    call(&app, "undo", json!({"change_set": deleted["change_set"]})).await.unwrap();
+    assert_eq!(found().await, 1);
+
+    call(&app, "erase", json!({"ids": [pdf]})).await.unwrap();
+    assert!(query(&tool, json!({"type": "DocumentText"})).await.is_empty());
+}
+
+#[tokio::test]
 async fn an_app_undoes_its_delete_of_a_document_it_didnt_make() {
     let s = Setup::start("undo-delete").await;
     let tool = s.bus.system().await;

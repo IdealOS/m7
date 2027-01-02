@@ -4,7 +4,8 @@
 // live query of every `Image` (library.ts), so photos imported or changed
 // anywhere show at once. Clicking one, or View, opens it full-window
 // (viewer.ts): the arrow keys step through, Escape goes back, and there it can
-// be made a favourite, captioned or deleted, with Undo for ten seconds. A
+// be made a favourite, captioned or deleted, with Undo for ten seconds, or
+// deleted for good, files and all, once the user agrees. A
 // camera's card plugged in is offered over the grid (cardbar.ts).
 //
 // Albums (albums.ts) gather photos by hand. The toolbar's first menu shows
@@ -13,11 +14,11 @@
 // make its cover. Every change to an album has Undo, as a delete does.
 
 import style from "./style.css";
-import { button, effect, hstack, label, listControl, memo, menu, openWindow, select, signal, toggle, toolbar, untrack, vstack } from "moxonkit";
+import { button, effect, eraseChoice, eraseDialog, hstack, label, listControl, memo, menu, openWindow, select, signal, toggle, toolbar, untrack, vstack } from "moxonkit";
 import { albumDialog, type AlbumDraft } from "./albumdialog.ts";
 import { addOptions, NEW_ALBUM } from "./albums.ts";
 import { cardBar } from "./cardbar.ts";
-import { columns, photoGrid, rowFor } from "./grid.ts";
+import { columns, DELETE, photoGrid, rowFor } from "./grid.ts";
 import { createLibrary, type Library } from "./library.ts";
 import { photoCount } from "./photos.ts";
 import { viewer } from "./viewer.ts";
@@ -86,6 +87,7 @@ const win = await openWindow({ title: "Photos", width: 1180, height: 760, style,
     ),
     viewer(lib, size),
     albumDialog({ draft, setDraft, save: saveDraft }),
+    eraseDialog({ erasing: lib.erasing, close: lib.stopErasing, onErase: lib.letGo }),
   );
 });
 
@@ -140,6 +142,17 @@ function albumTools(lib: Library, setDraft: (d: AlbumDraft) => void, picked: () 
       onClick: withAlbum((a) => lib.setCover(a, picked()[0]!)),
     }),
     button({ icon: "minus", label: "Take out", hidden: () => none() || !inAlbum(), onClick: withAlbum((a) => lib.removeFrom(a, picked())) }),
+    menu({
+      icon: "trash-2",
+      label: DELETE,
+      hidden: none,
+      options: () => [DELETE, eraseChoice(lib.synced())],
+      onChoose: (what) => {
+        const these = lib.photos().filter((p) => lib.picked().has(p.id));
+        if (what === DELETE) lib.remove(these);
+        else lib.askErase(these);
+      },
+    }),
     menu({
       icon: "ellipsis",
       options: ["Rename album…", "Delete album"],

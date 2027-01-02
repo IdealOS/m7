@@ -17,8 +17,8 @@ use std::sync::Mutex;
 
 use backup_crypto::sync::SyncKeys;
 use backupd::offsite::state::State;
-use backupd::offsite::sync::{Replica, cursor_for, sync_once};
-use backupd::offsite::{self, Keys, files};
+use backupd::offsite::sync::{FILE_TYPES, Replica, cursor_for, sync_once};
+use backupd::offsite::{self, Keys};
 use db::{Record, Store};
 use protocol::db::{DeletedDoc, DeletedParams, Doc, MAX_QUERY_LIMIT, Query, SYNC_BATCH_BYTES, SyncImported};
 use serde::{Deserialize, Serialize};
@@ -494,16 +494,16 @@ impl Core {
             .ok()
             .and_then(|b| serde_json::from_slice::<Cursor>(&b).ok())
             .unwrap_or_default();
-        // Where files are counts as a type: an app from before the library passed those over.
-        let types: Vec<String> = TYPES.iter().copied().chain([files::TYPE]).map(str::to_owned).collect();
+        // What tells of files counts as a type: an app from before the library passed those over.
+        let types: Vec<String> = TYPES.iter().copied().chain(FILE_TYPES).map(str::to_owned).collect();
         let cursor = cursor_for(last.cursor, &last.types, &types);
         let result = sync_once(&client, &keys, &mut Locked(&self.store), cursor)
             .map_err(|e| e.to_string())
             .and_then(|done| {
-                if !done.files.is_empty() {
+                if !done.told.is_empty() {
                     // Before the cursor, which says they've been read.
                     State::open(&self.file_record())
-                        .and_then(|mut s| s.add_files(&done.files))
+                        .and_then(|mut s| s.take_in(&done.told))
                         .map_err(|e| e.to_string())?;
                 }
                 let bytes = serde_json::to_vec(&Cursor { cursor: done.cursor, types }).expect("serializes");
@@ -514,7 +514,7 @@ impl Core {
                     received: done.received,
                     changed: done.changed,
                     skipped: done.skipped,
-                    files: done.files.len(),
+                    files: done.files().len(),
                 })
             });
         let mut status = self.status.lock().expect("status lock");

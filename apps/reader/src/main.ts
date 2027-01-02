@@ -2,10 +2,14 @@
 // `osctl open DOC`. session shows each document in the Reader; each gets a
 // window, its pages drawn by pdfd. Started from the launcher with nothing to
 // open, it lists the PDFs in the library in a table (it may read every
-// Document), and a double-click or Return opens one.
+// Document), and a double-click or Return opens one. Those selected can be
+// deleted there, with Undo, or for good, files and all, once the user agrees.
 
 import {
+  button,
   db,
+  deleting,
+  eraseChoice,
   hstack,
   label,
   links,
@@ -18,6 +22,7 @@ import {
   table,
   vstack,
   windowsKept,
+  type AppAction,
   type AppWindow,
   type Sort,
 } from "moxonkit";
@@ -34,6 +39,8 @@ const NOTHING_AFTER_MS = 800;
 
 /** How tall the table's rows are. */
 const ROW = 28;
+
+const OPEN = "Open";
 
 const places = remembered();
 /** The documents shown, by id: opening one again doesn't make a second window. */
@@ -66,6 +73,11 @@ async function show(doc: string, at?: string): Promise<void> {
     quitIfDone();
   });
   await win;
+}
+
+/** Close Document `doc`'s window, if it has one. */
+function close(doc: string): void {
+  void shown.get(doc)?.then((r) => r?.win.close());
 }
 
 const stop = opens.onOpen(
@@ -106,18 +118,39 @@ async function comeBack(): Promise<void> {
  * stays open beside the documents opened from it, and follows the library as
  * PDFs come and go. */
 async function showHint(): Promise<void> {
-  hint = await openWindow({ title: "Reader", width: 860, height: 480, style }, () => {
+  let actions: () => AppAction[] = () => [];
+  const menu = [{ action: "undo" }, { action: "reader.delete" }];
+  hint = await openWindow({ title: "Reader", width: 860, height: 480, style, menu, actions: () => actions() }, () => {
     const docs = db.live({ type: "Document", fields: SHELF_FIELDS, limit: 2_000 });
     onCleanup(() => docs.close());
     const [sort, setSort] = signal<Sort>({ key: "title", dir: "asc" });
-    // The document selected, not its row: it stays selected as rows move.
-    const [selected, setSelected] = signal<string | undefined>(undefined);
+    // The documents selected, not their rows: they stay selected as rows move.
+    const [selected, setSelected] = signal<readonly string[]>([]);
     const entries = memo(() => shelfFrom(docs()));
     const shelf = memo(() => sortShelf(entries(), sort()));
     const empty = () => docs.ready() && entries().length === 0;
+    const picks = () => shelf().filter((e) => selected().includes(e.id));
+    const bin = deleting({
+      type: "Document",
+      one: "document",
+      many: "documents",
+      gone: (ids) => setSelected(selected().filter((id) => !ids.includes(id))),
+      back: setSelected,
+      // Its pages can't be drawn without its file.
+      erase: (ids) => ids.forEach(close),
+    });
+    actions = () => [
+      { id: "reader.delete", label: "Delete", enabled: picks().length > 0, run: () => bin.remove(picks()) },
+      { id: "undo", enabled: bin.canUndo(), run: bin.undo },
+    ];
     return vstack(
       { grow: 1, padding: 20, gap: 10 },
-      label({ text: "Documents", weight: "bold", size: 16 }),
+      hstack(
+        { align: "center" },
+        label({ text: "Documents", weight: "bold", size: 16, grow: 1 }),
+        button({ icon: "trash-2", label: "Delete", hidden: () => picks().length === 0, onClick: () => bin.remove(picks()) }),
+      ),
+      bin.notice(),
       label({
         text: () => (docs.error() ? "The library can't be read." : "No PDFs in the library yet. Import some with Files, or open one attached to an email."),
         color: "$muted",
@@ -140,12 +173,14 @@ async function showHint(): Promise<void> {
           ],
           sort,
           onSort: (key) => setSort((s) => nextSort(s, key)),
-          selectable: "single",
-          selected: () => {
-            const i = shelf().findIndex((e) => e.id === selected());
-            return i < 0 ? [] : [i];
+          selectable: "multiple",
+          selected: () => shelf().flatMap((e, i) => (selected().includes(e.id) ? [i] : [])),
+          onSelectionChange: (rows) => setSelected(rows.flatMap((i) => shelf()[i]?.id ?? [])),
+          contextMenu: () => [OPEN, { action: "reader.delete" }, eraseChoice(bin.synced())],
+          onContextMenu: (what) => {
+            if (what === OPEN) for (const e of picks()) void show(e.id);
+            else if (what === eraseChoice(bin.synced())) bin.ask(picks());
           },
-          onSelectionChange: (rows) => setSelected(shelf()[rows[0] ?? -1]?.id),
           onActivate: (row) => {
             const e = shelf()[row];
             if (e) void show(e.id);
@@ -166,6 +201,7 @@ async function showHint(): Promise<void> {
           );
         },
       ),
+      bin.dialog(),
     );
   });
   void hint.closed.then(() => {

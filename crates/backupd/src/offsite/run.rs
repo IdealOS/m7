@@ -62,6 +62,7 @@ pub fn back_up(
     progress: Progress,
 ) -> Result<OffsiteBackedUp> {
     let local = |e: db::Error| Error::Local(format!("reading the database: {e}"));
+    state.forget_gone()?;
 
     // 1. Read.
     let mut spooled = Spool::create(spool)?;
@@ -424,7 +425,7 @@ pub(super) fn read_blob(blobs: &Path, hash: &str, len: u64) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn seal(vault: &VaultKey, kind: ObjectKind, name: &str, plain: &[u8]) -> Result<Vec<u8>> {
+pub(super) fn seal(vault: &VaultKey, kind: ObjectKind, name: &str, plain: &[u8]) -> Result<Vec<u8>> {
     let mut sealed = Vec::with_capacity(backup_crypto::encrypted_len(plain.len() as u64) as usize);
     encrypt(vault, kind, name, plain, &mut sealed).map_err(|e| Error::Local(format!("encrypting: {e}")))?;
     Ok(sealed)

@@ -270,6 +270,46 @@ fn ocr_keeps_out_of_an_imports_way() {
     });
 }
 
+/// Reads nothing until it's told to go on, having said it began.
+struct Slow {
+    began: tokio::sync::Notify,
+    go_on: Mutex<std::sync::mpsc::Receiver<()>>,
+}
+
+impl Ocr for Slow {
+    fn engine(&self) -> String {
+        "slow 1".into()
+    }
+    fn available(&self) -> Result<(), String> {
+        Ok(())
+    }
+    fn read(&self, _: OwnedFd, pages: &[u32]) -> Vec<Result<String, String>> {
+        self.began.notify_one();
+        self.go_on.lock().unwrap().recv().unwrap();
+        pages.iter().map(|p| Ok(format!("words on page {p}"))).collect()
+    }
+}
+
+#[test]
+fn a_pdf_deleted_while_its_read_leaves_no_words() {
+    run(async {
+        let s = Setup::start("deleted").await;
+        let pdf = s.document(1, &[], json!({})).await;
+        let (go, go_on) = std::sync::mpsc::channel();
+        let slow = Arc::new(Slow { began: tokio::sync::Notify::new(), go_on: Mutex::new(go_on) });
+        s.modeld(slow.clone()).await;
+        slow.began.notified().await;
+        s.tool.request(protocol::db::SERVICE, "erase", json!({"ids": [pdf]})).await.unwrap();
+        // The next one is read after it, so by then it's done with.
+        let next = s.document(1, &[], json!({})).await;
+        go.send(()).unwrap();
+        go.send(()).unwrap();
+        assert_eq!(s.ocr_record(&next).await["status"], "done");
+        assert!(s.ocr_text(&pdf).await.is_empty());
+        assert_eq!(s.query("DocumentOcr", json!({})).await.len(), 1);
+    });
+}
+
 #[test]
 fn a_locked_pdf_is_not_read_and_failures_are_recorded() {
     run(async {

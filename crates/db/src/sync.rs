@@ -43,7 +43,7 @@ use serde_json::Value;
 
 use crate::{
     Before, Kind, Result, Store, body_refs, change_set, checked_json, delete_row, invalid, load, log_change,
-    log_state, loro_json, now_ms, record_version, refs, restore_row, retention, schemas, write_tx,
+    log_state, loro_json, now_ms, pages, record_version, refs, restore_row, retention, schemas, write_tx,
     write_views,
 };
 
@@ -260,6 +260,7 @@ impl Store {
             false => refs::expect(&tx, &Value::Object(loro_json::read(doc))),
         };
         let mut erased = None;
+        let mut pages = Vec::new();
         let (row, changed) = match found {
             Some((_, doc_type, ..)) if doc_type != record.doc_type => {
                 return invalid(format!("document {} is a {doc_type}, not a {}", record.id, record.doc_type));
@@ -307,6 +308,7 @@ impl Store {
                     }
                     if is_erased(&doc) {
                         erased = Some(let_go(&tx, row)?);
+                        pages = pages::erase(&tx, &record.id)?;
                     }
                     (row, true)
                 }
@@ -351,6 +353,7 @@ impl Store {
         // If this process ends before it's seen to, the daily compaction deletes the files.
         if let Some(blobs) = erased {
             self.erased.ids.insert(record.id.clone());
+            self.erased.ids.extend(pages);
             self.erased.blobs.extend(blobs);
         }
         Ok(changed)
@@ -425,7 +428,8 @@ pub(crate) fn mark_erased(tx: &Transaction, row: i64, doc: &LoroDoc, set: i64) -
 pub(crate) fn let_go(tx: &Transaction, row: i64) -> Result<Vec<String>> {
     let blobs = tx
         .prepare_cached(
-            "SELECT hash FROM version_blobs WHERE doc = ?1 UNION SELECT hash FROM blob_refs WHERE doc = ?1",
+            "SELECT hash FROM version_blobs WHERE doc = ?1 UNION SELECT hash FROM blob_refs WHERE doc = ?1
+             UNION SELECT hash FROM absent_refs WHERE doc = ?1",
         )?
         .query_map([row], |r| r.get(0))?
         .collect::<rusqlite::Result<_>>()?;

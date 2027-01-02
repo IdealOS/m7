@@ -132,7 +132,19 @@ await db.erase(ids);                             // can't be undone
 ```
 
 This takes live or deleted documents, removes them from restore points too, and
-needs the same access as `db.remove`. Types that sync between devices are refused.
+needs the same access as `db.remove`. Types that sync between devices are refused,
+unless you say `{ everywhere: true }`: then they go from all of them.
+
+`deleting` does all of this for a list of documents that hold files, as Videos and
+Reader use it: `remove` with a notice and Undo, and `ask`, which says what would go and
+from where before erasing. `eraseChoice` is what to call that in a menu.
+
+```ts
+const bin = deleting({ type: "Video", one: "video", many: "videos" });
+// in the window: bin.notice(), and last of all bin.dialog()
+bin.remove([{ id, title }]);   // can be undone
+bin.ask([{ id, title }]);      // for good, if the user agrees
+```
 
 ## History
 

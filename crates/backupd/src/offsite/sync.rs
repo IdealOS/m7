@@ -24,7 +24,8 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use super::client::Client;
-use super::files::{self, Shared};
+use super::files::{self, Shared, Told};
+use super::removing;
 use super::{Error, Result};
 
 /// Documents sent per request round trip with the store.
@@ -164,10 +165,25 @@ pub struct Synced {
     pub skipped: usize,
     /// The last record taken in: the next round's cursor.
     pub cursor: u64,
-    /// Where files of synced documents are, for the caller to keep
-    /// ([`super::state::State::add_files`]) before the cursor.
-    pub files: Vec<Shared>,
+    /// What was told of the files of synced documents, for the caller to keep
+    /// ([`super::state::State::take_in`]) before the cursor.
+    pub told: Vec<Told>,
 }
+
+impl Synced {
+    /// The files it was told the place of.
+    pub fn files(&self) -> Vec<&Shared> {
+        let files = self.told.iter().filter_map(|t| match t {
+            Told::Files(files) => Some(files),
+            Told::Erased(_) => None,
+        });
+        files.flatten().collect()
+    }
+}
+
+/// The types of the vault's records that aren't documents but tell of files. They count
+/// as types for [`cursor_for`]: a build from before one passed its records over.
+pub const FILE_TYPES: [&str; 2] = [files::TYPE, removing::TYPE];
 
 /// Where to read the vault's records from: `cursor`, which was reached syncing
 /// the types `then`, unless a type in `now` wasn't one of them. Its records were
@@ -211,13 +227,20 @@ pub fn sync_once<R: Replica>(
         let (mut batch, mut bytes) = (Vec::new(), 0u64);
         for entry in entries {
             match keys.open(&entry.log, &entry.record) {
-                Ok(p) if p.doc_type == files::TYPE => match files::read(&p.bytes) {
-                    Ok(told) => done.files.extend(told),
-                    Err(e) => {
-                        log::warn!("sync record {}: {e}", entry.seq);
-                        done.skipped += 1;
+                Ok(p) if FILE_TYPES.contains(&p.doc_type.as_str()) => {
+                    let told = if p.doc_type == files::TYPE {
+                        files::read(&p.bytes).map(Told::Files)
+                    } else {
+                        removing::read(&p.bytes).map(Told::Erased)
+                    };
+                    match told {
+                        Ok(told) => done.told.push(told),
+                        Err(e) => {
+                            log::warn!("sync record {}: {e}", entry.seq);
+                            done.skipped += 1;
+                        }
                     }
-                },
+                }
                 Ok(p) => {
                     bytes += p.bytes.len() as u64;
                     batch.push(Record {

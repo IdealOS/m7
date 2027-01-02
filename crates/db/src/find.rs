@@ -126,6 +126,16 @@ pub fn fill_batch(tx: &Transaction, from: i64, batch: usize, bytes: usize) -> Re
     Ok(None)
 }
 
+/// SQL: `j` isn't a page of a PDF that was deleted, whose words stay for an undo (see
+/// `pages`).
+macro_rules! pdf_is_here {
+    () => {
+        "(j.type != 'DocumentText' OR EXISTS (
+            SELECT 1 FROM links l JOIN documents pdf ON pdf.id = l.dst
+            WHERE l.src = j.doc AND l.path = 'document' AND pdf.deleted IS NULL))"
+    };
+}
+
 impl Store {
     /// Whether some documents may still lack title rows (see [`SCHEMA`]):
     /// `find` answers without them until [`Store::fill_titles`] is done.
@@ -232,11 +242,12 @@ impl Store {
     ) -> Result<Vec<Hit>> {
         let Some(words) = crate::query::fts_words(text) else { return Ok(Vec::new()) };
         let limit = limit.min(protocol::db::MAX_QUERY_LIMIT);
-        let mut stmt = self.conn.prepare_cached(
-            "SELECT fts.rowid FROM fts JOIN doc_json ON doc_json.doc = fts.rowid
-             WHERE fts MATCH ?1 AND (?2 IS NULL OR doc_json.type = ?2)
-             ORDER BY fts.rank LIMIT ?3",
-        )?;
+        let mut stmt = self.conn.prepare_cached(concat!(
+            "SELECT fts.rowid FROM fts JOIN doc_json j ON j.doc = fts.rowid
+                 WHERE fts MATCH ?1 AND (?2 IS NULL OR j.type = ?2) AND ",
+            pdf_is_here!(),
+            " ORDER BY fts.rank LIMIT ?3"
+        ))?;
         let rows = stmt.query_map(params![words, doc_type, limit], |r| Ok((r.get(0)?, Matched::Body)))?;
         let found: Vec<(i64, Matched)> = rows.collect::<rusqlite::Result<_>>()?;
         let lower: Vec<String> = text.split_whitespace().map(str::to_lowercase).collect();
@@ -293,10 +304,13 @@ pub fn find_in(conn: &Connection, p: &FindParams, bounds: Bounds) -> Result<Vec<
     )?;
     if words.search_bodies() {
         run(
-            "SELECT fts.rowid FROM fts JOIN doc_json j ON j.doc = fts.rowid
-             WHERE fts MATCH ?1 AND (?2 IS NULL OR j.type IN (SELECT value FROM json_each(?2)))
-                 AND (?4 OR j.type != 'TextDocument' OR j.json ->> '$.archived' IS NOT 1)
-             ORDER BY fts.rank LIMIT ?3",
+            concat!(
+                "SELECT fts.rowid FROM fts JOIN doc_json j ON j.doc = fts.rowid
+                 WHERE fts MATCH ?1 AND (?2 IS NULL OR j.type IN (SELECT value FROM json_each(?2)))
+                     AND (?4 OR j.type != 'TextDocument' OR j.json ->> '$.archived' IS NOT 1) AND ",
+                pdf_is_here!(),
+                " ORDER BY fts.rank LIMIT ?3"
+            ),
             Matched::Body,
             &mut found,
         )?;

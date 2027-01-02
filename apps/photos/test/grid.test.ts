@@ -24,6 +24,9 @@ type Lib = {
   picked: () => ReadonlySet<string>;
   picking: () => boolean;
   togglePick: (id: string) => void;
+  remove: (photos: readonly Photo[]) => void;
+  askErase: (photos: readonly Photo[]) => void;
+  synced: () => boolean;
 };
 /** A library showing `photos`, with no album open and nothing picked. */
 const libOf = (photos: Photo[]): Lib => ({
@@ -33,6 +36,9 @@ const libOf = (photos: Photo[]): Lib => ({
   picked: () => new Set(),
   picking: () => false,
   togglePick: () => {},
+  remove: () => {},
+  askErase: () => {},
+  synced: () => false,
 });
 // Loaded by URL so the tests' type check (with Node's types) leaves out the
 // grid and the library, which are typed for the app's runtime.
@@ -139,4 +145,36 @@ test("a turned photo's tile is turned", async () => {
   };
   assert.equal(turnOf("b0"), 1);
   assert.equal(turnOf("b1"), 0);
+});
+
+test("a tile's menu deletes its photo, or all those picked when it's one of them", async () => {
+  const host = new FakeHost();
+  (globalThis as { __moxon?: unknown }).__moxon = host;
+  const photos: Photo[] = ["p0", "p1", "p2"].map((id) => ({ id, blob: `b-${id}` }));
+  const asked: [string, string[]][] = [];
+  const lib: Lib = {
+    ...libOf(photos),
+    picked: () => new Set(["p0", "p2"]),
+    remove: (ps) => asked.push(["delete", ps.map((p) => p.id)]),
+    askErase: (ps) => asked.push(["erase", ps.map((p) => p.id)]),
+    synced: () => true,
+  };
+  const opened = openWindow({ title: "Photos" }, () => grid.photoGrid(lib, () => 4, listControl(), () => {}));
+  host.streams[0].part({ kind: "opened", window: 3, width: 1000, height: 800 });
+  await opened;
+  await tick();
+  const list = host.commits.flat().find((op) => op.op === "create" && op.type === "vlist");
+  host.streams[0].part({ kind: "event", node: list?.id, event: "range", value: [0, 1] });
+  await tick();
+  const choose = (blob: string, what: string) => {
+    const ops = host.commits.flat();
+    const image = ops.find((op) => op.op === "create" && op.type === "image" && op.props?.blob === blob)?.id;
+    const parentOf = (child?: number) => ops.find((op) => op.op === "insert" && op.child === child)?.parent;
+    const id = parentOf(parentOf(image));
+    host.streams[0].part({ kind: "event", node: id, event: "context", value: what });
+  };
+  choose("b-p1", "Delete");
+  choose("b-p2", "Delete");
+  choose("b-p0", "Delete permanently from all devices…");
+  assert.deepEqual(asked, [["delete", ["p1"]], ["delete", ["p0", "p2"]], ["erase", ["p0", "p2"]]]);
 });

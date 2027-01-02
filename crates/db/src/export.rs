@@ -199,6 +199,18 @@ impl Read<'_> {
         }
         Ok(out)
     }
+    /// The files of documents erased from every device, as (SHA-256 hex, when in ms,
+    /// whether it's still unwanted): one may have been added again since.
+    pub fn erased_blobs(&self) -> Result<Vec<(String, i64, bool)>> {
+        let mut stmt = self.tx.prepare(
+            "SELECT e.hash, e.at, NOT EXISTS (SELECT 1 FROM blobs WHERE hash = e.hash)
+                 AND NOT EXISTS (SELECT 1 FROM absent_refs WHERE hash = e.hash)
+             FROM erased_blobs e ORDER BY e.at, e.hash",
+        )?;
+        let blobs = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        Ok(blobs.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// The blobs that live documents of the synced types refer to, as (SHA-256 hex,
     /// size), smallest first.
     pub fn synced_blobs(&self) -> Result<Vec<(String, u64)>> {

@@ -112,7 +112,8 @@ signing key and the server's address. Sealing and the wire format are
   copies in restore points, and nothing brings it back: if another device undid the
   delete meanwhile, it's still erased. The small Loro state stays, for devices that were
   away. A device from before this (2027-01) sees a plain delete and keeps the files. The
-  server's sealed copies stay: devices can't delete there, by design (`docs/backup-server.md`).
+  server removes its copies of the files 30 days later (`docs/backup-server.md`); where they
+  were is taken back in a record of type `$erased`.
 - **Notification:** none; devices poll `changes` (cheap: a cursor compare)
   every 30 to 60 seconds and when they make a change. A long-poll or WebSocket
   can come later without changing the records.

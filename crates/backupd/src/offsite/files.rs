@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 
 use super::client::Client;
 use super::format::{ALONE, PACK_TARGET, PackBuilder, pack_index};
+use super::removing::Gone;
 use super::run::{Sent, Source, Target, read_blob, upload_big_blob, upload_pack};
 use super::state::{Located, State};
 use super::{Error, Result};
@@ -48,9 +49,19 @@ pub struct Part {
     pub at: Located,
 }
 
+/// What the vault's devices told of its files, in the order they did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Told {
+    /// Where these are.
+    Files(Vec<Shared>),
+    /// The server is to let go of these ([`super::removing`]).
+    Erased(Vec<Gone>),
+}
+
 /// Tell the vault where the files of `source`'s synced documents are, uploading what
 /// the server doesn't have. Returns how many files that was.
 pub fn share(source: &Source, vault: &VaultKey, client: &Client, state: &mut State) -> Result<usize> {
+    state.forget_gone()?;
     let blobs = db::export::Reader::open(source.db)
         .and_then(|mut r| r.read(|r| r.synced_blobs()))
         .map_err(|e| Error::Local(format!("reading the database: {e}")))?;

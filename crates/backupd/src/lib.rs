@@ -71,6 +71,8 @@ pub const EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 pub const SYNC_EVERY: Duration = Duration::from_secs(60);
 /// After an automatic test that couldn't be finished, how long until the next try, which
 /// carries on from there.
+/// How long after failing to have the server remove erased files it's tried again.
+const REMOVING_AGAIN: Duration = Duration::from_secs(3600);
 const TEST_RETRY: Duration = Duration::from_secs(60 * 60);
 /// How long dbd gets to put every document back.
 const DB_TIMEOUT: Duration = Duration::from_secs(10 * 60);
@@ -1069,8 +1071,8 @@ impl Service {
             (self.offsite_record(), self.bus.clone(), tokio::runtime::Handle::current());
         let result = Self::blocking(move || {
             let mut state = offsite::state::State::open(&path)?;
-            // Where files are counts as a type: a build from before it passed those over.
-            let types: Vec<String> = types.into_iter().chain([offsite::files::TYPE.to_owned()]).collect();
+            let of_files = offsite::sync::FILE_TYPES.map(str::to_owned);
+            let types: Vec<String> = types.into_iter().chain(of_files).collect();
             let cursor = offsite::sync::cursor_for(
                 state.setting("sync_cursor")?.unwrap_or(0),
                 &state.setting::<Vec<String>>("sync_cursor_types")?.unwrap_or_default(),
@@ -1079,7 +1081,7 @@ impl Service {
             let sync_keys = backup_crypto::sync::SyncKeys::new(&keys.vault);
             let mut replica = offsite::sync::DbReplica::new(bus, runtime);
             let done = offsite::sync::sync_once(&keys.client(0), &sync_keys, &mut replica, cursor)?;
-            state.add_files(&done.files)?;
+            state.take_in(&done.told)?;
             // The types first: cut short between the two, the old cursor only means
             // taking some in again.
             if cursor == 0 {
@@ -1125,7 +1127,8 @@ impl Service {
         result
     }
 
-    /// Tell the vault where the files of synced documents are, sending any it hasn't
+    /// Have the server let go of files erased everywhere ([`offsite::removing`]), then
+    /// tell the vault where the files of synced documents are, sending any it hasn't
     /// got ([`offsite::files::share`]). Not while a backup runs, which sends them too:
     /// the next round comes in a minute.
     async fn share_files(self: &Arc<Self>) {
@@ -1141,7 +1144,21 @@ impl Service {
         let shared = Self::blocking(move || {
             let mut state = offsite::state::State::open(&path)?;
             let source = offsite::run::Source { db: &db, blobs: &blobs, passwords: None };
-            Ok(offsite::files::share(&source, &keys.vault, &keys.client(limit), &mut state)?)
+            let client = keys.client(limit);
+            // One that fails mustn't keep the other from being done, nor be tried every
+            // minute: it may download a pack each time.
+            let failed: i64 = state.setting("removing_failed")?.unwrap_or(0);
+            if now_ms() - failed > REMOVING_AGAIN.as_millis() as i64 {
+                match offsite::removing::remove(&source, &keys.vault, &client, &mut state) {
+                    Ok(0) => {}
+                    Ok(n) => log::info!("backupd: asked the server to remove {n} erased files in 30 days"),
+                    Err(e) => {
+                        log::warn!("backupd: asking the server to remove erased files failed: {e}");
+                        state.set_setting("removing_failed", &now_ms())?;
+                    }
+                }
+            }
+            Ok(offsite::files::share(&source, &keys.vault, &client, &mut state)?)
         })
         .await;
         match shared {

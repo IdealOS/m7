@@ -6,7 +6,7 @@
 // the player (player view.ts), a panel over the library: videod decodes it on
 // the device's hardware and the compositor shows its frames in a surface. One
 // video plays at a time; opening another, here or from Files, closes the one
-// before. Escape goes back. The selected ones can be deleted (deleting.ts).
+// before. Escape goes back. The selected ones can be deleted (the SDK's `deleting`).
 //
 // Under it, once signed in to a Jellyfin server (library.ts), are the
 // server's libraries as posters, which jellyfind keeps as documents; a series
@@ -20,6 +20,7 @@ import {
   db,
   each,
   effect,
+  deleting,
   eraseChoice,
   hstack,
   image,
@@ -61,7 +62,6 @@ import {
   type Item,
   type Place,
 } from "./jellyfin.ts";
-import { deleting } from "./deleting.ts";
 import { detailsButton, detailsPanel } from "./details.ts";
 import { detailsDialog, posterGrid, seriesPage, signInPanel } from "./library.ts";
 import { createPlayer } from "./player.ts";
@@ -201,6 +201,9 @@ const win = await openWindow(options, () => {
   });
   const picks = () => selected().map((i) => clips()[i]);
   const bin = deleting({
+    type: "Video",
+    one: "video",
+    many: "videos",
     gone: (ids) => {
       if (!ids.some((id) => picked().includes(id)) && picked().length > 0) return;
       const next = afterDeleting(clips(), ids);

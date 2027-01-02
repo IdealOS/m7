@@ -30,6 +30,7 @@ pub mod live;
 mod put_away;
 pub use put_away::put_away;
 mod loro_json;
+mod pages;
 pub mod points;
 mod purge;
 pub mod query;
@@ -1089,6 +1090,7 @@ fn migrate(conn: &Connection) -> Result<()> {
     if version > 0 {
         conn.execute_batch(&format!("CREATE TABLE IF NOT EXISTS {};", bodies::TABLE))?;
         conn.execute_batch(refs::ABSENT)?;
+        conn.execute_batch(erase::ERASED)?;
         conn.execute_batch(timeline::RUNS)?;
     }
     if version >= SCHEMA_VERSION {
@@ -1099,6 +1101,7 @@ fn migrate(conn: &Connection) -> Result<()> {
         tx.execute_batch(SCHEMA)?;
         tx.execute_batch(&format!("CREATE TABLE {};", bodies::TABLE))?;
         tx.execute_batch(refs::ABSENT)?;
+        tx.execute_batch(erase::ERASED)?;
         tx.execute_batch(timeline::RUNS)?;
         // The random half of a UUIDv7: unique enough to tell devices apart.
         let peer = uuid::Uuid::now_v7().as_u64_pair().1 >> 1;

@@ -1387,10 +1387,12 @@ impl Worker {
                 return Err(error(bus_code::BAD_REQUEST, "erase doesn't take view_as: it only reads"));
             }
         };
+        // A PDF's words go with it. The app needn't be able to erase those itself.
+        let ids = self.store.with_pages(&p.ids).map_err(err)?;
         let how = db::Erase { dry_run: p.dry_run, everywhere: p.everywhere.then_some(by) };
         // Held throughout, so no point is taken of the database as it was before.
         let mut points = self.points.as_ref().map(|p| p.points());
-        let done = db::erase(&mut self.store, points.as_deref_mut(), &self.blobs, &p.ids, how);
+        let done = db::erase(&mut self.store, points.as_deref_mut(), &self.blobs, &ids, how);
         drop(points);
         let e = done.map_err(err)?;
         if !p.dry_run {
@@ -1408,7 +1410,7 @@ impl Worker {
             blobs: e.blobs,
             blob_bytes: e.blob_bytes,
         };
-        Ok((to_value(answer), if p.dry_run { Vec::new() } else { p.ids }))
+        Ok((to_value(answer), if p.dry_run { Vec::new() } else { ids }))
     }
 
     /// `add_blob`: record a blob whose file was just written.

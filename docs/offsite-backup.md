@@ -91,6 +91,20 @@ Once a week the record is checked against the server's listing of objects, and p
 whose object has gone (pruned, or a server restored from an older copy) are forgotten,
 to go up again.
 
+## Files the user erased
+
+`erase` with `everywhere` leaves the hashes of the files that went in dbd's `erased_blobs`
+table, on each device. After a round of sync, backupd
+([`removing.rs`](../crates/backupd/src/offsite/removing.rs)) asks the server to remove
+them (`docs/backup-server.md`): a big file's parts are deleted, and a small file is blanked out of its
+pack, which stays the same size so older manifests still find everything else in
+it. Then it tells the vault, in a sync record of type `$erased`, and every device forgets
+where those files were. One that still needs one of them finds it isn't uploaded and sends it
+again, which calls the removal off.
+
+Backups from before still name the files. Restoring one brings the documents back without them,
+and a test doesn't count them as missing: the server says they were removed.
+
 ## When it runs
 
 - **Daily**, while backupd runs automatically (not `--manual`): once the last offsite

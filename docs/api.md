@@ -139,8 +139,10 @@ Types this device syncs are refused, unless `everywhere`: a delete travels in th
 document itself, so its state stays, marked erased, and every device that syncs the type
 lets go of the file as it hears. Nothing brings it back on any of them, so the app says
 so when it asks (`synced` is how many of the documents that is; Moxonkit's `eraseDialog`
-does it). Backups already on a drive or the backup server keep what they hold, as does
-the server's sealed copy of a synced file.
+does it). Erasing a `Document` also erases its `DocumentText`s and `DocumentOcr`, which
+each device makes for itself, here and on each device that hears of it; while one is only
+deleted, search leaves its pages out. Backups already on a drive keep what they hold. The sync server removes its
+sealed copy of the files 30 days later (`docs/backup-server.md`).
 
 **System types** have JSON Schemas (`schemas/`): Album, App, Contact, Email, Image,
 Message, Palette, Playlist, Setting, Sound, SpellingWord, StyleSheet, TextDocument and Track. Writes of those types are

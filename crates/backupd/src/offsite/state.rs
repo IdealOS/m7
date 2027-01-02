@@ -14,7 +14,8 @@ use std::path::Path;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-use super::files::Shared;
+use super::files::{Part, Shared, Told};
+use super::removing::{Gone, GonePart};
 use super::{Error, Result};
 
 const SCHEMA: &str = "
@@ -33,6 +34,15 @@ CREATE TABLE IF NOT EXISTS damaged (object TEXT PRIMARY KEY) STRICT;
 -- Where the files of synced documents are, as the vault's devices told (JSON:
 -- [`super::files::Shared`]).
 CREATE TABLE IF NOT EXISTS files (hash TEXT PRIMARY KEY, shared TEXT NOT NULL) STRICT;
+-- Parts of files the server is to let go of, and the object each was in: forgotten once no
+-- backup is running ([`State::forget_gone`]).
+CREATE TABLE IF NOT EXISTS gone (
+    sha256 TEXT NOT NULL,
+    object TEXT NOT NULL,
+    PRIMARY KEY (sha256, object)
+) STRICT;
+-- Files erased here that the server has been asked to let go of, and when they were.
+CREATE TABLE IF NOT EXISTS erased (hash TEXT PRIMARY KEY, at INTEGER NOT NULL) STRICT;
 -- Blobs that came back whole in the test under way, and when (ms since the epoch).
 CREATE TABLE IF NOT EXISTS tested (hash TEXT PRIMARY KEY, at INTEGER NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value ANY) STRICT;
@@ -156,6 +166,115 @@ impl State {
         tx.commit().map_err(db)
     }
 
+    /// Keep what the vault's devices told of files, in the order they did.
+    pub fn take_in(&mut self, told: &[Told]) -> Result<()> {
+        for t in told {
+            match t {
+                Told::Files(files) => self.add_files(files)?,
+                Told::Erased(gone) => self.add_gone(gone)?,
+            }
+        }
+        Ok(())
+    }
+
+    /// Forget where files the server is to let go of are, so they're told of again if
+    /// they're still needed.
+    fn add_gone(&mut self, gone: &[Gone]) -> Result<()> {
+        let parts: HashSet<&GonePart> = gone.iter().flat_map(|g| &g.parts).collect();
+        let tx = self.conn.transaction().map_err(db)?;
+        for p in &parts {
+            tx.execute("INSERT OR IGNORE INTO gone (sha256, object) VALUES (?1, ?2)", [&p.sha256, &p.object])
+                .map_err(db)?;
+        }
+        let files: Vec<(String, String)> = {
+            let mut stmt = tx.prepare("SELECT hash, shared FROM files").map_err(db)?;
+            stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+                .map_err(db)?
+                .collect::<rusqlite::Result<_>>()
+                .map_err(db)?
+        };
+        for (hash, shared) in files {
+            let went = serde_json::from_str::<Shared>(&shared).is_ok_and(|s| {
+                s.parts
+                    .into_iter()
+                    .any(|p| parts.contains(&GonePart { sha256: p.sha256, object: p.at.object }))
+            });
+            if went {
+                tx.execute("DELETE FROM files WHERE hash = ?1", [&hash]).map_err(db)?;
+            }
+        }
+        tx.commit().map_err(db)
+    }
+
+    /// Forget the uploaded pieces that files the server is to let go of were in, so
+    /// they go up again if they're still needed. Not while a backup runs, which
+    /// counts on what it has found here.
+    pub fn forget_gone(&mut self) -> Result<()> {
+        let tx = self.conn.transaction().map_err(db)?;
+        tx.execute_batch(
+            "DELETE FROM big_blobs WHERE EXISTS (
+                 SELECT 1 FROM json_each(big_blobs.parts) j JOIN gone g ON g.sha256 = j.value
+                 JOIN pieces p ON p.sha256 = g.sha256 AND p.object = g.object);
+             DELETE FROM tested WHERE hash IN (SELECT sha256 FROM gone);
+             DELETE FROM pieces WHERE EXISTS (
+                 SELECT 1 FROM gone g WHERE g.sha256 = pieces.sha256 AND g.object = pieces.object);
+             DELETE FROM gone;",
+        )
+        .map_err(db)?;
+        tx.commit().map_err(db)
+    }
+
+    /// Everywhere on the server blob `hash` is known to be: as this device uploaded it,
+    /// and as the vault's devices told. Parts that other files known here have too
+    /// are left out.
+    pub fn parts(&self, hash: &str) -> Result<Vec<Part>> {
+        let mut parts: Vec<Part> = Vec::new();
+        for sha256 in self.big_blob(hash)?.unwrap_or_else(|| vec![hash.to_owned()]) {
+            if let Some(at) = self.piece(&sha256)? {
+                parts.push(Part { sha256, at });
+            }
+        }
+        for part in self.file(hash)?.map(|f| f.parts).unwrap_or_default() {
+            if !parts.contains(&part) {
+                parts.push(part);
+            }
+        }
+        let mut others = self
+            .conn
+            .prepare_cached(
+                "SELECT EXISTS (SELECT 1 FROM big_blobs WHERE hash <> ?1 AND instr(parts, ?2))
+                     OR EXISTS (SELECT 1 FROM files WHERE hash <> ?1 AND instr(shared, ?2))",
+            )
+            .map_err(db)?;
+        let mut out = Vec::new();
+        for part in parts {
+            if !others.query_row([hash, &part.sha256], |r| r.get::<_, bool>(0)).map_err(db)? {
+                out.push(part);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Whether blob `hash`, erased at `at`, has been seen to.
+    pub fn saw_erased(&self, hash: &str, at: i64) -> Result<bool> {
+        self.conn
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM erased WHERE hash = ?1 AND at = ?2)",
+                params![hash, at],
+                |r| r.get(0),
+            )
+            .map_err(db)
+    }
+
+    pub fn set_saw_erased(&mut self, seen: &[(String, i64)]) -> Result<()> {
+        let tx = self.conn.transaction().map_err(db)?;
+        for (hash, at) in seen {
+            tx.execute("INSERT OR REPLACE INTO erased (hash, at) VALUES (?1, ?2)", params![hash, at])
+                .map_err(db)?;
+        }
+        tx.commit().map_err(db)
+    }
+
     /// Forget every piece whose object isn't among `objects` (the server's), and the
     /// big blobs with such a part. Returns how many pieces went.
     pub fn keep_only(&mut self, objects: &HashSet<String>) -> Result<u64> {
@@ -257,7 +376,7 @@ impl State {
     pub fn forget_uploads(&mut self) -> Result<()> {
         self.conn
             .execute_batch(
-                "DELETE FROM pieces; DELETE FROM big_blobs; DELETE FROM damaged; DELETE FROM files;
+                "DELETE FROM pieces; DELETE FROM big_blobs; DELETE FROM damaged; DELETE FROM files; DELETE FROM gone;
                  DELETE FROM runs;",
             )
             .map_err(db)
