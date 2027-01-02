@@ -9,6 +9,7 @@
 //! apps granted `remote_login` (Settings): `service:net` alone doesn't open the device.
 
 pub mod fake;
+pub mod link;
 pub mod nm;
 pub mod ssh;
 
@@ -65,6 +66,15 @@ pub enum Backend {
 }
 
 impl Backend {
+    /// Turn Wi-Fi off and on again, a few seconds apart: what brings back a radio
+    /// that has gone deaf (see [`link`]).
+    async fn reset_wifi(&self) -> Result<(), Error> {
+        let Backend::Nm(nm) = self else { return Ok(()) };
+        nm.set_wifi(false).await?;
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        nm.set_wifi(true).await
+    }
+
     pub async fn status(&self) -> Result<NetStatus, Error> {
         match self {
             Backend::Nm(nm) => nm.status().await,
@@ -247,6 +257,28 @@ pub async fn serve_every(bus: Client, backend: Backend, ssh: ssh::Ssh, poll: Dur
             }
         })
     };
+    // A Wi-Fi link that has gone deaf is turned off and on (see `link`). Only with
+    // NetworkManager: a pretend network has no radio.
+    let link_task = matches!(*backend, Backend::Nm(_)).then(|| {
+        let (backend, changed) = (backend.clone(), changed.clone());
+        tokio::spawn(async move {
+            let mut watch = link::Watch::default();
+            loop {
+                tokio::time::sleep(link::EVERY).await;
+                let Some(alive) = link::check().await else { continue };
+                if watch.saw(alive, tokio::time::Instant::now()) {
+                    log::warn!(
+                        "netd: the router hasn't answered for {} checks: turning Wi-Fi off and on",
+                        link::FAILS
+                    );
+                    if let Err(e) = backend.reset_wifi().await {
+                        log::warn!("netd: turning Wi-Fi off and on failed: {}", e.message);
+                    }
+                    changed.notify_one();
+                }
+            }
+        })
+    });
     while let Some(incoming) = requests.next().await {
         match incoming {
             Incoming::Request { id, method, stream: true, .. } if method == method::WATCH => {
@@ -294,6 +326,9 @@ pub async fn serve_every(bus: Client, backend: Backend, ssh: ssh::Ssh, poll: Dur
         }
     }
     watch_task.abort();
+    if let Some(t) = link_task {
+        t.abort();
+    }
     grants_task.abort();
     Ok(())
 }
