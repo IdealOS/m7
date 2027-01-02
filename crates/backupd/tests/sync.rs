@@ -1,18 +1,20 @@
 //! Sync end to end (#150): two devices' databases, each with its own enrolled key
 //! in one vault on a real backup server on a local port, syncing to-dos through it.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use backup_crypto::VaultKey;
 use backup_crypto::sync::SyncKeys;
 use backup_server::registry::{self, Invite, RegistryFile, Role, Vault};
 use backup_server::server::{self, Config, Server};
 use backupd::offsite::client::Client;
-use backupd::offsite::files;
-use backupd::offsite::run::Source;
+use backupd::offsite::restore::{Files, restore};
+use backupd::offsite::run::{Source, Target, back_up};
 use backupd::offsite::state::State;
 use backupd::offsite::sync::{Synced, sync_once};
+use backupd::offsite::{files, removing};
 use ed25519_dalek::SigningKey;
 use serde_json::{Map, Value, json};
 
@@ -27,8 +29,14 @@ struct TestServer {
 
 impl TestServer {
     fn start(quota: u64) -> TestServer {
+        TestServer::start_with(quota, |_| {})
+    }
+
+    fn start_with(quota: u64, configure: impl FnOnce(&mut Config)) -> TestServer {
         let data = std::env::temp_dir().join(format!("backupd-sync-{}", registry::new_id()));
-        let server = Arc::new(Server::open(Config::new(data.clone())).unwrap());
+        let mut config = Config::new(data.clone());
+        configure(&mut config);
+        let server = Arc::new(Server::open(config).unwrap());
         let vault = registry::new_id();
         RegistryFile::new(&data)
             .update(backup_server::now(), |r| {
@@ -219,12 +227,12 @@ fn files_of_synced_documents_are_found_and_fetched() {
     assert_eq!(files::share(&source, &vault, &pi.client, &mut pi_state).unwrap(), 0, "said once");
 
     let got = mac.sync(&keys);
-    assert_eq!((got.changed, got.files.len()), (2, 3));
+    assert_eq!((got.changed, got.files().len()), (2, 3));
     let mut mac_state = State::open(&dir.join("mac-offsite.db")).unwrap();
     let cache = db::Blobs::new(dir.join("cache")).unwrap();
     let fetch = |state: &State, hash: &str| files::fetch(&vault, &mac.client, state, &cache, hash);
     assert!(!fetch(&mac_state, &photo).unwrap(), "nobody told it yet");
-    mac_state.add_files(&got.files).unwrap();
+    mac_state.take_in(&got.told).unwrap();
     assert!(fetch(&mac_state, &thumbs[0]).unwrap());
     let stored: Vec<String> = cache.files().unwrap().into_iter().map(|f| f.0).collect();
     let mut both = thumbs.to_vec();
@@ -240,7 +248,152 @@ fn files_of_synced_documents_are_found_and_fetched() {
     pi_state.add_damaged(&lost).unwrap();
     assert!(!there(&pi_state, &photo) && there(&pi_state, &thumbs[0]));
     assert_eq!(files::share(&source, &vault, &pi.client, &mut pi_state).unwrap(), 1);
-    let again = mac.sync(&keys).files;
-    assert_ne!(again[0].parts[0].at.object, lost);
+    let again = mac.sync(&keys);
+    assert_ne!(again.files()[0].parts[0].at.object, lost);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A device with its files on disk and a record of what's uploaded.
+struct Full {
+    device: Device,
+    dir: PathBuf,
+    blobs: db::Blobs,
+    state: State,
+}
+
+impl Full {
+    fn new(server: &TestServer, dir: &Path, name: &str) -> Full {
+        let dir = dir.join(name);
+        let blobs = db::Blobs::new(dir.join("blobs")).unwrap();
+        let mut store = db::Store::open(&dir.join("moxon.db")).unwrap();
+        store.set_sync_types(&["Film"]).unwrap();
+        let state = State::open(&dir.join("offsite.db")).unwrap();
+        Full { device: Device { store, client: server.device(), cursor: 0 }, dir, blobs, state }
+    }
+
+    fn add(&mut self, title: &str, file: &[u8], poster: &[u8]) -> (String, [String; 2]) {
+        let [file, poster] = [file, poster].map(|bytes| {
+            let (hash, size) = self.blobs.write(&mut &bytes[..], u64::MAX).unwrap();
+            self.device.store.add_blob(&hash, size).unwrap();
+            hash
+        });
+        let video = json!({"title": title, "file": {"$blob": file}, "poster": {"$blob": poster}});
+        (self.device.store.create("Film", &obj(video), "videos").unwrap().id, [file, poster])
+    }
+
+    /// A round as backupd does one: sync, let go of what was erased, ask the server to,
+    /// and tell where files are. Returns how many were asked for and told of.
+    fn round(&mut self, vault: &VaultKey) -> (usize, usize) {
+        let done = self.device.sync(&SyncKeys::new(vault));
+        self.state.take_in(&done.told).unwrap();
+        db::let_go(&mut self.device.store, None, &self.blobs).unwrap();
+        let db = self.dir.join("moxon.db");
+        let source = Source { db: &db, blobs: self.blobs.dir(), passwords: None };
+        let client = &self.device.client;
+        let removed = removing::remove(&source, vault, client, &mut self.state).unwrap();
+        (removed, files::share(&source, vault, client, &mut self.state).unwrap())
+    }
+
+    fn erase(&mut self, id: &str) {
+        let how = db::Erase { dry_run: false, everywhere: Some("videos") };
+        db::erase(&mut self.device.store, None, &self.blobs, &[id.to_owned()], how).unwrap();
+    }
+
+    fn back_up(&mut self, vault: &VaultKey, taken: i64) -> String {
+        let db = self.dir.join("moxon.db");
+        let source = Source { db: &db, blobs: self.blobs.dir(), passwords: None };
+        let target = Target { vault, client: &self.device.client, left_out: &[] };
+        let spool = self.dir.join("spool");
+        back_up(&source, &target, &mut self.state, &spool, taken, &mut |_, _| {}).unwrap().name
+    }
+
+    /// The objects a file is in on the server.
+    fn objects(&self, hash: &str) -> Vec<String> {
+        self.state.file(hash).unwrap().unwrap().parts.into_iter().map(|p| p.at.object).collect()
+    }
+
+    fn has(&self, object: &str) -> bool {
+        self.device.client.get("objects", object, u64::MAX).unwrap().is_some()
+    }
+}
+
+fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
+    let start = Instant::now();
+    while !done() {
+        assert!(start.elapsed() < Duration::from_secs(20), "timed out waiting for {what}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+fn film(seed: u32, len: u32) -> Vec<u8> {
+    (0..len).map(|i| ((i ^ seed).wrapping_mul(2_654_435_761) >> 24) as u8).collect()
+}
+
+/// A video erased everywhere goes from the server when its wait is over, and nothing else
+/// does: not what shares a pack with it, nor a file another device still needs. An old
+/// backup that had it restores without it.
+#[test]
+fn erased_files_go_from_the_server_after_the_wait_and_nothing_else_does() {
+    let server = TestServer::start_with(1 << 30, |c| {
+        c.removal_wait = Duration::from_secs(4);
+        c.sweep_every = Duration::from_millis(100);
+    });
+    let vault = VaultKey::generate();
+    let dir = std::env::temp_dir().join(format!("backupd-erased-{}", registry::new_id()));
+    let (mut pi, mut mac) = (Full::new(&server, &dir, "pi"), Full::new(&server, &dir, "mac"));
+    let (beach, [beach_file, beach_poster]) = pi.add("Beach", &film(1, 17 << 20), b"beach poster");
+    let (_, [dog_file, dog_poster]) = pi.add("Dog", &film(2, 2 << 20), b"dog poster");
+    let (twice, [twice_file, _]) = pi.add("Twice", &film(3, 2 << 20), b"dog poster");
+    // The Mac has the third film's file too, in a document that isn't synced.
+    let (hash, size) = mac.blobs.write(&mut &film(3, 2 << 20)[..], u64::MAX).unwrap();
+    mac.device.store.add_blob(&hash, size).unwrap();
+    mac.device.store.create("Clip", &obj(json!({"file": {"$blob": hash}})), "t").unwrap();
+
+    assert_eq!(pi.round(&vault), (0, 5));
+    let old = pi.back_up(&vault, 1_000);
+    mac.round(&vault);
+    mac.back_up(&vault, 1_000);
+    let (beach_objects, pack) = (pi.objects(&beach_file), pi.objects(&beach_poster));
+    assert_eq!((beach_objects.len(), pi.objects(&dog_poster)), (2, pack.clone()), "one pack");
+    let twice_object = pi.objects(&twice_file).remove(0);
+
+    pi.erase(&beach);
+    pi.erase(&twice);
+    assert_eq!(pi.round(&vault), (3, 0), "two films and a poster");
+    assert_eq!(pi.round(&vault), (0, 0), "asked once");
+    assert!(beach_objects.iter().all(|o| pi.has(o)), "nothing has gone yet");
+    // The Mac hears, and its next backup sends what it needs again.
+    mac.round(&vault);
+    assert!(mac.state.file(&beach_file).unwrap().is_none() && mac.state.file(&dog_file).unwrap().is_some());
+    mac.back_up(&vault, 2_000);
+
+    wait_until("the film to go", || !beach_objects.iter().any(|o| pi.has(o)));
+    let client = &pi.device.client;
+    wait_until("its poster to be blanked", || client.removed(&pack[0]).unwrap() == Some(true));
+    assert!(pi.has(&twice_object), "the Mac needs it");
+    assert_eq!(client.removed(&twice_object).unwrap(), None);
+    let sealed = client.get("objects", &pack[0], u64::MAX).unwrap().unwrap();
+    let mut plain = Vec::new();
+    backup_crypto::decrypt(&vault, backup_crypto::ObjectKind::Pack, &pack[0], &sealed[..], &mut plain)
+        .unwrap();
+    let holds = |text: &[u8]| plain.windows(text.len()).any(|w| w == text);
+    assert!(holds(b"dog poster") && !holds(b"beach poster"));
+    let cache = db::Blobs::new(dir.join("cache")).unwrap();
+    assert!(files::fetch(&vault, client, &mac.state, &cache, &dog_poster).unwrap());
+
+    // The backup from before: every document, and every file but the erased ones.
+    let into = dir.join("restored");
+    let back = restore(&vault, client, &old, &into, &mut Files::Keep, &mut |_, _| {}).unwrap();
+    assert_eq!((back.erased, back.refused.len(), back.manifest.docs.len()), (2, 0, 3));
+    let restored = db::Blobs::new(into.join("blobs")).unwrap();
+    let there = |hash: &str| restored.path(hash).unwrap().exists();
+    assert!(there(&dog_file) && there(&dog_poster) && there(&twice_file));
+    assert!(!there(&beach_file) && !there(&beach_poster));
+
+    // Added again, it goes up again.
+    pi.add("Beach", &film(1, 17 << 20), b"beach poster");
+    assert_eq!(pi.round(&vault), (0, 2));
+    assert!(beach_objects.iter().all(|o| pi.has(o)));
+    pi.back_up(&vault, 3_000);
     std::fs::remove_dir_all(&dir).unwrap();
 }

@@ -425,7 +425,8 @@ pub(crate) fn mark_erased(tx: &Transaction, row: i64, doc: &LoroDoc, set: i64) -
 pub(crate) fn let_go(tx: &Transaction, row: i64) -> Result<Vec<String>> {
     let blobs = tx
         .prepare_cached(
-            "SELECT hash FROM version_blobs WHERE doc = ?1 UNION SELECT hash FROM blob_refs WHERE doc = ?1",
+            "SELECT hash FROM version_blobs WHERE doc = ?1 UNION SELECT hash FROM blob_refs WHERE doc = ?1
+             UNION SELECT hash FROM absent_refs WHERE doc = ?1",
         )?
         .query_map([row], |r| r.get(0))?
         .collect::<rusqlite::Result<_>>()?;

@@ -1,12 +1,14 @@
 //! `backup-server`: the offsite backup server, and the commands that manage it.
 //!
 //! ```text
-//! backup-server serve [--listen ADDR] [--max-object SIZE] [--max-manifest SIZE] [--rate N] [--burst N]
+//! backup-server serve [--listen ADDR] [--max-object SIZE] [--max-manifest SIZE] [--rate N] [--burst N] [--removal-wait 30d]
 //! backup-server new-vault NAME [--quota SIZE]         make a vault (10G unless given); prints its id
 //! backup-server invite VAULT [--role device|admin] [--name NAME] [--expires 24h]
 //!                                                     a one-time code a device enrols with
 //! backup-server list                                  vaults with their usage, credentials, invites
-//! backup-server revoke KEY_PREFIX                     a credential can't be used again
+//! backup-server revoke KEY_PREFIX                     a credential can't be used again, and the removals it asked for are off
+//! backup-server removals VAULT                        objects devices asked to have removed, and when they go
+//! backup-server keep VAULT NAME|all                   don't remove them
 //! backup-server set-quota VAULT SIZE
 //! ```
 //!
@@ -15,6 +17,7 @@
 //! change up on its next request. Sizes: `20G`, `512M`; durations: `24h`, `7d`.
 
 use backup_server::registry::{self, Invite, Registry, RegistryFile, Role, Vault};
+use backup_server::removals::Removals;
 use backup_server::server::{self, Config, Server};
 use backup_server::units::{format_size, parse_duration, parse_size};
 use backup_server::{now, store};
@@ -24,11 +27,13 @@ use std::sync::Arc;
 /// A vault's quota unless `--quota` says otherwise.
 const DEFAULT_QUOTA: &str = "10G";
 
-const USAGE: &str = "usage: backup-server [--data DIR] serve [--listen ADDR] [--max-object SIZE] [--max-manifest SIZE] [--rate N] [--burst N]
+const USAGE: &str = "usage: backup-server [--data DIR] serve [--listen ADDR] [--max-object SIZE] [--max-manifest SIZE] [--rate N] [--burst N] [--removal-wait 30d]
        backup-server [--data DIR] new-vault NAME [--quota SIZE]   (default 10G)
        backup-server [--data DIR] invite VAULT [--role device|admin] [--name NAME] [--expires 24h]
        backup-server [--data DIR] list
        backup-server [--data DIR] revoke KEY_PREFIX
+       backup-server [--data DIR] removals VAULT
+       backup-server [--data DIR] keep VAULT NAME|all
        backup-server [--data DIR] set-quota VAULT SIZE
 --data defaults to $BACKUP_SERVER_DATA.";
 
@@ -61,7 +66,7 @@ fn main() {
     let words: Vec<&str> = positional.iter().map(String::as_str).collect();
     match words.as_slice() {
         ["serve"] => {
-            known(&["listen", "max-object", "max-manifest", "rate", "burst"]);
+            known(&["listen", "max-object", "max-manifest", "rate", "burst", "removal-wait"]);
             let mut config = Config::new(data.clone());
             if let Some(v) = option("max-object") {
                 config.max_object = parse_size(v).unwrap_or_else(|| fail("--max-object: a size, like 256M"));
@@ -75,6 +80,12 @@ fn main() {
             }
             if let Some(v) = option("burst") {
                 config.burst = v.parse().unwrap_or_else(|_| fail("--burst: requests"));
+            }
+            if let Some(v) = option("removal-wait") {
+                let wait = parse_duration(v).unwrap_or_else(|| fail("--removal-wait: like 30d"));
+                config.removal_wait = std::time::Duration::from_secs(wait);
+                config.sweep_every =
+                    config.sweep_every.min(config.removal_wait.max(std::time::Duration::from_secs(1)));
             }
             serve(config, option("listen").unwrap_or("127.0.0.1:8470"));
         }
@@ -136,9 +147,48 @@ fn main() {
                     return Err("already revoked".into());
                 }
                 credential.revoked = Some(now());
-                Ok(key.clone())
+                Ok((key.clone(), credential.vault.clone()))
             });
+            let (key, vault) = key;
             println!("revoked {key}");
+            // A stolen device may have asked for things to go: they stay.
+            let kept = Removals::new(&data).keep_asked_by(&vault, &key);
+            let kept = kept.unwrap_or_else(|e| fail(&format!("calling off its removals: {e}")));
+            if !kept.is_empty() {
+                println!("{} objects it asked to have removed stay", kept.len());
+            }
+        }
+        ["removals", vault] => {
+            known(&[]);
+            let pending = Removals::new(&data).pending(vault).unwrap_or_else(|e| fail(&e.to_string()));
+            for (name, removal) in &pending {
+                for step in &removal.pending {
+                    println!(
+                        "{name}  {} in {:.1} days, asked by {}…",
+                        if step.replacement.is_some() { "partly blanked" } else { "deleted" },
+                        step.due.saturating_sub(now()) as f64 / 86_400.0,
+                        &step.by[..16.min(step.by.len())]
+                    );
+                }
+            }
+            println!("{} objects to go", pending.len());
+        }
+        ["keep", vault, name] => {
+            known(&[]);
+            let removals = Removals::new(&data);
+            let names: Vec<String> = if *name == "all" {
+                let pending = removals.pending(vault).unwrap_or_else(|e| fail(&e.to_string()));
+                pending.into_iter().map(|(name, _)| name).collect()
+            } else if store::Kind::Object.valid_name(name) {
+                vec![name.to_string()]
+            } else {
+                fail("an object's name is 64 hex digits; or say all")
+            };
+            let mut kept = 0;
+            for name in &names {
+                kept += removals.keep(vault, name).unwrap_or_else(|e| fail(&e.to_string())) as u32;
+            }
+            println!("{kept} objects stay");
         }
         ["set-quota", vault, size] => {
             known(&[]);

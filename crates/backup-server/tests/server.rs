@@ -740,3 +740,136 @@ fn a_connection_stays_usable_after_an_upload_of_a_name_already_there() {
     let closes = text.to_ascii_lowercase().contains("connection: close");
     assert!(replies == 2 || closes, "the connection closed after the first reply without saying so:\n{text}");
 }
+
+/// Ask for object `n` to go.
+fn ask(server: &TestServer, key: &SigningKey, n: u8) -> Reply {
+    server.send(Some(key), "PUT", &format!("/v1/removals/{}", name(n)), Some(b""))
+}
+
+/// Ask for `body` to take object `n`'s place, made from the replacement `over`.
+fn replace(server: &TestServer, key: &SigningKey, n: u8, body: &[u8], over: &[u8]) -> Reply {
+    let over = if over.is_empty() { String::new() } else { protocol::sha256::hex(over) };
+    server.send(Some(key), "PUT", &format!("/v1/removals/{}?over={over}", name(n)), Some(body))
+}
+
+fn object(server: &TestServer, key: &SigningKey, n: u8) -> Option<Vec<u8>> {
+    let got = server.get(key, &format!("/v1/objects/{}", name(n)));
+    (got.status == 200).then_some(got.body)
+}
+
+fn removal(server: &TestServer, key: &SigningKey, n: u8) -> serde_json::Value {
+    server.get(key, &format!("/v1/removals/{}", name(n))).json()
+}
+
+#[test]
+fn an_object_a_device_asks_to_remove_stays_30_days() {
+    let server = TestServer::start_with(|c| c.sweep_every = Duration::from_millis(50));
+    let vault = server.vault(1 << 30);
+    let key = server.enrolled(&vault, Role::Device);
+    server.put(&key, "objects", &name(1), b"a video");
+
+    let asked = ask(&server, &key, 1).json();
+    let days = (asked["due"].as_u64().unwrap() - backup_server::now()) as f64 / 86_400.0;
+    assert!((29.9..=30.0).contains(&days), "{days}");
+    assert_eq!(ask(&server, &key, 1).json()["due"], asked["due"], "asking again changes nothing");
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(object(&server, &key, 1).unwrap(), b"a video", "still there, after some sweeps");
+
+    // It's still no way to delete at once, or to touch a manifest or another vault.
+    let path = format!("/v1/objects/{}", name(1));
+    assert_eq!(server.send(Some(&key), "DELETE", &path, None).status, 403);
+    server.put(&key, "manifests", "backup-1", b"list");
+    assert_eq!(server.send(Some(&key), "PUT", "/v1/removals/backup-1", Some(b"")).status, 400);
+    let stranger = server.enrolled(&server.vault(1 << 30), Role::Device);
+    assert_eq!(ask(&server, &stranger, 1).json()["stored"], false);
+    assert_eq!(ask(&server, &key, 9).json()["stored"], false);
+    assert!(server.audit().iter().any(|e| e["action"] == "ask-removal" && e["outcome"] == "delete"));
+}
+
+#[test]
+fn when_the_wait_is_over_it_goes_and_uploading_it_again_brings_it_back() {
+    let server = TestServer::start_with(|c| {
+        c.sweep_every = Duration::from_millis(50);
+        c.removal_wait = Duration::from_secs(1);
+    });
+    let vault = server.vault(1 << 30);
+    let key = server.enrolled(&vault, Role::Device);
+    let other = server.enrolled(&vault, Role::Device);
+    for n in [1, 2] {
+        server.put(&key, "objects", &name(n), b"a video");
+        ask(&server, &key, n);
+    }
+    // Another device still needs the second.
+    assert_eq!(server.put(&other, "objects", &name(2), b"a video").json()["stored"], false);
+    assert_eq!(removal(&server, &key, 2)["pending"], serde_json::json!([]));
+
+    wait_until("the first to go", || object(&server, &key, 1).is_none());
+    std::thread::sleep(Duration::from_millis(1200));
+    assert!(object(&server, &key, 2).is_some(), "the second stays");
+    wait_until("it to be listed", || removal(&server, &key, 1)["removed"]["replaced"] == false);
+    assert_eq!(server.get(&key, "/v1/vault").json()["used"], 7, "its room is free");
+    assert!(server.audit().iter().any(|e| e["action"] == "remove" && e["outcome"] == "deleted"));
+
+    assert_eq!(server.put(&key, "objects", &name(1), b"a video").status, 201);
+    assert!(removal(&server, &key, 1).get("removed").is_none());
+}
+
+#[test]
+fn replacements_wait_in_line_and_build_on_each_other() {
+    let server = TestServer::start_with(|c| {
+        c.sweep_every = Duration::from_millis(50);
+        c.removal_wait = Duration::from_secs(2);
+    });
+    let vault = server.vault(40);
+    let key = server.enrolled(&vault, Role::Device);
+    server.put(&key, "objects", &name(1), b"one two three");
+    assert_eq!(replace(&server, &key, 1, b"too short", b"").status, 400);
+    assert_eq!(replace(&server, &key, 1, b"one ___ three", b"").status, 200);
+    let waiting = format!("/v1/removals/{}/replacement", name(1));
+    assert_eq!(server.get(&key, &waiting).body, b"one ___ three");
+
+    // One made without the first would undo it.
+    assert_eq!(replace(&server, &key, 1, b"___ two three", b"").status, 409);
+    assert_eq!(replace(&server, &key, 1, b"___ ___ three", b"one ___ three").status, 200);
+    assert_eq!(replace(&server, &key, 1, b"___ ___ _____", b"___ ___ three").status, 507, "over quota");
+    assert_eq!(object(&server, &key, 1).unwrap(), b"one two three");
+
+    wait_until("both to be done", || object(&server, &key, 1).unwrap() == b"___ ___ three");
+    wait_until("it to be listed", || removal(&server, &key, 1)["removed"]["replaced"] == true);
+    assert_eq!(server.get(&key, &waiting).status, 404);
+    assert!(server.tmp_is_empty());
+}
+
+#[test]
+fn revoking_a_device_calls_off_what_it_asked_for() {
+    let server = TestServer::start();
+    let vault = server.vault(1 << 30);
+    let (stolen, mine) = (server.enrolled(&vault, Role::Device), server.enrolled(&vault, Role::Device));
+    for n in 1..=4 {
+        server.put(&mine, "objects", &name(n), b"abc");
+    }
+    ask(&server, &stolen, 1);
+    ask(&server, &mine, 2);
+    replace(&server, &mine, 3, b"ab_", b"");
+    replace(&server, &stolen, 3, b"a__", b"ab_");
+    ask(&server, &stolen, 4);
+
+    let command = |args: &[&str]| {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_backup-server"))
+            .arg("--data")
+            .arg(&server.data)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8(out.stdout).unwrap()
+    };
+    assert!(command(&["removals", &vault]).contains("4 objects to go"));
+    let said = command(&["revoke", &hex::encode(stolen.verifying_key().as_bytes())]);
+    assert!(said.contains("3 objects it asked to have removed stay"), "{said}");
+    let pending = |n| removal(&server, &mine, n)["pending"].as_array().unwrap().len();
+    assert_eq!([pending(1), pending(2), pending(3), pending(4)], [0, 1, 1, 0]);
+
+    assert!(command(&["keep", &vault, "all"]).contains("2 objects stay"));
+    assert!(command(&["removals", &vault]).contains("0 objects to go"));
+}

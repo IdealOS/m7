@@ -17,6 +17,6 @@ test("for what syncs, it says it goes from the other devices too", () => {
   assert.equal(
     eraseText("The video and its file are", 7_400_000, true),
     "The video and its file are deleted from this device now, and from each of your other devices the next time it syncs. " +
-      "You can’t undo this on any of them. The sync server keeps its encrypted copy, and so do backups you already have. It frees 7.4 MB on this device.",
+      "You can’t undo this on any of them. The sync server removes its encrypted copy of the files after 30 days. Backups you already have on a drive keep theirs. It frees 7.4 MB on this device.",
   );
 });

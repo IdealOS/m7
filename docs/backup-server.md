@@ -4,7 +4,8 @@
 #143 of the offsite backup and sync epic (moxonhq/moxon-os#142, design in Spike K). It
 stores encrypted objects and snapshot manifests it never reads. Devices can add and
 read but never delete or overwrite, so a compromised device can't destroy old
-backups; pruning takes an admin credential.
+backups; pruning takes an admin credential. They can only ask for an object to be
+removed 30 days later (see "Removing what the user erased").
 
 **Status:** the server and the encryption (#145, `docs/backup-encryption.md`) are
 built and tested, and `backup.josh.earth` runs it. backupd backs up to it (#144,
@@ -110,6 +111,8 @@ for an admin credential, which can delete (used by pruning, #147).
 bin/backup-server --data data list                    # vaults with usage, credentials, pending invites
 bin/backup-server --data data revoke 3f9a1c           # a credential (by key prefix) can't be used again
 bin/backup-server --data data set-quota VAULT_ID 20G
+bin/backup-server --data data removals VAULT_ID       # what devices asked to have removed, and when it goes
+bin/backup-server --data data keep VAULT_ID all       # call that off (or for one object, by name)
 pm2 logs backup-server                                # or logs/backup-server.log
 ```
 
@@ -142,6 +145,9 @@ and `x-backup-signature`.
 | `HEAD`, `GET /v1/objects/NAME` | Whether an object is stored, and its bytes. Names are 64 hex digits |
 | `PUT /v1/objects/NAME` | Store: 201 stored, 200 already there; never overwritten |
 | `DELETE /v1/objects/NAME` | Admin only |
+| `PUT /v1/removals/NAME?over=SHA256` | Ask for object NAME to go 30 days from now: `{"stored", "due"}`. With a body, sealed and of the same size, that takes the object's place instead. `over` is the SHA-256 of the waiting replacement it was made from, left out if there is none; 409 if another came first |
+| `GET /v1/removals/NAME` | `{"pending": [...], "removed"}`: what's waiting, and whether the object was deleted or replaced |
+| `GET /v1/removals/NAME/replacement` | The newest replacement waiting |
 | `GET /v1/objects?after=NAME&limit=N` | Names, sizes and times in order, 1000 at a time; `next` continues |
 | `/v1/manifests/NAME`, `/v1/manifests` | The same for snapshot manifests (names: letters, digits, `.` `_` `-`) |
 | `POST /v1/sync/logs/LOG` | Append a sealed sync record (up to 4 MB) to log LOG (64 hex digits); `{"seq"}`. Counts toward the quota |
@@ -155,6 +161,24 @@ the name is taken, so two uploads racing can't overwrite each other, and an
 interrupted upload leaves nothing. Each credential may make 50 requests a second on
 average (bursts of 500); enrolments are limited to one a second server-wide.
 
+## Removing what the user erased
+
+Deleting something permanently from every device removes the server's copy of its files
+too, 30 days later (`crates/backup-server/src/removals.rs`). The wait is the server's, by its own clock (`serve
+--removal-wait` changes it), so a stolen device can't destroy backups before anyone
+notices. Nothing changes until it's over, and it's called off when:
+
+- a device uploads the object again, which one that still needs the file does;
+- someone runs `backup-server keep`;
+- the device that asked is revoked, for everything it asked for. So if a device is
+  stolen, **revoke it within 30 days**.
+
+A small file shares its object with documents and other files. For those the device
+sends a copy of the object with the file's bytes blanked out, which takes its place
+after the wait. The server looks for what's due when it starts and every hour, and
+`audit.log` records each request and removal. Manifests and sync records can't be removed this way,
+so the server keeps what a document said (sealed, as everything is), but not its files.
+
 ## What the server can and can't see
 
 - It can't read anything stored, or tell which files a device holds: objects are
@@ -163,7 +187,7 @@ average (bursts of 500); enrolments are limited to one a second server-wide.
   which key sent them.
 - It holds only public keys, so a copy of `registry.json` can't be used to act as a
   device.
-- A device credential can't delete or overwrite anything. Someone who takes over a
+- A device credential can't delete or overwrite anything, only ask for it 30 days ahead. Someone who takes over a
   device can fill its vault up to the quota, and read its (encrypted) backups.
 - There are no limits per IP address: put those in the web server if the server is
   attacked. Signature checks come before anything else, so unenrolled callers get

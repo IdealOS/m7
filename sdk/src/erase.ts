@@ -42,7 +42,7 @@ export function eraseText(what: string, bytes: number | null, synced = false): s
   if (synced) {
     return (
       `${what} deleted from this device now, and from each of your other devices the next time it syncs. ` +
-      `You can’t undo this on any of them. The sync server keeps its encrypted copy, and so do backups you already have.${frees.replace(/\.$/, " on this device.")}`
+      `You can’t undo this on any of them. The sync server removes its encrypted copy of the files after 30 days. Backups you already have on a drive keep theirs.${frees.replace(/\.$/, " on this device.")}`
     );
   }
   return `${what} deleted from this device and its restore points. This can’t be undone.${frees}`;

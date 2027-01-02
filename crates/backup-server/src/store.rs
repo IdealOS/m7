@@ -3,13 +3,14 @@
 //! ```text
 //! DATA/vaults/<vault>/objects/<first two hex digits>/<name>   packs and blobs
 //! DATA/vaults/<vault>/manifests/<name>                        snapshot manifests
+//! DATA/vaults/<vault>/removals/                               objects to go (see `removals`)
 //! DATA/tmp/                                                    uploads in progress
 //! ```
 //!
 //! The server never reads what it stores: names and bytes come from the device,
 //! encrypted (#145). An upload goes to `tmp/` and is put in place with a hard link,
-//! which fails if the name is taken, so nothing is ever overwritten, even by two
-//! uploads racing; an interrupted upload leaves only a temporary file, removed at once
+//! which fails if the name is taken, so no upload ever overwrites, even with two
+//! racing; an interrupted upload leaves only a temporary file, removed at once
 //! or at the next start.
 
 use std::collections::HashMap;
@@ -191,6 +192,28 @@ impl Store {
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(false),
             Err(e) => Err(e),
         } // `tmp` is removed as it drops
+    }
+
+    /// Put the file `with` in the place of object `name`, which is the same size. Nothing
+    /// happens if the object isn't there, or `with` has been moved there already.
+    pub fn replace(&self, vault: &str, name: &str, with: &Path) -> io::Result<()> {
+        let path = self.path(vault, Kind::Object, name);
+        if !path.exists() {
+            return match fs::remove_file(with) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+                _ => Ok(()),
+            };
+        }
+        match fs::rename(with, &path) {
+            Ok(()) => File::open(path.parent().expect("objects live in a directory"))?.sync_all(),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// The vaults that hold anything.
+    pub fn vaults(&self) -> io::Result<Vec<String>> {
+        read_dir_sorted(&self.root.join("vaults"))
     }
 
     /// Delete an object or manifest; its size, or None if it wasn't there.

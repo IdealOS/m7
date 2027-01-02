@@ -29,6 +29,15 @@ pub enum Put {
     AlreadyThere,
 }
 
+/// What a backup server said about removing an object.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Asked {
+    /// It goes when its wait is over, or wasn't there.
+    Done,
+    /// The replacement was made from one that isn't the newest any more.
+    Stale,
+}
+
 /// One stored object or manifest, from a listing.
 #[derive(Debug, Clone, Deserialize, PartialEq)]
 pub struct Listed {
@@ -142,6 +151,48 @@ impl Client {
             return Err(refused(status, &body, &format!("downloading {name}")));
         }
         Ok(Some(body))
+    }
+
+    /// Ask for object `name` to go after the server's wait, or to be replaced: by what's
+    /// sealed, made from the waiting replacement with this SHA-256 ("" for none).
+    pub fn ask_removal(&self, name: &str, replacement: Option<(&[u8], &str)>) -> Result<Asked> {
+        let (body, over) = replacement.unwrap_or_default();
+        let over = if over.is_empty() { String::new() } else { format!("?over={over}") };
+        let (status, answer) = self.send("PUT", &format!("/v1/removals/{name}{over}"), Some(body))?;
+        match status {
+            200 => Ok(Asked::Done),
+            409 => Ok(Asked::Stale),
+            _ => Err(refused(status, &answer, &format!("asking to remove {name}"))),
+        }
+    }
+
+    /// Whether the server takes [`Client::ask_removal`]: one from before it doesn't.
+    pub fn removes(&self) -> Result<bool> {
+        let (status, answer) = self.send("GET", &format!("/v1/removals/{}", "0".repeat(64)), None)?;
+        match status {
+            200 => Ok(true),
+            404 => Ok(false),
+            _ => Err(refused(status, &answer, "asking about removing files")),
+        }
+    }
+
+    /// The newest replacement waiting to take object `name`'s place.
+    pub fn replacement(&self, name: &str) -> Result<Option<Vec<u8>>> {
+        self.get("removals", &format!("{name}/replacement"), super::restore::MOST)
+    }
+
+    /// Whether object `name` was removed as a device asked: `Some(true)` if it was
+    /// replaced, `Some(false)` if it was deleted.
+    pub fn removed(&self, name: &str) -> Result<Option<bool>> {
+        let (status, answer) = self.send("GET", &format!("/v1/removals/{name}"), None)?;
+        match status {
+            200 => {
+                let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap_or_default();
+                Ok(answer["removed"]["replaced"].as_bool())
+            }
+            404 => Ok(None),
+            _ => Err(refused(status, &answer, &format!("asking about {name}"))),
+        }
     }
 
     /// Every object or manifest in the vault, in name order.

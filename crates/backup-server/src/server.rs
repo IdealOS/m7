@@ -11,6 +11,11 @@
 //! DELETE /v1/objects/NAME            admin only
 //! GET    /v1/objects?after=&limit=   names, sizes and times, in order, 1000 at a time
 //!        /v1/manifests/...           the same for manifests (names: letters, digits, . _ -)
+//! PUT    /v1/removals/NAME           ask for object NAME to go after the wait (`removals`): {"due"}, or
+//!                                    {"stored": false}. With a body, that takes its place instead;
+//!                                    ?over=SHA256 is the waiting replacement it was made from
+//! GET    /v1/removals/NAME           {"pending": [...], "removed"?: {"at", "replaced"}}
+//! GET    /v1/removals/NAME/replacement   the newest replacement waiting
 //! POST   /v1/sync/logs/LOG           append a sealed sync record to log LOG (64 hex digits): {"seq"}
 //! GET    /v1/sync/changes?after=&limit=   the vault's sync records after a sequence number,
 //!                                    binary (`sync::encode`), with the last number in `x-sync-last`
@@ -25,7 +30,8 @@
 use crate::audit::Audit;
 use crate::auth::{self, Signed};
 use crate::registry::{self, Credential, Registry, RegistryCache, RegistryFile, Role, UpdateError};
-use crate::store::{Kind, Store};
+use crate::removals::{Asked, Removals, Replacement, Step};
+use crate::store::{Kind, Store, TmpFile};
 use crate::sync::{self, SyncLogs};
 use bytes::Bytes;
 use http_body::{Frame, SizeHint};
@@ -60,6 +66,10 @@ pub struct Config {
     pub burst: f64,
     /// How long an upload may go without sending anything before it's dropped.
     pub body_timeout: Duration,
+    /// How long an object a device asked to have removed stays first.
+    pub removal_wait: Duration,
+    /// How often to look for ones whose time has come.
+    pub sweep_every: Duration,
 }
 
 impl Config {
@@ -71,6 +81,8 @@ impl Config {
             rate: 50.0,
             burst: 500.0,
             body_timeout: Duration::from_secs(60),
+            removal_wait: Duration::from_secs(30 * 86_400),
+            sweep_every: Duration::from_secs(3600),
         }
     }
 }
@@ -80,6 +92,7 @@ pub struct Server {
     registry: RegistryCache,
     store: Store,
     sync: SyncLogs,
+    removals: Removals,
     audit: Audit,
     limiter: Limiter,
 }
@@ -91,6 +104,7 @@ impl Server {
             registry: RegistryCache::new(RegistryFile::new(&config.data))?,
             store: Store::open(&config.data)?,
             sync: SyncLogs::new(&config.data),
+            removals: Removals::new(&config.data),
             audit: Audit::open(&config.data)?,
             limiter: Limiter::default(),
             config,
@@ -100,6 +114,26 @@ impl Server {
     pub fn store(&self) -> &Store {
         &self.store
     }
+
+    /// Remove the objects whose wait is over.
+    fn sweep(&self) {
+        let swept = self.store.vaults().and_then(|vaults| {
+            vaults.iter().try_for_each(|vault| {
+                self.removals.sweep(&self.store, vault, crate::now(), |name, step, size| {
+                    let what = if step.replacement.is_some() { "replaced" } else { "deleted" };
+                    log::info!(
+                        "{what} object {name}, as asked {} days ago",
+                        (step.due - step.asked) / 86_400
+                    );
+                    self.audit.record(json!({"action": "remove", "outcome": what, "key": step.by,
+                        "vault": vault, "name": name, "size": size, "asked": step.asked}));
+                })
+            })
+        });
+        if let Err(e) = swept {
+            log::error!("removing what's due: {e}");
+        }
+    }
 }
 
 /// Serve connections from `listener` until `shutdown` finishes, then give open
@@ -107,8 +141,13 @@ impl Server {
 pub async fn run(listener: TcpListener, server: Arc<Server>, shutdown: impl Future<Output = ()>) {
     let graceful = hyper_util::server::graceful::GracefulShutdown::new();
     let mut shutdown = std::pin::pin!(shutdown);
+    let mut sweep = tokio::time::interval(server.config.sweep_every);
     loop {
         tokio::select! {
+            _ = sweep.tick() => {
+                let server = server.clone();
+                tokio::task::spawn_blocking(move || server.sweep());
+            }
             accepted = listener.accept() => {
                 let stream = match accepted {
                     Ok((stream, _)) => stream,
@@ -206,6 +245,10 @@ impl Server {
                     (Some(_), _) => error(StatusCode::METHOD_NOT_ALLOWED, "POST to a log"),
                     (None, _) => error(StatusCode::NOT_FOUND, "no such endpoint"),
                 };
+            }
+            Some(rest) if rest.starts_with("removals/") => {
+                let rest = rest["removals/".len()..].to_string();
+                return self.removal(&caller, &rest, &query, request).await;
             }
             Some("objects") => (Kind::Object, None),
             Some("manifests") => (Kind::Manifest, None),
@@ -446,8 +489,11 @@ impl Server {
     }
 
     async fn get(&self, caller: &Caller, kind: Kind, name: &str) -> Response<Body> {
-        let path = self.store.path(&caller.credential.vault, kind, name);
-        let file = match tokio::fs::File::open(&path).await {
+        self.stream(&self.store.path(&caller.credential.vault, kind, name)).await
+    }
+
+    async fn stream(&self, path: &std::path::Path) -> Response<Body> {
+        let file = match tokio::fs::File::open(path).await {
             Ok(file) => file,
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 return error(StatusCode::NOT_FOUND, "not stored");
@@ -523,7 +569,9 @@ impl Server {
             }
             self.audit.record(event);
         };
-        match self.store.size(vault, kind, name) {
+        // Uploading it again says it's needed: it isn't to be removed after all. First, so
+        // it can't go between being found here and being kept.
+        match self.keep(vault, kind, name).and_then(|()| self.store.size(vault, kind, name)) {
             Ok(Some(_)) => {
                 audit("exists", json!({}));
                 // Read the body we don't need, up to the size limit just checked,
@@ -554,56 +602,10 @@ impl Server {
             }
         };
 
-        let tmp = self.store.tmp_file();
-        let mut file = match tokio::fs::File::create(tmp.path()).await {
-            Ok(file) => file,
-            Err(e) => return closing(internal(&e)),
+        let (tmp, hash) = match self.receive(request.into_body(), length, &declared_hash, &audit).await {
+            Ok(received) => received,
+            Err(refused) => return refused,
         };
-        let mut body = request.into_body();
-        let mut hasher = protocol::sha256::Sha256::default();
-        let mut received = 0u64;
-        loop {
-            let frame = match tokio::time::timeout(self.config.body_timeout, body.frame()).await {
-                Err(_) => {
-                    audit("timed-out", json!({"received": received}));
-                    return error(StatusCode::REQUEST_TIMEOUT, "upload stalled");
-                }
-                Ok(None) => break,
-                Ok(Some(Err(e))) => {
-                    // The client went away mid-upload: `tmp` and `reservation` clean up.
-                    audit("interrupted", json!({"received": received}));
-                    return error(StatusCode::BAD_REQUEST, &format!("upload interrupted: {e}"));
-                }
-                Ok(Some(Ok(frame))) => frame,
-            };
-            let Ok(data) = frame.into_data() else { continue }; // trailers
-            received += data.len() as u64;
-            if received > length {
-                return error(StatusCode::BAD_REQUEST, "body longer than Content-Length");
-            }
-            hasher.update(&data);
-            if let Err(e) = file.write_all(&data).await {
-                return internal(&e);
-            }
-        }
-        if received != length {
-            audit("short", json!({"received": received}));
-            return error(StatusCode::BAD_REQUEST, "body shorter than Content-Length");
-        }
-        let hash = hasher.hex();
-        if hash != declared_hash {
-            audit("hash-mismatch", json!({"received_sha256": hash}));
-            return error(StatusCode::UNPROCESSABLE_ENTITY, "body doesn't match its declared SHA-256");
-        }
-        if let Err(e) = async {
-            file.flush().await?;
-            file.sync_all().await
-        }
-        .await
-        {
-            return internal(&e);
-        }
-        drop(file);
         let placed = tokio::task::block_in_place(|| self.store.put_in_place(tmp, vault, kind, name));
         match placed {
             Ok(true) => {
@@ -614,6 +616,175 @@ impl Server {
             Ok(false) => {
                 audit("exists", json!({}));
                 json_response(StatusCode::OK, json!({"stored": false}))
+            }
+            Err(e) => internal(&e),
+        }
+    }
+
+    /// Read an upload of `length` bytes into a synced temporary file, checking it against
+    /// the hash `declared`. Returns it and its SHA-256, or the refusal to answer with.
+    async fn receive(
+        &self,
+        mut body: Incoming,
+        length: u64,
+        declared: &str,
+        audit: &(impl Fn(&str, Value) + Sync),
+    ) -> Result<(TmpFile, String), Response<Body>> {
+        let tmp = self.store.tmp_file();
+        let mut file = match tokio::fs::File::create(tmp.path()).await {
+            Ok(file) => file,
+            Err(e) => return Err(closing(internal(&e))),
+        };
+        let mut hasher = protocol::sha256::Sha256::default();
+        let mut received = 0u64;
+        loop {
+            let frame = match tokio::time::timeout(self.config.body_timeout, body.frame()).await {
+                Err(_) => {
+                    audit("timed-out", json!({"received": received}));
+                    return Err(error(StatusCode::REQUEST_TIMEOUT, "upload stalled"));
+                }
+                Ok(None) => break,
+                Ok(Some(Err(e))) => {
+                    // The client went away mid-upload: `tmp` cleans up, and so does the
+                    // caller's reservation.
+                    audit("interrupted", json!({"received": received}));
+                    return Err(error(StatusCode::BAD_REQUEST, &format!("upload interrupted: {e}")));
+                }
+                Ok(Some(Ok(frame))) => frame,
+            };
+            let Ok(data) = frame.into_data() else { continue }; // trailers
+            received += data.len() as u64;
+            if received > length {
+                return Err(error(StatusCode::BAD_REQUEST, "body longer than Content-Length"));
+            }
+            hasher.update(&data);
+            if let Err(e) = file.write_all(&data).await {
+                return Err(internal(&e));
+            }
+        }
+        if received != length {
+            audit("short", json!({"received": received}));
+            return Err(error(StatusCode::BAD_REQUEST, "body shorter than Content-Length"));
+        }
+        let hash = hasher.hex();
+        if hash != declared {
+            audit("hash-mismatch", json!({"received_sha256": hash}));
+            return Err(error(StatusCode::UNPROCESSABLE_ENTITY, "body doesn't match its declared SHA-256"));
+        }
+        if let Err(e) = async {
+            file.flush().await?;
+            file.sync_all().await
+        }
+        .await
+        {
+            return Err(internal(&e));
+        }
+        Ok((tmp, hash))
+    }
+
+    /// Call off removing an object that's being uploaded.
+    fn keep(&self, vault: &str, kind: Kind, name: &str) -> io::Result<()> {
+        if kind == Kind::Object && tokio::task::block_in_place(|| self.removals.keep(vault, name))? {
+            log::info!("object {name} was uploaded again, so it stays");
+            self.audit.record(json!({"action": "keep", "vault": vault, "name": name}));
+        }
+        Ok(())
+    }
+
+    /// `/v1/removals/REST`: ask for an object to go, or how that stands.
+    async fn removal(
+        &self,
+        caller: &Caller,
+        rest: &str,
+        query: &str,
+        request: Request<Incoming>,
+    ) -> Response<Body> {
+        let vault = &caller.credential.vault;
+        let (name, replacement) = match rest.strip_suffix("/replacement") {
+            Some(name) => (name, true),
+            None => (rest, false),
+        };
+        if !Kind::Object.valid_name(name) {
+            return closing(error(StatusCode::BAD_REQUEST, "not a valid object name"));
+        }
+        match *request.method() {
+            Method::GET if replacement => match self.removals.newest(vault, name) {
+                Ok(Some(path)) => self.stream(&path).await,
+                Ok(None) => error(StatusCode::NOT_FOUND, "nothing is waiting to replace it"),
+                Err(e) => internal(&e),
+            },
+            Method::GET => match self.removals.get(vault, name) {
+                Ok(removal) => json_response(StatusCode::OK, json!(removal)),
+                Err(e) => internal(&e),
+            },
+            Method::PUT if !replacement => self.ask_removal(caller, name, query, request).await,
+            _ => closing(error(StatusCode::METHOD_NOT_ALLOWED, "GET, or PUT to ask")),
+        }
+    }
+
+    async fn ask_removal(
+        &self,
+        caller: &Caller,
+        name: &str,
+        query: &str,
+        request: Request<Incoming>,
+    ) -> Response<Body> {
+        let vault = &caller.credential.vault;
+        let over = query.strip_prefix("over=").unwrap_or(query);
+        if !over.is_empty() && !auth::is_sha256_hex(over) {
+            return closing(error(StatusCode::BAD_REQUEST, "over is a SHA-256"));
+        }
+        let length = request.headers().get(CONTENT_LENGTH).and_then(|v| v.to_str().ok()?.parse::<u64>().ok());
+        let length = length.unwrap_or(0);
+        let audit = |outcome: &str, extra: Value| {
+            let event = json!({"action": "ask-removal", "key": caller.key, "vault": vault, "name": name,
+                "size": length, "outcome": outcome});
+            self.audit.record(with(event, "detail", extra));
+        };
+        // A replacement is the object's size, so that's all the room it can take.
+        match self.store.size(vault, Kind::Object, name) {
+            Ok(Some(size)) if length == 0 || length == size => {}
+            Ok(Some(_)) => {
+                return closing(error(
+                    StatusCode::BAD_REQUEST,
+                    "a replacement is the same size as the object",
+                ));
+            }
+            Ok(None) => return closing(json_response(StatusCode::OK, json!({"stored": false}))),
+            Err(e) => return closing(internal(&e)),
+        }
+        let replacement = if length == 0 {
+            None
+        } else {
+            let used =
+                match self.sync.bytes(vault).and_then(|b| Ok(b + self.removals.waiting_bytes(vault)?)) {
+                    Ok(bytes) => bytes,
+                    Err(e) => return closing(internal(&e)),
+                };
+            if self.store.usage(vault).bytes + used + length > caller.quota {
+                return closing(error(StatusCode::INSUFFICIENT_STORAGE, "no room for the replacement"));
+            }
+            match self.receive(request.into_body(), length, &caller.content_sha256, &audit).await {
+                Ok((file, sha256)) => Some(Replacement { file, sha256, over: over.to_string() }),
+                Err(refused) => return refused,
+            }
+        };
+        let what = if replacement.is_some() { "replace" } else { "delete" };
+        let now = crate::now();
+        let due = now + self.config.removal_wait.as_secs();
+        let step = Step { asked: now, due, by: caller.key.clone(), replacement: None };
+        let asked =
+            tokio::task::block_in_place(|| self.removals.ask(&self.store, vault, name, step, replacement));
+        match asked {
+            Ok(Asked::Due(due)) => {
+                log::info!("{} asked to {what} object {name}", caller.credential.name);
+                audit(what, json!({"due": due}));
+                json_response(StatusCode::OK, json!({"stored": true, "due": due}))
+            }
+            Ok(Asked::NotStored) => json_response(StatusCode::OK, json!({"stored": false})),
+            Ok(Asked::Stale) => error(StatusCode::CONFLICT, "another replacement came first"),
+            Ok(Asked::WrongSize) => {
+                error(StatusCode::BAD_REQUEST, "a replacement is the same size as the object")
             }
             Err(e) => internal(&e),
         }

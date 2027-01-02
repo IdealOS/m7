@@ -12,8 +12,8 @@
 //!   kept version of one, no cache entry, and no document left in a restore point.
 //!   The files go at once, without the day unused blobs are otherwise given.
 //!
-//! It can't be undone. Backups already on a drive or a server keep what they hold,
-//! and SQLite reuses the pages freed in the database rather than shrinking the file
+//! It can't be undone. Backups already on a drive keep what they hold, and a server's
+//! copy of files erased from every device goes 30 days later (see `erased_blobs`). SQLite reuses the pages freed in the database rather than shrinking the file
 //! (see [`Store::vacuum`]).
 //!
 //! **Types this device syncs** are erased from every device, or not at all. Other
@@ -39,6 +39,11 @@ use crate::{
 /// The creator of the empty row left where the newest document was: not a name an
 /// app or service can have.
 const EMPTY_ROW: &str = "$erased";
+
+/// The files of documents erased from every device, and when (ms since the epoch), for
+/// offsite backup to have the server's copies removed ([`crate::export::Read::erased_blobs`]).
+pub(crate) const ERASED: &str =
+    "CREATE TABLE IF NOT EXISTS erased_blobs (hash TEXT PRIMARY KEY, at INTEGER NOT NULL) STRICT;";
 
 /// What [`erase`] removed, or would.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -137,7 +142,7 @@ pub fn erase(
         [EMPTY_ROW],
     )?;
 
-    drop_files(tx, points, blobs, &ids, used, how.dry_run, out)
+    drop_files(tx, points, blobs, &ids, used, how, out)
 }
 
 /// Mark document `row`, of a type that syncs, erased, deleting it first if it's live.
@@ -176,7 +181,8 @@ pub fn let_go(store: &mut Store, points: Option<&mut Points>, blobs: &Blobs) -> 
     let mut used = uncache(&tx, &ids)?;
     used.extend(gone.blobs);
     let n = ids.len() as u64;
-    drop_files(tx, points, blobs, &ids, used, false, Erased { docs: n, synced: n, ..Erased::default() })
+    let how = Erase { dry_run: false, everywhere: Some("sync") };
+    drop_files(tx, points, blobs, &ids, used, how, Erased { docs: n, synced: n, ..Erased::default() })
 }
 
 /// The end of erasing documents `ids` in `tx`: take them out of restore points, and
@@ -187,7 +193,7 @@ fn drop_files(
     blobs: &Blobs,
     ids: &HashSet<&str>,
     mut used: HashSet<String>,
-    dry_run: bool,
+    how: Erase,
     mut out: Erased,
 ) -> Result<Erased> {
     let forgotten = points.map(|p| p.forget(&tx, ids, &mut used)).transpose()?;
@@ -196,6 +202,10 @@ fn drop_files(
     for hash in used.iter().filter(|h| !held.is_some_and(|held| held.contains(*h))) {
         if needed(&tx, hash)? {
             continue;
+        }
+        if how.everywhere.is_some() {
+            tx.prepare_cached("INSERT OR REPLACE INTO erased_blobs (hash, at) VALUES (?1, ?2)")?
+                .execute(params![hash, now_ms()])?;
         }
         let size: Option<i64> = tx
             .prepare_cached("DELETE FROM blobs WHERE hash = ?1 RETURNING size")?
@@ -206,7 +216,7 @@ fn drop_files(
         }
     }
     out.bytes += forgotten.as_ref().map_or(0, |f| f.bytes);
-    if dry_run {
+    if how.dry_run {
         out.blobs = gone.len() as u64;
         out.blob_bytes = gone.iter().map(|(_, size)| size).sum();
         return Ok(out); // both transactions are rolled back
@@ -502,6 +512,17 @@ mod tests {
             s.assert_no_leftovers();
         }
         assert_eq!(b.points.list().unwrap()[0].docs, 1, "B's restore point forgot it");
+
+        // Each says so, for the server's copy, until it's added again.
+        let erased = |s: &Setup| -> Vec<(String, bool)> {
+            let read = Reader::open(&s.dir.join("moxon.db")).unwrap().read(|r| r.erased_blobs()).unwrap();
+            read.into_iter().map(|(hash, _, unwanted)| (hash, unwanted)).collect()
+        };
+        for s in [&a, &b, &c] {
+            assert_eq!(erased(s), [(audio.clone(), true)]);
+        }
+        a.blob("audio");
+        assert_eq!(erased(&a), [(audio, false)]);
     }
 
     #[test]

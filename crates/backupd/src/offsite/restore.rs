@@ -30,7 +30,7 @@ pub const PASSWORDS: &str = "passwords.json";
 const ORIGIN: &str = "service:backup";
 /// The biggest object or manifest taken from the server: a pack may end with one big
 /// document, and a manifest with mail in lists hundreds of thousands.
-const MOST: u64 = 512 << 20;
+pub(super) const MOST: u64 = 512 << 20;
 /// What a restore leaves free on the disk, so it can't be what fills it.
 const LEAVE_FREE: u64 = 512 << 20;
 /// How many problems a test names, of however many it counts.
@@ -42,6 +42,8 @@ pub struct Restored {
     pub store: db::Store,
     /// Bytes downloaded, as they were on the server (encrypted).
     pub downloaded: u64,
+    /// Blobs the user erased from every device since, which the server let go of.
+    pub erased: u64,
     /// Documents that couldn't be put in, and why.
     pub refused: Vec<String>,
 }
@@ -140,7 +142,7 @@ pub fn restore(
         Files::Keep => (Some(db::Blobs::new(dir.join("blobs")).map_err(local)?), HashSet::new()),
         Files::Check(c) => (None, c.state.tested(c.since)?),
     };
-    let mut done = 0;
+    let (mut done, mut erased) = (0, 0);
     progress(0, total);
 
     // Blobs first: a document can't refer to one that isn't there. Those in one pack
@@ -150,7 +152,15 @@ pub fn restore(
     for b in in_packs {
         if !checked.contains(&b.hash) {
             files.go_on()?;
-            bring_back(blobs.as_ref(), &mut pieces, b)?;
+            match bring_back(blobs.as_ref(), &mut pieces, b) {
+                // Documents that refer to it come back without it.
+                Err(Error::Damaged { .. }) if pieces.erased(b)? => {
+                    erased += 1;
+                    done += b.size;
+                    continue;
+                }
+                other => other?,
+            }
             if let Files::Check(c) = files {
                 c.state.add_tested(&b.hash, c.now)?;
             }
@@ -202,7 +212,7 @@ pub fn restore(
     let downloaded = pieces.downloaded;
     drop(pieces);
     std::fs::remove_file(&spool).map_err(|e| io(&spool, e))?;
-    Ok(Restored { manifest, store, downloaded, refused })
+    Ok(Restored { manifest, store, downloaded, erased, refused })
 }
 
 /// Where a test restores to.
@@ -270,7 +280,7 @@ pub fn test(
             taken: m.taken,
             tested: now,
             docs: m.docs.len() as u64,
-            blobs: m.blobs.len() as u64,
+            blobs: m.blobs.len() as u64 - restored.erased,
             bytes_downloaded: restored.downloaded,
             same,
             changed_since,
@@ -366,6 +376,32 @@ impl<'a> Pieces<'a> {
         Ok(bytes)
     }
 
+    /// Whether `blob` can't come back because the server let go of some of it, as the
+    /// user erased it: its object was deleted, or its place in a pack blanked.
+    fn erased(&mut self, blob: &BlobEntry) -> Result<bool> {
+        for piece in &blob.pieces {
+            let object = match &piece.at {
+                At::Alone { object } => object,
+                At::Packed { pack, .. } => match self.packs.get(*pack as usize) {
+                    Some(name) => name,
+                    None => return Ok(false),
+                },
+            };
+            let gone = match (self.client.removed(object)?, &piece.at) {
+                (None, _) | (Some(true), At::Alone { .. }) => false,
+                (Some(false), _) => true,
+                (Some(true), At::Packed { pack, offset }) => {
+                    let bytes = self.packed(*pack, *offset, piece.len)?;
+                    !bytes.is_empty() && bytes.iter().all(|b| *b == 0)
+                }
+            };
+            if gone {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     fn packed(&mut self, pack: u32, offset: u64, len: u64) -> Result<Vec<u8>> {
         if let Some(&at) = self.aside.get(&(pack, offset)) {
             let mut bytes = Vec::new();
@@ -453,8 +489,13 @@ pub(super) fn fetch(
         .get(kind, name, MOST)?
         .ok_or_else(|| damaged(name, format!("{name}, part of the backup, isn't on the server")))?;
     *downloaded += sealed.len() as u64;
+    open(vault, object, name, &sealed)
+}
+
+/// Decrypt the object or manifest `name`.
+pub(super) fn open(vault: &VaultKey, object: ObjectKind, name: &str, sealed: &[u8]) -> Result<Vec<u8>> {
     let mut plain = Vec::with_capacity(sealed.len());
-    decrypt(vault, object, name, &sealed[..], &mut plain)
+    decrypt(vault, object, name, sealed, &mut plain)
         .map_err(|e| damaged(name, format!("{name} didn't decrypt: {e}")))?;
     Ok(plain)
 }
