@@ -310,7 +310,8 @@ fn handle_app(store: &mut Store, scope: &Scope, method: &str, params: Value) -> 
             }
             for id in &set.docs {
                 let own = store.creator(id).map_err(err)?.is_some_and(|by| scope.made_by(&by));
-                if !own && check(store, scope, id, true).is_err() {
+                // What it deleted is gone by now, whoever made it.
+                if !own && check_any(store, scope, id, "bring back").is_err() {
                     return Err(denied(format!("{app} may no longer change {id}")));
                 }
             }

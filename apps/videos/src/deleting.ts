@@ -32,7 +32,14 @@ export function deleting(on: { gone: (ids: readonly string[]) => void; back: (id
       setDeleted(null);
       setProblem("");
     });
-    Promise.all(d.changeSets.map((n) => db.undo(n))).then(() => on.back(d.ids), fail);
+    Promise.all(d.changeSets.map((n) => db.undo(n))).then(
+      () => on.back(d.ids),
+      (e: unknown) => {
+        // Still deleted: it can be tried again, unless something else was since.
+        if (deleted() === null) setDeleted(d);
+        fail(e);
+      },
+    );
   };
   return {
     problem,

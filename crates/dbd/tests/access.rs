@@ -344,6 +344,23 @@ async fn an_app_lists_and_brings_back_deleted_documents_of_a_type_it_may_change(
 }
 
 #[tokio::test]
+async fn an_app_undoes_its_delete_of_a_document_it_didnt_make() {
+    let s = Setup::start("undo-delete").await;
+    let tool = s.bus.system().await;
+    let app = s.bus.app("org.example.videos").await;
+    let video = create(&tool, "Film", json!({"title": "imported"})).await.unwrap();
+    s.grant(&[("org.example.videos", Rule::data("Film", &[Access::Read, Access::Write]))]).await;
+    let deleted = call(&app, "delete", json!({"id": video.id})).await.unwrap();
+    assert!(query(&app, json!({"type": "Film"})).await.is_empty());
+    // Not once it may no longer change them.
+    s.grant(&[("org.example.videos", Rule::data("Film", &[Access::Read]))]).await;
+    assert!(denied(call(&app, "undo", deleted.clone()).await));
+    s.grant(&[("org.example.videos", Rule::data("Film", &[Access::Read, Access::Write]))]).await;
+    call(&app, "undo", deleted).await.unwrap();
+    assert_eq!(query(&app, json!({"type": "Film"})).await, [video.id]);
+}
+
+#[tokio::test]
 async fn putting_back_a_version_cant_take_a_document_out_of_an_apps_reach() {
     let s = Setup::start("put-back-guard").await;
     let tool = s.bus.system().await;
