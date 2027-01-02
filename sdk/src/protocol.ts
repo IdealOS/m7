@@ -286,6 +286,9 @@ export const REMOTE_SERVICE = "remote";
 /** How long after a remote document last changed remoted writes it back. */
 export const REMOTE_WRITE_AFTER_MS = 1000;
 
+/** How late a scheduled social post may go out, in ms. */
+export const SCHEDULED_LATE_MS = 3600000;
+
 /** The name schedd claims. */
 export const SCHED_SERVICE = "sched";
 
@@ -4976,6 +4979,25 @@ export type SceneOp =
   | { op: "destroy"; id: number }
   | { op: "listen"; id: number; events: string[] };
 
+/**
+ * `schedule`'s params: post `post` at `at`, whether or not the app is running.
+ *
+ * The app keeps the post as the document `doc`, which names its pictures.
+ * sociald sets `scheduled` in it to the time, and tells how the post went by
+ * updating it, as the app, removing `scheduled` and setting one of `url` (and `date`, when it
+ * went), `error` (why
+ * it can't be posted, in words) or `missed` (the time it was for, more than
+ * `SCHEDULED_LATE_MS` ago). Without Bluesky in reach it keeps trying. A post
+ * whose document was deleted isn't sent.
+ */
+export type ScheduleParams = {
+  /** Scheduling the same document again replaces its post and time. */
+  doc: string;
+  /** When, in ms since the Unix epoch. A time already past is now. */
+  at: number;
+  post: PostParams;
+};
+
 /** Result of `schemas`: each system type's JSON Schema. */
 export type SchemasResult = { schemas: Record<string, unknown> };
 
@@ -6054,6 +6076,12 @@ export type UndoResult = { change_set: number };
 
 /** Params of `unlock`. */
 export type UnlockParams = { passphrase: string };
+
+/** `unschedule`'s params. */
+export type UnscheduleParams = {
+  /** Its `doc`. */
+  doc: string;
+};
 
 /**
  * Params of `update`: a JSON merge patch (RFC 7396) for document `id`. A key set

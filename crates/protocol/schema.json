@@ -12229,6 +12229,29 @@
         }
       ]
     },
+    "ScheduleParams": {
+      "description": "`schedule`'s params: post `post` at `at`, whether or not the app is running.\n\nThe app keeps the post as the document `doc`, which names its pictures.\nsociald sets `scheduled` in it to the time, and tells how the post went by\nupdating it, as the app, removing `scheduled` and setting one of `url` (and `date`, when it went), `error` (why\nit can't be posted, in words) or `missed` (the time it was for, more than\n`SCHEDULED_LATE_MS` ago). Without Bluesky in reach it keeps trying. A post\nwhose document was deleted isn't sent.",
+      "properties": {
+        "at": {
+          "description": "When, in ms since the Unix epoch. A time already past is now.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "doc": {
+          "description": "Scheduling the same document again replaces its post and time.",
+          "type": "string"
+        },
+        "post": {
+          "$ref": "#/$defs/PostParams"
+        }
+      },
+      "required": [
+        "doc",
+        "at",
+        "post"
+      ],
+      "type": "object"
+    },
     "SchemasResult": {
       "description": "Result of `schemas`: each system type's JSON Schema.",
       "properties": {
@@ -15412,6 +15435,19 @@
       ],
       "type": "object"
     },
+    "UnscheduleParams": {
+      "description": "`unschedule`'s params.",
+      "properties": {
+        "doc": {
+          "description": "Its `doc`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "doc"
+      ],
+      "type": "object"
+    },
     "UpdateParams": {
       "description": "Params of `update`: a JSON merge patch (RFC 7396) for document `id`. A key set\nto null is removed, an object merges into the object there, and anything else\nreplaces the old value.",
       "properties": {
@@ -17172,6 +17208,10 @@
     "REMOTE_WRITE_AFTER_MS": {
       "description": "How long after a remote document last changed remoted writes it back.",
       "value": 1000
+    },
+    "SCHEDULED_LATE_MS": {
+      "description": "How late a scheduled social post may go out, in ms.",
+      "value": 3600000
     },
     "SCHED_SERVICE": {
       "description": "The name schedd claims.",

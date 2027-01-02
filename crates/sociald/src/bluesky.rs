@@ -374,15 +374,41 @@ pub fn authed<T>(
     }
 }
 
+/// The collection posts are in.
+const POSTS: &str = "app.bsky.feed.post";
+
+/// A key for a post made at `micros` (since the Unix epoch), as Bluesky makes
+/// them: a TID, the time and a clock's number (`clock`, 10 bits) in 13 letters
+/// that sort by time. Choosing it before posting means a post whose answer was
+/// lost can be looked for ([`posted`]) instead of posted twice.
+pub fn new_rkey(micros: u64, clock: u16) -> String {
+    const LETTERS: &[u8; 32] = b"234567abcdefghijklmnopqrstuvwxyz";
+    let n = (micros & ((1 << 53) - 1)) << 10 | u64::from(clock & 0x3ff);
+    (0..13).rev().map(|i| LETTERS[(n >> (i * 5) & 31) as usize] as char).collect()
+}
+
+/// The `at://` URI of the account's post with key `rkey`, if there is one.
+pub fn posted(http: &dyn Http, session: &Session, rkey: &str) -> Outcome<Option<String>> {
+    authed(http, session, |s| {
+        let query = [("repo", s.did.as_str()), ("collection", POSTS), ("rkey", rkey)];
+        match xrpc(http, &s.pds, "com.atproto.repo.getRecord", Some(&s.access), &query, Body::Get) {
+            Ok(_) => Ok(Some(format!("at://{}/{POSTS}/{rkey}", s.did))),
+            Err((_, name, _)) if name == "RecordNotFound" => Ok(None),
+            Err(e) => Err(failed(e, "looking for a post")),
+        }
+    })
+}
+
 /// Post `text` and `pictures` as `session`: find its links, mentions and
 /// tags, look the mentions up, upload the pictures, and create the record.
-/// The post's `at://` URI.
+/// The post's `at://` URI. Its key is `rkey` ([`new_rkey`]), or Bluesky's to choose.
 pub fn post(
     http: &dyn Http,
     session: &Session,
     text: &str,
     pictures: &[Picture],
     created_at: &str,
+    rkey: Option<&str>,
 ) -> Outcome<String> {
     let spans = facets::find(text);
     let facets = facets::facets(&spans, |h| resolve_handle(http, &session.pds, h));
@@ -393,7 +419,10 @@ pub fn post(
             let blobs = pictures.iter().map(|p| upload(http, s, p)).collect::<Result<Vec<_>, _>>()?;
             record["embed"] = images_embed(pictures, blobs);
         }
-        let body = json!({"repo": s.did, "collection": "app.bsky.feed.post", "record": record});
+        let mut body = json!({"repo": s.did, "collection": POSTS, "record": record});
+        if let Some(rkey) = rkey {
+            body["rkey"] = json!(rkey);
+        }
         xrpc(http, &s.pds, "com.atproto.repo.createRecord", Some(&s.access), &[], Body::Json(body))
             .map_err(|e| failed(e, "posting"))
             .and_then(|v| {
@@ -477,6 +506,27 @@ pub(crate) mod tests {
 
     pub fn alice() -> Session {
         session_of(&session_json("a1"), "https://bsky.social").unwrap()
+    }
+
+    #[test]
+    fn a_posts_key_is_a_tid() {
+        // The TID spec's own example of the lowest, and its time in order.
+        assert_eq!(new_rkey(0, 0), "2222222222222");
+        let (a, b) = (new_rkey(1_798_848_000_000_000, 5), new_rkey(1_798_848_000_000_001, 0));
+        assert!(a < b && a.len() == 13, "{a} {b}");
+        assert!("234567abcdefghij".contains(&a[..1]), "its top bit is 0");
+    }
+
+    #[test]
+    fn a_post_is_looked_for_by_its_key() {
+        let none = json!({"error": "RecordNotFound", "message": "Could not locate record"});
+        let p = Pretend::new(&[("com.atproto.repo.getRecord", 400, none)]);
+        assert_eq!(posted(&p, &alice(), "3kq").result, Ok(None));
+        let p = Pretend::new(&[("com.atproto.repo.getRecord", 200, json!({"uri": "x", "value": {}}))]);
+        let uri = "at://did:plc:alice/app.bsky.feed.post/3kq".to_string();
+        assert_eq!(posted(&p, &alice(), "3kq").result, Ok(Some(uri)));
+        let p = Pretend::new(&[("com.atproto.repo.getRecord", 502, Value::Null)]);
+        assert!(matches!(posted(&p, &alice(), "3kq").result, Err(Error::Unavailable(_))));
     }
 
     #[test]
@@ -589,7 +639,8 @@ pub(crate) mod tests {
                 json!({"uri": "at://did:plc:alice/app.bsky.feed.post/3k1", "cid": "c"}),
             ),
         ]);
-        let out = post(&p, &alice(), "hi @bob.example https://x.example #t", &[], "2026-12-11T15:00:00.000Z");
+        let out =
+            post(&p, &alice(), "hi @bob.example https://x.example #t", &[], "2026-12-11T15:00:00.000Z", None);
         assert_eq!(out.result, Ok("at://did:plc:alice/app.bsky.feed.post/3k1".into()));
         assert!(out.session.is_none());
         let create = &p.asked_for("createRecord")[0];
@@ -616,7 +667,7 @@ pub(crate) mod tests {
             ),
             ("com.atproto.server.refreshSession", 200, session_json("a2")),
         ]);
-        let out = post(&p, &alice(), "plain", &[], "t");
+        let out = post(&p, &alice(), "plain", &[], "t", None);
         assert_eq!(out.result, Ok("at://did:plc:alice/app.bsky.feed.post/3k2".into()));
         let fresh = out.session.unwrap();
         assert_eq!(fresh.access, "a2");
@@ -633,7 +684,7 @@ pub(crate) mod tests {
             ("com.atproto.repo.createRecord", 400, expired.clone()),
             ("com.atproto.server.refreshSession", 400, expired),
         ]);
-        let out = post(&p, &alice(), "plain", &[], "t");
+        let out = post(&p, &alice(), "plain", &[], "t", None);
         assert_eq!(out.result, Err(Error::SignedOut));
         assert!(out.session.unwrap().signed_out);
         // A refusal of the post itself is not a sign-out.
@@ -642,7 +693,7 @@ pub(crate) mod tests {
             400,
             json!({"error": "InvalidRequest", "message": "Record/text must not be longer than 300 graphemes"}),
         )]);
-        let out = post(&p, &alice(), "plain", &[], "t");
+        let out = post(&p, &alice(), "plain", &[], "t", None);
         assert_eq!(
             out.result,
             Err(Error::Refused("Record/text must not be longer than 300 graphemes".into()))
