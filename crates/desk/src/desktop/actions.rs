@@ -275,6 +275,7 @@ impl Desktop {
             Standard::SleepScreen => self.sleep(),
             Standard::Screenshot => self.take_whole_screen(),
             Standard::ScreenshotArea => self.choose_shot(),
+            Standard::RecordArea => self.choose_recording(),
             Standard::RecordScreen => self.toggle_recording(),
             Standard::NextKeymap => self.next_keymap(),
             Standard::MediaPlayPause => self.media_key(MediaKey::PlayPause),

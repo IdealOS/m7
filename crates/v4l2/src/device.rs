@@ -77,6 +77,11 @@ pub const PIX_FMT_RGBA32: u32 = fourcc(b"AB24");
 /// with the 6.12 kernel against the scanout buffer's own pixels.
 pub const SCANOUT_FORMATS: [u32; 1] = [PIX_FMT_RGBA32];
 
+/// B, G, R, X bytes in memory (`V4L2_PIX_FMT_XBGR32`): DRM's XRGB8888.
+pub const PIX_FMT_XBGR32: u32 = fourcc(b"XR24");
+/// R, G, B, X bytes in memory (`V4L2_PIX_FMT_RGBX32`).
+pub const PIX_FMT_RGBX32: u32 = fourcc(b"XB24");
+
 pub fn fourcc_name(code: u32) -> String {
     code.to_le_bytes().iter().map(|&b| if b.is_ascii_graphic() { b as char } else { '?' }).collect()
 }
@@ -1047,6 +1052,20 @@ pub fn find(card: &str) -> Result<Device, String> {
         .flatten()
         .find(|d| d.card == card && d.is_m2m())
         .ok_or_else(|| format!("no V4L2 memory-to-memory device named {card} (is its driver loaded?)"))
+}
+
+/// The first node the kernel calls `name` (e.g. `bcm2835-isp-output0`): for devices with a
+/// node for each queue, which all say they are the same card.
+pub fn named(name: &str) -> Result<Device, String> {
+    nodes()
+        .into_iter()
+        .flatten()
+        .find(|d| {
+            let node = d.path.trim_start_matches("/dev/");
+            std::fs::read_to_string(format!("/sys/class/video4linux/{node}/name"))
+                .is_ok_and(|n| n.trim() == name)
+        })
+        .ok_or_else(|| format!("no V4L2 node named {name} (is its driver loaded?)"))
 }
 
 /// The size in bytes of a dma-buf.

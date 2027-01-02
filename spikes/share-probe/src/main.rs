@@ -16,8 +16,12 @@
 //! `share-probe --list` instead lists every V4L2 device, what it reads and writes,
 //! and how much CMA memory (which the codec allocates from) is free.
 //!
+//! `share-probe --part --mode WxH --out FILE.h264` tries coding a part of a screen that
+//! size, which moves and grows, as a recording of a window does. Its frames are made up, in
+//! memory of their own, so it can run beside the desktop.
+//!
 //! `share-probe [--frames N] [--windows N] [--fps N] [--bitrate MBPS] [--stream WxH]
-//! [--isp] [--out FILE.h264] [--dump FILE.bgrx] [--serve PORT] [--card PATH] [--mode WxH] [--list]`
+//! [--isp] [--out FILE.h264] [--dump FILE.bgrx] [--serve PORT] [--card PATH] [--mode WxH] [--list] [--part]`
 //!
 //! Watch from another computer with
 //! `ffplay -probesize 32 -analyzeduration 0 -flags low_delay -framedrop -f h264 tcp://PI:PORT`.
@@ -27,6 +31,8 @@ use std::time::Duration;
 
 // The pipeline itself (V4L2, the ISP and encoder, the SPS rewrite, the TCP sink and
 // the pacer) is the compositor's: `compositor::backend::kms::share`.
+#[cfg(target_os = "linux")]
+mod part;
 #[cfg(target_os = "linux")]
 mod run;
 
@@ -48,10 +54,12 @@ pub struct Options {
     /// The display mode to use; `None` takes the monitor's preferred one.
     pub mode: Option<(u32, u32)>,
     pub list: bool,
+    /// Code a moving part of made-up frames, without a display.
+    pub part: bool,
 }
 
 const USAGE: &str = "share-probe [--frames N] [--windows N] [--fps N] [--bitrate MBPS] [--stream WxH] [--isp] \
-                     [--out FILE.h264] [--dump FILE.bgrx] [--serve PORT] [--card PATH] [--mode WxH] [--list]";
+                     [--out FILE.h264] [--dump FILE.bgrx] [--serve PORT] [--card PATH] [--mode WxH] [--list] [--part]";
 
 /// A `WxH` size given to `flag`.
 fn parse_size(flag: &str, s: &str) -> Result<(u32, u32), String> {
@@ -79,6 +87,7 @@ impl Options {
             card: None,
             mode: None,
             list: false,
+            part: false,
         };
         while let Some(arg) = args.next() {
             let mut value = || args.next().ok_or_else(|| format!("{arg} needs a value"));
@@ -105,6 +114,7 @@ impl Options {
                 "--card" => o.card = Some(value()?),
                 "--mode" => o.mode = Some(parse_size("--mode", &value()?)?),
                 "--list" => o.list = true,
+                "--part" => o.part = true,
                 "-h" | "--help" => {
                     println!("{USAGE}");
                     std::process::exit(0);
@@ -124,7 +134,11 @@ pub fn pct(v: &[Duration], p: f64) -> f64 {
 
 #[cfg(target_os = "linux")]
 fn run(o: &Options) -> Result<Vec<String>, String> {
-    if o.list { run::list() } else { run::run(o) }
+    match o {
+        _ if o.list => run::list(),
+        _ if o.part => part::run(o),
+        _ => run::run(o),
+    }
 }
 
 #[cfg(not(target_os = "linux"))]

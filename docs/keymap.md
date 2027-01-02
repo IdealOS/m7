@@ -375,7 +375,8 @@ The compositor's. A keyboard's media keys aren't chords, and need no binding.
 | `sleep-screen` | Turn the Screen Off | `Mod+Sys+Q`, `Sys+Alt+L` |
 | `screenshot-area` | Screenshot of a Window or Area: choose it with the pointer | `Mod+Sys+S`, `Sys+Alt+S`, `PrintScreen` |
 | `screenshot` | Screenshot of the Whole Screen | `Mod+Sys+Shift+S`, `Sys+Alt+Shift+S`, `Shift+PrintScreen` |
-| `record-screen` | Record the Screen, or Stop | `Mod+Sys+R`, `Sys+Alt+R` |
+| `record-area` | Record a Window or Area: choose it with the pointer; or Stop | `Mod+Sys+R`, `Sys+Alt+R` |
+| `record-screen` | Record the Whole Screen, or Stop | `Mod+Sys+Shift+R`, `Sys+Alt+Shift+R` |
 | `next-keymap` | Next Keymap | – |
 | `media-play-pause` | Play or Pause | – |
 | `media-next` | Next Track | – |
@@ -391,7 +392,16 @@ pointer, and Enter or a click on the desktop the whole screen. Escape takes noth
 picture has no cursor in it and is in the desktop's own colours, even at night. It goes to
 Photos and on the clipboard, and opens in a Markup window of its own to crop, draw on or blur.
 
-A recording is of the whole screen, the pointer with it, and has the sound of whatever the
+What to record is chosen the same way as a screenshot: a drag, a click on a window, or Enter
+or a click on the desktop for the whole screen. An area has a red line around it while it's
+recorded, which isn't in the recording. A window is followed as it moves. A video can't change
+its size, so when the window is made larger the recording shows it smaller, and when it's made
+smaller, some of what's around it. Enlarged to a shape that doesn't fit, it has black beside
+it; on a Raspberry Pi, whose video hardware can't add that, only its middle is recorded. What's in front of the window is recorded too. While it's
+minimized, or on another workspace, the picture stands still, and when it closes the recording
+ends.
+
+A recording has the pointer in it, and the sound of whatever the
 computer plays, at full volume however low the speakers are turned; the microphone isn't in
 it. The top bar says "Recording" meanwhile, and a click there stops it too. It goes to Videos. It looks as
 the screen does, so Night Shift's tint is in it. Turning the

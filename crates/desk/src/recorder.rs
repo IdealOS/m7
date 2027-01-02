@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use h264_encoder::{Config, Encoder, Frame, Profile};
 use renderer::grab::Grabber;
 
-use crate::film::{self, BITRATE, FPS, Film, Finishing};
+use crate::film::{self, Area, BITRATE, FPS, Film, Finishing, Shown};
 
 /// The most a coded picture can be: what players everywhere take.
 const LARGEST: (u32, u32) = (1920, 1080);
@@ -30,6 +30,8 @@ pub struct Recorder {
     device: wgpu::Device,
     queue: wgpu::Queue,
     grabber: Grabber,
+    /// The size of the part of the screen it began with, if it's not of it all.
+    size: Option<(u32, u32)>,
     /// The last frame, where it couldn't be sampled itself.
     copy: Option<wgpu::Texture>,
     pictures: Sender<Picture>,
@@ -47,7 +49,7 @@ struct Picture {
     ready: Receiver<Result<(), wgpu::BufferAsyncError>>,
 }
 
-/// The size to record a `screen` at: its own, or the largest within [`LARGEST`] (either way
+/// The size to record a `screen`, or a part of one, at: its own, or the largest within [`LARGEST`] (either way
 /// up) that has its shape. Even, as the chroma is at half of it.
 fn video_size((w, h): (u32, u32)) -> (u32, u32) {
     let limit = if w >= h { LARGEST } else { (LARGEST.1, LARGEST.0) };
@@ -57,16 +59,18 @@ fn video_size((w, h): (u32, u32)) -> (u32, u32) {
 }
 
 impl Recorder {
-    /// Record a screen of `source` pixels, into a file in `dir`, with the `sound` audiod
-    /// writes to a pipe.
+    /// Record a screen of `source` pixels, or the `part` of it, into a file in `dir`, with
+    /// the `sound` audiod writes to a pipe.
     pub fn start(
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         source: (u32, u32),
+        part: Option<Area>,
         dir: &Path,
         sound: Option<std::io::PipeReader>,
     ) -> Result<Recorder, String> {
-        let (width, height) = video_size(source);
+        let size = part.map(|p| film::first(p, source)).map(|a| (a.w, a.h));
+        let (width, height) = video_size(size.unwrap_or(source));
         let encoder = Encoder::open(&Config {
             width,
             height,
@@ -108,6 +112,7 @@ impl Recorder {
             device,
             queue,
             grabber,
+            size,
             copy: None,
             pictures,
             spare,
@@ -118,22 +123,31 @@ impl Recorder {
         })
     }
 
-    /// A whole frame is drawn in `frame`, by what's in `encoder` before this. It can be
-    /// sampled, or else copied.
-    pub fn drew(&mut self, encoder: &mut wgpu::CommandEncoder, frame: &wgpu::Texture) {
+    /// A whole frame is drawn in `frame`, by what's in `encoder` before this; the recording
+    /// is to have what's `shown` of it. It can be sampled, or else copied.
+    pub fn drew(&mut self, encoder: &mut wgpu::CommandEncoder, frame: &wgpu::Texture, shown: Shown) {
+        let screen = (frame.width(), frame.height());
+        let part = match (shown, self.size) {
+            (Shown::Nothing, _) => return,
+            (Shown::Part(p), Some(size)) => {
+                let a = film::whole(p, size, screen);
+                [a.x, a.y, a.w, a.h]
+            }
+            _ => [0, 0, screen.0, screen.1],
+        };
         let frame = if frame.usage().contains(wgpu::TextureUsages::TEXTURE_BINDING) {
             frame
         } else {
             copied(&mut self.copy, &self.device, encoder, frame)
         };
-        self.grabber.convert(&self.device, encoder, frame);
+        self.grabber.convert(&self.device, encoder, frame, part);
         self.changed = true;
     }
 
     /// The same for a frame whose drawing has been submitted.
-    pub fn drawn(&mut self, frame: &wgpu::Texture) {
+    pub fn drawn(&mut self, frame: &wgpu::Texture, shown: Shown) {
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        self.drew(&mut encoder, frame);
+        self.drew(&mut encoder, frame, shown);
         self.queue.submit([encoder.finish()]);
     }
 
@@ -330,7 +344,7 @@ mod tests {
         if !h264_encoder::available() {
             return eprintln!("no video encoder: skipped");
         }
-        let mut recorder = Recorder::start(device, queue, size, &std::env::temp_dir(), None).unwrap();
+        let mut recorder = Recorder::start(device, queue, size, None, &std::env::temp_dir(), None).unwrap();
         let screen = device.create_texture(&wgpu::TextureDescriptor {
             label: None,
             size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
@@ -347,7 +361,7 @@ mod tests {
         while since.elapsed() < Duration::from_millis(700) {
             if since.elapsed() < Duration::from_millis(350) {
                 let mut encoder = device.create_command_encoder(&Default::default());
-                recorder.drew(&mut encoder, &screen);
+                recorder.drew(&mut encoder, &screen, Shown::Screen);
                 queue.submit([encoder.finish()]);
                 assert!(recorder.next_wake().is_some());
             }
@@ -364,5 +378,45 @@ mod tests {
         assert!((12..=24).contains(&ticks), "0.7 s is 21 ticks: {ticks}");
         assert!(track.samples[0].sync);
         assert!(track.samples.len() as u64 * 4 >= ticks * 3, "most ticks have a picture");
+    }
+
+    /// As above, of a part that moves, grows and goes away.
+    #[test]
+    fn a_part_keeps_its_size_as_it_changes() {
+        let Ok(gpu) = crate::headless::Offscreen::new(4, 4, wgpu::TextureFormat::Rgba8UnormSrgb) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        let (device, queue) = (gpu.device(), gpu.queue());
+        if !h264_encoder::available() {
+            return eprintln!("no video encoder: skipped");
+        }
+        let area = |x, y, w, h| Area { x, y, w, h };
+        let first = area(20, 10, 161, 120);
+        let (size, dir) = ((640, 400), std::env::temp_dir());
+        let mut recorder = Recorder::start(device, queue, size, Some(first), &dir, None).unwrap();
+        let screen = device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        for shown in
+            [Shown::Part(first), Shown::Part(area(300, 200, 161, 120)), Shown::Part(area(0, 0, 400, 300))]
+        {
+            recorder.drawn(&screen, shown);
+            assert!(recorder.next_wake().is_some());
+            std::thread::sleep(Duration::from_millis(50));
+            recorder.service(Instant::now());
+        }
+        recorder.drawn(&screen, Shown::Nothing);
+        assert_eq!(recorder.next_wake(), None, "the last picture stays");
+        let mut file = recorder.finish().wait().unwrap();
+        let movie = mp4::Movie::read(&mut file).unwrap();
+        let format = &movie.picture().unwrap().format;
+        assert_eq!((format.width, format.height), (162, 120));
     }
 }
