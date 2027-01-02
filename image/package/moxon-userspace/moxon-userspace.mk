@@ -10,6 +10,18 @@ MOXON_USERSPACE_SITE_METHOD = local
 MOXON_USERSPACE_LICENSE = Apache-2.0
 MOXON_USERSPACE_LICENSE_FILES = LICENSE
 
+# Services that talk to the system's D-Bus (NetworkManager, BlueZ, bluealsa) need
+# a name in /etc/passwd: the bus drops a caller it can't look up, so the bare
+# numbers the other services run as (user=N in session.conf, #1437) don't do.
+# The numbers here are the ones session.conf gives them. moxon-audio is in group
+# audio, which owns the sound devices and which bluealsa's policy lets call it.
+# username uid group gid password home shell groups comment
+define MOXON_USERSPACE_USERS
+	moxon-net 2125 moxon-net 2125 * - - - Moxon network service
+	moxon-bluetooth 2126 moxon-bluetooth 2126 * - - - Moxon Bluetooth service
+	moxon-audio 2122 moxon-audio 2122 * - - audio Moxon audio service
+endef
+
 # The compositor's KMS backend links libinput (which finds devices through udev)
 # and libxkbcommon; the udev crate finds libudev with pkg-config. audiod's sound
 # output (cpal) links alsa-lib, also found with pkg-config.
