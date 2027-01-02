@@ -493,8 +493,11 @@ export function blankTodo(v: View, today: Day, order: number): Patch {
   return data;
 }
 
-/** An order after every to-do's: where a new one goes. */
+/** An order after every other's: where a new project or area goes. */
 export const orderAfter = (items: { order: number }[]) => items.reduce((m, t) => Math.max(m, t.order), 0) + 1;
+
+/** An order before every other's: where a new to-do goes, or the first of `count` new ones. */
+export const orderBefore = (items: { order: number }[], count = 1) => items.reduce((m, t) => Math.min(m, t.order), 1) - count;
 
 /** Setting a to-do's day (or Someday, or none). A day takes it out of the Inbox and Someday. */
 export function scheduled(t: Todo, when: Day | "someday" | null): Patch {
