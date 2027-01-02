@@ -54,8 +54,12 @@ export function eraseDialog(p: EraseDialogProps): UiNode {
   function form({ name, what, ids }: Erasing): UiNode {
     const [bytes, setBytes] = signal<number | null>(null);
     const [problem, setProblem] = signal("");
-    const fail = (e: Error) => setProblem(e.message);
-    eraseSize(ids).then((size) => setBytes(size.blob_bytes), fail);
+    // Why they can't be deleted for good at all: those that sync can't.
+    const [refused, setRefused] = signal("");
+    eraseSize(ids).then(
+      (size) => setBytes(size.blob_bytes),
+      (e: Error) => setRefused(e.message),
+    );
 
     const go = () => {
       setProblem("");
@@ -68,20 +72,20 @@ export function eraseDialog(p: EraseDialogProps): UiNode {
         },
         (e: Error) => {
           setWorking(false);
-          fail(e);
+          setProblem(e.message);
         },
       );
     };
     return vstack(
       { gap: 14 },
-      label({ text: `Delete ${name} permanently?`, size: 18, weight: "bold" }),
-      label({ text: () => eraseText(what, bytes()) }),
+      label({ text: () => (refused() === "" ? `Delete ${name} permanently?` : `${name} can’t be deleted permanently`), size: 18, weight: "bold" }),
+      label({ text: () => (refused() === "" ? eraseText(what, bytes()) : `${refused()}.`) }),
       label({ text: problem, color: "$danger", hidden: () => problem() === "" }),
       hstack(
         { gap: 8, justify: "end" },
         label({ text: "Deleting…", color: "$muted", hidden: () => !working() }),
-        button({ label: "Cancel", hidden: working, onClick: cancel }),
-        button({ label: "Delete Permanently", class: "danger", hidden: working, onClick: go }),
+        button({ label: () => (refused() === "" ? "Cancel" : "Close"), hidden: working, onClick: cancel }),
+        button({ label: "Delete Permanently", class: "danger", hidden: () => working() || refused() !== "", onClick: go }),
       ),
     );
   }
