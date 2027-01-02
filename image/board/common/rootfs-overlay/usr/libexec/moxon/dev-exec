@@ -4,6 +4,10 @@
 # Usage: dev-exec NAME [ARGS...]
 name="$1"
 shift
+# start-session sets this (see there), but it's gone by now in a service that runs as
+# its own user: this shell is busybox, which is setuid root, and glibc drops the
+# setting when such a program is started by another user.
+export GLIBC_TUNABLES=glibc.malloc.hugetlb=0
 for dir in /opt/moxon/bin /usr/bin; do
 	[ -x "$dir/$name" ] && exec "$dir/$name" "$@"
 done
