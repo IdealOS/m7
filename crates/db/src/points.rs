@@ -16,14 +16,14 @@
 //! [`Store::go_back`] puts documents back as they were in a point, as one ordinary
 //! change set: undoable, synced like any edit, and with mail left alone.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::erase::{SeenBlobs, needed};
+use crate::erase::{Forgotten, Leaving, SeenBlobs, needed};
 use crate::export::{DocParts, Read};
 use crate::import::{assemble, hold_unsent, insert_doc};
 use crate::retention::DAY_MS;
@@ -247,46 +247,70 @@ impl Points {
         Ok(old.len())
     }
 
-    /// Take the documents `ids`, erased in the transaction on `db`, out of every
-    /// point, with the pieces only they needed. `used` holds the blobs they used, as
-    /// far as `db` knows; those they used in a point are added. Nothing is written
-    /// until [`Forgotten::commit`].
-    pub(crate) fn forget(
-        &mut self,
-        db: &Connection,
-        ids: &HashSet<&str>,
-        used: &mut HashSet<String>,
-    ) -> Result<Forgotten<'_>> {
+    /// Take the documents in `leaving` out of every point, with the pieces only they
+    /// needed, and say which of the files they used nothing needs now: not `live`, nor
+    /// another document in a point. `live` is to be read once these points are this
+    /// caller's alone: a point taken before it then holds nothing erased after.
+    ///
+    /// It reads every point, which takes seconds on a device with many documents. Points
+    /// share most of them, so what's found of one is kept for the next.
+    pub fn forget(&mut self, live: &Read, leaving: &Leaving) -> Result<Forgotten> {
+        let db = live.connection();
+        let ids = &leaving.ids;
         let list = self.list()?;
         let tx = self.conn.transaction()?;
         let mut seen = SeenBlobs::new();
         let mut pieces = HashSet::new();
+        let mut used = leaving.blobs.clone();
         for p in &list {
-            for e in read_body(&tx, p.taken)?.docs.into_iter().filter(|e| ids.contains(e.id.as_str())) {
+            let json = read_json(&tx, p.taken)?;
+            if !may_mention(&json, ids.keys()) {
+                continue;
+            }
+            for e in parse_body(&json, p.taken)?.docs {
+                let Some(everywhere) = ids.get(&e.id) else { continue };
                 // One too damaged to read says nothing of its blobs, and goes all the same.
-                used.extend(entry_blobs(&tx, &e, &mut seen).iter().flatten().cloned());
+                for hash in entry_blobs(&tx, &e, &mut seen).iter().flatten() {
+                    *used.entry(hash.clone()).or_default() |= everywhere;
+                }
                 pieces.extend(e.pieces);
             }
         }
-        let mut loose = HashSet::new();
-        for hash in used.iter() {
-            if !needed(db, hash)? {
-                loose.insert(hash.clone());
+        let mut loose = HashMap::new();
+        for (hash, everywhere) in used {
+            if !needed(db, &hash)? {
+                loose.insert(hash, everywhere);
             }
         }
         let mut held = HashSet::new();
+        // Documents, as they were last asked about: when they changed, and whether
+        // that's how they are in `live`.
+        let mut now: HashMap<String, (i64, bool)> = HashMap::new();
         for p in &list {
-            let mut body = read_body(&tx, p.taken)?;
+            let json = read_json(&tx, p.taken)?;
+            if !may_mention(&json, ids.keys().chain(loose.keys()).chain(&pieces)) {
+                continue;
+            }
+            let mut body = parse_body(&json, p.taken)?;
+            drop(json);
             let before = (body.docs.len(), body.blobs.len());
-            body.docs.retain(|e| !ids.contains(e.id.as_str()));
+            body.docs.retain(|e| !ids.contains_key(&e.id));
             // A point lists its blobs, not whose they are. Which of the loose ones its
             // other documents use, only those documents say.
-            let listed: HashSet<&String> = body.blobs.iter().filter(|h| loose.contains(*h)).collect();
+            let listed: HashSet<&String> = body.blobs.iter().filter(|h| loose.contains_key(*h)).collect();
             let mut wanted = HashSet::new();
             if !listed.is_empty() {
                 for e in &body.docs {
-                    // As it was in the point, it uses none of them: `db` would need them.
-                    if same_now(db, e)? {
+                    let same = match now.get(&e.id) {
+                        Some(&(updated, same)) if updated == e.updated => same,
+                        _ => {
+                            let same = same_now(db, e)?;
+                            now.insert(e.id.clone(), (e.updated, same));
+                            same
+                        }
+                    };
+                    // As it was in the point, it uses none of them: `live` would need them.
+                    if same {
                         continue;
                     }
                     match entry_blobs(&tx, e, &mut seen) {
@@ -296,7 +320,7 @@ impl Points {
                     }
                 }
             }
-            body.blobs.retain(|h| !loose.contains(h) || wanted.contains(h));
+            body.blobs.retain(|h| !loose.contains_key(h) || wanted.contains(h));
             held.extend(wanted);
             for hash in body.docs.iter().flat_map(|e| &e.pieces) {
                 pieces.remove(hash);
@@ -316,7 +340,9 @@ impl Points {
                 .optional()?;
             bytes += size.unwrap_or(0) as u64;
         }
-        Ok(Forgotten { tx, held, bytes })
+        tx.commit()?;
+        loose.retain(|hash, _| !held.contains(hash));
+        Ok(Forgotten { blobs: loose, bytes })
     }
 
     /// Bytes the points take on disk.
@@ -327,21 +353,6 @@ impl Points {
     #[cfg(test)]
     pub(crate) fn connection(&self) -> &Connection {
         &self.conn
-    }
-}
-
-/// Documents taken out of every point ([`Points::forget`]), once committed.
-pub(crate) struct Forgotten<'a> {
-    tx: Transaction<'a>,
-    /// The blobs they used that other documents in a point still need.
-    pub held: HashSet<String>,
-    /// Bytes of the pieces only they needed.
-    pub bytes: u64,
-}
-
-impl Forgotten<'_> {
-    pub fn commit(self) -> Result<()> {
-        Ok(self.tx.commit()?)
     }
 }
 
@@ -397,14 +408,32 @@ fn pack_body(body: &Body) -> Result<Vec<u8>> {
 }
 
 fn read_body(conn: &Connection, taken: i64) -> Result<Body> {
+    parse_body(&read_json(conn, taken)?, taken)
+}
+
+/// Point `taken`'s [`Body`], still as JSON.
+fn read_json(conn: &Connection, taken: i64) -> Result<String> {
     let body: Vec<u8> = conn
         .query_row("SELECT body FROM points WHERE taken = ?1", [taken], |r| r.get(0))
         .optional()?
         .ok_or_else(|| Error::NotFound(format!("restore point {taken}")))?;
-    lz4_flex::decompress_size_prepended(&body)
-        .ok()
-        .and_then(|json| serde_json::from_slice(&json).ok())
-        .ok_or_else(|| Error::Invalid(format!("restore point {taken} is damaged")))
+    let json = lz4_flex::decompress_size_prepended(&body).ok().and_then(|json| String::from_utf8(json).ok());
+    json.ok_or_else(|| damaged(taken))
+}
+
+fn parse_body(json: &str, taken: i64) -> Result<Body> {
+    serde_json::from_str(json).map_err(|_| damaged(taken))
+}
+
+fn damaged(taken: i64) -> Error {
+    Error::Invalid(format!("restore point {taken} is damaged"))
+}
+
+/// Whether the body `json` may have any of `names` (ids and hashes, which JSON has as they
+/// are). Looking for a few is far quicker than parsing it; for many it isn't tried.
+fn may_mention<'a>(json: &str, names: impl Iterator<Item = &'a String>) -> bool {
+    const FEW: usize = 16;
+    names.enumerate().any(|(i, name)| i >= FEW || json.contains(name.as_str()))
 }
 
 /// Which of the points taken at `list` (newest first) to delete as of `now`: past [`KEEP_ALL`], all but

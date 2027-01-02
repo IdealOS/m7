@@ -10,7 +10,13 @@
 //!   one doesn't bring them back, and they don't hold files there;
 //! - the blobs any version of them used that nothing else needs: no document, no
 //!   kept version of one, no cache entry, and no document left in a restore point.
-//!   The files go at once, without the day unused blobs are otherwise given.
+//!   The files don't wait the day unused blobs are otherwise given.
+//!
+//! The rows go at once, and the rest in two more steps, since every restore point has
+//! to be read: seconds on a Pi, in which the database mustn't be held. [`erase`] notes
+//! what's still to go in the transaction that removes the rows ([`LEAVING`]), so a crash
+//! can't lose it. [`Points::forget`] takes it out of the points, on any thread, and
+//! [`finish`] deletes the files. Until then [`Store::leaving`] says what not to bring back.
 //!
 //! It can't be undone. Backups already on a drive keep what they hold, and a server's
 //! copy of files erased from every device goes 30 days later (see `erased_blobs`).
@@ -33,8 +39,8 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use crate::reclaim::doc_bytes;
 use crate::{
-    Blobs, Error, Kind, Points, Result, Store, change_set, delete_row, find, invalid, load, now_ms,
-    record_version, refs, sync, write_tx,
+    Blobs, Error, Kind, Result, Store, change_set, delete_row, find, invalid, load, now_ms, record_version,
+    refs, sync, write_tx,
 };
 
 /// The creator of the empty row left where the newest document was: not a name an
@@ -46,6 +52,53 @@ const EMPTY_ROW: &str = "$erased";
 pub(crate) const ERASED: &str =
     "CREATE TABLE IF NOT EXISTS erased_blobs (hash TEXT PRIMARY KEY, at INTEGER NOT NULL) STRICT;";
 
+/// What erased documents have still to leave: the restore points (`id`), and the disk
+/// (`hash`, a file nothing in the database needed). `everywhere` if they were erased from
+/// every device.
+pub(crate) const LEAVING: &str = "CREATE TABLE IF NOT EXISTS leaving (
+    n INTEGER PRIMARY KEY, id TEXT, hash TEXT, everywhere INTEGER NOT NULL) STRICT;";
+
+/// What's noted as still to go ([`Store::leaving`]), each with whether it was erased from
+/// every device.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Leaving {
+    pub ids: HashMap<String, bool>,
+    pub blobs: HashMap<String, bool>,
+    /// The last note read: any after it are for the next time.
+    upto: i64,
+}
+
+impl Leaving {
+    pub(crate) fn read(conn: &Connection) -> Result<Leaving> {
+        let mut out = Leaving::default();
+        let mut stmt = conn.prepare_cached("SELECT n, id, hash, everywhere FROM leaving ORDER BY n")?;
+        let mut rows = stmt.query([])?;
+        while let Some(r) = rows.next()? {
+            out.upto = r.get(0)?;
+            let everywhere: bool = r.get(3)?;
+            for (of, name) in [(&mut out.ids, r.get(1)?), (&mut out.blobs, r.get(2)?)] {
+                if let Some(name) = name {
+                    *of.entry(name).or_default() |= everywhere;
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.upto == 0
+    }
+}
+
+/// What [`Points::forget`](crate::Points::forget) found.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Forgotten {
+    /// The files to delete: nothing needs them, in the database or a restore point.
+    pub blobs: HashMap<String, bool>,
+    /// Bytes the documents took in restore points.
+    pub bytes: u64,
+}
+
 /// What [`erase`] removed, or would.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Erased {
@@ -53,10 +106,10 @@ pub struct Erased {
     pub docs: u64,
     /// Of those, the ones of types this device syncs: erased from the other devices too.
     pub synced: u64,
-    /// What they took in the database and in restore points, in bytes: free for
-    /// other documents.
+    /// What they took in the database, in bytes: free for other documents.
     pub bytes: u64,
-    /// Blob files deleted, and their bytes: free on the disk.
+    /// Blob files nothing else in the database needs, and their bytes: free on the disk
+    /// once [`finish`] has run, unless another document in a restore point needs one.
     pub blobs: u64,
     pub blob_bytes: u64,
 }
@@ -71,22 +124,14 @@ pub struct Erase<'a> {
     pub everywhere: Option<&'a str>,
 }
 
-/// Erase the documents `ids` for good from `store`, `points` and `blobs`: all of
-/// them, or none if one can't be. With [`Erase::dry_run`] nothing changes, and the result is
-/// what erasing them now would free.
+/// Erase the documents `ids` for good from `store`: all of them, or none if one can't
+/// be. With [`Erase::dry_run`] nothing changes, and the result is what erasing them now
+/// would free. Their copies in restore points and their files go after
+/// ([`Points::forget`](crate::Points::forget), [`finish`]).
 ///
 /// A PDF's pages are documents too, which go only if they're among `ids`
 /// ([`Store::with_pages`]).
-///
-/// No restore point may be taken meanwhile: one of the database as it was before
-/// would bring them back into the points.
-pub fn erase(
-    store: &mut Store,
-    points: Option<&mut Points>,
-    blobs: &Blobs,
-    ids: &[String],
-    how: Erase,
-) -> Result<Erased> {
+pub fn erase(store: &mut Store, ids: &[String], how: Erase) -> Result<Erased> {
     let ids: HashSet<&str> = ids.iter().map(String::as_str).collect();
     let tx = write_tx(&mut store.conn)?;
     let synced = sync::read_types(&tx)?;
@@ -134,7 +179,7 @@ pub fn erase(
         [EMPTY_ROW],
     )?;
 
-    drop_files(tx, points, blobs, &ids, used, how, out)
+    note_leaving(tx, &ids, used, how, out)
 }
 
 /// Remove document `row`, leaving an empty row if it's the newest.
@@ -179,9 +224,8 @@ fn erase_everywhere(
 }
 
 /// Let go of the files of documents other devices erased, which [`Store::sync_import`]
-/// heard of, and of their copies in restore points. As with [`erase`], no restore point
-/// may be taken meanwhile. Does nothing if there are none.
-pub fn let_go(store: &mut Store, points: Option<&mut Points>, blobs: &Blobs) -> Result<Erased> {
+/// heard of: noted as leaving, as with [`erase`]. Does nothing if there are none.
+pub fn let_go(store: &mut Store) -> Result<Erased> {
     let gone = std::mem::take(&mut store.erased);
     if gone.ids.is_empty() {
         return Ok(Erased::default());
@@ -192,28 +236,64 @@ pub fn let_go(store: &mut Store, points: Option<&mut Points>, blobs: &Blobs) -> 
     used.extend(gone.blobs);
     let n = ids.len() as u64;
     let how = Erase { dry_run: false, everywhere: Some("sync") };
-    drop_files(tx, points, blobs, &ids, used, how, Erased { docs: n, synced: n, ..Erased::default() })
+    note_leaving(tx, &ids, used, how, Erased { docs: n, synced: n, ..Erased::default() })
 }
 
-/// The end of erasing documents `ids` in `tx`: take them out of restore points, and
-/// delete those of the blobs they `used` that nothing else needs.
-fn drop_files(
+/// The end of erasing documents `ids` in `tx`: note that they're to leave restore points,
+/// and which of the blobs they `used` nothing in the database needs any more.
+fn note_leaving(
     tx: Transaction,
-    points: Option<&mut Points>,
-    blobs: &Blobs,
     ids: &HashSet<&str>,
-    mut used: HashSet<String>,
+    used: HashSet<String>,
     how: Erase,
     mut out: Erased,
 ) -> Result<Erased> {
-    let forgotten = points.map(|p| p.forget(&tx, ids, &mut used)).transpose()?;
-    let held = forgotten.as_ref().map(|f| &f.held);
-    let mut gone = Vec::new();
-    for hash in used.iter().filter(|h| !held.is_some_and(|held| held.contains(*h))) {
+    let everywhere = how.everywhere.is_some();
+    for hash in &used {
         if needed(&tx, hash)? {
             continue;
         }
-        if how.everywhere.is_some() {
+        let size: Option<i64> = tx
+            .prepare_cached("SELECT size FROM blobs WHERE hash = ?1")?
+            .query_row([hash], |r| r.get(0))
+            .optional()?;
+        if let Some(size) = size {
+            out.blobs += 1;
+            out.blob_bytes += size as u64;
+        }
+        tx.prepare_cached("INSERT INTO leaving (hash, everywhere) VALUES (?1, ?2)")?
+            .execute(params![hash, everywhere])?;
+    }
+    if how.dry_run {
+        return Ok(out); // the transaction is rolled back
+    }
+    for id in ids {
+        tx.prepare_cached("INSERT INTO leaving (id, everywhere) VALUES (?1, ?2)")?
+            .execute(params![id, everywhere])?;
+    }
+    tx.commit()?;
+    Ok(out)
+}
+
+/// The end of erasing what's in `leaving`, once restore points forgot it: delete the files
+/// in `forgotten` that nothing needs still, and the notes. Returns how many went, and
+/// their bytes. Without restore points, `forgotten` is `leaving`'s own blobs.
+pub fn finish(
+    store: &mut Store,
+    blobs: &Blobs,
+    leaving: &Leaving,
+    forgotten: Option<&Forgotten>,
+) -> Result<(u64, u64)> {
+    let tx = write_tx(&mut store.conn)?;
+    let mut gone = Vec::new();
+    for (hash, everywhere) in forgotten.map_or(&leaving.blobs, |f| &f.blobs) {
+        // Stored again meanwhile, by someone about to use it ([`Store::add_blob`]).
+        let again = leaving.blobs.contains_key(hash)
+            && !tx.prepare_cached("SELECT 1 FROM leaving WHERE hash = ?1")?.exists([hash])?;
+        if again || needed(&tx, hash)? {
+            continue;
+        }
+        if *everywhere {
             tx.prepare_cached("INSERT OR REPLACE INTO erased_blobs (hash, at) VALUES (?1, ?2)")?
                 .execute(params![hash, now_ms()])?;
         }
@@ -225,27 +305,17 @@ fn drop_files(
             gone.push((hash, size as u64));
         }
     }
-    out.bytes += forgotten.as_ref().map_or(0, |f| f.bytes);
-    if how.dry_run {
-        out.blobs = gone.len() as u64;
-        out.blob_bytes = gone.iter().map(|(_, size)| size).sum();
-        return Ok(out); // both transactions are rolled back
-    }
-    // The database first: a crash in between leaves the documents in restore points,
-    // which is what they're for, rather than losing them from there alone.
+    tx.execute("DELETE FROM leaving WHERE n <= ?1", [leaving.upto])?;
     tx.commit()?;
-    if let Some(f) = forgotten {
-        f.commit()?;
-    }
+    let mut done = (0, 0);
     for (hash, size) in gone {
         // A file that won't go is one the database no longer knows, which the daily
         // compaction tries again.
         if blobs.remove(hash).is_ok() {
-            out.blobs += 1;
-            out.blob_bytes += size;
+            done = (done.0 + 1, done.1 + size);
         }
     }
-    Ok(out)
+    Ok(done)
 }
 
 /// Remove everything about document `row` but its search rows, which only a live one
@@ -291,6 +361,11 @@ fn uncache(tx: &Transaction, ids: &HashSet<&str>) -> Result<HashSet<String>> {
 pub(crate) type SeenBlobs = HashMap<Vec<String>, Option<HashSet<String>>>;
 
 impl Store {
+    /// What erased documents have still to leave.
+    pub fn leaving(&self) -> Result<Leaving> {
+        Leaving::read(&self.conn)
+    }
+
     /// Document `id`'s type, and whether it's live (rather than deleted).
     pub fn type_of_any(&self, id: &str) -> Result<(String, bool)> {
         self.conn
@@ -310,6 +385,8 @@ mod tests {
     use std::path::PathBuf;
 
     const NOW: i64 = 1_797_000_000_000;
+
+    use crate::Points;
 
     struct Setup {
         dir: PathBuf,
@@ -359,7 +436,33 @@ mod tests {
 
         fn erase(&mut self, ids: &[&String]) -> Result<Erased> {
             let ids: Vec<String> = ids.iter().map(|s| s.to_string()).collect();
-            erase(&mut self.store, Some(&mut self.points), &self.blobs, &ids, Erase::default())
+            self.erase_as(&ids, Erase::default())
+        }
+
+        /// Erase, and everything that comes after it. The files are those that went.
+        fn erase_as(&mut self, ids: &[String], how: Erase) -> Result<Erased> {
+            let mut done = erase(&mut self.store, ids, how)?;
+            (done.blobs, done.blob_bytes) = self.finish();
+            Ok(done)
+        }
+
+        fn let_go(&mut self) {
+            let_go(&mut self.store).unwrap();
+            self.finish();
+        }
+
+        fn finish(&mut self) -> (u64, u64) {
+            let mut reader = Reader::open(&self.dir.join("moxon.db")).unwrap();
+            let (leaving, forgotten) = reader
+                .read(|live| {
+                    let leaving = live.leaving()?;
+                    let forgotten = self.points.forget(live, &leaving)?;
+                    Ok((leaving, forgotten))
+                })
+                .unwrap();
+            let done = finish(&mut self.store, &self.blobs, &leaving, Some(&forgotten)).unwrap();
+            assert!(self.store.leaving().unwrap().is_empty());
+            done
         }
 
         fn on_disk(&self, hash: &str) -> bool {
@@ -402,14 +505,7 @@ mod tests {
         let undo = s.store.delete(&deleted, "t").unwrap();
 
         let ids = [live.clone(), deleted.clone()];
-        let would = erase(
-            &mut s.store,
-            Some(&mut s.points),
-            &s.blobs,
-            &ids,
-            Erase { dry_run: true, ..Erase::default() },
-        )
-        .unwrap();
+        let would = erase(&mut s.store, &ids, Erase { dry_run: true, ..Erase::default() }).unwrap();
         assert!(s.store.get(&live).is_ok() && s.on_disk(&one), "a dry run changes nothing");
 
         let done = s.erase(&[&live, &deleted, &live]).unwrap();
@@ -459,7 +555,7 @@ mod tests {
                 for r in &out.records {
                     to.store.sync_import(r, "sync").unwrap();
                 }
-                let_go(&mut to.store, Some(&mut to.points), &to.blobs).unwrap();
+                to.let_go();
             }
             all[from].store.sync_sent(&out).unwrap();
         }
@@ -486,9 +582,9 @@ mod tests {
         c.store.undo(deleted, "t").unwrap();
         let how = |dry_run| Erase { dry_run, everywhere: Some("t") };
         let ids = [song.clone()];
-        let would = erase(&mut a.store, Some(&mut a.points), &a.blobs, &ids, how(true)).unwrap();
+        let would = erase(&mut a.store, &ids, how(true)).unwrap();
         assert!(a.store.get(&song).is_ok() && a.on_disk(&audio), "a dry run changes nothing");
-        let done = erase(&mut a.store, Some(&mut a.points), &a.blobs, &ids, how(false)).unwrap();
+        let done = a.erase_as(&ids, how(false)).unwrap();
         assert_eq!(done, would);
         assert_eq!((done.docs, done.synced, done.blobs), (1, 1, 1));
         exchange(&mut [&mut a, &mut b]);
@@ -503,7 +599,7 @@ mod tests {
             bytes: all,
         };
         c.store.sync_import(&record, "sync").unwrap();
-        let_go(&mut c.store, Some(&mut c.points), &c.blobs).unwrap();
+        c.let_go();
         exchange(&mut [&mut a, &mut b, &mut c]);
 
         for (name, s) in [("a", &mut a), ("b", &mut b), ("c", &mut c)] {
@@ -582,7 +678,7 @@ mod tests {
         s.store.delete(&pdf, "t").unwrap();
         let ids = s.store.with_pages(std::slice::from_ref(&pdf)).unwrap();
         assert_eq!(ids.len(), 4);
-        erase(&mut s.store, Some(&mut s.points), &s.blobs, &ids, Erase::default()).unwrap();
+        s.erase_as(&ids, Erase::default()).unwrap();
         for id in pages.iter().chain([&ocr, &pdf]) {
             assert!(s.store.type_of_any(id).is_err());
         }
@@ -608,7 +704,7 @@ mod tests {
         b.take(NOW);
 
         let how = Erase { dry_run: false, everywhere: Some("t") };
-        erase(&mut a.store, Some(&mut a.points), &a.blobs, std::slice::from_ref(&pdf), how).unwrap();
+        a.erase_as(std::slice::from_ref(&pdf), how).unwrap();
         exchange(&mut [&mut a, &mut b]);
         assert!(b.store.type_of_any(&page).is_err() && !b.on_disk(&file));
         assert!(b.store.search("landlord", None, 10, &[]).unwrap().is_empty());
@@ -631,7 +727,7 @@ mod tests {
         exchange(&mut [&mut a, &mut b]);
         assert!(a.on_disk(&audio) && b.on_disk(&audio), "a plain delete keeps the files");
         let how = Erase { dry_run: false, everywhere: Some("t") };
-        let done = erase(&mut a.store, Some(&mut a.points), &a.blobs, &[song], how).unwrap();
+        let done = a.erase_as(&[song], how).unwrap();
         assert_eq!((done.synced, done.blobs), (1, 2));
         exchange(&mut [&mut a, &mut b]);
         assert!(!b.on_disk(&audio) && !b.on_disk(&cover));
@@ -718,6 +814,68 @@ mod tests {
         assert_eq!(s.erase(&[&kept]).unwrap().blobs, 3);
         assert!(!s.on_disk(&cover) && !s.on_disk(&two) && !s.on_disk(&new_cover));
         assert!(s.points.held_blobs().unwrap().is_empty());
+    }
+
+    #[test]
+    fn what_is_still_to_go_outlasts_a_crash() {
+        let mut s = setup("crash");
+        let (one, two, cover) = (s.blob("song one"), s.blob("song two"), s.blob("cover"));
+        let gone = s.song(&one, &cover);
+        s.song(&two, &cover);
+        let taken = s.take(NOW);
+        erase(&mut s.store, std::slice::from_ref(&gone), Erase::default()).unwrap();
+        assert!(s.on_disk(&one) && s.points.read(taken, None).unwrap().len() == 2);
+
+        s.store = Store::open(&s.dir.join("moxon.db")).unwrap();
+        assert!(s.store.leaving().unwrap().ids.contains_key(&gone), "not to be brought back");
+        assert_eq!(s.finish(), (1, 8));
+        assert!(!s.on_disk(&one) && s.points.read(taken, None).unwrap().len() == 1);
+    }
+
+    #[test]
+    fn a_file_stored_again_before_it_went_stays() {
+        let mut s = setup("again");
+        let (audio, cover) = (s.blob("audio"), s.blob("cover"));
+        let song = s.song(&audio, &cover);
+        s.take(NOW);
+        let mut reader = Reader::open(&s.dir.join("moxon.db")).unwrap();
+        erase(&mut s.store, &[song], Erase::default()).unwrap();
+        let leaving = s.store.leaving().unwrap();
+        let forgotten = reader.read(|live| s.points.forget(live, &leaving)).unwrap();
+        assert_eq!(forgotten.blobs.len(), 2);
+
+        // The same song is added again: first its file, then, later, the document.
+        s.blob("audio");
+        assert_eq!(finish(&mut s.store, &s.blobs, &leaving, Some(&forgotten)).unwrap().0, 1);
+        assert!(s.on_disk(&audio) && !s.on_disk(&cover));
+        let cover = s.blob("cover");
+        s.song(&audio, &cover);
+    }
+
+    /// On the Pi an erase asked the database about every document in every point.
+    #[test]
+    fn many_points_cost_an_erase_nothing_and_what_follows_little() {
+        const DOCS: u32 = 200;
+        const POINTS: u32 = 20;
+        let mut s = setup("many");
+        let (audio, cover) = (s.blob("audio"), s.blob("cover"));
+        let song = s.song(&audio, &cover);
+        for n in 0..DOCS {
+            s.store.create("Note", &obj(json!({"n": n})), "t").unwrap();
+        }
+        let busy = s.store.create("Note", &obj(json!({"n": 0})), "t").unwrap().id;
+        for n in 0..POINTS {
+            s.store.update(&busy, &obj(json!({"n": n + 1})), "t").unwrap();
+            s.take(NOW + i64::from(n));
+        }
+        crate::spent::take();
+        erase(&mut s.store, &[song], Erase::default()).unwrap();
+        let spent = crate::spent::take().statements;
+        assert!(spent < 60, "{spent} statements to erase one");
+        assert_eq!(s.finish().0, 2);
+        let spent = crate::spent::take().statements;
+        assert!(spent < 2 * DOCS, "{spent} statements after it, for {DOCS} documents in {POINTS} points");
+        assert!(s.points.list().unwrap().iter().all(|p| p.docs == u64::from(DOCS) + 1));
     }
 
     #[test]

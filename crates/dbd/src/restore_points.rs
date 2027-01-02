@@ -76,6 +76,21 @@ impl RestorePoints {
         Ok(taken)
     }
 
+    /// Take what erased documents left out of every point, and say what it was and which
+    /// files to delete ([`db::finish_erasing`]). None if there's nothing.
+    pub fn forget(&self) -> db::Result<Option<(db::Leaving, db::Forgotten)>> {
+        // First, so a point being taken of the database as it was before is done.
+        let mut points = self.points();
+        Reader::open(&self.db)?.read(|live| {
+            let leaving = live.leaving()?;
+            if leaving.is_empty() {
+                return Ok(None);
+            }
+            let forgotten = points.forget(live, &leaving)?;
+            Ok(Some((leaving, forgotten)))
+        })
+    }
+
     /// The regular check: take one if the newest is [`EVERY`] old (or from a clock
     /// that ran ahead), and prune. Logs what it did.
     pub fn check(&self) {

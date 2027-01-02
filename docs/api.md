@@ -130,9 +130,11 @@ so dbd erases it for good a week after it was deleted.
 
 **Erasing** (`erase`) is for getting the space back, which deleting doesn't: a deleted
 document's history keeps its blobs. It removes documents by id, live or already
-deleted, with every version (pinned ones too), takes them out of this device's restore
-points, and deletes at once the blob files nothing else needs: no other document, kept
-version, cache entry or document in a restore point. It can't be undone. Up to 1,000
+deleted, with every version (pinned ones too). The answer comes as soon as they're gone.
+In the seconds after it, dbd takes them out of this device's restore points and deletes
+the blob files nothing else needs: no other document, kept version, cache entry or
+document in a restore point (one of those last may keep a file the answer counted). If
+it's stopped before that, it goes on when it next starts. It can't be undone. Up to 1,000
 ids at a time, and either all go or none. An app may erase what it may delete; of
 deleted documents, those it made, or any of a type it may write without a filter.
 Types this device syncs are refused, unless `everywhere`: a delete travels in the
