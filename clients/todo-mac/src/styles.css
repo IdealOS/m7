@@ -164,18 +164,43 @@ button {
   letter-spacing: 0.04em;
   text-align: left;
 }
+.nav-tasks {
+  display: flex;
+  flex-direction: column;
+}
+.nav-tasks > :is(ul, section) + :is(ul, section) {
+  margin-top: 8px;
+}
+.nav-area {
+  display: block;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font-size: calc(12px * var(--text-scale));
+  font-weight: 600;
+  text-align: left;
+}
+.nav-area[data-hovered] {
+  background: var(--hover);
+}
+.nav-area[aria-current="page"] {
+  background: var(--accent);
+  color: #fff;
+}
 .nav-add {
-  margin-top: auto;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   border: 0;
   background: none;
   color: var(--muted);
   padding: 5px 8px;
 }
 .nav-leave {
-  margin-top: 0;
+  margin-top: auto;
 }
 .leave-problem p {
   margin: 0 0 10px;
@@ -1882,13 +1907,18 @@ button {
     padding: 14px 12px;
   }
   .nav-item,
+  .nav-area,
   .nav-add {
     min-height: 44px;
     gap: 12px;
   }
-  .nav-item[aria-current="page"] {
+  .nav-item[aria-current="page"],
+  .nav-area[aria-current="page"] {
     background: var(--hover);
     color: inherit;
+  }
+  .nav-area {
+    font-size: 15px;
   }
   .nav-heading {
     font-size: 13px;

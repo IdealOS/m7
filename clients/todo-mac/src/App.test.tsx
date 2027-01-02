@@ -183,6 +183,32 @@ describe("tags and searching", () => {
   });
 });
 
+describe("the sidebar", () => {
+  it("has the lists, the projects and the areas under Tasks", async () => {
+    const doc = (type: string, id: string, data: Record<string, unknown>): Doc => ({
+      id,
+      type,
+      created: NOW,
+      updated: NOW,
+      data: { notes: "", order: 1, ...data },
+    });
+    const { user } = setup([
+      doc("Area", "h", { title: "Home" }),
+      doc("Project", "p", { title: "Taxes" }),
+      doc("Project", "q", { title: "Spring garden", area: { $link: "h" } }),
+    ]);
+    const tasks = within(await screen.findByRole("region", { name: "Tasks" }));
+    await tasks.findByRole("button", { name: "Taxes" });
+    expect(tasks.getAllByRole("button").map((b) => b.textContent?.trim())).toEqual([
+      ...["Inbox", "Today", "Upcoming", "Anytime", "Someday", "Logbook"],
+      ...["Taxes", "Home", "Spring garden", "New Project"],
+    ]);
+    await user.click(tasks.getByRole("button", { name: "Home" }));
+    expect(screen.getByRole("heading", { name: "Home" })).toBeVisible();
+    expect(tasks.getByRole("button", { name: "Home" })).toHaveAttribute("aria-current", "page");
+  });
+});
+
 describe("a new to-do while searching", () => {
   const seed = [
     todo("a", { title: "Fix the tap", tags: ["home"], start: "someday" }),
