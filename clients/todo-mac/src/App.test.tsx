@@ -302,6 +302,34 @@ describe("a to-do's day", () => {
     await waitFor(async () => expect((await data())?.start).toBe("anytime"));
   });
 
+  it("opens on what's picked", async () => {
+    const { user, data, menu } = await open();
+    const picked = () => screen.queryAllByRole("option", { selected: true }).map((o) => o.textContent?.trim());
+    const pick = async (name: string) => user.click(screen.getByRole("option", { name }));
+    await menu();
+    await pick("Tomorrow");
+    await waitFor(async () => expect((await data())?.when).toBe("2026-12-12"));
+    await menu();
+    expect(picked()).toEqual(["Tomorrow"]);
+    expect(screen.getByRole("option", { name: "Tomorrow" })).toHaveFocus();
+    // Picked again, it stays.
+    await pick("Tomorrow");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect((await data())?.when).toBe("2026-12-12");
+    await menu();
+    await pick("Someday");
+    await waitFor(async () => expect((await data())?.start).toBe("someday"));
+    await menu();
+    expect(picked()).toEqual(["Someday"]);
+    expect(screen.getByRole("option", { name: "Someday" })).toHaveFocus();
+    // A day that only the calendar has.
+    await user.click(screen.getByRole("button", { name: /December 23, 2026/ }));
+    await waitFor(async () => expect((await data())?.when).toBe("2026-12-23"));
+    await menu();
+    expect(picked()).toEqual([]);
+    expect(screen.getByRole("button", { name: /December 23, 2026/ })).toHaveFocus();
+  });
+
   it("takes the place of something typed that isn't a day", async () => {
     const { user, data, menu } = await open();
     const field = screen.getByRole("textbox", { name: "When" });
@@ -312,6 +340,28 @@ describe("a to-do's day", () => {
     await waitFor(async () => expect((await data())?.when).toBe("2026-12-11"));
     expect(screen.queryByText(/Not a day I know/)).toBeNull();
     expect(field).not.toHaveValue("blah");
+  });
+});
+
+describe("the mark of a to-do for today", () => {
+  it("is on those scheduled for today or left from before, in every list", async () => {
+    const { user } = setup([
+      todo("a", { title: "Water plants", when: "2026-12-11" }),
+      todo("b", { title: "Call mom", when: "2026-12-09" }),
+      todo("c", { title: "Pay the bill", deadline: "2026-12-11" }),
+      todo("d", { title: "Book flights", when: "2026-12-20" }),
+      todo("e", { title: "Fix the tap" }),
+    ]);
+    const marked = () =>
+      screen
+        .getAllByRole("row")
+        .filter((r) => within(r).queryByRole("img", { name: "Today" }))
+        .map((r) => within(r).getByRole("checkbox").getAttribute("aria-label"));
+    await user.click(await screen.findByRole("button", { name: /^Today/ }));
+    expect(screen.getAllByRole("row")).toHaveLength(3);
+    expect(marked().sort()).toEqual(["Done: Call mom", "Done: Water plants"]);
+    await user.click(screen.getByRole("button", { name: /^Anytime/ }));
+    expect(marked().sort()).toEqual(["Done: Call mom", "Done: Water plants"]);
   });
 });
 
@@ -385,6 +435,15 @@ describe("on a phone", () => {
     await user.click(screen.getByRole("button", { name: "Inbox" }));
     expect(screen.queryByRole("complementary", { name: "To-do" })).toBeNull();
     await waitFor(async () => expect((await backend.docs())[0].data.notes).toBe("after six"));
+  });
+
+  it("has a to-do's tags just below its notes", async () => {
+    const { user } = phone([todo("a", { title: "Call mom", start: "inbox", tags: ["home"] })]);
+    await user.click(await screen.findByText("Call mom"));
+    const names = [...document.querySelectorAll(".detail .field")].map(
+      (f) => f.querySelector("label, .field-name, .react-aria-Label")?.textContent,
+    );
+    expect(names).toEqual(["Title", "Notes", "Tags", "When", "Deadline", "Project"]);
   });
 
   /** A finger from `x`, 200 pixels down, `by` pixels across and `down` down. */

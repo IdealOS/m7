@@ -1,4 +1,4 @@
-import { FolderClosed } from "lucide-react";
+import { FolderClosed, Sun } from "lucide-react";
 import { GridList, GridListItem } from "react-aria-components";
 import type { Selection } from "react-aria-components";
 import { checklistText, dayText, deadlineText, rowsFor } from "../../../apps/todo/src/todo.ts";
@@ -24,6 +24,10 @@ type ShownRow = Exclude<Row, { kind: "event" }>;
 
 const key = (r: ShownRow) =>
   r.kind === "todo" ? r.todo.id : r.kind === "project" ? `project:${r.project.id}` : `day:${r.key}`;
+
+/** Whether `t` is scheduled for today: picked for it, or left from an earlier day. */
+const isForToday = (t: Todo, today: Day) =>
+  t.when !== null && (t.when === today || (t.when < today && t.completed === null));
 
 /** The view's rows: to-dos with a box to tick, a project to open, or a day's heading. */
 export function TodoList({
@@ -83,6 +87,7 @@ export function TodoList({
         return (
           <GridListItem className="todo-row" textValue={t.title || "New To-Do"}>
             <DoneBox label={`Done: ${t.title}`} isDone={t.completed !== null} onChange={(done) => onDone(t, done)} />
+            {isForToday(t, today) && <Sun className="todo-today" size={16} role="img" aria-label="Today" />}
             <span className={t.completed !== null ? "todo-title done" : "todo-title"}>{t.title || "New To-Do"}</span>
             {meta.length > 0 && <span className="todo-meta">{meta.join(" · ")}</span>}
           </GridListItem>

@@ -99,7 +99,7 @@ const saving = (f: (text: string, base: string) => void) => (text: string, base:
   return null;
 };
 
-/** The selected to-do, to edit: title, notes, day, deadline, project, tags. */
+/** The selected to-do, to edit: title, notes, tags, day, deadline, project. */
 export function Detail({ todo, projects, today, knownTags, backTo, onChange, onDone, onDelete, onClose }: Props) {
   const day = (text: string, someday: boolean, set: (d: Day | "someday" | null) => void) => {
     const d = parseDay(text, today, someday);
@@ -153,15 +153,24 @@ export function Detail({ todo, projects, today, knownTags, backTo, onChange, onD
         multiline
         onCommit={saving((notes, base) => void onChange({ notes }, { notes: base }))}
       />
+      <div className="field">
+        <span className="field-name">Tags</span>
+        <NoteTags
+          tags={todo.tags}
+          known={knownTags}
+          parse={tagsFrom}
+          onAdd={(more) => onChange({ tags: tagsFrom([...todo.tags, ...more].join(",")) })}
+          onRemove={(gone) => void onChange({ tags: todo.tags.filter((t) => !gone.includes(t)) })}
+        />
+      </div>
       <Field
         label="When"
         value={whenText}
         placeholder="today, tomorrow, fri, someday"
         picker={(clear) => (
           <DayPicker
-            day={todo.when}
+            day={todo.when ?? (todo.start === "someday" ? "someday" : null)}
             today={today}
-            isSet={whenText !== ""}
             onPick={(d) => {
               clear();
               void onChange(scheduled(todo, d));
@@ -192,16 +201,6 @@ export function Detail({ todo, projects, today, knownTags, backTo, onChange, onD
           </ListBox>
         </Popover>
       </Select>
-      <div className="field">
-        <span className="field-name">Tags</span>
-        <NoteTags
-          tags={todo.tags}
-          known={knownTags}
-          parse={tagsFrom}
-          onAdd={(more) => onChange({ tags: tagsFrom([...todo.tags, ...more].join(",")) })}
-          onRemove={(gone) => void onChange({ tags: todo.tags.filter((t) => !gone.includes(t)) })}
-        />
-      </div>
       <Button className="danger-button" onPress={onDelete}>
         <Trash2 size={16} aria-hidden /> Delete To-Do
       </Button>

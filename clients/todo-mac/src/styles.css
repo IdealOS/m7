@@ -293,6 +293,10 @@ button {
 .todo-row[data-selected] {
   background: color-mix(in srgb, var(--accent) 18%, transparent);
 }
+.todo-today {
+  flex: none;
+  color: var(--accent);
+}
 .todo-title {
   flex: 1;
   overflow: hidden;
@@ -473,6 +477,12 @@ button {
   border-radius: 5px;
   outline: none;
 }
+.day-list [data-selected] {
+  font-weight: 600;
+}
+.day-list svg {
+  flex: none;
+}
 .day-list [data-focused] {
   background: var(--accent);
   color: #fff;
@@ -512,6 +522,7 @@ button {
   place-items: center;
   width: calc(30px * var(--text-scale));
   height: calc(28px * var(--text-scale));
+  scroll-margin: 8px;
   border-radius: 6px;
 }
 .day[data-outside-month] {
@@ -2033,6 +2044,20 @@ button {
       calc(20px + env(safe-area-inset-left));
     /* A field scrolled to stops below the bar. */
     scroll-padding-top: calc(60px + env(safe-area-inset-top));
+    /* As long as a swipe back takes to settle (swipeBack.ts). */
+    animation: slide-over 220ms ease-out;
+  }
+  /* Not `transform`, which a finger already swiping it back sets. */
+  @keyframes slide-over {
+    from {
+      translate: 100%;
+      box-shadow: 0 0 24px rgb(0 0 0 / 0.25);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .detail {
+      animation: none;
+    }
   }
   .detail-bar {
     justify-content: flex-start;
