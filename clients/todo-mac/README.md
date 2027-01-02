@@ -64,6 +64,11 @@ database at once.
   Command-Plus, Command-Minus and Command-0 (`src/stored.ts`). They're this Mac's own, and
   don't sync. Sizes in `styles.css` that should follow the text are multiplied by
   `--text-scale`; an iPhone's keep to its own.
+- **The sidebar** hides and comes back with the button at its top, or Control-Command-S.
+- **Searching to-dos** goes through all of them, by words, a tag or both. A to-do's tags are
+  picked from those in use, or typed.
+- **Tab** in a note's text indents: a list's item or the selected lines by a level, and
+  elsewhere at the caret. After Escape it goes to the next control.
 - **Queries** are SQL over views of the documents (`crates/db/src/sql.rs`), and can read
   nothing else. They stop after five seconds.
 - **Devices** lends this Mac's mouse and keyboard to a device of the same vault, straight
@@ -132,9 +137,10 @@ The same app builds for iOS from `src-tauri/gen/apple`, an Xcode project made by
 needs Xcode with an iOS simulator, and `rustup target add aarch64-apple-ios-sim`
 (`aarch64-apple-ios` for a real iPhone).
 
-A window under 640 pixels wide, narrower than the Mac's can be, gets the phone's
+A window under 640 pixels wide, narrower than the Mac's can be, or a phone on its side, gets the phone's
 layout: one screen at a time, the lists, a list, or what's picked from it. `npm run dev` shows it
-in a narrow browser window.
+in a narrow browser window. A swipe to the right goes back a screen (`src/swipeBack.ts`): from
+the left edge always, and from elsewhere unless what's under the finger has its own use for it.
 
 ```sh
 npm run tauri ios build -- --debug --target aarch64-sim   # an app for the simulator

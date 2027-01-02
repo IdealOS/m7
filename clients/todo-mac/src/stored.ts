@@ -1,7 +1,7 @@
 // How the user likes the window: which side panels are collapsed, and how big the text
 // is. It's this Mac's own, kept by the web view, and not synced.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 function stored(key: string): unknown {
   try {
@@ -30,6 +30,24 @@ export function useCollapsed(name: string): [boolean, (on: boolean) => void] {
       store(key, on);
     },
   ];
+}
+
+/** Has Control-Command-S, the Mac's usual keys for it, show or hide the sidebar. */
+export function useSidebarKey(on: boolean, toggle: () => void): void {
+  const latest = useRef(toggle);
+  useEffect(() => {
+    latest.current = toggle;
+  });
+  useEffect(() => {
+    if (!on) return;
+    const press = (e: KeyboardEvent) => {
+      if (!e.metaKey || !e.ctrlKey || e.altKey || e.shiftKey || e.key.toLowerCase() !== "s") return;
+      e.preventDefault();
+      if (!e.repeat) latest.current();
+    };
+    window.addEventListener("keydown", press);
+    return () => window.removeEventListener("keydown", press);
+  }, [on]);
 }
 
 /** The sizes text can be, in pixels. The rest of the window's text keeps in proportion. */

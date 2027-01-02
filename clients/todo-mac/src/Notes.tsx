@@ -44,6 +44,7 @@ import type { NoteStore, NotesState } from "./noteStore.ts";
 import { PanelToggle } from "./PanelToggle.tsx";
 import type { Doc } from "./sdk-types.ts";
 import { useCollapsed } from "./stored.ts";
+import { TagFilter } from "./TagFilter.tsx";
 
 interface Props extends NotesState {
   selected: string | null;
@@ -307,35 +308,6 @@ function DeletedNotes({ notes, now, onBringBack }: DeletedProps) {
         </li>
       ))}
     </ul>
-  );
-}
-
-interface TagFilterProps {
-  tags: readonly string[];
-  tag: string | null;
-  onPick(tag: string | null): void;
-}
-
-/** Picks a tag, to list only the notes that have it. */
-function TagFilter({ tags, tag, onPick }: TagFilterProps) {
-  // Keys can't be mistaken for a tag called the same.
-  const items = [{ id: "all", name: "Any tag" }, ...tags.map((t) => ({ id: `#${t}`, name: t }))];
-  return (
-    <Select
-      aria-label="Show tag"
-      className="tag-filter"
-      selectedKey={tag === null ? "all" : `#${tag}`}
-      onSelectionChange={(id) => onPick(id === null || id === "all" ? null : String(id).slice(1))}
-    >
-      <Button className="select-button">
-        <SelectValue /> <ChevronDown size={14} aria-hidden />
-      </Button>
-      <Popover>
-        <ListBox className="select-list" items={items}>
-          {({ name }) => <ListBoxItem>{name}</ListBoxItem>}
-        </ListBox>
-      </Popover>
-    </Select>
   );
 }
 

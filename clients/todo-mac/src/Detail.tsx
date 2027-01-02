@@ -17,6 +17,7 @@ import { byOrder, dayText, movedTo, parseDay, scheduled, tagsFrom, unfiled } fro
 import type { Day, Patch, Project, Todo } from "../../../apps/todo/src/todo.ts";
 import type { Texts } from "./backend.ts";
 import { charsOf, displayed, retyped } from "./merge.ts";
+import { NoteTags } from "./NoteTags.tsx";
 
 interface FieldProps {
   label: string;
@@ -65,10 +66,12 @@ interface Props {
   todo: Todo;
   projects: Project[];
   today: Day;
+  /** Every to-do's tags, to suggest. */
+  knownTags: readonly string[];
   /** On a phone, the list this covers, to go back to. */
   backTo?: string;
   /** Texts in the patch that were typed in place of others give those in `base`. */
-  onChange(patch: Patch, base?: Texts): void;
+  onChange(patch: Patch, base?: Texts): Promise<boolean>;
   onDelete(): void;
   onClose(): void;
 }
@@ -82,7 +85,7 @@ const saving = (f: (text: string, base: string) => void) => (text: string, base:
 };
 
 /** The selected to-do, to edit: title, notes, day, deadline, project, tags. */
-export function Detail({ todo, projects, today, backTo, onChange, onDelete, onClose }: Props) {
+export function Detail({ todo, projects, today, knownTags, backTo, onChange, onDelete, onClose }: Props) {
   const day = (text: string, someday: boolean, set: (d: Day | "someday" | null) => void) => {
     const d = parseDay(text, today, someday);
     if (d === undefined) return `Not a day I know: try "tomorrow", "fri" or "4 jan".`;
@@ -96,7 +99,7 @@ export function Detail({ todo, projects, today, backTo, onChange, onDelete, onCl
       k === NO_PROJECT || k === null
         ? unfiled(todo)
         : movedTo(todo, { kind: "project", id: String(k) }, today, Date.now());
-    if (patch) onChange(patch);
+    if (patch) void onChange(patch);
   };
   // Leaving a field saves it, and a tap on the button may not do that by itself.
   const close = () => {
@@ -120,25 +123,25 @@ export function Detail({ todo, projects, today, backTo, onChange, onDelete, onCl
         label="Title"
         value={todo.title}
         placeholder="New To-Do"
-        onCommit={saving((title, base) => onChange({ title }, { title: base }))}
+        onCommit={saving((title, base) => void onChange({ title }, { title: base }))}
       />
       <Field
         label="Notes"
         value={todo.notes}
         multiline
-        onCommit={saving((notes, base) => onChange({ notes }, { notes: base }))}
+        onCommit={saving((notes, base) => void onChange({ notes }, { notes: base }))}
       />
       <Field
         label="When"
         value={whenText}
         placeholder="today, tomorrow, fri, someday"
-        onCommit={(t) => day(t, true, (d) => onChange(scheduled(todo, d)))}
+        onCommit={(t) => day(t, true, (d) => void onChange(scheduled(todo, d)))}
       />
       <Field
         label="Deadline"
         value={todo.deadline ?? ""}
         placeholder="none"
-        onCommit={(t) => day(t, false, (d) => onChange({ deadline: d === "someday" ? null : d }))}
+        onCommit={(t) => day(t, false, (d) => void onChange({ deadline: d === "someday" ? null : d }))}
       />
       <Select className="field" selectedKey={todo.project ?? NO_PROJECT} onSelectionChange={setProject}>
         <Label>Project</Label>
@@ -156,12 +159,16 @@ export function Detail({ todo, projects, today, backTo, onChange, onDelete, onCl
           </ListBox>
         </Popover>
       </Select>
-      <Field
-        label="Tags"
-        value={todo.tags.join(", ")}
-        placeholder="errand, home"
-        onCommit={saving((t) => onChange({ tags: tagsFrom(t) }))}
-      />
+      <div className="field">
+        <span className="field-name">Tags</span>
+        <NoteTags
+          tags={todo.tags}
+          known={knownTags}
+          parse={tagsFrom}
+          onAdd={(more) => onChange({ tags: tagsFrom([...todo.tags, ...more].join(",")) })}
+          onRemove={(gone) => void onChange({ tags: todo.tags.filter((t) => !gone.includes(t)) })}
+        />
+      </div>
       <Button className="danger-button" onPress={onDelete}>
         <Trash2 size={16} aria-hidden /> Delete To-Do
       </Button>

@@ -5,19 +5,21 @@ import { parseTags } from "../../../apps/editor/src/tags.ts";
 
 interface Props {
   tags: readonly string[];
-  /** Every note's tags, to suggest. */
+  /** The tags there are, to suggest. */
   known: readonly string[];
+  /** The tags in what was typed, by the rules for what they're on. */
+  parse?(text: string): string[];
   /** Resolves to whether they were saved. */
   onAdd(tags: string[]): Promise<boolean>;
   onRemove(tags: string[]): void;
 }
 
-/** A note's tags, to take off, and a field to add more. */
-export function NoteTags({ tags, known, onAdd, onRemove }: Props) {
+/** A note's or a to-do's tags, to take off, and a field to add more: new ones, or from a list. */
+export function NoteTags({ tags, known, parse = parseTags, onAdd, onRemove }: Props) {
   const [typed, setTyped] = useState("");
   const add = (text: string) => {
     setTyped("");
-    const more = parseTags(text).filter((t) => !tags.includes(t));
+    const more = parse(text).filter((t) => !tags.includes(t));
     if (more.length === 0) return;
     // Back in the field if they couldn't be saved.
     void onAdd(more).then((saved) => saved || setTyped((now) => now || more.join(", ")));
@@ -43,6 +45,8 @@ export function NoteTags({ tags, known, onAdd, onRemove }: Props) {
         aria-label="Add a tag"
         className="tag-entry"
         allowsCustomValue
+        // The list is there to pick from before anything is typed.
+        menuTrigger="focus"
         items={suggested}
         inputValue={typed}
         onInputChange={(text) => {

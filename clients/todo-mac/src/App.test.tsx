@@ -131,6 +131,44 @@ describe("the To-Do window", () => {
   });
 });
 
+describe("tags and searching", () => {
+  const seed = [
+    todo("a", { title: "Fix the tap", tags: ["home"], start: "inbox" }),
+    todo("b", { title: "Book flights", tags: ["travel"], when: "2026-12-20" }),
+    todo("c", { title: "Paint the door", tags: ["home"], start: "someday" }),
+    todo("d", { title: "Sweep the yard", tags: ["home"], completed: NOW - 864e5 }),
+  ];
+  const titles = () => screen.getAllByRole("checkbox").map((c) => c.getAttribute("aria-label"));
+
+  it("lists every to-do with a tag, whichever list it's in, then goes back to the list", async () => {
+    const { user } = setup(seed);
+    await user.click(await screen.findByRole("button", { name: /Any tag/ }));
+    await user.click(screen.getByRole("option", { name: "home" }));
+    expect(screen.getByRole("heading", { name: "Search" })).toBeVisible();
+    expect(titles()).toEqual(["Done: Fix the tap", "Done: Paint the door", "Done: Sweep the yard"]);
+    await user.type(screen.getByRole("searchbox", { name: "Search to-dos" }), "door");
+    expect(titles()).toEqual(["Done: Paint the door"]);
+    await user.click(screen.getByRole("button", { name: /Inbox/ }));
+    expect(titles()).toEqual(["Done: Fix the tap"]);
+    await user.type(screen.getByRole("searchbox", { name: "Search to-dos" }), "#travel");
+    expect(titles()).toEqual(["Done: Book flights"]);
+  });
+
+  it("suggests the tags there are for a to-do, and takes a new one", async () => {
+    const { backend, user } = setup(seed);
+    const tags = async () => (await backend.docs()).find((d) => d.id === "a")?.data.tags;
+    await user.click(await screen.findByText("Fix the tap"));
+    const field = screen.getByRole("combobox", { name: "Add a tag" });
+    await user.click(field);
+    await user.click(await screen.findByRole("option", { name: "travel" }));
+    await waitFor(async () => expect(await tags()).toEqual(["home", "travel"]));
+    await user.type(field, "#urgent{Enter}");
+    await waitFor(async () => expect(await tags()).toEqual(["home", "travel", "urgent"]));
+    await user.click(screen.getAllByRole("button", { name: /^Remove/ })[0]);
+    await waitFor(async () => expect(await tags()).toEqual(["travel", "urgent"]));
+  });
+});
+
 describe("on a phone", () => {
   const phone = (seed: Doc[]) => {
     const wide = window.matchMedia;
@@ -181,6 +219,41 @@ describe("on a phone", () => {
     await user.click(screen.getByRole("button", { name: "Inbox" }));
     expect(screen.queryByRole("complementary", { name: "To-do" })).toBeNull();
     await waitFor(async () => expect((await backend.docs())[0].data.notes).toBe("after six"));
+  });
+
+  /** A finger from `x`, 200 pixels down, `by` pixels across and `down` down. */
+  const swipe = (on: Element, x: number, by: number, down = 0) => {
+    const touch = (type: string, clientX: number, clientY: number) => {
+      const at = { identifier: 1, target: on, clientX, clientY };
+      const e = new Event(type, { bubbles: true, cancelable: true });
+      act(() => void on.dispatchEvent(Object.assign(e, { touches: type === "touchend" ? [] : [at] })));
+    };
+    touch("touchstart", x, 200);
+    touch("touchmove", x + by / 2, 200 + down / 2);
+    touch("touchmove", x + by, 200 + down);
+    touch("touchend", x + by, 200 + down);
+  };
+
+  it("goes back with a swipe, from a to-do to its list and then to the lists", async () => {
+    const { backend, user } = phone([todo("a", { title: "Call mom", start: "inbox" })]);
+    await user.click(await screen.findByText("Call mom"));
+    const detail = () => screen.queryByRole("complementary", { name: "To-do" });
+    const notes = screen.getByRole("textbox", { name: "Notes" });
+    await user.type(notes, "after six");
+    // Across a field it's for the text, unless it starts at the screen's edge.
+    swipe(notes, 100, 250);
+    expect(document.querySelector(".swiped")).toBeNull();
+    swipe(notes, 5, 300);
+    await waitFor(() => expect(detail()).toBeNull());
+    await waitFor(async () => expect((await backend.docs())[0].data.notes).toBe("after six"));
+
+    const main = screen.getByRole("main");
+    swipe(main, 100, 20, 300);
+    swipe(main, 300, -250);
+    expect(document.querySelector(".swiped")).toBeNull();
+    swipe(main, 100, 250);
+    await waitFor(() => expect(main).not.toBeVisible());
+    expect(screen.getByRole("navigation", { name: "Lists" })).toBeVisible();
   });
 
   it("keeps what synced into the notes while they were being typed in", async () => {

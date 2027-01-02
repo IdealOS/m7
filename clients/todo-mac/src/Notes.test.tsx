@@ -269,16 +269,25 @@ describe("the notes", () => {
     await waitFor(async () => expect((await saved("a"))?.body).toBe("zero\none\r\ntwo!\r\n"));
   });
 
-  it("lets Tab go on from the text", async () => {
-    const { user, open, saved } = await setup([note("a", "Trip", "one")]);
+  it("indents with Tab, and goes on to the next control with it after Escape", async () => {
+    const { user, open, saved } = await setup([note("a", "Trip", "one\n- two\n- three")]);
+    const is = (text: string) => waitFor(async () => expect((await saved("a"))?.body).toBe(text));
     const body = await open("Trip");
     body.select(3);
-    await user.tab({ shift: true });
-    expect(body.field).not.toHaveFocus();
-    body.select(3);
     await user.tab();
-    expect(body.field).not.toHaveFocus();
-    expect((await saved("a"))?.body).toBe("one");
+    await is("one    \n- two\n- three");
+    // A list's item goes a level in, wherever the caret is in it.
+    body.select("one    \n- tw".length);
+    await user.tab();
+    await is("one    \n    - two\n- three");
+    await user.tab({ shift: true });
+    await is("one    \n- two\n- three");
+    expect(body.field).toHaveFocus();
+    // The editor goes by key codes here, which user-event leaves out. A key it doesn't
+    // take is the browser's, and moves the focus.
+    fireEvent.keyDown(body.field, { key: "Escape", keyCode: 27 });
+    expect(fireEvent.keyDown(body.field, { key: "Tab", keyCode: 9 })).toBe(true);
+    await is("one    \n- two\n- three");
   });
 });
 

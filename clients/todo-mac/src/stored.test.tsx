@@ -26,6 +26,17 @@ describe("the side panels", () => {
     expect(screen.getByRole("navigation", { name: "Lists" })).not.toHaveClass("collapsed");
   });
 
+  it("has the sidebar hide and show with Control-Command-S", async () => {
+    const user = start();
+    const lists = await screen.findByRole("navigation", { name: "Lists" });
+    await user.keyboard("{Control>}{Meta>}s{/Meta}{/Control}");
+    expect(lists).toHaveClass("collapsed");
+    await user.keyboard("{Meta>}s{/Meta}");
+    expect(lists).toHaveClass("collapsed");
+    await user.keyboard("{Control>}{Meta>}s{/Meta}{/Control}");
+    expect(lists).not.toHaveClass("collapsed");
+  });
+
   it("collapse one by one", async () => {
     const user = start();
     await user.click(await screen.findByRole("button", { name: "Notes" }));

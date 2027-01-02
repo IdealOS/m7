@@ -1,7 +1,10 @@
-import { history, historyKeymap, insertNewline, standardKeymap } from "@codemirror/commands";
+import { history, historyKeymap, indentLess, indentMore, insertNewline, standardKeymap } from "@codemirror/commands";
 import { Annotation, Compartment, EditorSelection, EditorState, Transaction } from "@codemirror/state";
+import { indentUnit } from "@codemirror/language";
 import { EditorView, keymap, placeholder } from "@codemirror/view";
+import type { Command } from "@codemirror/view";
 import { useLayoutEffect, useRef } from "react";
+import { guessIndent, indentUnit as unitOf } from "../../../apps/editor/src/code.ts";
 import { isCode } from "../../../apps/editor/src/library.ts";
 import type { Format } from "../../../apps/editor/src/library.ts";
 import { changes, charsOf } from "./merge.ts";
@@ -41,6 +44,18 @@ function show(view: EditorView, text: NoteText) {
   });
 }
 
+/** A line of a list, whose place in it is how far in it starts. */
+const ITEM = /^\s*(?:[-*+]|\d{1,9}[.)])\s/;
+
+/** Tab: a list's item, or the selected lines, go a level in. Elsewhere it's space at the caret. */
+const indent: Command = (view) => {
+  const { state } = view;
+  const { main } = state.selection;
+  if (!main.empty || ITEM.test(state.doc.lineAt(main.head).text)) return indentMore(view);
+  view.dispatch(state.replaceSelection(state.facet(indentUnit)), { scrollIntoView: true, userEvent: "input" });
+  return true;
+};
+
 interface Props {
   text: NoteText;
   format: Format;
@@ -67,8 +82,14 @@ export function NoteBody({ text, format, hidden }: Props) {
         extensions: [
           style.of([]),
           history(),
-          // Tab isn't here: it goes on to the next control. Return only ends the line.
-          keymap.of([{ key: "Enter", run: insertNewline, shift: insertNewline }, ...historyKeymap, ...standardKeymap]),
+          // Return only ends the line. After Escape, Tab goes on to the next control, as it
+          // does everywhere else: CodeMirror sees to that.
+          keymap.of([
+            { key: "Enter", run: insertNewline, shift: insertNewline },
+            { key: "Tab", run: indent, shift: indentLess },
+            ...historyKeymap,
+            ...standardKeymap,
+          ]),
           EditorView.lineWrapping,
           EditorView.contentAttributes.of({ "aria-label": "Text", spellcheck: "true" }),
           placeholder("Write something"),
@@ -103,6 +124,7 @@ export function NoteBody({ text, format, hidden }: Props) {
     e?.view.dispatch({
       effects: e.style.reconfigure([
         noteStyle(format),
+        indentUnit.of(unitOf(guessIndent(text.shown().value, format))),
         format === "markdown" ? noteTasks : [],
         isCode(format) ? [] : noteEmoji,
       ]),
