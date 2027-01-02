@@ -383,7 +383,7 @@ async fn an_app_erases_a_pdf_and_its_words_go_though_it_may_only_read_those() {
     .await;
     let found = async || {
         let hits = call(&app, "search", json!({"text": "landlord"})).await.unwrap();
-        hits["hits"].as_array().unwrap().len()
+        hits["docs"].as_array().unwrap().len()
     };
     assert_eq!(found().await, 1);
 
