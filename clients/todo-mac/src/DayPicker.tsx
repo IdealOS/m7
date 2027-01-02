@@ -1,5 +1,5 @@
 import { parseDate } from "@internationalized/date";
-import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
+import { CalendarDays, Check, ChevronLeft, ChevronRight } from "lucide-react";
 import {
   Button,
   Calendar,
@@ -16,22 +16,31 @@ import { dayText, parseDay } from "../../../apps/todo/src/todo.ts";
 import type { Day } from "../../../apps/todo/src/todo.ts";
 
 interface Props {
-  day: Day | null;
+  /** What's picked now, null for neither a day nor Someday. */
+  day: Day | "someday" | null;
   today: Day;
-  /** Whether there's a day, or Someday, to take off. */
-  isSet: boolean;
   onPick(day: Day | "someday" | null): void;
 }
 
 /** The days to pick by name, as the rules for typed ones have them. */
 const NAMED = ["Today", "Tomorrow", "Next week"];
 
+/** Scroll the menu to the calendar's picked day, once it has its place: on a phone it may not all fit. */
+const showPicked = (calendar: HTMLDivElement | null) => {
+  const frame = requestAnimationFrame(() =>
+    calendar?.querySelector("[data-selected]")?.scrollIntoView?.({ block: "nearest" }),
+  );
+  return () => cancelAnimationFrame(frame);
+};
+
 /** A button for a menu of days, with a calendar for the rest. */
-export function DayPicker({ day, today, isSet, onPick }: Props) {
+export function DayPicker({ day, today, onPick }: Props) {
   const named = NAMED.flatMap((name) => {
     const d = parseDay(name, today);
     return d ? [{ id: d, name, about: name === "Next week" ? dayText(d, today) : "" }] : [];
   });
+  const listed = day === "someday" ? [day] : named.filter((n) => n.id === day).map((n) => n.id);
+  const date = day === "someday" ? null : day;
   return (
     <DialogTrigger>
       <Button className="day-button" aria-label="Pick a day">
@@ -49,22 +58,35 @@ export function DayPicker({ day, today, isSet, onPick }: Props) {
                 <ListBox
                   className="day-list"
                   aria-label="Days"
-                  autoFocus="first"
-                  onAction={(id) => pick(id === "none" ? null : id === "someday" ? id : String(id))}
+                  // On what's picked, which is in the calendar if it isn't here.
+                  autoFocus={listed.length || day === null ? "first" : false}
+                  selectionMode="single"
+                  selectedKeys={listed}
+                  onSelectionChange={(keys) => {
+                    // None when it's the one picked already.
+                    const [id] = keys;
+                    if (id === undefined) close();
+                    else pick(id === "none" ? null : String(id));
+                  }}
                 >
                   {named.map((n) => (
                     <ListBoxItem key={n.id} id={n.id} textValue={n.name}>
                       {n.name} <span className="day-about">{n.about}</span>
+                      {n.id === day && <Check size={16} aria-hidden />}
                     </ListBoxItem>
                   ))}
-                  <ListBoxItem id="someday">Someday</ListBoxItem>
-                  {isSet && <ListBoxItem id="none">No day</ListBoxItem>}
+                  <ListBoxItem id="someday" textValue="Someday">
+                    Someday {day === "someday" && <Check size={16} aria-hidden />}
+                  </ListBoxItem>
+                  {day !== null && <ListBoxItem id="none">No day</ListBoxItem>}
                 </ListBox>
                 <Calendar
                   className="calendar"
                   aria-label="Calendar"
-                  value={day === null ? null : parseDate(day)}
-                  defaultFocusedValue={parseDate(day ?? today)}
+                  ref={listed.length ? undefined : showPicked}
+                  autoFocus={day !== null && !listed.length}
+                  value={date === null ? null : parseDate(date)}
+                  defaultFocusedValue={parseDate(date ?? today)}
                   onChange={(d) => pick(d.toString())}
                 >
                   <header>

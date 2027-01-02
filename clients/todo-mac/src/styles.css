@@ -473,6 +473,12 @@ button {
   border-radius: 5px;
   outline: none;
 }
+.day-list [data-selected] {
+  font-weight: 600;
+}
+.day-list svg {
+  flex: none;
+}
 .day-list [data-focused] {
   background: var(--accent);
   color: #fff;
@@ -512,6 +518,7 @@ button {
   place-items: center;
   width: calc(30px * var(--text-scale));
   height: calc(28px * var(--text-scale));
+  scroll-margin: 8px;
   border-radius: 6px;
 }
 .day[data-outside-month] {

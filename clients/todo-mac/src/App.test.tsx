@@ -302,6 +302,34 @@ describe("a to-do's day", () => {
     await waitFor(async () => expect((await data())?.start).toBe("anytime"));
   });
 
+  it("opens on what's picked", async () => {
+    const { user, data, menu } = await open();
+    const picked = () => screen.queryAllByRole("option", { selected: true }).map((o) => o.textContent?.trim());
+    const pick = async (name: string) => user.click(screen.getByRole("option", { name }));
+    await menu();
+    await pick("Tomorrow");
+    await waitFor(async () => expect((await data())?.when).toBe("2026-12-12"));
+    await menu();
+    expect(picked()).toEqual(["Tomorrow"]);
+    expect(screen.getByRole("option", { name: "Tomorrow" })).toHaveFocus();
+    // Picked again, it stays.
+    await pick("Tomorrow");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect((await data())?.when).toBe("2026-12-12");
+    await menu();
+    await pick("Someday");
+    await waitFor(async () => expect((await data())?.start).toBe("someday"));
+    await menu();
+    expect(picked()).toEqual(["Someday"]);
+    expect(screen.getByRole("option", { name: "Someday" })).toHaveFocus();
+    // A day that only the calendar has.
+    await user.click(screen.getByRole("button", { name: /December 23, 2026/ }));
+    await waitFor(async () => expect((await data())?.when).toBe("2026-12-23"));
+    await menu();
+    expect(picked()).toEqual([]);
+    expect(screen.getByRole("button", { name: /December 23, 2026/ })).toHaveFocus();
+  });
+
   it("takes the place of something typed that isn't a day", async () => {
     const { user, data, menu } = await open();
     const field = screen.getByRole("textbox", { name: "When" });

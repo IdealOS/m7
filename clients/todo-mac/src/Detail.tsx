@@ -169,9 +169,8 @@ export function Detail({ todo, projects, today, knownTags, backTo, onChange, onD
         placeholder="today, tomorrow, fri, someday"
         picker={(clear) => (
           <DayPicker
-            day={todo.when}
+            day={todo.when ?? (todo.start === "someday" ? "someday" : null)}
             today={today}
-            isSet={whenText !== ""}
             onPick={(d) => {
               clear();
               void onChange(scheduled(todo, d));
