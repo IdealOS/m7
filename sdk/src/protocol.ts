@@ -1956,6 +1956,28 @@ export type ExportSheet = {
   lines?: Array<number[]>;
 };
 
+/**
+ * A picture on a timeline's post. It isn't fetched with the page: ask for it
+ * with `picture`.
+ */
+export type FeedImage = {
+  /** What it shows, in words ("" if its poster didn't say). */
+  alt: string;
+  height?: number | null;
+  /** The address to ask `picture` for; absent if it can't be fetched. */
+  thumb?: string | null;
+  /** It's a picture from a video. */
+  video?: boolean;
+  /** Its shape, width to height (not its size in pixels); absent if Bluesky doesn't know. */
+  width?: number | null;
+};
+
+/**
+ * `picture`'s answer: a PNG or JPEG in db, which the app that asked may read
+ * for a day.
+ */
+export type FeedPicture = { hash: string };
+
 /** One post as a timeline shows it. */
 export type FeedPost = {
   /** Its `at://` URI. */
@@ -1969,8 +1991,8 @@ export type FeedPost = {
   replies: number;
   reposts: number;
   likes: number;
-  /** Its pictures: each one's alt text ("" if none). Not fetched yet. */
-  images?: string[];
+  /** Its pictures, or a picture from its video. */
+  images?: FeedImage[];
   /** A link card. */
   link?: LinkCard | null;
   /** A post it quotes. */
@@ -3893,6 +3915,12 @@ export type PictureInfo = {
   /** `SDR`, or which HDR: `HDR10`, `HLG`, `DOVI`, or just `HDR`. */
   range?: string | null;
   width?: number | null;
+};
+
+/** `picture`'s params. */
+export type PictureParams = {
+  /** A `thumb`: sociald fetches from Bluesky's picture servers only. */
+  url: string;
 };
 
 /** Which piece of a `stream`ed utterance is playing. */

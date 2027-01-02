@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 use std::io::Read;
 
-use bus_client::service::error;
+use bus_client::service::{error, put_blob, share_blob};
 use bus_client::{CallError, Client};
 use protocol::BusError;
 use protocol::bus::code as bus_code;
@@ -26,6 +26,19 @@ pub enum Blobs {
 }
 
 impl Blobs {
+    /// Keep `bytes` for `app` to read for a while: their hash.
+    pub async fn keep(&self, bytes: Vec<u8>, app: Option<&str>) -> Result<String, String> {
+        let bus = match self {
+            Blobs::Memory(_) => return Ok(format!("{} bytes", bytes.len())),
+            Blobs::Db(bus) => bus,
+        };
+        let hash = put_blob(bus, bytes).await?;
+        if let Some(app) = app {
+            share_blob(bus, &hash, app, crate::thumbs::KEEP_MS).await?;
+        }
+        Ok(hash)
+    }
+
     /// Up to `max` + 1 bytes of blob `hash`, read as `app` if an app asked.
     async fn read(&self, hash: &str, app: Option<&str>, max: usize) -> Result<Vec<u8>, BusError> {
         let bus = match self {

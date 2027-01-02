@@ -210,6 +210,27 @@ pub async fn put_blob(bus: &Client, bytes: Vec<u8>) -> Result<String, String> {
     reply.result["hash"].as_str().map(str::to_owned).ok_or_else(|| "db's put_blob gave no hash".into())
 }
 
+/// Let `app` read the stored blob `hash` for the next `keep_ms`: an app reads a
+/// blob only through a document it may read, so it's kept as a cached copy for
+/// the app's own `App` document, which every app may read. An app that isn't
+/// installed (in app-shot) has none, and is left as it is.
+pub async fn share_blob(bus: &Client, hash: &str, app: &str, keep_ms: i64) -> Result<(), String> {
+    use protocol::db::{CacheBlobParams, DocsResult, method};
+    let ask = async |m: &str, params: Value| {
+        bus.request(protocol::db::SERVICE, m, params).await.map_err(|e| format!("db: {e}"))
+    };
+    let query = serde_json::json!({"type": "App", "where": {"id": app}, "fields": ["id"], "limit": 1});
+    let found = ask(method::QUERY, query).await?;
+    let Some(doc) = parse::<DocsResult>(found).map_err(|e| e.message)?.docs.into_iter().next() else {
+        return Ok(());
+    };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64);
+    let keep = CacheBlobParams { hash: hash.into(), doc: doc.id, expires: now + keep_ms };
+    ask(method::CACHE_BLOB, to_value(keep)).await.map(|_| ())
+}
+
 /// A file holding `bytes`, read from the start, with no path: a memfd on
 /// Linux; on macOS, which has no memfd, a temporary file removed at once.
 pub fn memory_file(bytes: &[u8]) -> std::io::Result<std::os::fd::OwnedFd> {

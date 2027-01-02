@@ -1,10 +1,12 @@
 //! A pretend Bluesky, for trying the Social app without the network
 //! (`sociald --fake`, app-shot): [`HANDLE`] is connected from the start, any
-//! handle signs in with any app password, every handle with a dot exists, and
-//! posts go nowhere.
+//! handle signs in with any app password, every handle with a dot exists,
+//! posts go nowhere, and the pictures on its timeline are drawn here.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use fetch::helper::Fetch;
+use fetch::{Fetched, Response as Got};
 use serde_json::{Value, json};
 
 use crate::http::{Body, Http, Request, Response};
@@ -78,6 +80,54 @@ impl Http for Fake {
     }
 }
 
+/// Where the pretend timeline's pictures are.
+const THUMBS: &str = "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:sam-bsky-social/";
+
+impl Fetch for Fake {
+    fn fetch(&self, req: &fetch::Request) -> Result<Fetched, fetch::Error> {
+        let drawn = match req.url.strip_prefix(THUMBS) {
+            Some("harbour@jpeg") => Some(harbour(400, 300, [[46, 58, 104], [240, 170, 130]])),
+            Some("hills@jpeg") => Some(harbour(270, 360, [[120, 160, 200], [226, 234, 240]])),
+            _ => None,
+        };
+        let status = if drawn.is_some() { 200 } else { 404 };
+        Ok(Fetched::Ok(Got { status, body: drawn.unwrap_or_default(), ..Got::default() }))
+    }
+}
+
+/// A snowy harbour under a sky from `sky[0]` down to `sky[1]`, as a PNG.
+fn harbour(w: u32, h: u32, sky: [[u8; 3]; 2]) -> Vec<u8> {
+    let mut pixels = Vec::with_capacity((w * h * 3) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let (u, v) = (x as f32 / w as f32, y as f32 / h as f32);
+            let hills = 0.48 - 0.07 * (u * 7.0).sin() - 0.04 * (u * 17.0 + 1.0).sin();
+            let wall = 0.8 + 0.1 * u;
+            pixels.extend(if v > wall {
+                [244, 247, 250]
+            } else if v > wall - 0.05 {
+                [88, 84, 92]
+            } else if v > 0.6 {
+                let wave = ((v * 90.0).sin() * 6.0 + (u * 30.0 + v * 60.0).sin() * 5.0) as i16;
+                [52, 78, 108].map(|c: i16| (c + wave) as u8)
+            } else if v > hills {
+                [214, 222, 234]
+            } else {
+                let t = v / 0.55;
+                std::array::from_fn(|i| (f32::from(sky[0][i]) * (1.0 - t) + f32::from(sky[1][i]) * t) as u8)
+            });
+        }
+    }
+    let mut out = Vec::new();
+    let mut encoder = png::Encoder::new(&mut out, w, h);
+    encoder.set_color(png::ColorType::Rgb);
+    encoder
+        .write_header()
+        .and_then(|mut writer| writer.write_image_data(&pixels))
+        .expect("a PNG written to memory");
+    out
+}
+
 /// A post on the pretend timeline.
 fn feed_post(rkey: &str, handle: &str, name: &str, text: &str, at: &str, counts: [u64; 3]) -> Value {
     json!({"post": {
@@ -110,7 +160,10 @@ pub(crate) fn timeline() -> Value {
         [2, 3, 41],
     );
     pictures["post"]["embed"] = json!({"$type": "app.bsky.embed.images#view", "images": [
-        {"alt": "Snow on the harbour wall at dawn"}, {"alt": "A gull on a snowy bollard"}]});
+        {"alt": "Snow on the harbour wall at dawn", "thumb": format!("{THUMBS}harbour"),
+         "aspectRatio": {"width": 400, "height": 300}},
+        {"alt": "The harbour hills under snow", "thumb": format!("{THUMBS}hills"),
+         "aspectRatio": {"width": 270, "height": 360}}]});
     pictures["reason"] = json!({"$type": "app.bsky.feed.defs#reasonRepost",
         "by": {"handle": "ana.bsky.social", "displayName": "Ana Ruiz"}});
     let mut reply = feed_post(

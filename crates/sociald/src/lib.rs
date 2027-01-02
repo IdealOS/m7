@@ -2,7 +2,8 @@
 //! posts to them for apps.
 //!
 //! [`bluesky`] talks to Bluesky, [`facets`] finds the links, mentions and tags
-//! in a post, [`pictures`] reads the pictures of one, and [`Sociald`] answers the bus, keeping each account's session
+//! in a post, [`pictures`] reads the pictures of one, [`timeline`] reads others' posts and
+//! [`thumbs`] fetches their pictures, and [`Sociald`] answers the bus, keeping each account's session
 //! in secretsd (see [`Secrets`]). Nothing is held in memory between requests,
 //! so a session refreshed by one post is the one the next post uses, and
 //! sociald starting before secretsd only fails the requests made meanwhile.
@@ -12,6 +13,7 @@ pub mod facets;
 pub mod fake;
 pub mod http;
 pub mod pictures;
+pub mod thumbs;
 pub mod timeline;
 
 use std::cell::RefCell;
@@ -25,14 +27,16 @@ use protocol::BusError;
 use protocol::bus::{Sender, code as bus_code};
 use protocol::social::{
     Account, AccountParams, AccountsResult, BLUESKY_DEFAULT_SERVER, BLUESKY_MAX_GRAPHEMES,
-    ConnectBlueskyParams, DEFAULT_TIMELINE_LIMIT, MAX_TIMELINE_LIMIT, Network, PostParams, Posted,
-    TimelinePage, TimelineParams, code, method,
+    ConnectBlueskyParams, DEFAULT_TIMELINE_LIMIT, FeedPicture, MAX_TIMELINE_LIMIT, Network, PictureParams,
+    PostParams, Posted, TimelinePage, TimelineParams, code, method,
 };
 use serde_json::{Value, json};
 
 use bluesky::Session;
 use http::Http;
 use pictures::Blobs;
+use thumbs::{Fetcher, Missing};
+use tokio::sync::Semaphore;
 
 /// The longest handle `connect_bluesky` takes, in bytes (a DNS name's limit).
 pub const MAX_HANDLE: usize = 253;
@@ -115,6 +119,8 @@ impl Secrets for MemorySecrets {
 
 pub struct Sociald<S: Secrets> {
     http: Arc<dyn Http>,
+    fetch: Fetcher,
+    fetches: Semaphore,
     secrets: S,
     blobs: Blobs,
 }
@@ -153,8 +159,8 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
 }
 
 impl<S: Secrets> Sociald<S> {
-    pub fn new(http: Arc<dyn Http>, secrets: S, blobs: Blobs) -> Sociald<S> {
-        Sociald { http, secrets, blobs }
+    pub fn new(http: Arc<dyn Http>, fetch: Fetcher, secrets: S, blobs: Blobs) -> Sociald<S> {
+        Sociald { http, fetch, fetches: Semaphore::new(thumbs::AT_ONCE), secrets, blobs }
     }
 
     /// The session kept for account `id`, or `not_found`.
@@ -251,6 +257,20 @@ impl<S: Secrets> Sociald<S> {
         Ok(timeline::page(&v))
     }
 
+    /// Fetch a timeline's picture, for `app` to read.
+    pub async fn picture(&self, p: PictureParams, app: Option<&str>) -> Result<FeedPicture, BusError> {
+        let address = thumbs::address(&p.url)
+            .ok_or_else(|| error(bus_code::BAD_REQUEST, "a picture's address, as the timeline gives it"))?;
+        let _turn = self.fetches.acquire().await.expect("never closed");
+        let fetch = self.fetch.clone();
+        let bytes = blocking(move || thumbs::fetch(&*fetch, &address)).await?.map_err(|e| match e {
+            Missing::Gone(why) => error(NOT_FOUND, why),
+            Missing::Now(why) => error(code::UNAVAILABLE, why),
+        })?;
+        let hash = self.blobs.keep(bytes, app).await.map_err(|e| error(code::UNAVAILABLE, e))?;
+        Ok(FeedPicture { hash })
+    }
+
     /// Do `call` (requests to Bluesky, off the bus's thread) as account `id`,
     /// keeping its session if it was refreshed or signed out on the way, even
     /// if `call` failed. The answer, and the session it was got with.
@@ -280,6 +300,7 @@ impl<S: Secrets> Sociald<S> {
             method::DISCONNECT => self.disconnect(parse(params)?).await.map(|()| Value::Null),
             method::POST => self.post(parse(params)?, app).await.map(to_value),
             method::TIMELINE => self.timeline(parse(params)?).await.map(to_value),
+            method::PICTURE => self.picture(parse(params)?, app).await.map(to_value),
             other => Err(error(bus_code::BAD_REQUEST, format!("social has no method {other:?}"))),
         }
     }
@@ -293,11 +314,11 @@ pub fn bluesky_too_long(text: &str) -> bool {
 /// Serve on `bus`, which must already have claimed `social`, until it closes,
 /// keeping sessions in secretsd (or, `fake`, in memory, starting with
 /// [`fake::HANDLE`] connected). Call it inside a [`tokio::task::LocalSet`].
-pub async fn serve(bus: Client, http: Arc<dyn Http>, fake: bool) -> Result<(), String> {
+pub async fn serve(bus: Client, http: Arc<dyn Http>, fetch: Fetcher, fake: bool) -> Result<(), String> {
     if fake {
-        serve_with(bus.clone(), Sociald::new(http, fake::secrets(), Blobs::Db(bus))).await
+        serve_with(bus.clone(), Sociald::new(http, fetch, fake::secrets(), Blobs::Db(bus))).await
     } else {
-        serve_with(bus.clone(), Sociald::new(http, BusSecrets(bus.clone()), Blobs::Db(bus))).await
+        serve_with(bus.clone(), Sociald::new(http, fetch, BusSecrets(bus.clone()), Blobs::Db(bus))).await
     }
 }
 
@@ -340,7 +361,7 @@ mod tests {
             ("huge", [&b"\xff\xd8\xff"[..], &vec![0; BLUESKY_MAX_IMAGE_BYTES]].concat()),
         ];
         let blobs = Blobs::Memory(pictures.into_iter().map(|(h, b)| (h.to_string(), b)).collect());
-        (p.clone(), Sociald::new(p, MemorySecrets::default(), blobs))
+        (p.clone(), Sociald::new(p, Arc::new(crate::fake::Fake::default()), MemorySecrets::default(), blobs))
     }
 
     impl Sociald<MemorySecrets> {
@@ -532,6 +553,21 @@ mod tests {
             assert_eq!(p.asked_for("deleteSession")[0].bearer.as_deref(), Some("r-a1"));
             let e = s.handle("disconnect", json!({"account": ALICE})).await.unwrap_err();
             assert_eq!(e.code, NOT_FOUND);
+        });
+    }
+
+    #[test]
+    fn a_timelines_pictures_are_fetched_and_kept() {
+        let (_, s) = sociald(&[]);
+        let page = timeline::page(&crate::fake::timeline());
+        let thumb = page.posts[1].images[0].thumb.clone().unwrap();
+        run(async {
+            let p = s.handle("picture", json!({"url": thumb})).await.unwrap();
+            assert!(p["hash"].as_str().unwrap().ends_with("bytes"), "{p}");
+            let gone = "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:sam/none@jpeg";
+            assert_eq!(s.handle("picture", json!({"url": gone})).await.unwrap_err().code, NOT_FOUND);
+            let e = s.handle("picture", json!({"url": "https://example.com/a.jpg"})).await.unwrap_err();
+            assert_eq!(e.code, bus_code::BAD_REQUEST, "only Bluesky's servers");
         });
     }
 

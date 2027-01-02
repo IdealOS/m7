@@ -17,3 +17,7 @@ tokio.workspace = true
 ureq.workspace = true
 jiff.workspace = true
 unicode-segmentation = "1.13"
+fetch = { path = "../fetch" }
+webimage = { path = "../webimage" }
+# The pretend timeline's pictures (`--fake`).
+png.workspace = true

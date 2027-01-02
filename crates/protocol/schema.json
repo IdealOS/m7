@@ -4207,6 +4207,59 @@
       ],
       "type": "object"
     },
+    "FeedImage": {
+      "description": "A picture on a timeline's post. It isn't fetched with the page: ask for it\nwith `picture`.",
+      "properties": {
+        "alt": {
+          "description": "What it shows, in words (\"\" if its poster didn't say).",
+          "type": "string"
+        },
+        "height": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "thumb": {
+          "description": "The address to ask `picture` for; absent if it can't be fetched.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "video": {
+          "description": "It's a picture from a video.",
+          "type": "boolean"
+        },
+        "width": {
+          "description": "Its shape, width to height (not its size in pixels); absent if Bluesky doesn't know.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "alt"
+      ],
+      "type": "object"
+    },
+    "FeedPicture": {
+      "description": "`picture`'s answer: a PNG or JPEG in db, which the app that asked may read\nfor a day.",
+      "properties": {
+        "hash": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "hash"
+      ],
+      "type": "object"
+    },
     "FeedPost": {
       "description": "One post as a timeline shows it.",
       "properties": {
@@ -4219,9 +4272,9 @@
           "type": "integer"
         },
         "images": {
-          "description": "Its pictures: each one's alt text (\"\" if none). Not fetched yet.",
+          "description": "Its pictures, or a picture from its video.",
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/FeedImage"
           },
           "type": "array"
         },
@@ -9155,6 +9208,19 @@
           ]
         }
       },
+      "type": "object"
+    },
+    "PictureParams": {
+      "description": "`picture`'s params.",
+      "properties": {
+        "url": {
+          "description": "A `thumb`: sociald fetches from Bluesky's picture servers only.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
       "type": "object"
     },
     "Piece": {

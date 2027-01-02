@@ -9406,14 +9406,17 @@ name = "sociald"
 version = "0.1.0"
 dependencies = [
  "bus-client",
+ "fetch",
  "jiff",
  "log",
+ "png",
  "protocol",
  "serde",
  "serde_json",
  "tokio",
  "unicode-segmentation",
  "ureq",
+ "webimage",
 ]
 
 [[package]]
