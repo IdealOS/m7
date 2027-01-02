@@ -171,7 +171,7 @@ export type ListenPhase =
   | { kind: "synthesizing" }
   | { kind: "recognizing"; speech?: Timing }
   | { kind: "loading" }
-  | { kind: "listening"; input: string; speaking: boolean }
+  | { kind: "listening"; input: string; speaking: boolean; ready: boolean }
   | { kind: "finishing" }
   | { kind: "failed"; message: string };
 
@@ -200,7 +200,7 @@ export function onListenPart(phase: ListenPhase, part: ListenPart): ListenPhase 
     case "recognizing":
       return { kind: "recognizing", speech: part.speech ?? undefined };
     case "listening":
-      return { kind: "listening", input: part.input, speaking: part.speaking };
+      return { kind: "listening", input: part.input, speaking: part.speaking, ready: part.ready };
     case "heard":
       return phase;
   }
@@ -301,9 +301,10 @@ export function listenPhaseText(phase: ListenPhase): string {
     case "recognizing":
       return phase.speech ? `Listening to ${secs(phase.speech.audio)} of speech…` : "Listening…";
     case "loading":
-      return "Loading the recognizer. The microphone isn't on yet.";
+      return "Turning on the microphone…";
     case "listening":
-      return phase.speaking ? "Hearing you…" : `Listening with ${phase.input || "the microphone"}. Say something, and Stop when you're done.`;
+      if (phase.speaking) return "Hearing you…";
+      return `Listening with ${phase.input || "the microphone"}. ${phase.ready ? "Say something, and Stop when you're done." : "Go ahead: your words come once the recognizer has loaded."}`;
     case "finishing":
       return "Recognizing the last words…";
     case "failed":

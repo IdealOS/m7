@@ -2892,15 +2892,16 @@ export type ListenPart =
    */
   | { state: "recognizing"; speech?: Timing | null }
   /**
-   * Loading the recognizer; the microphone isn't on yet (the microphone only,
-   * as are the two below).
+   * Opening the microphone, and loading the recognizer meanwhile (the
+   * microphone only, as are the two below).
    */
   | { state: "loading" }
   /**
-   * The microphone, called `input`, is on. Said again as someone starts and
-   * stops speaking.
+   * The microphone, called `input`, is on. Until the recognizer is `ready`,
+   * what's said is kept for it. Said again once it is, and as someone starts
+   * and stops speaking.
    */
-  | { state: "listening"; input: string; speaking: boolean }
+  | { state: "listening"; input: string; speaking: boolean; ready: boolean }
   /** What was just said, up to a pause. */
   | { state: "heard"; text: string; timing: RecognitionTiming };
 

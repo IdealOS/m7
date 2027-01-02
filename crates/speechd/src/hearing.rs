@@ -1,9 +1,10 @@
 //! Hearing speech as it's said: a process that listens to sound from a pipe.
 //!
 //! speechd runs itself again as `speechd --hear RECOGNIZER VOICES VAD`
-//! ([`serve`]), which opens sherpa-onnx's C library, loads the recognizer once,
-//! and reads sound from its input (mono `f32` at [`RATE`], as audiod's `record`
-//! writes it) until that closes. Silero VAD splits the sound into utterances,
+//! ([`serve`]), which reads sound from its input (mono `f32` at [`RATE`], as
+//! audiod's `record` writes it) until that closes. It keeps what comes while it
+//! opens sherpa-onnx's C library and loads the recognizer, once, so the microphone
+//! can be on from the start. Silero VAD splits the sound into utterances,
 //! and each is recognized as soon as it has been said. [`follow`] is speechd's
 //! end: the pipe goes from audiod to this process, so speechd never has the sound
 //! itself, and nothing writes it anywhere.
@@ -19,7 +20,8 @@ use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{RecvTimeoutError, channel, sync_channel};
+use std::sync::mpsc::{RecvTimeoutError, channel};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -47,9 +49,9 @@ const SHORTEST: f32 = 0.25;
 /// An utterance longer than this is cut at the next slight pause: Moonshine is
 /// trained on utterances of up to half a minute.
 const LONGEST: f32 = 20.0;
-/// The sound kept while an utterance is being recognized, in reads of up to
-/// 64 KB (a second). Past it audiod drops what doesn't fit.
-const BEHIND: usize = 60;
+/// The most sound kept, in bytes, while the recognizer loads or is busy with an
+/// utterance: a minute. Past it audiod drops what doesn't fit in the pipe.
+const MOST_KEPT: usize = 60 * RATE as usize * 4;
 
 /// The longest line it says: an utterance is at most a few hundred words.
 const MAX_LINE: u64 = 64 * 1024;
@@ -193,24 +195,24 @@ pub fn serve(recognizer: &str, voices: &Path, vad: &Path) -> Result<(), String> 
     let known = crate::listen::find(recognizer).ok_or_else(|| format!("no recognizer {recognizer:?}"))?;
     let mut out = output_aside()?;
     stand_back();
+    // Read on a thread of its own, so what's said while the recognizer loads, or
+    // is busy with an utterance, is kept.
+    let sound = Arc::new(Kept::default());
+    let keep = sound.clone();
+    std::thread::spawn(move || {
+        let mut input = std::io::stdin().lock();
+        let mut buf = vec![0; 64 * 1024];
+        while let Ok(n @ 1..) = input.read(&mut buf) {
+            keep.add(&buf[..n]);
+        }
+        keep.end();
+    });
     let library = Library::open(voices)?;
     let recognizer = Recognizer::load(&library, known, voices)?;
     let mut vad = Vad::load(&library, vad)?;
     let mut say = move |v: Value| writeln!(out, "{v}").map_err(|e| format!("can't say what was heard: {e}"));
     say(json!({ "said": "ready" }))?;
 
-    // Read on a thread of its own, so what's said while an utterance is being
-    // recognized is kept.
-    let (tx, sound) = sync_channel::<Vec<u8>>(BEHIND);
-    std::thread::spawn(move || {
-        let mut input = std::io::stdin().lock();
-        let mut buf = vec![0; 64 * 1024];
-        while let Ok(n @ 1..) = input.read(&mut buf) {
-            if tx.send(buf[..n].to_vec()).is_err() {
-                break;
-            }
-        }
-    });
     let mut samples = Samples::default();
     let mut speaking = false;
     let hear = |samples: &[f32]| {
@@ -223,7 +225,7 @@ pub fn serve(recognizer: &str, voices: &Path, vad: &Path) -> Result<(), String> 
         let (decode, audio) = (started.elapsed().as_secs_f64(), samples.len() as f64 / f64::from(RATE));
         Ok::<_, String>(Some(json!({ "said": "heard", "text": text, "decode": decode, "audio": audio })))
     };
-    for bytes in sound {
+    while let Some(bytes) = sound.take() {
         samples.add(&bytes);
         while let Some(window) = samples.window() {
             vad.accept(&window);
@@ -246,6 +248,37 @@ pub fn serve(recognizer: &str, voices: &Path, vad: &Path) -> Result<(), String> 
         }
     }
     Ok(())
+}
+
+/// Sound that has come and hasn't been heard yet, up to [`MOST_KEPT`].
+#[derive(Default)]
+struct Kept {
+    /// The sound, and whether there's no more to come.
+    sound: Mutex<(Vec<u8>, bool)>,
+    changed: Condvar,
+}
+
+impl Kept {
+    /// Keep `bytes`, once there's room.
+    fn add(&self, bytes: &[u8]) {
+        let sound = self.sound.lock().unwrap();
+        let mut sound = self.changed.wait_while(sound, |s| s.0.len() >= MOST_KEPT).unwrap();
+        sound.0.extend_from_slice(bytes);
+        self.changed.notify_all();
+    }
+
+    fn end(&self) {
+        self.sound.lock().unwrap().1 = true;
+        self.changed.notify_all();
+    }
+
+    /// All that's kept, once there's any: none when it has ended.
+    fn take(&self) -> Option<Vec<u8>> {
+        let sound = self.sound.lock().unwrap();
+        let mut sound = self.changed.wait_while(sound, |s| s.0.is_empty() && !s.1).unwrap();
+        self.changed.notify_all();
+        Some(std::mem::take(&mut sound.0)).filter(|s| !s.is_empty())
+    }
 }
 
 /// Bytes from the pipe, which may end in the middle of a sample, as windows of
@@ -595,6 +628,29 @@ mod tests {
         assert_eq!(samples.window(), Some(sound));
         samples.add(&f32::NAN.to_le_bytes().repeat(WINDOW));
         assert_eq!(samples.window(), Some(vec![0.0; WINDOW]));
+    }
+
+    #[test]
+    fn a_minute_of_sound_is_kept_however_small_its_pieces() {
+        let kept = Arc::new(Kept::default());
+        let piece = [7; 640];
+        for _ in 0..MOST_KEPT / piece.len() {
+            kept.add(&piece);
+        }
+        // Full: the next waits until there's room.
+        let more = std::thread::spawn({
+            let kept = kept.clone();
+            move || {
+                kept.add(&[8; 4]);
+                kept.end();
+            }
+        });
+        std::thread::sleep(Duration::from_millis(20));
+        assert!(!more.is_finished());
+        assert_eq!(kept.take().map(|s| s.len()), Some(MOST_KEPT));
+        assert_eq!(kept.take(), Some(vec![8; 4]));
+        assert_eq!(kept.take(), None);
+        more.join().unwrap();
     }
 
     /// A pretend listener: a shell script in `dir`.
