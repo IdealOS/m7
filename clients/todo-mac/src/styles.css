@@ -542,6 +542,10 @@ button {
 .field textarea {
   resize: vertical;
 }
+.field textarea.wrapping {
+  field-sizing: content;
+  resize: none;
+}
 .field-problem {
   margin: 0;
   color: var(--danger);

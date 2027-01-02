@@ -28,6 +28,8 @@ interface FieldProps {
   label: string;
   value: string;
   multiline?: boolean;
+  /** One line of text, shown on as many as it needs. Enter saves it, as in any other. */
+  wraps?: boolean;
   placeholder?: string;
   /** Another way to fill it in, in the field. It clears what was typed. */
   picker?(clear: () => void): ReactNode;
@@ -36,7 +38,7 @@ interface FieldProps {
 }
 
 /** A text field kept as typed until it's left or Enter is pressed, then saved. */
-function Field({ label, value, multiline, placeholder, picker, onCommit }: FieldProps) {
+function Field({ label, value, multiline, wraps, placeholder, picker, onCommit }: FieldProps) {
   const [draft, setDraft] = useState<string | null>(null);
   // The value when typing started. Sync may change it before the draft is saved.
   const [base, setBase] = useState(value);
@@ -57,7 +59,8 @@ function Field({ label, value, multiline, placeholder, picker, onCommit }: Field
       value={draft ?? value}
       onChange={(text) => {
         if (draft === null) setBase(value);
-        setDraft(text);
+        // Lines pasted into one become one.
+        setDraft(wraps ? text.replace(/\s*[\r\n]+\s*/g, " ") : text);
       }}
       onBlur={commit}
       isInvalid={problem !== null}
@@ -65,6 +68,19 @@ function Field({ label, value, multiline, placeholder, picker, onCommit }: Field
       <Label>{label}</Label>
       {multiline ? (
         <TextArea placeholder={placeholder} rows={5} />
+      ) : wraps ? (
+        <TextArea
+          className="wrapping"
+          placeholder={placeholder}
+          rows={1}
+          enterKeyHint="done"
+          onKeyDown={(e) => {
+            // Enter that picks what an input method offers isn't for the field.
+            if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            commit();
+          }}
+        />
       ) : (
         <div className="field-line">
           <Input placeholder={placeholder} onKeyDown={(e) => e.key === "Enter" && commit()} />
@@ -144,6 +160,7 @@ export function Detail({ todo, projects, today, knownTags, backTo, onChange, onD
       <Field
         label="Title"
         value={todo.title}
+        wraps
         placeholder="New To-Do"
         onCommit={saving((title, base) => void onChange({ title }, { title: base }))}
       />
