@@ -487,8 +487,12 @@ impl Service {
             return;
         }
         if method == method::INPUTS {
-            let chosen = self.chosen_input.clone();
+            let (tone, chosen) = (self.config.tone_input, self.chosen_input.clone());
             let found = tokio::task::spawn_blocking(move || {
+                if tone {
+                    let inputs = vec![input::stand_in()];
+                    return InputsResult { current: Some(inputs[0].id.clone()), inputs };
+                }
                 let inputs = input::inputs();
                 let default = input::default_input();
                 let current =

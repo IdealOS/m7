@@ -28,7 +28,7 @@ use std::collections::HashSet;
 use std::time::SystemTime;
 
 use loro::Frontiers;
-use rusqlite::{Transaction, params};
+use rusqlite::{OptionalExtension, Transaction, params};
 
 use crate::refs::{self, Ref};
 use crate::{Blobs, Error, Result, Store, load, write_tx};
@@ -59,6 +59,20 @@ impl Default for Retention {
     }
 }
 
+/// How many rows of `doc_versions` one [`Store::thin_versions`] looks at, about:
+/// the Pi read all of them in one statement, 3.6 to 3.9 s in which dbd answered
+/// nothing else, twice a day, to find none to drop (2027-01-01).
+pub const THIN_ROWS: i64 = 10_000;
+
+/// What one [`Store::thin_versions`] did.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Thinned {
+    /// Versions dropped.
+    pub versions: u64,
+    /// Where the next batch starts (its `after`); none once every document is done.
+    pub next: Option<i64>,
+}
+
 /// What a compaction removed.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Compacted {
@@ -81,8 +95,31 @@ pub fn compact_history(
     r: &Retention,
     held: &HashSet<String>,
 ) -> Result<Compacted> {
-    let (versions, change_sets) = store.thin_history(now, r)?;
-    let mut out = Compacted { versions, change_sets, ..Compacted::default() };
+    let mut versions = 0;
+    let mut after = 0;
+    loop {
+        let thinned = store.thin_versions(now, r, after, THIN_ROWS)?;
+        versions += thinned.versions;
+        let Some(next) = thinned.next else { break };
+        after = next;
+    }
+    let mut out = finish_compaction(store, blobs, now, r, held)?;
+    out.versions = versions;
+    Ok(out)
+}
+
+/// What's left of a compaction once every version has been thinned (see
+/// [`Store::thin_versions`]): the change sets left with no versions, and the blobs
+/// nothing needs. `versions` in the answer is 0.
+pub fn finish_compaction(
+    store: &mut Store,
+    blobs: &Blobs,
+    now: i64,
+    r: &Retention,
+    held: &HashSet<String>,
+) -> Result<Compacted> {
+    let change_sets = store.drop_empty_change_sets()?;
+    let mut out = Compacted { change_sets, ..Compacted::default() };
     // Cached copies past their time go first, whatever their age.
     for (hash, size) in store.expire_cache(now)? {
         blobs.remove(&hash)?;
@@ -131,7 +168,33 @@ impl Store {
     /// Drop the versions `r` doesn't keep as of `now`, then the change sets left
     /// with none. Returns how many of each went.
     pub fn thin_history(&mut self, now: i64, r: &Retention) -> Result<(u64, u64)> {
+        let mut versions = 0;
+        let mut after = 0;
+        loop {
+            let thinned = self.thin_versions(now, r, after, THIN_ROWS)?;
+            versions += thinned.versions;
+            let Some(next) = thinned.next else { break };
+            after = next;
+        }
+        Ok((versions, self.drop_empty_change_sets()?))
+    }
+
+    /// Drop the versions `r` doesn't keep as of `now`, of the next documents after
+    /// row `after` (0 to start) that have about `rows` versions between them. Each
+    /// document is thinned by itself, so doing them a batch at a time drops just
+    /// what one pass over all of them would, and lets other work in between.
+    pub fn thin_versions(&mut self, now: i64, r: &Retention, after: i64, rows: i64) -> Result<Thinned> {
         let tx = write_tx(&mut self.conn)?;
+        // The batch ends with the document holding the `rows`th version from here:
+        // whole documents only.
+        let last: Option<i64> = tx
+            .query_row(
+                "SELECT doc FROM doc_versions WHERE doc > ?1 ORDER BY doc, change_set LIMIT 1 OFFSET ?2",
+                params![after, rows.max(1) - 1],
+                |row| row.get(0),
+            )
+            .optional()?;
+        let upto = last.unwrap_or(i64::MAX);
         // Each version's bucket: its UTC day while younger than keep_daily, its week
         // (negative, so the two never collide) after. Day 0 of the epoch was a
         // Thursday; shifting by three days starts weeks on Monday.
@@ -143,10 +206,18 @@ impl Store {
                             PARTITION BY v.doc, CASE WHEN ?1 - c.at < ?3 THEN c.at / ?5
                                                      ELSE -1 - (c.at + 3 * ?5) / (7 * ?5) END
                             ORDER BY v.change_set DESC) AS rn
-                    FROM doc_versions v JOIN change_sets c ON c.id = v.change_set)
+                    FROM doc_versions v JOIN change_sets c ON c.id = v.change_set
+                    WHERE v.doc > ?6 AND v.doc <= ?7)
                 WHERE rn > 1 AND ?1 - at >= ?2 AND at >= ?4 AND kind <> 'create' AND pinned = 0)",
-            params![now, r.keep_all, r.keep_daily, CLOCK_FLOOR, DAY_MS],
+            params![now, r.keep_all, r.keep_daily, CLOCK_FLOOR, DAY_MS, after, upto],
         )? as u64;
+        tx.commit()?;
+        Ok(Thinned { versions, next: last })
+    }
+
+    /// Drop the change sets left with no versions; how many went.
+    pub fn drop_empty_change_sets(&mut self) -> Result<u64> {
+        let tx = write_tx(&mut self.conn)?;
         // A change set with no versions is gone from history, unless a logged
         // update or an undo still points at it. The newest stays: ids are
         // allocated after it, and a new change set must not reuse an old id.
@@ -158,7 +229,7 @@ impl Store {
             [],
         )? as u64;
         tx.commit()?;
-        Ok((versions, change_sets))
+        Ok(change_sets)
     }
 
     /// Blobs stored before `before` that no live document and no kept version

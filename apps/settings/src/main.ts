@@ -16,6 +16,7 @@ import {
   AUDIO_ALARMS_AT_ZERO_KEY,
   AUDIO_AUTO_SWITCH_KEY,
   AUDIO_LEVELING_KEY,
+  AUDIO_INPUT_KEY,
   AUDIO_OUTPUT_KEY,
   AUDIO_SERVICE,
   BLUETOOTH_SERVICE,
@@ -75,6 +76,7 @@ import {
   type SyncStatus,
   type NetStatus,
   type NetworksResult,
+  type InputsResult,
   type OutputDevice,
   type OutputsResult,
   type RestorePointInfo,
@@ -206,7 +208,18 @@ import { mailOptions } from "./mail-options.ts";
 import { BLOCK_ADS_KEY, blocksAds } from "./web.ts";
 import { LANGUAGE_KEY, languageFrom, languageLabel, languageOf, languageOptions, samples } from "./language.ts";
 import { codeWords, lastLine, backupPlaceLine, limitFrom, limitLabel, LIMITS, progressLine, kindSyncs, recoveryCodeText, SYNC_KINDS, syncChange, syncLine, typedBackProblem } from "./offsite.ts";
-import { chosenOutput, LEVELINGS, levelingFrom, levelingLabel, levelingOf, outputChoices } from "./sound.ts";
+import {
+  chosenDevice,
+  inputChoices,
+  inputNote,
+  LEVELINGS,
+  levelingFrom,
+  levelingLabel,
+  levelingOf,
+  outputChoices,
+  type Microphone,
+  type SoundChoice,
+} from "./sound.ts";
 import { keymapPart, shortcutSearch } from "./keyboard.ts";
 import { appDetail, appRows, removeWarning, type AppRow } from "./apps.ts";
 import { SECTIONS, sectionFor, type Section } from "./sections.ts";
@@ -988,16 +1001,49 @@ function screenSharing(address: () => string | null): UiNode {
   );
 }
 
-/** A row of the Sound section's list of outputs, in logical pixels. */
-const OUTPUT_ROW = 32;
+/** A row of the Sound section's lists of outputs and microphones, in logical pixels. */
+const DEVICE_ROW = 32;
 /** How long the volume slider rests, or an output takes to switch to, before the chime. */
 const CHIME_AFTER_MS = 250;
 /** How long to wait for audiod to switch to a chosen output before chiming anyway. */
 const SWITCH_WAIT_MS = 2000;
+/** How long audiod gets to follow a microphone just chosen. */
+const INPUT_WAIT_MS = 300;
 
-/** Where sound goes and how loud songs play: two settings audiod follows. */
+/** Outputs or microphones as a list, each with an icon for what it is. */
+function deviceList(choices: () => SoundChoice[], chosen: () => string | null, choose: (id: string | null) => void): UiNode {
+  return virtualList(
+    {
+      count: () => choices().length,
+      rowHeight: DEVICE_ROW,
+      h: () => choices().length * DEVICE_ROW + 2,
+      w: 420,
+      selectable: "single",
+      selected: () => {
+        const i = choices().findIndex((c) => c.id === chosen());
+        return i >= 0 ? [i] : [];
+      },
+      onSelectionChange: (rows) => {
+        const c = choices()[rows[0]];
+        if (c && c.id !== chosen()) choose(c.id);
+      },
+    },
+    (i) => {
+      const c = () => choices()[i];
+      return hstack(
+        { gap: 10, align: "center", padding: [0, 10], hidden: () => c() === undefined },
+        icon({ name: () => c()?.icon ?? "speaker", color: "$muted" }),
+        label({ text: () => c()?.label ?? "", grow: 1, truncate: true }),
+      );
+    },
+  );
+}
+
+/** Where sound goes, what listens, and how loud songs play: settings audiod follows. */
 function soundSection(shown: () => boolean): UiNode {
   const [outputs, setOutputs] = signal<OutputDevice[]>([]);
+  const [inputs, setInputs] = signal<Microphone[]>([]);
+  const [listensWith, setListensWith] = signal<string | null>(null);
   const [playingTo, setPlayingTo] = signal<string | null>(null);
   const [volume, setVolume] = signal<number | null>(null);
   // The slider's value while it's dragged, until audiod reports it.
@@ -1007,11 +1053,16 @@ function soundSection(shown: () => boolean): UiNode {
   const sendVolume = latestOnly((v: number) =>
     request(AUDIO_SERVICE, "volume", { volume: v }).catch((e: unknown) => setMessage(errorText(e))),
   );
-  const load = () =>
-    request<OutputsResult>(AUDIO_SERVICE, "outputs", null).then(
-      (r) => setOutputs(r.outputs),
-      (e) => setMessage(`Can't reach the sound service: ${errorText(e)}`),
-    );
+  const unreachable = (e: unknown) => setMessage(`Can't reach the sound service: ${errorText(e)}`);
+  const loadInputs = () =>
+    request<InputsResult>(AUDIO_SERVICE, "inputs", null).then((r) => {
+      setInputs(r.inputs);
+      setListensWith(r.current ?? null);
+    }, unreachable);
+  const load = () => {
+    void loadInputs();
+    return request<OutputsResult>(AUDIO_SERVICE, "outputs", null).then((r) => setOutputs(r.outputs), unreachable);
+  };
   whenShown(shown, load);
   // What audiod plays to now, as it changes (after a choice, or a device going away).
   // A short chime, so a new output or volume is heard as it's chosen: the
@@ -1051,11 +1102,12 @@ function soundSection(shown: () => boolean): UiNode {
   onCleanup(stop);
   const settings = live({
     type: "Setting",
-    where: { key: { $in: [AUDIO_OUTPUT_KEY, AUDIO_LEVELING_KEY, AUDIO_AUTO_SWITCH_KEY, AUDIO_ALARMS_AT_ZERO_KEY] } },
+    where: { key: { $in: [AUDIO_OUTPUT_KEY, AUDIO_INPUT_KEY, AUDIO_LEVELING_KEY, AUDIO_AUTO_SWITCH_KEY, AUDIO_ALARMS_AT_ZERO_KEY] } },
   });
   const setting = (key: string) => settings().find((d) => d.data.key === key);
-  const chosen = () => chosenOutput(setting(AUDIO_OUTPUT_KEY)?.data.value);
+  const chosen = () => chosenDevice(setting(AUDIO_OUTPUT_KEY)?.data.value);
   const choices = () => outputChoices(outputs(), chosen());
+  const chosenInput = () => chosenDevice(setting(AUDIO_INPUT_KEY)?.data.value);
   const { save, errorFor } = settingSaver(setting);
   return vstack(
     { gap: 10, hidden: () => !shown() },
@@ -1067,35 +1119,10 @@ function soundSection(shown: () => boolean): UiNode {
       label({ text: "Output", weight: "bold", size: 14, grow: 1 }),
       button({ label: "Look again", onClick: () => void load() }),
     ),
-    // The outputs as a list, each with an icon for what it plays through.
-    virtualList(
-      {
-        count: () => choices().length,
-        rowHeight: OUTPUT_ROW,
-        h: () => choices().length * OUTPUT_ROW + 2,
-        w: 420,
-        selectable: "single",
-        selected: () => {
-          const i = choices().findIndex((c) => c.id === chosen());
-          return i >= 0 ? [i] : [];
-        },
-        onSelectionChange: (rows) => {
-          const c = choices()[rows[0]];
-          if (c && c.id !== chosen()) {
-            chimeWhenSwitched();
-            void save(AUDIO_OUTPUT_KEY, c.id);
-          }
-        },
-      },
-      (i) => {
-        const c = () => choices()[i];
-        return hstack(
-          { gap: 10, align: "center", padding: [0, 10], hidden: () => c() === undefined },
-          icon({ name: () => c()?.icon ?? "speaker", color: "$muted" }),
-          label({ text: () => c()?.label ?? "", grow: 1, truncate: true }),
-        );
-      },
-    ),
+    deviceList(choices, chosen, (id) => {
+      chimeWhenSwitched();
+      void save(AUDIO_OUTPUT_KEY, id);
+    }),
     errorFor(AUDIO_OUTPUT_KEY),
     muted(() => (playingTo() ? `Playing to ${playingTo()}.` : "No sound output: music plays silently.")),
     muted("Automatic plays to the system's default. A USB device plugged in later shows after Look again."),
@@ -1153,6 +1180,16 @@ function soundSection(shown: () => boolean): UiNode {
     ),
     errorFor(AUDIO_LEVELING_KEY),
     muted("Plays songs at an even loudness, from the ReplayGain their files are tagged with. Each album alike keeps an album's quiet and loud songs as the album has them. Songs without it play as they are."),
+    hstack({ padding: [8, 0, 0, 0] }, label({ text: "Microphone", weight: "bold", size: 14 })),
+    // audiod follows the setting in its own time: ask again a moment after choosing.
+    deviceList(
+      () => inputChoices(inputs(), chosenInput()),
+      chosenInput,
+      (id) => void save(AUDIO_INPUT_KEY, id).then(() => setTimeout(() => void loadInputs(), INPUT_WAIT_MS)),
+    ),
+    errorFor(AUDIO_INPUT_KEY),
+    muted(() => inputNote(inputs(), listensWith())),
+    muted("The top bar shows a microphone, and which app is listening, whenever it's on. Permissions has the apps that may."),
   );
 }
 
