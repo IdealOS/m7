@@ -9,11 +9,11 @@
 // factor (under 1 is faster than it's spoken) and how soon it was first heard,
 // and keeps the runs so far to compare the voices and the two ways.
 //
-// Recognize: pick a recognizer and what it hears, a sample clip or speech made
-// from the text with the chosen voice (a round trip, not played), and Listen.
-// The lab shows what it heard, how many words it got wrong against what was
-// said, and how long hearing it took. Or it hears the microphone: each thing said
-// is added to the transcript after a short pause, until Stop.
+// Recognize: pick a recognizer, and Listen. It hears the microphone unless told
+// otherwise: each thing said is added to the transcript after a short pause, until
+// Stop. It can also hear a sample clip, or speech made from the text with the
+// chosen voice (a round trip, not played). The lab shows what it heard, how many
+// words it got wrong against what was said, and how long hearing it took.
 //
 // Heart is built into speechd. The other voices and the recognizers aren't in the
 // image: while any is missing, a bar
@@ -103,7 +103,7 @@ const [streamed, setStreamed] = signal(true);
 const [recognizers, setRecognizers] = signal<Recognizer[]>([]);
 const [clips, setClips] = signal<Clip[]>([]);
 const [recognizerId, setRecognizerId] = signal<string>("");
-const [source, setSource] = signal<string>(ROUND_TRIP);
+const [source, setSource] = signal<string>(MICROPHONE);
 const [listenPhase, setListenPhase] = signal<ListenPhase>({ kind: "idle" });
 const [last, setLast] = signal<ListenRun | undefined>(undefined);
 const [listenRuns, setListenRuns] = signal<ListenRun[]>([]);
@@ -132,7 +132,7 @@ function load() {
       setRecognizers(r.recognizers);
       setClips(r.clips);
       if (!r.recognizers.some((x) => x.id === recognizerId())) setRecognizerId(firstRecognizer(r.recognizers)?.id ?? "");
-      if (!sourceOptions(r.clips).includes(source())) setSource(ROUND_TRIP);
+      if (!sourceOptions(r.clips).includes(source())) setSource(MICROPHONE);
     },
     (e: RequestError) => setListenPhase({ kind: "failed", message: errorText(e.code, e.message) }),
   );
