@@ -63,5 +63,7 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>WidgetKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)org.idealos.todo.widgets</string>
 </dict>
 </plist>
