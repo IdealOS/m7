@@ -424,8 +424,8 @@ describe("a note's tags", () => {
     ]);
     await open("Trip");
     await user.type(field(), "r");
-    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["garden", "recipes"]);
-    await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["recipes", "garden"]);
+    await user.keyboard("{ArrowDown}{Enter}");
     await waitFor(async () => expect((await saved("a"))?.tags).toEqual(["travel", "recipes"]));
     expect(field()).toHaveValue("");
     await user.type(field(), "gar");

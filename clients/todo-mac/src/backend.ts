@@ -318,6 +318,8 @@ export interface Backend {
   /** Show where macOS lets this app have the mouse and keyboard. */
   askForControl(): Promise<void>;
   onControlStatus(f: (s: ControlStatus) => void): () => void;
+  /** A command was picked from the Mac's menus: its id. */
+  onMenu(f: (id: string) => void): () => void;
   /** Sharing the Mac's messages; null where there are none, as on an iPhone. */
   messageSharing(): Promise<MessageSharing | null>;
   setMessageSharing(change: MessageChange): Promise<void>;
@@ -409,6 +411,7 @@ export async function tauriBackend(): Promise<Backend> {
       await invoke("ask_for_control");
     },
     onControlStatus: (f) => subscribe<ControlStatus>("control-status", f),
+    onMenu: (f) => subscribe<string>("menu", f),
     messageSharing: () => invoke<MessageSharing>("message_sharing").catch(() => null),
     setMessageSharing: async (change) => {
       await invoke("set_message_sharing", { change });
@@ -691,6 +694,7 @@ export function memoryBackend(
       controlIs({ on, edge, device, found: devices, stage: !on ? "off" : device ? "ready" : "choose" });
     },
     askForControl: async () => {},
+    onMenu: () => () => undefined,
     onControlStatus: (f) => {
       watchers.add(f);
       return () => void watchers.delete(f);

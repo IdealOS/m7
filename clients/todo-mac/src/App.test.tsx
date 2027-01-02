@@ -171,13 +171,121 @@ describe("tags and searching", () => {
     const tags = async () => (await backend.docs()).find((d) => d.id === "a")?.data.tags;
     await user.click(await screen.findByText("Fix the tap"));
     const field = screen.getByRole("combobox", { name: "Add a tag" });
-    await user.click(field);
+    await user.type(field, "x");
+    expect(screen.queryByRole("option")).toBeNull();
+    await user.keyboard("{Backspace}#TR");
     await user.click(await screen.findByRole("option", { name: "travel" }));
     await waitFor(async () => expect(await tags()).toEqual(["home", "travel"]));
     await user.type(field, "#urgent{Enter}");
     await waitFor(async () => expect(await tags()).toEqual(["home", "travel", "urgent"]));
     await user.click(screen.getAllByRole("button", { name: /^Remove/ })[0]);
     await waitFor(async () => expect(await tags()).toEqual(["travel", "urgent"]));
+  });
+});
+
+describe("a new to-do while searching", () => {
+  const seed = [
+    todo("a", { title: "Fix the tap", tags: ["home"], start: "someday" }),
+    todo("b", { title: "Book flights", tags: ["travel"] }),
+  ];
+  const entry = () => screen.queryByRole("textbox", { name: "New to-do" });
+  const made = async (backend: ReturnType<typeof setup>["backend"], title: string) =>
+    (await backend.docs()).find((d) => d.data.title === title)?.data;
+
+  it("gets the tag picked, and goes to the Inbox", async () => {
+    const { backend, user } = setup(seed);
+    await user.click(await screen.findByRole("button", { name: /Any tag/ }));
+    await user.click(screen.getByRole("option", { name: "home" }));
+    await user.keyboard("{Meta>}n{/Meta}");
+    expect(entry()).toHaveFocus();
+    expect(entry()).toHaveAttribute("placeholder", "New To-Do with #home");
+    await user.keyboard("Paint the door #urgent{Enter}");
+    await waitFor(async () =>
+      expect(await made(backend, "Paint the door")).toMatchObject({ tags: ["home", "urgent"], start: "inbox" }),
+    );
+    expect(screen.getByRole("checkbox", { name: "Done: Paint the door" })).toBeInTheDocument();
+  });
+
+  it("gets a tag that was typed, with or without its #", async () => {
+    const { backend, user } = setup(seed);
+    const box = await screen.findByRole("searchbox", { name: "Search to-dos" });
+    for (const [typed, title] of [
+      ["#travel", "Pack"],
+      ["Travel", "Find the passport"],
+    ]) {
+      await user.clear(box);
+      await user.type(box, typed);
+      await user.keyboard(`{Meta>}n{/Meta}${title}{Enter}`);
+      await waitFor(async () => expect((await made(backend, title))?.tags).toEqual(["travel"]));
+    }
+  });
+
+  it("leaves a search for words, which says nothing of a new one", async () => {
+    const { user } = setup(seed);
+    const box = await screen.findByRole("searchbox", { name: "Search to-dos" });
+    await user.type(box, "flights");
+    expect(entry()).toBeNull();
+    await user.keyboard("{Meta>}n{/Meta}");
+    expect(entry()).toHaveFocus();
+    expect(box).toHaveValue("");
+  });
+
+  it("keeps what was being typed in another to-do", async () => {
+    const { backend, user } = setup(seed);
+    await user.click(await screen.findByRole("button", { name: /Logbook/ }));
+    await user.type(screen.getByRole("searchbox", { name: "Search to-dos" }), "tap");
+    await user.click(screen.getByText("Fix the tap"));
+    await user.type(screen.getByRole("textbox", { name: "Title" }), " today{Meta>}n{/Meta}");
+    expect(screen.getByRole("heading", { name: "Inbox" })).toBeVisible();
+    await waitFor(async () => expect(await made(backend, "Fix the tap today")).toBeDefined());
+  });
+});
+
+describe("a to-do's day", () => {
+  const open = async () => {
+    const all = setup([todo("a", { title: "Fix the tap", start: "inbox" })]);
+    await all.user.click(await screen.findByText("Fix the tap"));
+    const data = async () => (await all.backend.docs()).find((d) => d.id === "a")?.data;
+    const menu = () => all.user.click(screen.getByRole("button", { name: /Pick a day/ }));
+    return { ...all, data, menu };
+  };
+
+  // NOW is a Friday.
+  it.each([
+    ["Today", "2026-12-11"],
+    ["Tomorrow", "2026-12-12"],
+    [/Next week/, "2026-12-14"],
+  ])("can be picked from the menu: %s", async (name, day) => {
+    const { user, data, menu } = await open();
+    await menu();
+    await user.click(screen.getByRole("option", { name }));
+    await waitFor(async () => expect((await data())?.when).toBe(day));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("can be picked from the calendar, put off and taken off", async () => {
+    const { user, data, menu } = await open();
+    await menu();
+    await user.click(screen.getByRole("button", { name: /December 23, 2026/ }));
+    await waitFor(async () => expect((await data())?.when).toBe("2026-12-23"));
+    await menu();
+    await user.click(screen.getByRole("option", { name: "Someday" }));
+    await waitFor(async () => expect((await data())?.start).toBe("someday"));
+    await menu();
+    await user.click(screen.getByRole("option", { name: "No day" }));
+    await waitFor(async () => expect((await data())?.start).toBe("anytime"));
+  });
+
+  it("takes the place of something typed that isn't a day", async () => {
+    const { user, data, menu } = await open();
+    const field = screen.getByRole("textbox", { name: "When" });
+    await user.type(field, "blah{Enter}");
+    expect(screen.getByText(/Not a day I know/)).toBeVisible();
+    await menu();
+    await user.click(screen.getByRole("option", { name: "Today" }));
+    await waitFor(async () => expect((await data())?.when).toBe("2026-12-11"));
+    expect(screen.queryByText(/Not a day I know/)).toBeNull();
+    expect(field).not.toHaveValue("blah");
   });
 });
 

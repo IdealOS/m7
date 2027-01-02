@@ -1,5 +1,6 @@
 import { ChevronLeft, Trash2, X } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import {
   Button,
   Input,
@@ -16,21 +17,26 @@ import type { Key } from "react-aria-components";
 import { byOrder, dayText, movedTo, parseDay, scheduled, tagsFrom, unfiled } from "../../../apps/todo/src/todo.ts";
 import type { Day, Patch, Project, Todo } from "../../../apps/todo/src/todo.ts";
 import type { Texts } from "./backend.ts";
+import { DayPicker } from "./DayPicker.tsx";
 import { DoneBox } from "./DoneBox.tsx";
 import { charsOf, displayed, retyped } from "./merge.ts";
 import { NoteTags } from "./NoteTags.tsx";
+import { PanelResizer } from "./PanelResizer.tsx";
+import { usePanelWidth } from "./stored.ts";
 
 interface FieldProps {
   label: string;
   value: string;
   multiline?: boolean;
   placeholder?: string;
+  /** Another way to fill it in, in the field. It clears what was typed. */
+  picker?(clear: () => void): ReactNode;
   /** Saves the text, typed where `base` was: a message to show if it isn't understood. */
   onCommit(text: string, base: string): string | null;
 }
 
 /** A text field kept as typed until it's left or Enter is pressed, then saved. */
-function Field({ label, value, multiline, placeholder, onCommit }: FieldProps) {
+function Field({ label, value, multiline, placeholder, picker, onCommit }: FieldProps) {
   const [draft, setDraft] = useState<string | null>(null);
   // The value when typing started. Sync may change it before the draft is saved.
   const [base, setBase] = useState(value);
@@ -40,6 +46,10 @@ function Field({ label, value, multiline, placeholder, onCommit }: FieldProps) {
     const why = onCommit(retyped(charsOf(base), draft).join(""), base);
     setProblem(why ?? null);
     if (!why) setDraft(null);
+  };
+  const clear = () => {
+    setDraft(null);
+    setProblem(null);
   };
   return (
     <TextField
@@ -56,7 +66,10 @@ function Field({ label, value, multiline, placeholder, onCommit }: FieldProps) {
       {multiline ? (
         <TextArea placeholder={placeholder} rows={5} />
       ) : (
-        <Input placeholder={placeholder} onKeyDown={(e) => e.key === "Enter" && commit()} />
+        <div className="field-line">
+          <Input placeholder={placeholder} onKeyDown={(e) => e.key === "Enter" && commit()} />
+          {picker?.(clear)}
+        </div>
       )}
       {problem && <p className="field-problem">{problem}</p>}
     </TextField>
@@ -108,8 +121,11 @@ export function Detail({ todo, projects, today, knownTags, backTo, onChange, onD
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     onClose();
   };
-  return (
-    <aside className="detail" aria-label="To-do">
+  const panel = useRef<HTMLElement>(null);
+  const [width, setWidth] = usePanelWidth("todo");
+  const style = width === null ? undefined : ({ "--panel-width": `${width}px` } as CSSProperties);
+  const body = (
+    <aside className="detail" aria-label="To-do" ref={panel} style={style}>
       <div className="detail-bar">
         {backTo !== undefined && (
           <Button className="back-button" onPress={close}>
@@ -141,6 +157,17 @@ export function Detail({ todo, projects, today, knownTags, backTo, onChange, onD
         label="When"
         value={whenText}
         placeholder="today, tomorrow, fri, someday"
+        picker={(clear) => (
+          <DayPicker
+            day={todo.when}
+            today={today}
+            isSet={whenText !== ""}
+            onPick={(d) => {
+              clear();
+              void onChange(scheduled(todo, d));
+            }}
+          />
+        )}
         onCommit={(t) => day(t, true, (d) => void onChange(scheduled(todo, d)))}
       />
       <Field
@@ -179,5 +206,13 @@ export function Detail({ todo, projects, today, knownTags, backTo, onChange, onD
         <Trash2 size={16} aria-hidden /> Delete To-Do
       </Button>
     </aside>
+  );
+  // A phone's fills the screen.
+  if (backTo !== undefined) return body;
+  return (
+    <>
+      <PanelResizer name="the to-do" panel={panel} width={width} onResize={setWidth} />
+      {body}
+    </>
   );
 }
