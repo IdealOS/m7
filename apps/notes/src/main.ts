@@ -74,7 +74,10 @@ const ROW_WITH_MORE = 66;
 /** What the window does by name, set once it's built. */
 let actions = (): AppAction[] => [];
 
-await openWindow({
+/** A note opened from another app (a project's, in Tasks), until it's shown: once the notes are here. */
+const [asked, setAsked] = signal<string | null>(null);
+
+const main = await openWindow({
   title: "Notes",
   width: 980,
   height: 680,
@@ -153,18 +156,6 @@ await openWindow({
     open(id);
   };
 
-  // A note opened from another app: a project's, in Tasks. Found once the notes are here.
-  const [asked, setAsked] = signal<string | null>(null);
-  onCleanup(
-    opens.onOpen(
-      (id, type) => {
-        if (type === NOTE) setAsked(id);
-      },
-      (error) => {
-        if (error) console.error("Notes stopped hearing of documents:", error.message);
-      },
-    ),
-  );
   effect(() => {
     const id = asked();
     if (id === null || !notes.ready()) return;
@@ -524,3 +515,16 @@ await openWindow({
 
   return vstack({ grow: 1 }, hstack({ grow: 1, align: "stretch" }, strip, split({ ratio: 0.32, grow: 1 }, list, right)), confirm);
 });
+
+const stop = opens.onOpen(
+  (id, type) => {
+    if (type !== NOTE) return;
+    setAsked(id);
+    void main.raise();
+  },
+  (error) => {
+    if (error) console.error("Notes stopped hearing of documents:", error.message);
+  },
+);
+// Still listening, it would go on with no window, and show what it was sent nowhere.
+void main.closed.then(stop);
