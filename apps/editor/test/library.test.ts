@@ -26,13 +26,14 @@ test("documents without a title, format or tags get sensible ones", () => {
   assert.equal(isCode("xml"), true);
   assert.deepEqual([isCode("plain"), isCode("markdown"), isCode("go")], [false, false, true]);
   assert.deepEqual(tagsOf(doc("a", { tags: ["x", 3, "", "y", "x"] })), ["x", "y"]);
+  assert.deepEqual(tagsOf(doc("a", { tags: ["Home", "home", "HOME"] })), ["home"]);
   assert.deepEqual(tagsOf(doc("a", { tags: "x" })), []);
   assert.equal(formatNamed("Markdown"), "markdown");
   assert.equal(formatNamed("Any format"), undefined);
 });
 
 test("typed tags are trimmed, without blanks or repeats; the list's tags are sorted", () => {
-  assert.deepEqual(parseTags(" draft, letters,,draft , "), ["draft", "letters"]);
+  assert.deepEqual(parseTags(" draft, Letters,,Draft , "), ["draft", "letters"]);
   assert.deepEqual(parseTags(""), []);
   assert.deepEqual(allTags([doc("a", { tags: ["b", "a"] }), doc("b", { tags: ["c", "a"] })]), ["a", "b", "c"]);
 });

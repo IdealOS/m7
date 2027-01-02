@@ -169,6 +169,26 @@ describe("tags and searching", () => {
   });
 });
 
+describe("tags in capitals", () => {
+  it("are the same tag in lower case, and are kept that way once changed", async () => {
+    const { backend, user } = setup([
+      todo("a", { title: "Fix the tap", tags: ["Home"], start: "inbox" }),
+      todo("b", { title: "Paint the door", tags: ["home"] }),
+    ]);
+    await user.click(await screen.findByRole("button", { name: /Any tag/ }));
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Any tag", "home"]);
+    await user.click(screen.getByRole("option", { name: "home" }));
+    expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+    await user.click(screen.getByText("Fix the tap"));
+    const tags = async () => (await backend.docs()).find((d) => d.id === "a")?.data.tags;
+    const field = screen.getByRole("combobox", { name: "Add a tag" });
+    await user.type(field, "HOME{Enter}");
+    expect(await tags()).toEqual(["Home"]);
+    await user.type(field, "Urgent{Enter}");
+    await waitFor(async () => expect(await tags()).toEqual(["home", "urgent"]));
+  });
+});
+
 describe("on a phone", () => {
   const phone = (seed: Doc[]) => {
     const wide = window.matchMedia;

@@ -5,11 +5,11 @@ interface Tagged {
   data: Record<string, unknown>;
 }
 
-/** A document's tags, each once: one added on two devices at the same time is
- * there twice. */
+/** A document's tags, in lower case, each once: one added on two devices at the same
+ * time is there twice, and older ones may have capitals. */
 export function tagsOf(d: Tagged): string[] {
   const tags = d.data.tags;
-  return Array.isArray(tags) ? [...new Set(tags.filter((t): t is string => typeof t === "string" && t !== ""))] : [];
+  return Array.isArray(tags) ? [...new Set(tags.filter((t): t is string => typeof t === "string" && t !== "").map((t) => t.toLowerCase()))] : [];
 }
 
 /** Every tag any of `docs` has, sorted. */
@@ -17,9 +17,9 @@ export function allTags(docs: readonly Tagged[]): string[] {
   return [...new Set(docs.flatMap(tagsOf))].sort((a, b) => a.localeCompare(b));
 }
 
-/** Tags typed as a list separated by commas: trimmed, without blanks or repeats. */
+/** Tags typed as a list separated by commas: trimmed, in lower case, without blanks or repeats. */
 export function parseTags(text: string): string[] {
-  return [...new Set(text.split(",").map((t) => t.trim()).filter((t) => t !== ""))];
+  return [...new Set(text.toLowerCase().split(",").map((t) => t.trim()).filter((t) => t !== ""))];
 }
 
 /** `now` with the change someone made to `from` to get `to`: what they added and
