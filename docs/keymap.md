@@ -396,7 +396,8 @@ What to record is chosen the same way as a screenshot: a drag, a click on a wind
 or a click on the desktop for the whole screen. An area has a red line around it while it's
 recorded, which isn't in the recording. A window is followed as it moves. A video can't change
 its size, so when the window is made larger the recording shows it smaller, and when it's made
-smaller, some of what's around it. What's in front of the window is recorded too. While it's
+smaller, some of what's around it. Enlarged to a shape that doesn't fit, it has black beside
+it; on a Raspberry Pi, whose video hardware can't add that, only its middle is recorded. What's in front of the window is recorded too. While it's
 minimized, or on another workspace, the picture stands still, and when it closes the recording
 ends.
 

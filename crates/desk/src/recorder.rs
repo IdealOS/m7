@@ -130,7 +130,7 @@ impl Recorder {
         let part = match (shown, self.size) {
             (Shown::Nothing, _) => return,
             (Shown::Part(p), Some(size)) => {
-                let a = film::framed(p, size, screen);
+                let a = film::whole(p, size, screen);
                 [a.x, a.y, a.w, a.h]
             }
             _ => [0, 0, screen.0, screen.1],

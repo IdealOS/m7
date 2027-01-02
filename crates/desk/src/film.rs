@@ -95,6 +95,13 @@ pub fn framed(part: Area, size: (u32, u32), screen: (u32, u32)) -> Area {
     around(part, (side(size.0, screen.0), side(size.1, screen.1)), screen)
 }
 
+/// As [`framed`], for a recorder that can put black beside what it shows: `part` alone when
+/// the screen hasn't an area in that shape with all of it.
+pub fn whole(part: Area, size: (u32, u32), screen: (u32, u32)) -> Area {
+    let area = framed(part, size, screen);
+    if area.w < part.w || area.h < part.h { part } else { area }
+}
+
 /// The area of `size` whose middle is `part`'s, or as near as the `screen` lets it be.
 fn around(part: Area, (w, h): (u32, u32), screen: (u32, u32)) -> Area {
     let start = |at: u32, len: u32, size: u32, all: u32| {
@@ -310,6 +317,8 @@ mod tests {
         assert_eq!(larger, area(300, 0, 1284, 964), "larger");
         let all = framed(area(0, 0, 1920, 1080), size, screen);
         assert_eq!((all.w, all.h), (1439, 1080), "as much as the shape allows");
+        assert_eq!(whole(area(0, 0, 1920, 1080), size, screen), area(0, 0, 1920, 1080), "or all of it");
+        assert_eq!(whole(area(300, 90, 1284, 482), size, screen), larger, "the same when it fits");
     }
 
     #[test]
