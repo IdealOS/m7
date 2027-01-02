@@ -249,6 +249,8 @@ button {
 .todo-list {
   flex: 1;
   overflow-y: auto;
+  /* Holds the boxes' hidden inputs, which would make the page as tall as the whole list. */
+  position: relative;
   padding: 4px 20px;
   outline: none;
 }
@@ -298,6 +300,12 @@ button {
   background: var(--accent);
   border-color: var(--accent);
   color: #fff;
+}
+.detail-done {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
 }
 .empty {
   color: var(--muted);
@@ -1741,6 +1749,11 @@ button {
   :root {
     font-size: 17px;
   }
+  /* A list at its end doesn't pull the page along, which would hold up the next scroll. */
+  :root,
+  body {
+    overscroll-behavior: none;
+  }
   .sidebar {
     width: 100%;
     border-right: 0;
@@ -1821,6 +1834,9 @@ button {
   .done-box .box {
     width: 22px;
     height: 22px;
+  }
+  .detail-done {
+    margin: 0 8px 0 auto;
   }
   .sync-bar {
     padding: 8px 20px;

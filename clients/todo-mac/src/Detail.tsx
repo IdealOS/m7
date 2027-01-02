@@ -16,6 +16,7 @@ import type { Key } from "react-aria-components";
 import { byOrder, dayText, movedTo, parseDay, scheduled, tagsFrom, unfiled } from "../../../apps/todo/src/todo.ts";
 import type { Day, Patch, Project, Todo } from "../../../apps/todo/src/todo.ts";
 import type { Texts } from "./backend.ts";
+import { DoneBox } from "./DoneBox.tsx";
 import { charsOf, displayed, retyped } from "./merge.ts";
 import { NoteTags } from "./NoteTags.tsx";
 
@@ -72,6 +73,7 @@ interface Props {
   backTo?: string;
   /** Texts in the patch that were typed in place of others give those in `base`. */
   onChange(patch: Patch, base?: Texts): Promise<boolean>;
+  onDone(done: boolean): void;
   onDelete(): void;
   onClose(): void;
 }
@@ -85,7 +87,7 @@ const saving = (f: (text: string, base: string) => void) => (text: string, base:
 };
 
 /** The selected to-do, to edit: title, notes, day, deadline, project, tags. */
-export function Detail({ todo, projects, today, knownTags, backTo, onChange, onDelete, onClose }: Props) {
+export function Detail({ todo, projects, today, knownTags, backTo, onChange, onDone, onDelete, onClose }: Props) {
   const day = (text: string, someday: boolean, set: (d: Day | "someday" | null) => void) => {
     const d = parseDay(text, today, someday);
     if (d === undefined) return `Not a day I know: try "tomorrow", "fri" or "4 jan".`;
@@ -109,13 +111,17 @@ export function Detail({ todo, projects, today, knownTags, backTo, onChange, onD
   return (
     <aside className="detail" aria-label="To-do">
       <div className="detail-bar">
-        {backTo === undefined ? (
-          <Button className="icon-button" aria-label="Close" onPress={close}>
-            <X size={16} aria-hidden />
-          </Button>
-        ) : (
+        {backTo !== undefined && (
           <Button className="back-button" onPress={close}>
             <ChevronLeft size={22} aria-hidden /> {backTo}
+          </Button>
+        )}
+        <DoneBox className="detail-done" isDone={todo.completed !== null} onChange={onDone}>
+          Done
+        </DoneBox>
+        {backTo === undefined && (
+          <Button className="icon-button" aria-label="Close" onPress={close}>
+            <X size={16} aria-hidden />
           </Button>
         )}
       </div>
