@@ -249,6 +249,8 @@ button {
 .todo-list {
   flex: 1;
   overflow-y: auto;
+  /* Holds the boxes' hidden inputs, which would make the page as tall as the whole list. */
+  position: relative;
   padding: 4px 20px;
   outline: none;
 }
@@ -1746,6 +1748,11 @@ button {
 @media (max-width: 639px), (max-height: 479px) and (pointer: coarse) {
   :root {
     font-size: 17px;
+  }
+  /* A list at its end doesn't pull the page along, which would hold up the next scroll. */
+  :root,
+  body {
+    overscroll-behavior: none;
   }
   .sidebar {
     width: 100%;
