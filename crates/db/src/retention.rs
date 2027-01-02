@@ -59,9 +59,14 @@ impl Default for Retention {
     }
 }
 
-/// How many rows of `doc_versions` one [`Store::thin_versions`] looks at, about:
+/// How many rows of `doc_versions` one [`Store::thin_versions`] passes over, about:
 /// the Pi read all of them in one statement, 3.6 to 3.9 s in which dbd answered
 /// nothing else, twice a day, to find none to drop (2027-01-01).
+///
+/// A batch is whole documents, so one document with a long history is one batch
+/// however small this is: the Pi's mail account, rewritten every minute for weeks,
+/// made a 2.3 s batch by itself. What keeps that short is [`Store::thin_cutoff`]:
+/// versions too young to go are passed over in the index and never read.
 pub const THIN_ROWS: i64 = 10_000;
 
 /// What one [`Store::thin_versions`] did.
@@ -95,10 +100,11 @@ pub fn compact_history(
     r: &Retention,
     held: &HashSet<String>,
 ) -> Result<Compacted> {
+    let cutoff = store.thin_cutoff(now, r)?;
     let mut versions = 0;
     let mut after = 0;
     loop {
-        let thinned = store.thin_versions(now, r, after, THIN_ROWS)?;
+        let thinned = store.thin_versions(now, r, cutoff, after, THIN_ROWS)?;
         versions += thinned.versions;
         let Some(next) = thinned.next else { break };
         after = next;
@@ -168,10 +174,11 @@ impl Store {
     /// Drop the versions `r` doesn't keep as of `now`, then the change sets left
     /// with none. Returns how many of each went.
     pub fn thin_history(&mut self, now: i64, r: &Retention) -> Result<(u64, u64)> {
+        let cutoff = self.thin_cutoff(now, r)?;
         let mut versions = 0;
         let mut after = 0;
         loop {
-            let thinned = self.thin_versions(now, r, after, THIN_ROWS)?;
+            let thinned = self.thin_versions(now, r, cutoff, after, THIN_ROWS)?;
             versions += thinned.versions;
             let Some(next) = thinned.next else { break };
             after = next;
@@ -179,11 +186,43 @@ impl Store {
         Ok((versions, self.drop_empty_change_sets()?))
     }
 
+    /// The newest change set old enough that thinning could drop a version of it,
+    /// or share a day with one that is: [`Store::thin_versions`] reads nothing
+    /// newer. 0 when there is none.
+    ///
+    /// Everything younger than `keep_all` stays, and on most stores that is nearly
+    /// all of history. A version that can go is at least `keep_all` old, and the
+    /// versions it is weighed against are of its own day, so at most a day younger.
+    /// Change sets are numbered in the order they were made, so "no newer than this
+    /// one" is a range of the index, where "old enough" is a look at every version's
+    /// change set. One walk back over the last `keep_all` of change sets finds it,
+    /// once for a whole pass.
+    pub fn thin_cutoff(&self, now: i64, r: &Retention) -> Result<i64> {
+        let before = now - r.keep_all + DAY_MS;
+        let newest: Option<i64> = self
+            .conn
+            .query_row(
+                "SELECT id FROM change_sets WHERE at < ?1 AND at >= ?2 ORDER BY id DESC LIMIT 1",
+                params![before, CLOCK_FLOOR],
+                |row| row.get(0),
+            )
+            .optional()?;
+        Ok(newest.unwrap_or(0))
+    }
+
     /// Drop the versions `r` doesn't keep as of `now`, of the next documents after
     /// row `after` (0 to start) that have about `rows` versions between them. Each
     /// document is thinned by itself, so doing them a batch at a time drops just
     /// what one pass over all of them would, and lets other work in between.
-    pub fn thin_versions(&mut self, now: i64, r: &Retention, after: i64, rows: i64) -> Result<Thinned> {
+    /// `cutoff` is [`Store::thin_cutoff`] for the same `now` and `r`.
+    pub fn thin_versions(
+        &mut self,
+        now: i64,
+        r: &Retention,
+        cutoff: i64,
+        after: i64,
+        rows: i64,
+    ) -> Result<Thinned> {
         let tx = write_tx(&mut self.conn)?;
         // The batch ends with the document holding the `rows`th version from here:
         // whole documents only.
@@ -207,9 +246,9 @@ impl Store {
                                                      ELSE -1 - (c.at + 3 * ?5) / (7 * ?5) END
                             ORDER BY v.change_set DESC) AS rn
                     FROM doc_versions v JOIN change_sets c ON c.id = v.change_set
-                    WHERE v.doc > ?6 AND v.doc <= ?7)
+                    WHERE v.doc > ?6 AND v.doc <= ?7 AND v.change_set <= ?8)
                 WHERE rn > 1 AND ?1 - at >= ?2 AND at >= ?4 AND kind <> 'create' AND pinned = 0)",
-            params![now, r.keep_all, r.keep_daily, CLOCK_FLOOR, DAY_MS, after, upto],
+            params![now, r.keep_all, r.keep_daily, CLOCK_FLOOR, DAY_MS, after, upto, cutoff],
         )? as u64;
         tx.commit()?;
         Ok(Thinned { versions, next: last })

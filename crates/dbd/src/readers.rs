@@ -267,6 +267,7 @@ impl Readers {
                     readers: None,
                     bodies: Arc::default(),
                     thinned: 0,
+                    thin_cutoff: 0,
                 },
             ));
         }

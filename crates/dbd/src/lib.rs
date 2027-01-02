@@ -854,7 +854,7 @@ pub async fn serve(bus: Client, mut store: Store, config: Config) -> Result<(), 
         let load = load.clone();
         std::thread::spawn(move || {
             work(
-                Worker { store, points, blobs, readers, bodies, thinned: 0 },
+                Worker { store, points, blobs, readers, bodies, thinned: 0, thin_cutoff: 0 },
                 queue,
                 parts_tx,
                 &flush,
@@ -1256,6 +1256,8 @@ struct Worker {
     bodies: Arc<Notify>,
     /// Versions thinned out by [`Job::Thin`] since the last compaction's report.
     thinned: u64,
+    /// [`db::Store::thin_cutoff`] for the thinning pass under way.
+    thin_cutoff: i64,
 }
 
 impl Worker {
@@ -1331,7 +1333,12 @@ impl Worker {
     /// Thin the history of the next batch of documents after row `after` (see
     /// [`thin`]), counting what went for [`Worker::compact`] to report.
     fn thin(&mut self, after: i64) -> db::Result<db::Thinned> {
-        let thinned = self.store.thin_versions(now_ms(), &db::Retention::default(), after, db::THIN_ROWS)?;
+        let (now, keep) = (now_ms(), db::Retention::default());
+        // Found once, with the first batch: it moves by a day a day.
+        if after == 0 {
+            self.thin_cutoff = self.store.thin_cutoff(now, &keep)?;
+        }
+        let thinned = self.store.thin_versions(now, &keep, self.thin_cutoff, after, db::THIN_ROWS)?;
         self.thinned += thinned.versions;
         Ok(thinned)
     }
