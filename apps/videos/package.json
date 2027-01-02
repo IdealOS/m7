@@ -10,7 +10,7 @@
     "autostart": false,
     "opens": ["Video"],
     "permissions": [
-      { "type": "Video", "access": ["read"] },
+      { "type": "Video", "access": ["read", "write"] },
       { "type": "JellyfinServer", "access": ["read"] },
       { "type": "JellyfinItem", "access": ["read"] },
       { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["org.moxon-os.videos.library"] } } },
