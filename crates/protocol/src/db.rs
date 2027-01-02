@@ -322,10 +322,11 @@ pub struct EraseResult {
     pub docs: u64,
     /// Of those, the ones that sync, and so go from the other devices too.
     pub synced: u64,
-    /// Bytes freed inside the database and restore points, for other documents to
-    /// use: the files keep their size.
+    /// Bytes freed inside the database, for other documents to use: the file keeps its
+    /// size.
     pub bytes: u64,
-    /// Blob files deleted, and their bytes, free on the disk.
+    /// Blob files nothing else uses, and their bytes: free on the disk some seconds
+    /// later, once restore points have let go of the documents.
     pub blobs: u64,
     pub blob_bytes: u64,
 }

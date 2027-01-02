@@ -185,6 +185,8 @@ impl Store {
             "INSERT INTO blobs (hash, size, created) VALUES (?1, ?2, ?3) ON CONFLICT (hash) DO NOTHING",
             params![hash, size as i64, now_ms()],
         )?;
+        // One on its way out stays ([`crate::finish_erasing`]).
+        tx.execute("DELETE FROM leaving WHERE hash = ?1", [hash])?;
         refs::arrived(&tx, hash)?;
         tx.commit()?;
         self.blob_info(hash)

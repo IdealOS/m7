@@ -286,7 +286,8 @@ impl Full {
     fn round(&mut self, vault: &VaultKey) -> (usize, usize) {
         let done = self.device.sync(&SyncKeys::new(vault));
         self.state.take_in(&done.told).unwrap();
-        db::let_go(&mut self.device.store, None, &self.blobs).unwrap();
+        db::let_go(&mut self.device.store).unwrap();
+        self.finish_erasing();
         let db = self.dir.join("moxon.db");
         let source = Source { db: &db, blobs: self.blobs.dir(), passwords: None };
         let client = &self.device.client;
@@ -296,7 +297,14 @@ impl Full {
 
     fn erase(&mut self, id: &str) {
         let how = db::Erase { dry_run: false, everywhere: Some("videos") };
-        db::erase(&mut self.device.store, None, &self.blobs, &[id.to_owned()], how).unwrap();
+        db::erase(&mut self.device.store, &[id.to_owned()], how).unwrap();
+        self.finish_erasing();
+    }
+
+    fn finish_erasing(&mut self) {
+        let store = &mut self.device.store;
+        let leaving = store.leaving().unwrap();
+        db::finish_erasing(store, &self.blobs, &leaving, None).unwrap();
     }
 
     fn back_up(&mut self, vault: &VaultKey, taken: i64) -> String {

@@ -49,7 +49,7 @@ mod timeline;
 
 pub use blobs::{BlobInfo, Blobs};
 pub use cache::CacheUsage;
-pub use erase::{Erase, Erased, erase, let_go};
+pub use erase::{Erase, Erased, Forgotten, Leaving, erase, finish as finish_erasing, let_go};
 pub use file::file_in;
 pub use history::FieldChange;
 pub use history::{ChangeSet, Version};
@@ -1091,6 +1091,7 @@ fn migrate(conn: &Connection) -> Result<()> {
         conn.execute_batch(&format!("CREATE TABLE IF NOT EXISTS {};", bodies::TABLE))?;
         conn.execute_batch(refs::ABSENT)?;
         conn.execute_batch(erase::ERASED)?;
+        conn.execute_batch(erase::LEAVING)?;
         conn.execute_batch(timeline::RUNS)?;
     }
     if version >= SCHEMA_VERSION {
@@ -1102,6 +1103,7 @@ fn migrate(conn: &Connection) -> Result<()> {
         tx.execute_batch(&format!("CREATE TABLE {};", bodies::TABLE))?;
         tx.execute_batch(refs::ABSENT)?;
         tx.execute_batch(erase::ERASED)?;
+        tx.execute_batch(erase::LEAVING)?;
         tx.execute_batch(timeline::RUNS)?;
         // The random half of a UUIDv7: unique enough to tell devices apart.
         let peer = uuid::Uuid::now_v7().as_u64_pair().1 >> 1;

@@ -266,6 +266,7 @@ impl Readers {
                     blobs: self.blobs.clone(),
                     readers: None,
                     bodies: Arc::default(),
+                    erasing: Arc::default(),
                     thinned: 0,
                 },
             ));

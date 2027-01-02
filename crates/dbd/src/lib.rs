@@ -610,6 +610,8 @@ pub const ERASED_WHEN_DELETED: [&str; protocol::mail::TYPES.len() + protocol::ch
     let (m, c) = (protocol::mail::TYPES, protocol::chat::TYPES);
     [m[0], m[1], m[2], m[3], c[0], c[1], c[2], protocol::scene::CLIP_TYPE]
 };
+/// How long after failing to take erased documents out of restore points it's tried again.
+const ERASE_AGAIN: Duration = Duration::from_secs(10 * 60);
 /// How many deleted documents are erased at a time, and the pause between batches,
 /// so requests get the store's thread in between. Erasing an email reads all its
 /// pages, about 40 KB on average, and a Pi reads its SD card at about 12 MB/s.
@@ -702,6 +704,8 @@ enum Job {
     MoveBodies(oneshot::Sender<bool>),
     /// Give some free pages back, answered with whether there are more.
     ReleasePages(oneshot::Sender<bool>),
+    /// Delete the files of erased documents, which restore points have let go of.
+    FinishErasing { leaving: db::Leaving, forgotten: db::Forgotten, done: oneshot::Sender<bool> },
 }
 
 /// The way to the store's thread, counting the writes that go there for the reads
@@ -845,16 +849,18 @@ pub async fn serve(bus: Client, mut store: Store, config: Config) -> Result<(), 
     };
     let flush = Arc::new(Notify::new());
     let bodies = Arc::new(Notify::new());
+    let erasing = Arc::new(Notify::new());
     let worker = {
         let flush = flush.clone();
         let blobs = blobs.clone();
         let points = points.clone();
         let readers = pool.as_ref().map(|p| p.readers.clone());
         let bodies = bodies.clone();
+        let erasing = erasing.clone();
         let load = load.clone();
         std::thread::spawn(move || {
             work(
-                Worker { store, points, blobs, readers, bodies, thinned: 0 },
+                Worker { store, points, blobs, readers, bodies, erasing, thinned: 0 },
                 queue,
                 parts_tx,
                 &flush,
@@ -917,6 +923,12 @@ pub async fn serve(bus: Client, mut store: Store, config: Config) -> Result<(), 
             log::info!("dbd: moved documents' bodies in {:.0} s", started.elapsed().as_secs_f64());
         }
     });
+
+    // What erased documents leave behind, starting with what a last run didn't get to.
+    if let Some(points) = points.clone() {
+        erasing.notify_one();
+        tokio::spawn(finish_erasing(points, erasing, jobs.downgrade()));
+    }
 
     // Restore points. The task ends with the runtime or the store's thread.
     if let Some(points) = points {
@@ -1254,6 +1266,8 @@ struct Worker {
     readers: Option<Arc<Readers>>,
     /// Told when documents' bodies are to be moved.
     bodies: Arc<Notify>,
+    /// Told when documents were erased, to take them out of restore points.
+    erasing: Arc<Notify>,
     /// Versions thinned out by [`Job::Thin`] since the last compaction's report.
     thinned: u64,
 }
@@ -1390,18 +1404,10 @@ impl Worker {
         // A PDF's words go with it. The app needn't be able to erase those itself.
         let ids = self.store.with_pages(&p.ids).map_err(err)?;
         let how = db::Erase { dry_run: p.dry_run, everywhere: p.everywhere.then_some(by) };
-        // Held throughout, so no point is taken of the database as it was before.
-        let mut points = self.points.as_ref().map(|p| p.points());
-        let done = db::erase(&mut self.store, points.as_deref_mut(), &self.blobs, &ids, how);
-        drop(points);
-        let e = done.map_err(err)?;
+        let e = db::erase(&mut self.store, &ids, how).map_err(err)?;
         if !p.dry_run {
-            log::info!(
-                "dbd: erased {} documents for {by}, with {} blobs ({} KB)",
-                e.docs,
-                e.blobs,
-                e.blob_bytes >> 10
-            );
+            log::info!("dbd: erased {} documents for {by}", e.docs);
+            self.erased();
         }
         let answer = EraseResult {
             docs: e.docs,
@@ -1411,6 +1417,30 @@ impl Worker {
             blob_bytes: e.blob_bytes,
         };
         Ok((to_value(answer), if p.dry_run { Vec::new() } else { ids }))
+    }
+
+    /// Have what erased documents left behind cleared away ([`finish_erasing`]), or do it
+    /// here if there are no restore points.
+    fn erased(&mut self) {
+        if self.points.is_some() {
+            return self.erasing.notify_one();
+        }
+        match self.store.leaving() {
+            Ok(leaving) => drop(self.finish_erasing(&leaving, None)),
+            Err(e) => log::error!("dbd: what erased documents left: {e}"),
+        }
+    }
+
+    /// Delete the files of erased documents. Returns whether that went well.
+    fn finish_erasing(&mut self, leaving: &db::Leaving, forgotten: Option<&db::Forgotten>) -> bool {
+        match db::finish_erasing(&mut self.store, &self.blobs, leaving, forgotten) {
+            Ok((files, bytes)) => log::info!("dbd: deleted {files} erased files ({} KB)", bytes >> 10),
+            Err(e) => {
+                log::error!("dbd: deleting erased files: {e}");
+                return false;
+            }
+        }
+        true
     }
 
     /// `add_blob`: record a blob whose file was just written.
@@ -1439,7 +1469,7 @@ impl Worker {
     fn go_back(&mut self, origin: &str, params: Value) -> Result<Value, BusError> {
         let p: GoBackParams = parse(params)?;
         let points = self.restore_points()?;
-        let docs = match &p.file {
+        let mut docs = match &p.file {
             None => points.points().read(p.taken, p.docs.as_deref()).map_err(err)?,
             Some(file) => {
                 let (backup, _) = points.backup(file).map_err(err)?;
@@ -1453,6 +1483,9 @@ impl Worker {
                 backup.read(p.taken, p.docs.as_deref()).map_err(err)?
             }
         };
+        // Erased, and not out of the points yet.
+        let leaving = self.store.leaving().map_err(err)?;
+        docs.retain(|d| !leaving.ids.contains_key(&d.id));
         points.take().map_err(err)?;
         let done = self
             .store
@@ -1640,14 +1673,11 @@ impl Worker {
                         Err(e) => done.skipped.push(SyncSkipped { id: record.id, why: e.to_string() }),
                     }
                 }
-                let mut points = self.points.as_ref().map(|p| p.points());
-                match db::let_go(&mut self.store, points.as_deref_mut(), &self.blobs) {
-                    Ok(e) if e.docs > 0 => log::info!(
-                        "dbd: {} documents were erased on another device, with {} blobs here ({} KB)",
-                        e.docs,
-                        e.blobs,
-                        e.blob_bytes >> 10
-                    ),
+                match db::let_go(&mut self.store) {
+                    Ok(e) if e.docs > 0 => {
+                        log::info!("dbd: {} documents were erased on another device", e.docs);
+                        self.erased();
+                    }
                     Ok(_) => {}
                     // The documents are gone; the daily compaction tries their files again.
                     Err(e) => log::error!("dbd: files of documents erased on another device: {e}"),
@@ -1725,6 +1755,46 @@ async fn purge(jobs: &WeakJobs) {
     }
 }
 
+/// Each time documents were erased, take them out of the restore points and delete their
+/// files. Every point is read for it, off the store's thread: on it, each erase held dbd
+/// for 9 to 17 s on the Pi, which had 26 points of 6,700 documents (2027-01-02).
+async fn finish_erasing(points: Arc<RestorePoints>, erasing: Arc<Notify>, jobs: WeakJobs) {
+    let mut failed = false;
+    loop {
+        if failed {
+            let _ = tokio::time::timeout(ERASE_AGAIN, erasing.notified()).await;
+        } else {
+            erasing.notified().await;
+        }
+        if jobs.upgrade().is_none() {
+            return;
+        }
+        let started = Instant::now();
+        let from = points.clone();
+        let found = tokio::task::spawn_blocking(move || from.forget()).await;
+        failed = match found {
+            Ok(Ok(None)) => false,
+            Ok(Ok(Some((leaving, forgotten)))) => {
+                log::info!(
+                    "dbd: {} erased documents left the restore points in {:.1} s ({} KB)",
+                    leaving.ids.len(),
+                    started.elapsed().as_secs_f64(),
+                    forgotten.bytes >> 10
+                );
+                match ask(&jobs, |done| Job::FinishErasing { leaving, forgotten, done }).await {
+                    Ok(ok) => !ok,
+                    Err(Gone) => return,
+                }
+            }
+            Ok(Err(e)) => {
+                log::error!("dbd: taking erased documents out of restore points: {e}");
+                true
+            }
+            Err(_) => return,
+        };
+    }
+}
+
 /// Thin history out, a batch of documents at a time, so other requests are
 /// answered in between: in one go it held dbd for 5 s on the Pi, twice a day
 /// (2027-01-01). [`Job::Compact`] finishes the compaction after it.
@@ -1787,6 +1857,7 @@ impl SlowJob {
             Job::FillTitles(_) => "fill titles".into(),
             Job::MoveBodies(_) => "moving bodies".into(),
             Job::ReleasePages(_) => "giving pages back".into(),
+            Job::FinishErasing { .. } => "deleting erased files".into(),
         };
         // What SQLite does from here on is this job's.
         db::spent::take();
@@ -1956,6 +2027,9 @@ fn work(
                     false
                 });
                 let _ = more.send(left);
+            }
+            Job::FinishErasing { leaving, forgotten, done } => {
+                let _ = done.send(w.finish_erasing(&leaving, Some(&forgotten)));
             }
             Job::Grants(table) => {
                 // Re-run the live queries of every app whose grants changed.

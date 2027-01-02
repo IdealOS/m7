@@ -46,6 +46,18 @@ impl Drop for Setup {
     }
 }
 
+/// Wait for erased documents to have left the restore points and their file the disk,
+/// which comes after the answer.
+async fn gone(path: &std::path::Path) {
+    for _ in 0..500 {
+        if !path.exists() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("{} is still there", path.display());
+}
+
 async fn call(c: &Client, method: &str, params: Value) -> Result<Value, CallError> {
     c.request(SERVICE, method, params).await
 }
@@ -655,7 +667,7 @@ async fn erasing_frees_the_files_and_live_queries_drop_the_documents() {
     assert!(path.exists() && call(&c, "get", json!({"id": song})).await.is_ok());
 
     assert_eq!(call(&c, "erase", json!({"ids": [song]})).await.unwrap(), would);
-    assert!(!path.exists());
+    gone(&path).await;
     let protocol::db::WatchEvent::Diff { removed, .. } = next_part(&mut live).await else {
         panic!("not a diff")
     };
@@ -820,9 +832,10 @@ async fn erasing_everywhere_frees_the_file_on_the_other_device() {
 
     let done = call(&ca, "erase", json!({"ids": [film], "everywhere": true})).await.unwrap();
     assert_eq!((&done["synced"], &done["blob_bytes"]), (&json!(1), &json!(11)));
-    assert!(!path(&a).exists() && path(&b).exists());
+    gone(&path(&a)).await;
+    assert!(path(&b).exists());
     send().await;
-    assert!(!path(&b).exists());
+    gone(&path(&b)).await;
     let protocol::db::WatchEvent::Diff { removed, .. } = next_part(&mut live).await else {
         panic!("not a diff")
     };

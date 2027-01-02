@@ -4045,13 +4045,13 @@
           "type": "integer"
         },
         "blobs": {
-          "description": "Blob files deleted, and their bytes, free on the disk.",
+          "description": "Blob files nothing else uses, and their bytes: free on the disk some seconds\nlater, once restore points have let go of the documents.",
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
         },
         "bytes": {
-          "description": "Bytes freed inside the database and restore points, for other documents to\nuse: the files keep their size.",
+          "description": "Bytes freed inside the database, for other documents to use: the file keeps its\nsize.",
           "format": "uint64",
           "minimum": 0,
           "type": "integer"

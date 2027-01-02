@@ -199,6 +199,15 @@ impl Read<'_> {
         }
         Ok(out)
     }
+    /// What erased documents have still to leave ([`crate::erase()`]).
+    pub fn leaving(&self) -> Result<crate::Leaving> {
+        crate::Leaving::read(self.tx)
+    }
+
+    pub(crate) fn connection(&self) -> &Connection {
+        self.tx
+    }
+
     /// The files of documents erased from every device, as (SHA-256 hex, when in ms,
     /// whether it's still unwanted): one may have been added again since.
     pub fn erased_blobs(&self) -> Result<Vec<(String, i64, bool)>> {
