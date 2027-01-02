@@ -73,7 +73,7 @@ pub fn erase(
             .ok_or_else(|| Error::NotFound(id.to_string()))?;
         if synced.contains(&doc_type) {
             return invalid(format!(
-                "{doc_type} documents sync with other devices, so {id} can only be deleted, not erased"
+                "{doc_type} documents sync with other devices, so they can only be deleted, which keeps their files"
             ));
         }
         rows.push((row, live));
