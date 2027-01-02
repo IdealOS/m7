@@ -19,7 +19,8 @@ export interface TodoState {
   error: string | null;
   clearError(): void;
   create(type: string, data: Patch): Promise<Doc | null>;
-  update(id: string, patch: Patch, base?: Texts): Promise<void>;
+  /** Resolves to whether it was saved. */
+  update(id: string, patch: Patch, base?: Texts): Promise<boolean>;
   remove(id: string): Promise<void>;
 }
 
@@ -60,7 +61,7 @@ export function useTodos(backend: Backend): TodoState {
     error,
     clearError: () => setError(null),
     create: (type, data) => act(() => backend.create(type, data)),
-    update: async (id, patch, base) => void (await act(() => backend.update(id, patch, base))),
+    update: async (id, patch, base) => (await act(() => backend.update(id, patch, base))) !== null,
     remove: async (id) => void (await act(() => backend.remove(id))),
   };
 }

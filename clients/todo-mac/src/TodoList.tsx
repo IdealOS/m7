@@ -10,6 +10,8 @@ interface Props {
   todos: Todo[];
   projects: Project[];
   today: Day;
+  /** What a search found, to list instead of the view. */
+  found?: Todo[];
   selected: string | null;
   onSelect(id: string | null): void;
   onOpenProject(id: string): void;
@@ -23,8 +25,21 @@ const key = (r: ShownRow) =>
   r.kind === "todo" ? r.todo.id : r.kind === "project" ? `project:${r.project.id}` : `day:${r.key}`;
 
 /** The view's rows: to-dos with a box to tick, a project to open, or a day's heading. */
-export function TodoList({ view, title, todos, projects, today, selected, onSelect, onOpenProject, onDone }: Props) {
-  const rows = rowsFor(view, todos, projects, today).filter((r): r is ShownRow => r.kind !== "event");
+export function TodoList({
+  view,
+  title,
+  todos,
+  projects,
+  today,
+  found,
+  selected,
+  onSelect,
+  onOpenProject,
+  onDone,
+}: Props) {
+  const rows = found
+    ? found.map((todo): ShownRow => ({ kind: "todo", todo }))
+    : rowsFor(view, todos, projects, today).filter((r): r is ShownRow => r.kind !== "event");
   const headings = rows.filter((r) => r.kind === "heading").map(key);
   const select = (s: Selection) => {
     const k = s === "all" ? null : ([...s][0] ?? null);
@@ -41,7 +56,7 @@ export function TodoList({ view, title, todos, projects, today, selected, onSele
       selectedKeys={selected ? [selected] : []}
       onSelectionChange={select}
       disabledKeys={headings}
-      renderEmptyState={() => <p className="empty">Nothing here.</p>}
+      renderEmptyState={() => <p className="empty">{found ? "No to-dos found." : "Nothing here."}</p>}
     >
       {(r) => {
         if (r.kind === "heading")
@@ -59,7 +74,7 @@ export function TodoList({ view, title, todos, projects, today, selected, onSele
           );
         const t = r.todo;
         const meta = [
-          view.kind !== "today" && view.kind !== "upcoming" && t.when ? dayText(t.when, today) : "",
+          (found || (view.kind !== "today" && view.kind !== "upcoming")) && t.when ? dayText(t.when, today) : "",
           t.deadline ? deadlineText(t.deadline, today) : "",
           checklistText(t.checklist),
           ...t.tags.map((g) => `#${g}`),

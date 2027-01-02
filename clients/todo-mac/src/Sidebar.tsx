@@ -103,7 +103,7 @@ export function Sidebar(props: Props) {
     entry(label + JSON.stringify(v), label, Icon, view !== null && sameView(v, view), () => onView(v), badge);
   return (
     <nav className={collapse?.collapsed ? "sidebar collapsed" : "sidebar"} aria-label="Lists">
-      {collapse && <PanelToggle name="the sidebar" side="left" {...collapse} />}
+      {collapse && <PanelToggle name="the sidebar" side="left" keys="Control+Meta+S" {...collapse} />}
       <ul>{LISTS.map((l) => item({ kind: l.kind }, l.name, ICONS[l.kind], count(l.kind)))}</ul>
       {(onNotes || feeds) && (
         <ul>

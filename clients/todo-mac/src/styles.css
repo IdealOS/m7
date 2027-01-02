@@ -1,6 +1,9 @@
 :root {
   font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
   font-size: calc(13px * var(--text-scale));
+  /* An iPhone on its side makes some text bigger otherwise. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   color: #1d1d1f;
   background: var(--page);
   /* Bigger or smaller text, as Command-Plus and Command-Minus set it (stored.ts). */
@@ -81,9 +84,14 @@ button {
   flex: none;
   color: var(--muted);
 }
+/* In the same spot whether the sidebar is there or not. */
 .sidebar .panel-toggle {
-  align-self: flex-end;
-  margin-bottom: -10px;
+  align-self: flex-start;
+  margin-bottom: -6px;
+  color: inherit;
+}
+.panel-toggle[data-hovered] {
+  background: var(--hover);
 }
 :is(.sidebar, .notes-side, .query-side).collapsed {
   flex: none;
@@ -207,6 +215,32 @@ button {
   color: inherit;
   font: inherit;
 }
+/* A search through the to-dos, by words, a tag or both. */
+.todo-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 28px 0;
+}
+.todo-search .notes-search {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.todo-search .tag-filter {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 45%;
+  margin: 0;
+}
+.todo-search .select-button {
+  min-height: 34px;
+}
+.todo-search .react-aria-SelectValue {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .error {
   margin: 4px 28px;
   color: var(--danger);
@@ -323,6 +357,7 @@ button {
   gap: 4px;
 }
 .field label,
+.field-name,
 .field .react-aria-Label {
   font-size: calc(11px * var(--text-scale));
   font-weight: 600;
@@ -811,6 +846,23 @@ button {
   color: inherit;
   font: inherit;
   font-size: calc(12px * var(--text-scale));
+}
+/* On a to-do, the tags are a field like the others. */
+.field .note-tags {
+  padding: 0;
+}
+.field .tag-entry,
+.field .tag-entry input {
+  width: 100%;
+}
+.field .tag-entry input {
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  font-size: inherit;
+}
+.tag-popover .select-list {
+  max-height: 240px;
+  overflow-y: auto;
 }
 .tag-popover:has([data-empty]) {
   display: none;
@@ -1684,8 +1736,8 @@ button {
   }
 }
 
-/* A phone: one screen at a time, and sizes for fingers. The width is device.ts's PHONE. */
-@media (max-width: 639px) {
+/* A phone: one screen at a time, and sizes for fingers. The query is device.ts's PHONE. */
+@media (max-width: 639px), (max-height: 479px) and (pointer: coarse) {
   :root {
     font-size: 17px;
   }
@@ -1722,6 +1774,29 @@ button {
   }
   .quick-entry {
     margin: 8px 20px;
+  }
+  .todo-search {
+    margin: 2px 20px 0;
+  }
+  .todo-search .select-button {
+    min-height: 44px;
+  }
+  /* A screen that a finger is moving off the one under it. */
+  .swiped {
+    z-index: 2;
+    background: var(--page);
+    box-shadow: 0 0 24px rgb(0 0 0 / 0.25);
+    will-change: transform;
+  }
+  .main.swiped {
+    position: relative;
+  }
+  /* The lists, under a screen. */
+  .app:has(> .main:not([hidden])) > .sidebar {
+    position: fixed;
+    inset: 0;
+    padding: calc(14px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right))
+      calc(14px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
   }
   .error {
     margin: 4px 20px;
@@ -1766,7 +1841,8 @@ button {
     gap: 16px;
     bottom: auto;
     height: var(--visible-height, 100dvh);
-    padding: 0 20px calc(16px + env(safe-area-inset-bottom));
+    padding: 0 calc(20px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom))
+      calc(20px + env(safe-area-inset-left));
     /* A field scrolled to stops below the bar. */
     scroll-padding-top: calc(60px + env(safe-area-inset-top));
   }
@@ -1781,6 +1857,7 @@ button {
     background: var(--page);
   }
   .field label,
+  .field-name,
   .field .react-aria-Label {
     font-size: 13px;
   }
@@ -1833,7 +1910,7 @@ button {
     inset: 0;
     bottom: auto;
     height: var(--visible-height, 100dvh);
-    padding-top: env(safe-area-inset-top);
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
     background: var(--page);
   }
   /* The buttons go beside Back, and the title below has the whole width. */
@@ -1967,7 +2044,8 @@ button {
     max-width: 50vw;
   }
   .photo-grid {
-    grid-template-columns: repeat(3, 1fr);
+    /* Three across, and more on its side. */
+    grid-template-columns: repeat(auto-fill, minmax(max(110px, 15%), 1fr));
     gap: 2px;
     padding: 0;
   }
@@ -2033,8 +2111,7 @@ button {
     padding: 4px 16px;
   }
   .viewer {
-    padding-top: env(safe-area-inset-top);
-    padding-bottom: env(safe-area-inset-bottom);
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
   .viewer-bar {
     padding: 4px 8px 4px 20px;
@@ -2129,6 +2206,53 @@ button {
     height: auto;
     border-radius: 12px;
     padding: 20px;
+  }
+}
+/* On its side there's little height: the title goes beside Back, and fields share a line. */
+@media (max-height: 479px) and (pointer: coarse) {
+  :is(.main-header, .notes-header, .library-header, .send-header) {
+    margin-top: -44px;
+    padding-left: 110px;
+    min-height: 44px;
+    /* Back is under its empty side. */
+    pointer-events: none;
+  }
+  :is(.main-header, .notes-header, .library-header, .send-header) > * {
+    pointer-events: auto;
+  }
+  :is(.main-header, .notes-header, .library-header, .send-header) h1,
+  .main-header .title-input {
+    font-size: 20px;
+    line-height: 44px;
+  }
+  .notes-side {
+    flex-flow: row wrap;
+    align-content: flex-start;
+  }
+  .notes-side > * {
+    flex: 1 1 100%;
+  }
+  .notes-side > :is(.note-places, .notes-search, .tag-filter, .feed-bar) {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 44px;
+    margin: 4px 0 4px 12px;
+  }
+  .notes-side > :is(.note-places, .feed-bar) {
+    margin-left: 20px;
+  }
+  .notes-side > .tag-filter,
+  .notes-side > .notes-search:not(:has(+ .tag-filter)) {
+    margin-right: 20px;
+  }
+  .notes-side > .notes-list {
+    height: calc(100% - 64px);
+  }
+  .library-search {
+    flex: 1 1 0;
+  }
+  .sync-bar {
+    padding-block: 2px;
   }
 }
 .conversations {

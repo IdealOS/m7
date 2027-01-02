@@ -3,10 +3,11 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 
-/** Narrower than the Mac window can be (tauri.conf.json's minWidth). styles.css has the same query. */
-export const PHONE = "(max-width: 639px)";
+/** Narrower than the Mac window can be (tauri.conf.json's minWidth), or a phone on its side.
+ * styles.css has the same query. */
+export const PHONE = "(max-width: 639px), (max-height: 479px) and (pointer: coarse)";
 
-/** Whether the window is a phone's width, kept up to date as it turns or resizes. */
+/** Whether the window is a phone's size, kept up to date as it turns or resizes. */
 export function usePhone(): boolean {
   return useSyncExternalStore(
     (changed) => {

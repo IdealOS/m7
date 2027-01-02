@@ -1,8 +1,18 @@
-import { ChevronLeft, Send } from "lucide-react";
-import { useState } from "react";
-import { Button, Input, TextField } from "react-aria-components";
-import { PROJECT, TODO, completedPatch, newTodo, orderAfter, viewTitle } from "../../../apps/todo/src/todo.ts";
-import type { Todo, View } from "../../../apps/todo/src/todo.ts";
+import { ChevronLeft, Search, Send, X } from "lucide-react";
+import { useRef, useState } from "react";
+import { Button, Input, SearchField, TextField } from "react-aria-components";
+import {
+  PROJECT,
+  TODO,
+  byOrder,
+  completedPatch,
+  isOpen,
+  newTodo,
+  orderAfter,
+  search,
+  viewTitle,
+} from "../../../apps/todo/src/todo.ts";
+import type { Project, Todo, View } from "../../../apps/todo/src/todo.ts";
 import { FEED, SENT_FILE } from "./backend.ts";
 import type { Backend } from "./backend.ts";
 import { Detail } from "./Detail.tsx";
@@ -28,8 +38,11 @@ import type { Doc } from "./sdk-types.ts";
 import { SendFiles } from "./SendFiles.tsx";
 import { useSending } from "./sending.ts";
 import { Sidebar } from "./Sidebar.tsx";
-import { useCollapsed, useTextSize } from "./stored.ts";
+import { useCollapsed, useSidebarKey, useTextSize } from "./stored.ts";
+import { useSwipeBack } from "./swipeBack.ts";
+import type { Back } from "./swipeBack.ts";
 import { SyncBar } from "./SyncBar.tsx";
+import { TagFilter } from "./TagFilter.tsx";
 import { TodoList } from "./TodoList.tsx";
 import { useToday } from "./today.ts";
 
@@ -53,6 +66,13 @@ type Place =
 
 /** Where in the library a document is shown. Only photos are a grid; the rest have a panel. */
 const sectionOf = (d: Doc) => (d.type === "Image" ? "photos" : "everything");
+
+/** The to-dos with `tag`, if there's one, and every word of `text`: the open ones first. */
+function findTodos(todos: Todo[], projects: Project[], text: string, tag: string | null): Todo[] {
+  const tagged = tag === null ? todos : todos.filter((t) => t.tags.includes(tag));
+  if (text.trim() === "") return [...byOrder(tagged.filter(isOpen)), ...tagged.filter((t) => !isOpen(t))];
+  return search(tagged, text, (id) => projects.find((p) => p.id === id)?.title ?? "");
+}
 
 export function App({ backend, now = Date.now }: Props) {
   const s = useTodos(backend);
@@ -78,7 +98,14 @@ export function App({ backend, now = Date.now }: Props) {
   useStillPage(phone);
   useTextSize(!phone);
   const [collapsed, onCollapse] = useCollapsed("sidebar");
+  useSidebarKey(!phone, () => onCollapse(!collapsed));
   const [browsing, setBrowsing] = useState(false);
+  // The lists, under the screen that a swipe is moving off them.
+  const [peeking, setPeeking] = useState(false);
+  const app = useRef<HTMLDivElement>(null);
+  // A search is through every to-do, whichever list it's made from.
+  const [wanted, setWanted] = useState("");
+  const [pickedTag, setPickedTag] = useState<string | null>(null);
   const hasNotes = notes.available;
   const hasFeeds = types.includes(FEED);
   const hasLibrary = LIBRARY_TYPES.some((t) => types.includes(t));
@@ -100,15 +127,30 @@ export function App({ backend, now = Date.now }: Props) {
   const sending = useSending(backend, showSend);
   const inTodos = shown.at === "todos";
   const today = useToday(now);
-  const title = viewTitle(view, s.projects, s.areas);
+  const tags = [...new Set(s.todos.flatMap((t) => t.tags))].sort((a, b) => a.localeCompare(b));
+  // Every to-do, once none has the tag any more.
+  const tag = pickedTag !== null && tags.includes(pickedTag) ? pickedTag : null;
+  const searching = wanted.trim() !== "" || tag !== null;
+  const found = searching ? findTodos(s.todos, s.projects, wanted, tag) : undefined;
+  const title = searching ? "Search" : viewTitle(view, s.projects, s.areas);
   const selectedTodo = s.todos.find((t) => t.id === selected) ?? null;
-  const project = view.kind === "project" ? s.projects.find((p) => p.id === view.id) : undefined;
+  const project = view.kind === "project" && !searching ? s.projects.find((p) => p.id === view.id) : undefined;
 
   const show = (v: View) => {
     setView(v);
+    setWanted("");
+    setPickedTag(null);
     setSelected(null);
     setBrowsing(false);
     setPlace({ at: "todos" });
+  };
+  const searchFor = (text: string) => {
+    setWanted(text);
+    setSelected(null);
+  };
+  const pickTag = (t: string | null) => {
+    setPickedTag(t);
+    setSelected(null);
   };
   const onLists = phone ? () => setBrowsing(true) : undefined;
   const showNotes = () => {
@@ -170,13 +212,44 @@ export function App({ backend, now = Date.now }: Props) {
     if (doc) show({ kind: "project", id: doc.id });
   };
 
+  const closeTodo = () => {
+    // Leaving a field saves it.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    setSelected(null);
+  };
+  /** Closes what covers a phone's list, if something does. */
+  const uncover =
+    inTodos && selectedTodo
+      ? closeTodo
+      : shown.at === "notes" && notes.notes.some((n) => n.id === note)
+        ? () => setNote(null)
+        : shown.at === "feeds" && feeds.items.some((i) => i.id === feeds.article?.id)
+          ? () => feeds.open(null)
+          : shown.at === "library" && shown.doc
+            ? () => setPlace({ ...shown, doc: null })
+            : null;
+  const back: Back | null =
+    !phone || browsing
+      ? null
+      : uncover
+        ? { screen: ".detail, .note", onBack: uncover }
+        : {
+            screen: ".main:not([hidden])",
+            onPeek: setPeeking,
+            onBack: () => {
+              setPeeking(false);
+              setBrowsing(true);
+            },
+          };
+  useSwipeBack(app, back);
+
   const syncBar = (
     <SyncBar sync={sync} now={now()} onJoin={() => setJoining(true)} onSync={() => void backend.syncNow()} />
   );
 
   return (
-    <div className={phone ? "app phone" : "app"}>
-      {(!phone || browsing) && (
+    <div className={phone ? "app phone" : "app"} ref={app}>
+      {(!phone || browsing || peeking) && (
         <Sidebar
           view={inTodos ? view : null}
           onView={show}
@@ -292,7 +365,19 @@ export function App({ backend, now = Date.now }: Props) {
             <h1>{title}</h1>
           )}
         </header>
-        {view.kind !== "logbook" && (
+        {s.todos.length > 0 && (
+          <div className="todo-search">
+            <SearchField className="notes-search" aria-label="Search to-dos" value={wanted} onChange={searchFor}>
+              <Search size={14} aria-hidden />
+              <Input placeholder="Search to-dos" />
+              <Button className="icon-button" aria-label="Clear search">
+                <X size={14} aria-hidden />
+              </Button>
+            </SearchField>
+            {tags.length > 0 && <TagFilter tags={tags} tag={tag} onPick={pickTag} />}
+          </div>
+        )}
+        {view.kind !== "logbook" && !searching && (
           <TextField aria-label="New to-do" className="quick-entry" value={entry} onChange={setEntry}>
             <Input
               placeholder={phone ? "New To-Do" : "New To-Do (Enter to add; #tags work)"}
@@ -313,6 +398,7 @@ export function App({ backend, now = Date.now }: Props) {
             todos={s.todos}
             projects={s.projects}
             today={today}
+            found={found}
             selected={selected}
             onSelect={setSelected}
             onOpenProject={(id) => show({ kind: "project", id })}
@@ -327,8 +413,9 @@ export function App({ backend, now = Date.now }: Props) {
           todo={selectedTodo}
           projects={s.projects}
           today={today}
+          knownTags={tags}
           backTo={phone ? title : undefined}
-          onChange={(patch, base) => void s.update(selectedTodo.id, patch, base)}
+          onChange={(patch, base) => s.update(selectedTodo.id, patch, base)}
           onDelete={() => {
             setSelected(null);
             void s.remove(selectedTodo.id);
